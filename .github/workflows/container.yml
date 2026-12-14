@@ -38,6 +38,10 @@ jobs:
         run: |
           npm install --global npm@12.2.3 --no-audit --no-fund
           npm ci --no-audit --no-fund
+      - name: Install FFmpeg for verifier tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ffmpeg
       - name: Check client, replay, bake and verifier
         run: |
           npm run check

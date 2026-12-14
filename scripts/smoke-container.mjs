@@ -1,10 +1,54 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 import { loopback } from './review/browser.mjs';
 import { localImage, useContainer } from './review/container.mjs';
 import { mounts } from './review/packet.mjs';
-import { playLive } from './review/play.mjs';
+
+const route = JSON.parse(await readFile(new URL('../tests/container-replay.json', import.meta.url)));
+const snapshot = page => page.evaluate(() => window.lockNine.snapshot());
+const waitForTick = (page, tick, timeout = 15_000) =>
+  page.waitForFunction(tick => window.lockNine.snapshot().tick >= tick, tick, { timeout });
+
+async function checkGameplay(page) {
+  const start = await snapshot(page);
+  await page.keyboard.down('d');
+  try {
+    await waitForTick(page, start.tick + 45);
+  } finally {
+    await page.keyboard.up('d');
+  }
+  const blocked = await snapshot(page);
+  assert.ok(blocked.x > .95 && blocked.x < 1.01, `Passage wall did not stop the player: x=${blocked.x}`);
+
+  await page.keyboard.press('Escape');
+  const paused = await snapshot(page);
+  assert.ok(paused.paused, 'Escape did not pause the game');
+  await page.keyboard.down('w');
+  try {
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.deepEqual(await snapshot(page), paused, 'Movement or ticks advanced while paused');
+  } finally {
+    await page.keyboard.up('w');
+  }
+  await page.keyboard.press('Escape');
+  await waitForTick(page, paused.tick + 1);
+
+  const endTick = route.inputs.reduce((ticks, input) => ticks + input[0], 0);
+  const [end] = await Promise.all([
+    page.evaluate(route => window.lockNine.playReplay(route), route),
+    waitForTick(page, endTick, 45_000),
+  ]);
+  assert.ok(end.pumpOn && end.relayUses === 1 && end.relayTick === 271, 'Relay must fire once on the recorded use tick');
+  assert.ok(end.x > 3.3 && end.z > 1.3 && end.z < 1.9, 'Could not walk around both basin lips');
+
+  await page.keyboard.press('r');
+  const reset = await snapshot(page);
+  assert.ok(!reset.pumpOn && reset.relayUses === 0 && reset.x === start.x && reset.z === start.z,
+    'Reset did not return to the entrance with the relay off');
+  return end;
+}
 
 export async function smokeBrowser(browser, address) {
   const base = loopback(address);
@@ -44,13 +88,13 @@ export async function smokeBrowser(browser, address) {
     } catch (error) {
       throw new Error(`No rendered WASM game at ${online.href}: ${errors.join('; ') || error.message}`, { cause: error });
     }
-    const info = await page.evaluate(() => ({ stage: window.lockNine.stage, scene: window.lockNine.scene }));
-    assert.equal(info.stage, 'dressed');
+    assert.equal(await page.evaluate(() => window.lockNine.stage), 'dressed');
     assert.ok(wasm.size > 0, 'No WebAssembly response during browser boot');
     for (const [url, type] of wasm) assert.equal(type, 'application/wasm', url);
 
-    const gameplay = await playLive({ page, info, base, errors }, undefined, { startedAt: performance.now() });
-    console.log(`PASS ${base.pathname}: ${wasm.size} WASM resources, relay tick ${gameplay.end.state.relayTick}, collision, pause and reset.`);
+    const end = await checkGameplay(page);
+    assert.deepEqual(errors, [], 'Browser requests or runtime errors during the smoke route');
+    console.log(`PASS ${base.pathname}: ${wasm.size} WASM resources, relay tick ${end.relayTick}, collision, pause and reset.`);
   } finally {
     await context.close();
   }

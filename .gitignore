@@ -11,6 +11,7 @@ coverage/
 TestResults/
 test-results/
 playwright-report/
+/tests/Review/.regression-*/
 *.tsbuildinfo
 *.log
 
