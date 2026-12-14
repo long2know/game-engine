@@ -10,7 +10,9 @@ function simulate(motion, gait, speed) {
 test('a grounded run has a lower and stronger stride without adding movement at rest', () => {
   const walk = simulate(createBodyMotion(), 'walk', 2.45);
   const run = simulate(createBodyMotion(), 'run', 4.05);
-  assert.ok(Math.max(...run.map(p => Math.abs(p.roll))) > Math.max(...walk.map(p => Math.abs(p.roll))));
+  const peakTilt = gait => Math.max(...gait.map(p => Math.abs(p.roll)));
+  assert.ok(peakTilt(walk) > .008 && peakTilt(run) > .017, 'both gaits should produce readable view motion');
+  assert.ok(peakTilt(run) > peakTilt(walk) * 1.65, 'the run is not just a faster walk');
   assert.ok(run.at(-1).rise < walk.at(-1).rise);
   const motion = createBodyMotion();
   for (const pose of simulate(motion, 'run', 0)) assert.equal(Math.hypot(pose.rise, pose.sway, pose.roll), 0);

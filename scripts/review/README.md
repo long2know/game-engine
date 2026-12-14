@@ -69,12 +69,16 @@ entry to the supplemental review:
 npm run review:heritage -- http://127.0.0.1:5080/game-engine/lock-nine/
 ```
 
-This checks live keyboard sprint and the persistent Body movement setting,
-then drives the managed replay through the gallery, into and out of the
-teaching pool, past both sensor showers, and back to the Pump Works. It also
-checks that a window is not a way out of the bath hall. The route trace and
-locked stills are in `artifacts/review/heritage/<run>/`. Its frame timings
-measure the enlarged route; they do not replace the original W1 timing gate.
+This drives the managed replay through the gallery, into and out of the
+teaching pool, past both sensor showers, and back to the Pump Works. It checks
+that a bath hall window stops the player. The supplemental captures compare
+live shower pixels at one pose with motion on, reduced, and phase-locked.
+During actual keyboard play, camera samples distinguish the walk from the
+sprint and verify that turning body movement off steadies the view without
+slowing sprint. Separate startup probes force a shader failure and a lost
+WebGL context to verify the game reports the actual problem. The route trace
+and stills are in `artifacts/review/heritage/<run>/`. Its frame timings do not
+replace the original W1 timing gate.
 
 ## Container, independent findings and verification
 

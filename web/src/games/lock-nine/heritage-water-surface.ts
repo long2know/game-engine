@@ -42,6 +42,7 @@ export const bathFragment = /* glsl */`
   ${fieldGLSL}
 
   const float airToWater = 1.0 / 1.333;
+  const vec3 bathUp = vec3(0.0, 1.0, 0.0);
 
   float sideDistance(float p, float d, float lo, float hi) {
     return d > .00001 ? (hi - p) / d : d < -.00001 ? (lo - p) / d : 10000.0;
@@ -51,13 +52,14 @@ export const bathFragment = /* glsl */`
     float xWall = sideDistance(water.x, ray.x, pool.x, pool.z);
     float zWall = sideDistance(water.z, ray.z, pool.y, pool.w);
     float travel = min(xWall, zWall);
-    n = xWall < zWall ? vec3(-sign(ray.x), 0, 0) : vec3(0, 0, -sign(ray.z));
+    // Mixed int/float constructors collide in ANGLE's D3D11 translation.
+    n = xWall < zWall ? vec3(-sign(ray.x), 0.0, 0.0) : vec3(0.0, 0.0, -sign(ray.z));
 
     float rise = -1.0 / ray.y;
     float floorHit = (water.y - levels.y) * rise;
     if (floorHit < travel) {
       travel = floorHit;
-      n = vec3(0, 1, 0);
+      n = bathUp;
     }
     // The fourth tread is level with the main floor. Test the other treads and their risers.
     for (int i = 0; i < 3; i++) {
@@ -68,14 +70,14 @@ export const bathFragment = /* glsl */`
       float z = water.z + ray.z * t;
       if (t < travel && z >= startZ && z <= endZ) {
         travel = t;
-        n = vec3(0, 1, 0);
+        n = bathUp;
       }
       if (ray.z < -.00001) {
         t = (endZ - water.z) / ray.z;
         float y = water.y + ray.y * t;
         if (t >= 0.0 && t < travel && y <= top && y >= top - stepSize.y) {
           travel = t;
-          n = vec3(0, 0, 1);
+          n = vec3(0.0, 0.0, 1.0);
         }
       }
     }
@@ -160,8 +162,8 @@ export const bathFragment = /* glsl */`
       entry += hit.xz - sunLanding(entry, depth);
       vec2 center = sunLanding(entry, depth);
       const float probeStep = .032;
-      vec2 du = (sunLanding(entry + vec2(probeStep, 0), depth) - center) / probeStep;
-      vec2 dv = (sunLanding(entry + vec2(0, probeStep), depth) - center) / probeStep;
+      vec2 du = (sunLanding(entry + vec2(probeStep, 0.0), depth) - center) / probeStep;
+      vec2 dv = (sunLanding(entry + vec2(0.0, probeStep), depth) - center) / probeStep;
       float area = du.x * dv.y - du.y * dv.x;
       density = mix(1.0, inversesqrt(area * area + .085), .76 * (1.0 - smoothstep(.04, .20, footprint)));
       opening = aperture(vec3(entry.x, levels.x, entry.y));
@@ -195,7 +197,7 @@ export const bathFragment = /* glsl */`
 
     vec3 illumination = vec3(.25, .26, .245) + giOn * vec3(.24, .30, .30);
     illumination *= (.67 + .33 * bedNormal.y) * (1.0 - .15 * floatShade(hit.xz, .21));
-    vec3 sunRay = refract(-toSun, vec3(0, 1, 0), airToWater);
+    vec3 sunRay = refract(-toSun, bathUp, airToWater);
     bool sunlit = sunOn > .5 && toSun.x > .01 && toSun.y > .01;
     if (sunlit) {
       float direct = max(0.0, dot(bedNormal, -sunRay)) * windowLight(hit, sunRay, footprint);
@@ -206,7 +208,7 @@ export const bathFragment = /* glsl */`
     radiance *= mix(.79, 1.0, smoothstep(0.0, .031, distanceToRim(vXZ)));
 
     if (reflectOn > .5) {
-      vec3 mirrorNormal = normalize(mix(vec3(0, 1, 0), n, .53));
+      vec3 mirrorNormal = normalize(mix(bathUp, n, .53));
       vec3 mirror = water + 3.0 * reflect(incoming, mirrorNormal);
       vec2 center = .5 * (pool.xy + pool.zw);
       vec4 projected = textureMatrix * vec4(mirror.x - center.x, center.y - mirror.z, mirror.y - levels.x, 1.0);

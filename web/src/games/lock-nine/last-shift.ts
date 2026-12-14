@@ -7,7 +7,7 @@ import {
 import { poseFields, readActivity } from '../../world-snapshot';
 import { bindMotionSettings, createBodyMotion } from '../../body-motion';
 import { createPumpAmbience } from '../../pump-ambience';
-import { createWebGL, fitViewport, startManaged, warmViewports } from '../../engine/browser-host';
+import { createWebGL, fitViewport, startManaged, warmViewports, webGLContextLost } from '../../engine/browser-host';
 import { titleAssetBase } from '../../hosting/title-entry';
 import { addHeritage, composeWalk } from './heritage';
 import { heritageRoomAt } from './heritage-layout';
@@ -151,7 +151,7 @@ async function start() {
   const renderer = createWebGL(canvas, preset === 'High', preset === 'High' ? 1 : .72, exposure);
   canvas.addEventListener('webglcontextlost', event => {
     event.preventDefault();
-    showError(new Error('WebGL context lost. Reload to restart the shift.'));
+    showError(new Error(webGLContextLost));
   });
 
   const sceneResponse = await fetch(new URL('scene/w1.json', baseUrl));
@@ -249,7 +249,7 @@ async function start() {
   sound.hidden = !ambience;
   const action = byId('action');
   const controls = byId('controls');
-  const controlKeys = `WASD walk · Hold Left Shift to sprint forward · Space jump · C crouch · E relay · ${activity ? 'Q cast · ' : ''}F light · Esc pause`;
+  const controlKeys = `WASD walk · Hold Left Shift to sprint forward · Space jump · C crouch · E relay · ${activity ? 'Q cast · ' : ''}F light · Esc motion settings`;
   controls.textContent = `Click to look · ${controlKeys}`;
   let inspectionPose: Pose | null = null;
   let d: Diagnostics = { ...normalDiagnostics };

@@ -63,7 +63,8 @@ export function createHeritageWater(ctx: RenderContext, camera: THREE.Perspectiv
   return {
     showerAt,
     update(seconds: number, x: number, z: number, diagnostics: Diagnostics, reduced: boolean) {
-      const phase = diagnostics.phase ?? (diagnostics.flat || reduced ? 0 : seconds);
+      const lockedPhase = diagnostics.phase ?? (diagnostics.flat ? 0 : null);
+      const phase = lockedPhase ?? (reduced ? 0 : seconds);
       const strength = diagnostics.flat ? 0 : .59;
       mirrorsEnabled = diagnostics.reflect;
       uniforms.phase.value = phase;
@@ -73,7 +74,7 @@ export function createHeritageWater(ctx: RenderContext, camera: THREE.Perspectiv
       uniforms.focusOn.value = Number(diagnostics.focus);
       uniforms.sunOn.value = Number(diagnostics.waterSun);
       toys(phase, strength);
-      showers(showerAt(x, z), phase);
+      showers(showerAt(x, z), lockedPhase ?? seconds, reduced);
     },
   };
 }

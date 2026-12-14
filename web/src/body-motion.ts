@@ -30,9 +30,9 @@ export function createBodyMotion() {
       phase = (phase + step * strideSpeed * turn / (crouched ? 1.8 : 2.45 + .45 * lean)) % turn;
       const swing = Math.sin(phase);
       return {
-        rise: Math.cos(phase * 2) * weight * (crouched ? .007 : .014 + .01 * lean) - .046 * lean,
-        sway: swing * weight * (crouched ? .003 : .006 + .006 * lean),
-        roll: -swing * weight * (crouched ? .001 : .003 + .005 * lean),
+        rise: Math.cos(phase * 2) * weight * (crouched ? .011 : .027 + .018 * lean) - .072 * lean,
+        sway: swing * weight * (crouched ? .005 : .014 + .010 * lean),
+        roll: -swing * weight * (crouched ? .002 : .010 + .014 * lean),
       };
     },
   };
@@ -56,21 +56,21 @@ export function bindMotionSettings(reducedButton: HTMLButtonElement) {
   const systemMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const reducedKey = 'lock-nine:motion';
   const bodyKey = 'lock-nine:body-motion';
-  let playerReduced = readPreference(reducedKey) === 'reduced';
+  const savedMotion = readPreference(reducedKey);
+  let playerReduced = savedMotion === 'reduced' ? true : savedMotion === 'full' ? false : null;
   let playerBody = readPreference(bodyKey) !== 'off';
-  const isReduced = () => systemMotion.matches || playerReduced;
+  const isReduced = () => playerReduced ?? systemMotion.matches;
   function updateButtons() {
     const reduced = isReduced();
-    reducedButton.disabled = systemMotion.matches;
-    reducedButton.textContent = systemMotion.matches ? 'Reduced motion (system)' : 'Reduced motion';
+    const source = playerReduced === null && reduced ? ' (system)' : '';
+    reducedButton.textContent = `Reduced motion: ${reduced ? 'On' : 'Off'}${source}`;
     reducedButton.setAttribute('aria-pressed', String(reduced));
     bodyButton.disabled = reduced;
     bodyButton.textContent = reduced ? 'Body movement: Off (reduced motion)' : `Body movement: ${playerBody ? 'On' : 'Off'}`;
     bodyButton.setAttribute('aria-pressed', String(playerBody && !reduced));
   }
   function toggleReduced() {
-    if (systemMotion.matches) return;
-    playerReduced = !playerReduced;
+    playerReduced = !isReduced();
     storePreference(reducedKey, playerReduced ? 'reduced' : 'full');
     updateButtons();
   }

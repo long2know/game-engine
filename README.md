@@ -11,9 +11,11 @@ npm ci
 npm run dev
 ```
 
-Open **http://127.0.0.1:5173/lock-nine/** (the original **http://127.0.0.1:5173/** also works). Click for mouse look or use the arrow keys. **WASD** walks, hold **Left Shift** to sprint forward, **Space** jumps, hold **C** to crouch, **E** operates the relay, and **F** toggles the flashlight. **G** toggles bounced light, **M** toggles reduced motion, **Esc** pauses, and **R** resets. The pause menu's **Body movement** toggle affects walk/run camera motion, not sprint speed. System or in-game reduced motion takes precedence. Leaving the tab pauses live play. Ctrl+C stops only the Vite and Kestrel processes started by this run.
+Open **http://127.0.0.1:5173/lock-nine/** (the original **http://127.0.0.1:5173/** also works). Click for mouse look or use the arrow keys. **WASD** walks, hold **Left Shift** to sprint forward, **Space** jumps, hold **C** to crouch, **E** operates the relay, and **F** toggles the flashlight. **G** toggles bounced light, **M** toggles reduced motion, **Esc** pauses, and **R** resets. **Body movement** in the pause menu controls camera sway without changing sprint speed. **Reduced motion** follows the system by default; change it in the pause menu to override it for this game. When on, it keeps the view steady.
 
-From the Water Gallery, go straight to Cypress Baths or take the west passage for the Wash Court. Step into either stall to run its shower. The pool is shallow enough to wade; return to the deck using the steps at the gallery end. The Wash Court connects back to the bath deck. The gardens, bridge, and canal outside the windows are scenery.
+Leaving the tab pauses live play. Ctrl+C stops only the Vite and Kestrel processes started by this run.
+
+From the Water Gallery, go straight to Cypress Baths or take the west passage for the Wash Court. Step into either stall to run its shower. The water still flows in reduced-motion mode, with calmer spray. The pool is shallow enough to wade; return to the deck using the steps at the gallery end. The Wash Court connects back to the bath deck. The gardens, bridge, and canal outside the windows are scenery.
 
 Turn back from the gallery for the Pump Works. Its pump draws canal water into the inspection basin to test the intake and return circuit. Restore the relay and watch water enter at the inlet, rise by 12 cm, and settle at the recirculation level. Walk around the rim, or jump into the shallow basin and jump back out. The same relay starts the inspection drone and enables the handheld survey caster. Press **Q** (or click while the mouse is locked) to cast a puck at the orange float or the smaller teal return drum. On impact the prop rolls and the drone scans it. Pump and water sound can be enabled in the pause menu.
 

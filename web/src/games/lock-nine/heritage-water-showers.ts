@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { showers } from './heritage-layout';
 
 const sensorX = -10.63, sensorHalfWidth = .61;
-const dropCount = 57;
+const dropCount = 87;
 
 export function showerAt(x: number, z: number) {
   return x < sensorX
@@ -11,7 +11,7 @@ export function showerAt(x: number, z: number) {
 }
 
 const fallGLSL = /* glsl */`
-  uniform float phase, height;
+  uniform float phase, height, calm;
   const float gravity = 9.81;
   float fallTime(float distance, float speed) {
     return 2.0 * distance / (speed + sqrt(speed * speed + 2.0 * gravity * distance));
@@ -32,7 +32,7 @@ const streamVertex = /* glsl */`
     float time = fallTime(fall, 2.28 + .54 * nozzle.w);
     vec2 path = radial * (nozzle.y + time * nozzle.z);
     path += vec2(.11, .0) * time;
-    path += .006 * position.y * vec2(sin(29.0 * time - 8.0 * phase + nozzle.x),
+    path += mix(.009, .002, calm) * position.y * vec2(sin(29.0 * time - 8.0 * phase + nozzle.x),
       sin(37.0 * time - 7.3 * phase + nozzle.x * 2.0));
     vec4 view = modelViewMatrix * vec4(path.x, -fall, path.y, 1.0);
     view.x += position.x * (.0037 + .0055 * position.y) * (.8 + .4 * nozzle.w);
@@ -47,7 +47,7 @@ const streamVertex = /* glsl */`
 const streamFragment = /* glsl */`
   #include <common>
   #include <logdepthbuf_pars_fragment>
-  uniform float phase;
+  uniform float phase, calm;
   varying vec2 vStream;
   varying float vTravel, vSeed;
 
@@ -55,11 +55,12 @@ const streamFragment = /* glsl */`
     #include <logdepthbuf_fragment>
     float edge = 1.0 - smoothstep(.32, 1.0, abs(vStream.x));
     float core = exp(-12.0 * vStream.x * vStream.x);
-    float beads = .54 + .46 * smoothstep(-.31, .75, sin(61.0 * (vTravel - phase) + vSeed * 33.0));
-    beads *= .75 + .25 * sin(97.0 * vTravel - 55.0 * phase - vSeed * 29.0);
-    beads = mix(1.0, beads, smoothstep(.06, .37, vStream.y));
-    float intensity = (.12 * edge + .27 * core) * beads * mix(1.0, .66, vStream.y);
-    gl_FragColor = vec4(mix(vec3(.30, .44, .49), vec3(.76, .83, .80), core), intensity);
+    float cycle = fract(12.0 * (vTravel - phase) + 7.31 * vSeed);
+    float bead = smoothstep(.04, .27, cycle) * (1.0 - smoothstep(.44, .86, cycle));
+    bead *= smoothstep(.07, .27, vStream.y);
+    float base = .12 * edge + .19 * core;
+    float intensity = (base + core * mix(.31, .18, calm) * bead) * mix(1.0, .72, vStream.y);
+    gl_FragColor = vec4(mix(vec3(.30, .44, .49), vec3(.76, .87, .84), core), intensity);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
@@ -77,7 +78,7 @@ const dropVertex = /* glsl */`
     float angle = PI2 * dropSeed.x;
     vec2 axis = vec2(cos(angle), sin(angle));
     float age = fract(phase * (.98 + .84 * dropSeed.y) + dropSeed.z);
-    float size = mix(.003, .0076, dropSeed.y);
+    float size = mix(.004, .010, dropSeed.y);
     vec2 p;
     float y, stretch;
     if (dropSeed.w < .5) {
@@ -85,7 +86,7 @@ const dropVertex = /* glsl */`
       float t = fallTime(height - .014, speed) * age;
       y = -(speed * t + .5 * gravity * t * t);
       p = (.077 * dropSeed.y + t * (.18 + .55 * dropSeed.z)) * axis + vec2(.12, 0) * t;
-      stretch = 1.5 + 2.1 * age;
+      stretch = 1.8 + 2.5 * age;
     } else {
       float launch = .78 + 1.05 * dropSeed.y;
       float t = age * 2.0 * launch / gravity;
@@ -106,6 +107,7 @@ const dropVertex = /* glsl */`
 const dropFragment = /* glsl */`
   #include <common>
   #include <logdepthbuf_pars_fragment>
+  uniform float calm;
   varying vec2 vDrop;
   varying float vFade, vSpark;
 
@@ -114,7 +116,7 @@ const dropFragment = /* glsl */`
     float body = 1.0 - smoothstep(.22, 1.0, dot(vDrop, vDrop));
     float glint = exp(-7.0 * length(vDrop - vec2(-.21, .29)));
     vec3 pearl = mix(vec3(.25, .42, .48), vec3(.94, 1.03, .94), glint + .31 * vSpark);
-    gl_FragColor = vec4(pearl, vFade * body * (.36 + .42 * glint));
+    gl_FragColor = vec4(pearl, vFade * body * (.38 + mix(.49, .24, calm) * glint));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
@@ -181,8 +183,9 @@ export function createShowers(world: THREE.Scene) {
     group.visible = false;
     world.add(group);
     const phase = { value: 0 };
+    const calm = { value: 0 };
     const surface = (name: string, vertexShader: string, fragmentShader: string) => new THREE.ShaderMaterial({
-      name, vertexShader, fragmentShader, uniforms: { phase, height: { value: height } },
+      name, vertexShader, fragmentShader, uniforms: { phase, calm, height: { value: height } },
       side: THREE.DoubleSide, transparent: true, depthWrite: false, forceSinglePass: true,
     });
 
@@ -218,14 +221,15 @@ export function createShowers(world: THREE.Scene) {
     film.position.set(.047, .006 - height, 0);
     film.renderOrder = 4;
     group.add(film, stream, drops);
-    return { group, phase };
+    return { group, phase, calm };
   });
 
-  return (active: number, time: number) => {
+  return (active: number, time: number, reduced: boolean) => {
     for (const [i, fx] of effects.entries()) {
       fx.group.visible = i === active;
       if (!fx.group.visible) continue;
       fx.phase.value = time;
+      fx.calm.value = Number(reduced);
     }
   };
 }

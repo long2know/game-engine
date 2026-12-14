@@ -101,6 +101,18 @@ The final headed candidate passed the five original optical proofs, local mounts
 
 On the owner's request to publish, [the Container run](https://github.com/long2know/game-engine/actions/runs/49361893990) built `832f33b` and tested the image as UID 1654 at both mounts, including the named title entries. The public `:latest` and `:sha-832f33b633dcaf8ce3e658667ee7bb72bfa7af84` tags both resolved without login to `sha256:444d51465a90c42fe7af13ef9ebc21c07a4467a30bbded8410288fad319490cd` (.NET 11.0.1). Hosted smoke does not substitute for the local High-preset Docker review or owner sign-off.
 
+### 2026-12-14 — Visible shower flow and walk/run motion
+
+The owner reported that the showers looked frozen and the walk and sprint looked steady. In the published build, reduced motion stopped the shared bath animation clock. Two fixed-camera shower crops were pixel-identical under that setting even as the managed simulation advanced. Shower flow now follows live simulation time independently of ambient animation; reduced motion softens the turbulence and glints, while a locked proof still holds the exact frame. Larger droplets and moving highlights make the flow easier to see.
+
+Walk sway and the lowered sprint stride are stronger without changing input, eye-height rules, or movement speed. The game still respects the system preference by default; the pause menu now permits an explicit, persistent override without changing the OS setting. Headed Chrome confirmed about 5.4 cm of vertical walk motion and 9.1 cm while sprinting. Disabling Body movement held the camera steady at the same 4.05 m/s sprint speed. The live reduced-motion shower crop changed in 35,545 pixels, versus zero in the locked proof. All 16 trail marks and five original optical checks passed. The report and paired images are in `artifacts/review/heritage/2026-12-14T19-38-50-444Z-33dde9cd/`. This fix was held for the next image.
+
+### 2026-12-14 — Windows ANGLE startup compatibility
+
+The owner reported `X3067: 'vec3_ctor_int_int': ambiguous function call`, WebGL context loss, and a graphics warm-up error on the deployed image. The bath water used mixed float/integer arguments in two wall-normal constructors. ANGLE's Direct3D translator can give those different argument orders the same HLSL constructor name. The bath shader now uses explicit float components. Startup reports shader compilation failure or context loss directly instead of confusing either with a slow GPU fence.
+
+The corrected local production build passed the full headed heritage route, five W1 optical proofs, and deliberate shader-failure and context-loss checks on Linux. Matching bath stills were identical apart from four pixels changing by one color level. The route and startup results are in `artifacts/review/heritage/2026-12-14T21-29-09-222Z-62f5dae5/heritage.json`. This host cannot run Windows Direct3D 11; the GPU-specific retest remains separate from the local checks.
+
 ### Local review packets
 
 Each path is relative to `artifacts/review/` and contains `manifest.json`. The first component is the exact build ID (`B`); `P` identifies the independently reviewed packet. These generated artifacts are not tracked in Git.
