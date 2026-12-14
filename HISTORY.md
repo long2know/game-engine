@@ -113,6 +113,8 @@ The owner reported `X3067: 'vec3_ctor_int_int': ambiguous function call`, WebGL 
 
 The corrected local production build passed the full headed heritage route, five W1 optical proofs, and deliberate shader-failure and context-loss checks on Linux. Matching bath stills were identical apart from four pixels changing by one color level. The route and startup results are in `artifacts/review/heritage/2026-12-14T21-29-09-222Z-62f5dae5/heritage.json`. This host cannot run Windows Direct3D 11; the GPU-specific retest remains separate from the local checks.
 
+On the owner's request, [Container run 49397934237](https://github.com/long2know/game-engine/actions/runs/49397934237) published the shader, shower, and camera fixes from `8eb6e6f` after non-root smoke tests at both mounts. The public `:latest` and commit tags both resolved without login to `sha256:ebec015e9efb5693abd4c2f3ef33b6413fdfdb048eacf82bec1016880937428a`. This is not W1 sign-off.
+
 ### Local review packets
 
 Each path is relative to `artifacts/review/` and contains `manifest.json`. The first component is the exact build ID (`B`); `P` identifies the independently reviewed packet. These generated artifacts are not tracked in Git.
