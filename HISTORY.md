@@ -154,6 +154,8 @@ The gallery floor crop rose from 138.4 to 193.6 mean RGB levels as the doors ope
 
 Independent review checked the optical crops, both raw walks and a reverse trip through the frozen browser WASM, including a reversal at half travel, an attempted close while crossing and a jump at the south rail. Eight measured categories passed. Both `/game-engine/` and `/game-engine/lock-nine/` also passed the Low-preset browser smoke against the frozen host. No Docker daemon was available for the separate local, exact-image High review, so that gate remains **BLOCKED**. Publication through the non-root container workflow is authorized separately; it is not W1 art approval.
 
+[Container run 49416031048](https://github.com/long2know/game-engine/actions/runs/49416031048) published the combined lighting and canal gardens release from `099818d428b695306d701c6188e34952ee969f0b`. On the hosted runner the Linux AMD64 container ran as UID 1654 on port 8080. At both `/` and `/games/lock-nine/`, Chromium opened the gallery doors on the default entry and the baths doors on the named entry, reached outdoor ground and reset both doors. The public `ghcr.io/long2know/game-engine:latest` and `:sha-099818d428b695306d701c6188e34952ee969f0b` tags both resolved anonymously to `sha256:0869c0249b4cefdec72ba367729fa00cfc0d41eab82b751a6eed43b19ba11da3`. The image configuration matched the tested image ID and revision. Publishing did not recreate the owner's running service.
+
 ### Local review packets
 
 Each path is relative to `artifacts/review/` and contains `manifest.json`. The first component is the exact build ID (`B`); `P` identifies the independently reviewed packet. These generated artifacts are not tracked in Git.
