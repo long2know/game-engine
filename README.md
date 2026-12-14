@@ -80,7 +80,7 @@ The package `ghcr.io/long2know/game-engine` is public. No login or token is need
 ```sh
 docker pull ghcr.io/long2know/game-engine:latest
 docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/long2know/game-engine:latest
-# Open http://127.0.0.1:8080/ (or /lock-nine/ in builds with title routing).
+# Open http://127.0.0.1:8080/lock-nine/ (or the original /).
 ```
 
 For a subpath, the same image serves the game, assets, and health check underneath `BASE_URL`:
@@ -88,7 +88,7 @@ For a subpath, the same image serves the game, assets, and health check undernea
 ```sh
 docker run --rm -p 127.0.0.1:8081:8080 -e BASE_URL=/game-engine \
   ghcr.io/long2know/game-engine:latest
-# Open http://127.0.0.1:8081/game-engine/ (or /game-engine/lock-nine/ in builds with title routing).
+# Open http://127.0.0.1:8081/game-engine/lock-nine/ (or /game-engine/).
 # Health is /game-engine/healthz.
 ```
 
