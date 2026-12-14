@@ -2,9 +2,9 @@ import type { ActivityBody } from './scene';
 
 const kinds: ActivityBody['kind'][] = ['drone', 'roller', 'probe', 'marker'];
 export const poseFields = {
-  crouched: 23, grounded: 24, previousEye: 25, eye: 26, previousFill: 27, fill: 28, scanTarget: 29,
+  crouched: 23, grounded: 24, previousEye: 25, eye: 26, previousFill: 27, fill: 28, scanTarget: 29, sprinting: 30,
 } as const;
-const header = 30;
+const header = 31;
 const stride = 15;
 
 export function readActivity(frame: readonly number[]) {

@@ -62,7 +62,7 @@ public sealed record Replay(int Version, string Zone, string Start, double[][] I
             || replay.Inputs.Any(run => run is not { Length: 6 } || run.Any(n => !double.IsFinite(n))
                 || run[0] != Math.Truncate(run[0]) || run[0] < 1 || run[0] > 216000
                 || Math.Abs(run[1]) > 1 || Math.Abs(run[2]) > 1 || run[5] != Math.Truncate(run[5])
-                || run[5] < 0 || run[5] > (int)(Buttons.Use | Buttons.Light | Buttons.Survey | Buttons.Jump | Buttons.Crouch))
+                || run[5] < 0 || run[5] > (int)(Buttons.Use | Buttons.Light | Buttons.Survey | Buttons.Jump | Buttons.Crouch | Buttons.Sprint))
             || replay.Inputs.Sum(run => run[0]) > 216000)
             throw new InvalidDataException("Invalid Lock Nine input replay.");
         scene.FindPose(replay.Start);

@@ -94,7 +94,17 @@ function louverMask(scene: SceneFile, opening: THREE.Vector3, u: THREE.Vector3, 
   return mask;
 }
 
-export function addSunHaze(ctx: RenderContext, aperture: Aperture) {
+interface BeamOptions {
+  name: string;
+  reach: number;
+  lowEdge: number;
+  humidity: number;
+  samples: number;
+  mask: (opening: THREE.Vector3, u: THREE.Vector3, v: THREE.Vector3, width: number, height: number,
+    toSun: THREE.Vector3) => THREE.Texture;
+}
+
+export function addDaylightBeam(ctx: RenderContext, aperture: Aperture, options: BeamOptions) {
   const opening = new THREE.Vector3(...aperture.at);
   const u = new THREE.Vector3(...aperture.halfU), v = new THREE.Vector3(...aperture.halfV);
   const width = 2 * u.length(), height = 2 * v.length();
@@ -106,7 +116,7 @@ export function addSunHaze(ctx: RenderContext, aperture: Aperture) {
   const facing = normal.dot(toSun);
   if (facing <= .08) return;
 
-  const reach = 6.55, lowEdge = Math.max(ctx.scene.basin.level + .28, .24);
+  const { reach, lowEdge, samples: count } = options;
   const bounds = new THREE.Box3(), corner = new THREE.Vector3();
   for (const x of [-.5, .5]) for (const y of [-.5, .5]) {
     corner.copy(opening).addScaledVector(u, x * width).addScaledVector(v, y * height);
@@ -117,7 +127,6 @@ export function addSunHaze(ctx: RenderContext, aperture: Aperture) {
   if (bounds.isEmpty()) return;
 
   // Far-to-near slices let ordinary depth testing stop the volume at room geometry.
-  const count = ctx.renderer.getPixelRatio() >= 1 ? 24 : 16;
   const geometry = new THREE.InstancedBufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
   geometry.setAttribute('slice', new THREE.InstancedBufferAttribute(Float32Array.from({ length: count },
@@ -126,7 +135,7 @@ export function addSunHaze(ctx: RenderContext, aperture: Aperture) {
   geometry.boundingBox = bounds;
   geometry.boundingSphere = bounds.getBoundingSphere(new THREE.Sphere());
   const uniforms = {
-    louver: { value: louverMask(ctx.scene, opening, u, v, width, height, toSun) },
+    louver: { value: options.mask(opening, u, v, width, height, toSun) },
     opening: { value: opening }, normalToOpening: { value: normal }, axisU: { value: u }, axisV: { value: v },
     inverseSize: { value: new THREE.Vector2(1 / width, 1 / height) },
     toSun: { value: toSun },
@@ -136,7 +145,7 @@ export function addSunHaze(ctx: RenderContext, aperture: Aperture) {
     volumeCenter: { value: bounds.getCenter(new THREE.Vector3()) },
     volumeHalf: { value: bounds.getSize(new THREE.Vector3()).multiplyScalar(.5) },
     nearClip: { value: .04 }, sliceCount: { value: count },
-    humidity: { value: idleHumidity }, time: { value: 0 },
+    humidity: { value: options.humidity }, time: { value: 0 },
   };
   const haze = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
     name: 'Atmosphere / sunlit humidity',
@@ -146,7 +155,7 @@ export function addSunHaze(ctx: RenderContext, aperture: Aperture) {
     vertexShader: sliceVertex,
     fragmentShader: sliceFragment,
   }));
-  haze.name = 'Atmosphere / louver haze volume';
+  haze.name = options.name;
   haze.renderOrder = 8;
   haze.onBeforeRender = (renderer, _scene, camera) => {
     // The local medium belongs to the eye path, not the planar reflection texture.
@@ -155,8 +164,18 @@ export function addSunHaze(ctx: RenderContext, aperture: Aperture) {
   };
   ctx.world.add(haze);
 
-  return (time: number, pumpOn: boolean, fill: number) => {
+  return (time: number, humidity = options.humidity) => {
     uniforms.time.value = time;
-    uniforms.humidity.value = idleHumidity * (1 + (pumpOn ? .09 : 0) + .13 * THREE.MathUtils.clamp(fill, 0, 1));
+    uniforms.humidity.value = humidity;
   };
+}
+
+export function addSunHaze(ctx: RenderContext, aperture: Aperture) {
+  const beam = addDaylightBeam(ctx, aperture, {
+    name: 'Atmosphere / louver haze volume', reach: 6.55, lowEdge: Math.max(ctx.scene.basin.level + .28, .24),
+    humidity: idleHumidity, samples: ctx.renderer.getPixelRatio() >= 1 ? 24 : 16,
+    mask: (opening, u, v, width, height, sun) => louverMask(ctx.scene, opening, u, v, width, height, sun),
+  });
+  return beam && ((time: number, pumpOn: boolean, fill: number) =>
+    beam(time, idleHumidity * (1 + (pumpOn ? .09 : 0) + .13 * THREE.MathUtils.clamp(fill, 0, 1))));
 }

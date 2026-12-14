@@ -100,7 +100,7 @@ export class DressingBatch {
     this.add(material, new THREE.PlaneGeometry(...size), at, new THREE.Quaternion().setFromAxisAngle(up, yaw));
   }
 
-  finish(world: THREE.Scene, name: string) {
+  finish(world: THREE.Object3D, name: string) {
     const chunk = new THREE.Group();
     chunk.name = name;
     for (const [material, parts] of this.parts) {

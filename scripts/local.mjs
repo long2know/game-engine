@@ -44,17 +44,27 @@ function start(program, args, options = {}) {
 }
 
 async function prepare() {
-  await Promise.all(['Browser', 'Host'].map(name =>
-    start('dotnet', ['build', `${project(name)}/${name}.csproj`, '--nologo'])));
-  if (stopping) return;
-  const framework = join(project('Browser'), 'bin/Debug/net11.0/wwwroot/_framework');
-  await stat(join(framework, 'dotnet.js'));
   await mkdir(staged, { recursive: true });
-  const stagedFramework = join(staged, '_framework');
-  const fresh = await mkdtemp(join(staged, '.framework-'));
-  await cp(framework, fresh, { recursive: true });
-  await rm(stagedFramework, { recursive: true, force: true });
-  await rename(fresh, stagedFramework);
+  const fresh = await mkdtemp(join(dirname(staged), '.browser-'));
+  try {
+    // The .NET build folder can contain only the bootstrapper; publish materializes its fingerprinted assets.
+    const jobs = await Promise.allSettled([
+      start('dotnet', ['build', `${project('Host')}/Host.csproj`, '--nologo']),
+      start('dotnet', ['publish', `${project('Browser')}/Browser.csproj`, '-c', 'Debug', '-o', fresh, '--nologo']),
+    ]);
+    const failure = jobs.find(job => job.status === 'rejected');
+    if (failure) throw failure.reason;
+    if (stopping) return;
+    const framework = join(fresh, 'wwwroot/_framework');
+    await stat(join(framework, 'dotnet.js'));
+    if (!(await readdir(framework)).some(file => file.endsWith('.wasm')))
+      throw new Error('Debug publish did not contain WebAssembly assets.');
+    const stagedFramework = join(staged, '_framework');
+    await rm(stagedFramework, { recursive: true, force: true });
+    await rename(framework, stagedFramework);
+  } finally {
+    await rm(fresh, { recursive: true, force: true });
+  }
 }
 
 async function waitForDev() {

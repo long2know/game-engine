@@ -62,7 +62,7 @@ function bolts(batch: DressingBatch, metal: THREE.Material, at: Vec3, axis: Vec3
   }
 }
 
-function dial() {
+export function pressureDial(emissive = 0x3a3225) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 192;
   const ink = canvas.getContext('2d')!;
@@ -94,7 +94,7 @@ function dial() {
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   return new THREE.MeshStandardMaterial({ name: 'Pressure dial', map, color: 0xf3ecd1, roughness: .48,
-    emissiveMap: map, emissive: 0x3a3225 });
+    emissiveMap: map, emissive });
 }
 
 export function dressPump(ctx: RenderContext, { enamel, iron, steel, brass, gasket }: ShopFinishes) {
@@ -163,7 +163,7 @@ export function dressPump(ctx: RenderContext, { enamel, iron, steel, brass, gask
   pump.cylinder(iron, [-.34, 2.079, -3.868], .134, .096, front, 32);
   pump.turned(brass, [-.34, 2.079, -3.81], front, [[.103, -.014], [.132, -.013], [.135, .001],
     [.13, .015], [.111, .020], [.105, .011]]);
-  pump.add(dial(), new THREE.CircleGeometry(.107, 40), [-.34, 2.079, -3.796]);
+  pump.add(pressureDial(), new THREE.CircleGeometry(.107, 40), [-.34, 2.079, -3.796]);
 
   pump.box(steel, [.445, .680, -2.319], [.94, .36, .039], .013);
   pump.box(iron, [.445, .683, -2.287], [.72, .236, .036], .017);

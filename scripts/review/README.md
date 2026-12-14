@@ -60,6 +60,22 @@ checkpoint, release, and replay commands without repeating `--cdp`.
 It must still report target Chrome and actual NVIDIA WebGL2. Headless hardware
 diagnostics (`--headless`) do not substitute for inspecting the raw walk.
 
+## Connected heritage trail
+
+Serve the same frozen build with `BASE_URL=/game-engine`, and pass its title
+entry to the supplemental review:
+
+```sh
+npm run review:heritage -- http://127.0.0.1:5080/game-engine/lock-nine/
+```
+
+This checks live keyboard sprint and the persistent Body movement setting,
+then drives the managed replay through the gallery, into and out of the
+teaching pool, past both sensor showers, and back to the Pump Works. It also
+checks that a window is not a way out of the bath hall. The route trace and
+locked stills are in `artifacts/review/heritage/<run>/`. Its frame timings
+measure the enlarged route; they do not replace the original W1 timing gate.
+
 ## Container, independent findings and verification
 
 If a local Docker daemon is unavailable, the packet retains `UNMEASURED`

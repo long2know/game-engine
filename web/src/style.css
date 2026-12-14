@@ -10,6 +10,7 @@
 body { margin: 0; }
 main, #view { width: 100%; height: 100dvh; }
 #view { display: block; outline: none; }
+#view[data-loading] { visibility: hidden; }
 #view:focus-visible { outline: 1px solid #e8be80; outline-offset: -2px; }
 #status {
   position: absolute;

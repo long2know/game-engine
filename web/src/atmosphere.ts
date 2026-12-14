@@ -86,7 +86,7 @@ export function createAtmosphere(ctx: RenderContext): {
     weatherSeed: { value: new THREE.Vector2((seed & 255) * .37, ((seed >>> 8) & 255) * .21) },
     time: { value: 0 },
   };
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(36, 24, 12), new THREE.ShaderMaterial({
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(90, 32, 16), new THREE.ShaderMaterial({
     name: 'Atmosphere / two cloud decks',
     side: THREE.BackSide,
     depthWrite: false,

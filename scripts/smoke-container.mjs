@@ -80,8 +80,9 @@ async function checkGameplay(page) {
   return { end, survey };
 }
 
-export async function smokeBrowser(browser, address) {
+export async function smokeBrowser(browser, address, { gameplay = true } = {}) {
   const base = loopback(address);
+  assert.ok(base.pathname.endsWith('/'), 'Expected an entry URL with a trailing slash');
   const online = new URL('?review=1&preset=Low', base);
   if (base.pathname !== '/') {
     const noSlash = new URL(online);
@@ -89,6 +90,13 @@ export async function smokeBrowser(browser, address) {
     const response = await fetch(noSlash, { redirect: 'manual', signal: AbortSignal.timeout(3000) });
     assert.equal(response.status, 302, 'Mount without trailing slash must redirect');
     assert.equal(new URL(response.headers.get('location'), noSlash).href, online.href);
+  }
+  for (const path of ['__missing_title__/', 'api/session', '_framework/__missing__.wasm']) {
+    const url = new URL(path, base);
+    const response = await fetch(url, {
+      headers: { accept: 'text/html' }, redirect: 'manual', signal: AbortSignal.timeout(3000),
+    });
+    assert.equal(response.status, 404, `${url} must not fall back to the title`);
   }
 
   const context = await browser.newContext({ viewport: { width: 640, height: 360 }, reducedMotion: 'reduce' });
@@ -112,7 +120,9 @@ export async function smokeBrowser(browser, address) {
       if (new URL(response.url()).pathname.endsWith('.wasm')) wasm.set(response.url(), response.headers()['content-type']);
     });
 
-    await page.goto(online.href, { timeout: 45_000 });
+    const navigation = await page.goto(online.href, { timeout: 45_000 });
+    assert.equal(navigation?.status(), 200, online.href);
+    assert.equal(page.url(), online.href);
     try {
       await page.waitForFunction(() => window.lockNine?.presented && window.lockNine.bakeReady, null, { timeout: 45_000 });
     } catch (error) {
@@ -122,10 +132,13 @@ export async function smokeBrowser(browser, address) {
     assert.ok(wasm.size > 0, 'No WebAssembly response during browser boot');
     for (const [url, type] of wasm) assert.equal(type, 'application/wasm', url);
 
-    const { end, survey } = await checkGameplay(page);
+    const replay = gameplay ? await checkGameplay(page) : null;
     assert.deepEqual(errors, [], 'Browser requests or runtime errors during the smoke route');
-    console.log(`PASS ${base.pathname}: ${wasm.size} WASM resources, relay tick ${end.relayTick}, collision, pause and reset.`);
-    if (survey) console.log(`PASS ${base.pathname}: survey contact at tick ${survey.contactTick}.`);
+    console.log(`PASS ${base.pathname}: ${wasm.size} WASM resources, dressed scene and loaded bake.`);
+    if (replay) {
+      console.log(`PASS ${base.pathname}: relay tick ${replay.end.relayTick}, collision, pause and reset.`);
+      if (replay.survey) console.log(`PASS ${base.pathname}: survey contact at tick ${replay.survey.contactTick}.`);
+    }
   } finally {
     await context.close();
   }
@@ -140,6 +153,7 @@ async function main(reference) {
     for (const mount of Object.values(mounts)) {
       await useContainer(image, 0, mount, abort.signal, async ({ address, uid }) => {
         await smokeBrowser(browser, address);
+        await smokeBrowser(browser, new URL('lock-nine/', address), { gameplay: false });
         console.log(`Container ${mount} ran on port 8080 as UID ${uid}.`);
       });
     }

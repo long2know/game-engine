@@ -1,12 +1,18 @@
 import * as THREE from 'three';
-import release from '../release.json';
+import release from '../../../release.json';
 import {
   type ActivityBody, type GameState, type Pose, type Preset, type RenderContext, type ReplayFile,
   type ReviewApi, type SceneFile, type SceneMesh, type Diagnostics, type Stage, normalDiagnostics,
-} from './scene';
-import { poseFields, readActivity } from './world-snapshot';
-import { createPumpAmbience } from './pump-ambience';
-import './style.css';
+} from '../../scene';
+import { poseFields, readActivity } from '../../world-snapshot';
+import { bindMotionSettings, createBodyMotion } from '../../body-motion';
+import { createPumpAmbience } from '../../pump-ambience';
+import { createWebGL, fitViewport, startManaged, warmViewports } from '../../engine/browser-host';
+import { titleAssetBase } from '../../hosting/title-entry';
+import { addHeritage, composeWalk } from './heritage';
+import { heritageRoomAt } from './heritage-layout';
+import { createHeritageWater } from './heritage-water';
+import '../../style.css';
 
 interface Bridge {
   Load(scene: string): void;
@@ -17,14 +23,6 @@ interface Bridge {
   InputLog(): string;
 }
 
-type RuntimeModule = {
-  dotnet: {
-    create(): Promise<{
-      getAssemblyExports(assembly: string): Promise<{ BrowserBridge: Bridge }>;
-      runMain(assembly: string, args: string[]): Promise<number>;
-    }>;
-  };
-};
 type Optics = {
   installLighting(): void;
   readonly level: number;
@@ -42,8 +40,8 @@ declare global {
   interface Window { lockNine?: ReviewApi }
 }
 
-const opticsModules = import.meta.glob<OpticsModule>('./optics.ts');
-const dressModules = import.meta.glob<DressModule>('./dressing.ts');
+const opticsModules = import.meta.glob<OpticsModule>('../../optics.ts');
+const dressModules = import.meta.glob<DressModule>('../../dressing.ts');
 const byId = <T extends HTMLElement>(id: string) => {
   const el = document.getElementById(id);
   if (!el) throw new Error(`Missing #${id}.`);
@@ -52,10 +50,18 @@ const byId = <T extends HTMLElement>(id: string) => {
 const status = byId('status');
 const params = new URLSearchParams(location.search);
 const review = params.get('review') === '1';
-const baseUrl = new URL('./', location.href);
+const baseUrl = titleAssetBase();
 const exposure = 0.96;
-const buttons = { use: 1, light: 2, survey: 4, jump: 8, crouch: 16 };
+const buttons = { use: 1, light: 2, survey: 4, jump: 8, crouch: 16, sprint: 32 };
+const tickRate = 60;
 const mix = THREE.MathUtils.lerp;
+const areas = {
+  works: { name: 'CANAL WORKS / 09', guide: '' },
+  gallery: { name: 'THE WATER GALLERY', guide: 'Cypress Baths ahead. Turn back for the Pump Works.' },
+  baths: { name: 'CYPRESS BATHS', guide: 'Shallow teaching pool · Steps at the gallery end.' },
+  wash: { name: 'THE WASH COURT', guide: 'Step into a stall to start its rinse shower.' },
+  link: { name: 'THE WEST PASSAGE', guide: 'Wash Court and Cypress Baths.' },
+} as const;
 
 function getStage(): Stage {
   const stage = import.meta.env.DEV && review ? params.get('stage') ?? release.stage : release.stage;
@@ -142,27 +148,18 @@ async function start() {
   const preset: Preset = params.get('preset') === 'Low' ? 'Low' : 'High';
   if (review) document.body.dataset.review = '';
   const canvas = byId<HTMLCanvasElement>('view');
-  const context = canvas.getContext('webgl2', { alpha: false, antialias: preset === 'High' });
-  if (!context) throw new Error('WebGL2 is required.');
-  const renderer = new THREE.WebGLRenderer({ canvas, context });
-  renderer.setPixelRatio(preset === 'High' ? 1 : .72);
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
-  renderer.shadowMap.autoUpdate = false;
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = exposure;
+  const renderer = createWebGL(canvas, preset === 'High', preset === 'High' ? 1 : .72, exposure);
+  canvas.addEventListener('webglcontextlost', event => {
+    event.preventDefault();
+    showError(new Error('WebGL context lost. Reload to restart the shift.'));
+  });
 
   const sceneResponse = await fetch(new URL('scene/w1.json', baseUrl));
   if (!sceneResponse.ok) throw new Error(`Scene request failed: HTTP ${sceneResponse.status}`);
-  const sceneText = await sceneResponse.text();
-  const scene: SceneFile = JSON.parse(sceneText);
-  const bootUrl = new URL('_framework/dotnet.js', baseUrl);
-  const { dotnet }: RuntimeModule = await import(/* @vite-ignore */ bootUrl.href);
-  const runtime = await dotnet.create();
-  const { BrowserBridge: bridge } = await runtime.getAssemblyExports('Browser.dll');
-  await runtime.runMain('Browser.dll', []);
-  bridge.Load(sceneText);
+  const scene: SceneFile = await sceneResponse.json();
+  const { walk, parts } = composeWalk(scene, !review && stage === 'dressed');
+  const { BrowserBridge: bridge } = await startManaged<{ BrowserBridge: Bridge }>(baseUrl, 'Browser.dll');
+  bridge.Load(JSON.stringify(walk));
 
   const world = new THREE.Scene();
   world.background = new THREE.Color(stage === 'graybox' ? '#b1bac1' : '#c8c0ab');
@@ -196,19 +193,19 @@ async function start() {
   let optics: Optics | null = null;
   let activity: ActivityRenderer | null = null;
   let atmosphere: Atmosphere | null = null;
-  let instrument: ReturnType<typeof import('./survey-instrument').createSurveyInstrument> | null = null;
+  let instrument: ReturnType<typeof import('../../survey-instrument').createSurveyInstrument> | null = null;
   if (stage === 'graybox') {
     giveBasinDepth(renderContext);
   } else {
-    const loadOptics = opticsModules['./optics.ts'];
+    const loadOptics = opticsModules['../../optics.ts'];
     if (!loadOptics) throw new Error('The optics checkpoint has not been built.');
     optics = await (await loadOptics()).createOptics(renderContext);
     if (stage === 'dressed') {
-      const loadDressing = dressModules['./dressing.ts'];
+      const loadDressing = dressModules['../../dressing.ts'];
       if (!loadDressing) throw new Error('The dressed checkpoint has not been built.');
       const [dressing, vista, visualActors, tool, weather, details] = await Promise.all([
-        loadDressing(), import('./canal-vista'), scene.activity ? import('./activity-render') : null,
-        scene.activity ? import('./survey-instrument') : null, import('./atmosphere'), import('./maintenance-detail'),
+        loadDressing(), import('../../canal-vista'), scene.activity ? import('../../activity-render') : null,
+        scene.activity ? import('../../survey-instrument') : null, import('../../atmosphere'), import('../../maintenance-detail'),
       ]);
       await dressing.dressRoom(renderContext);
       vista.addCanalVista(renderContext);
@@ -219,24 +216,41 @@ async function start() {
     }
     optics.installLighting();
   }
+  const heritage = addHeritage(renderContext, parts, stage);
+  const heritageWater = stage === 'dressed' ? createHeritageWater(renderContext, camera) : null;
   renderer.shadowMap.needsUpdate = true;
 
   const inspectionLight = activity ? new THREE.SpotLight('#e0eee6', 0, 4.1, .44, .7, 2) : null;
   if (inspectionLight) world.add(inspectionLight, inspectionLight.target);
+  fitViewport(canvas, renderer, camera);
+  if (heritageWater) {
+    const galleryViews = ['gallery-entry', 'baths-entry', 'baths-reverse', 'wash-stall'].map(id => {
+      const pose = walk.poses.find(p => p.id === id);
+      if (!pose) throw new Error(`Missing heritage view '${id}'.`);
+      return () => {
+        camera.position.set(...pose.eye);
+        camera.rotation.set(pose.pitch, -pose.yaw, 0);
+        heritageWater.update(0, pose.eye[0], pose.eye[2], normalDiagnostics, false);
+      };
+    });
+    status.textContent = 'Preparing Lock Nine lighting…';
+    await warmViewports(renderer, world, camera, galleryViews);
+  }
   const keys = new Set<string>();
   const pauseMenu = byId('pause');
-  const motionButton = byId<HTMLButtonElement>('motion');
+  const resumeButton = byId<HTMLButtonElement>('resume');
+  const motion = bindMotionSettings(byId<HTMLButtonElement>('motion'));
+  const bodyMotion = createBodyMotion();
   const objective = byId('objective');
+  const station = byId('station-label');
   const pumpStatus = byId('pump-status');
   const sound = byId<HTMLButtonElement>('sound');
   const ambience = review || !scene.hydraulics ? null : createPumpAmbience();
   sound.hidden = !ambience;
   const action = byId('action');
   const controls = byId('controls');
-  const controlKeys = `WASD walk · Space jump · C crouch · E relay · ${activity ? 'Q cast · ' : ''}F light · Esc pause`;
+  const controlKeys = `WASD walk · Hold Left Shift to sprint forward · Space jump · C crouch · E relay · ${activity ? 'Q cast · ' : ''}F light · Esc pause`;
   controls.textContent = `Click to look · ${controlKeys}`;
-  const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
-  let reduced = motionPreference.matches || localStorage.getItem('lock-nine:motion') === 'reduced';
   let inspectionPose: Pose | null = null;
   let d: Diagnostics = { ...normalDiagnostics };
   let yawDelta = 0;
@@ -249,11 +263,11 @@ async function start() {
   let previousPump = false;
   let previousCanUse = false;
   let previousContacts = 0;
+  let previousArea: keyof typeof areas | null = null;
   let previousLaunches = 0;
   let lastCast = -Infinity;
   let displayedFill = -1;
   let actors = readActivity(state);
-  let sway = 0;
   let previousRailLift = d.railLift;
 
   function snapshot(): GameState {
@@ -263,7 +277,7 @@ async function start() {
       launches: state[19], contacts: state[20], contactTick: state[21],
       surveyScan: state[22], scanTarget: state[poseFields.scanTarget],
       crouched: state[poseFields.crouched] === 1, grounded: state[poseFields.grounded] === 1,
-      eyeHeight: state[poseFields.eye], fill: state[poseFields.fill],
+      eyeHeight: state[poseFields.eye], fill: state[poseFields.fill], sprinting: state[poseFields.sprinting] === 1,
     };
   }
 
@@ -271,6 +285,7 @@ async function start() {
     keys.clear();
     yawDelta = pitchDelta = queued = 0;
     lastTime = null;
+    bodyMotion.reset();
   }
 
   function pause(paused: boolean) {
@@ -279,6 +294,8 @@ async function start() {
     actors = readActivity(state);
     pauseMenu.hidden = !paused;
     clearInput();
+    if (paused && !review && document.hasFocus()) resumeButton.focus({ preventScroll: true });
+    else if (!paused && pauseMenu.contains(document.activeElement)) canvas.focus({ preventScroll: true });
   }
 
   function reset() {
@@ -287,16 +304,9 @@ async function start() {
     inspectionPose = null;
     state = bridge.Frame(0, 0, 0, 0, 0, 0);
     actors = readActivity(state);
+    if (pauseMenu.contains(document.activeElement)) canvas.focus({ preventScroll: true });
     pauseMenu.hidden = true;
-    sway = 0;
     clearInput();
-  }
-
-  function updateMotionButton() { motionButton.setAttribute('aria-pressed', String(reduced)); }
-  function toggleMotion() {
-    reduced = !reduced;
-    localStorage.setItem('lock-nine:motion', reduced ? 'reduced' : 'full');
-    updateMotionButton();
   }
 
   function requestLook() {
@@ -328,31 +338,34 @@ async function start() {
   }
   function launchProbe() { if (activity && !activeReplay && !state[12] && !inspectionPose) queued |= buttons.survey; }
 
-  const handled = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyR', 'KeyF', 'KeyG', 'KeyM', 'KeyQ', 'KeyC', 'Space',
-    'Escape', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+  const shortcuts = new Set(['Escape', 'KeyR', 'KeyM', 'KeyG']);
+  const handled = new Set([...shortcuts, 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyF', 'KeyQ', 'KeyC', 'Space',
+    'ShiftLeft', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
   window.addEventListener('keydown', event => {
-    if (!handled.has(event.code) || event.altKey || event.ctrlKey || event.metaKey) return;
-    if (event.code === 'Space' && event.target instanceof HTMLButtonElement) return;
+    const { code, target } = event;
+    if (event.defaultPrevented || !handled.has(code) || event.altKey || event.ctrlKey || event.metaKey || activeReplay) return;
+    if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, select, textarea, a[href]'))) return;
+    if (!shortcuts.has(code) && (state[12] || inspectionPose || (target instanceof HTMLElement && target.closest('button')))) return;
     event.preventDefault();
-    if (activeReplay) return;
-    keys.add(event.code);
     if (event.repeat) return;
-    if (event.code === 'Escape') {
-      if (document.pointerLockElement === canvas) document.exitPointerLock();
-      else pause(!snapshot().paused);
+    switch (code) {
+      case 'Escape':
+        if (document.pointerLockElement === canvas) document.exitPointerLock();
+        else pause(!state[12]);
+        return;
+      case 'KeyR': reset(); return;
+      case 'KeyM': motion.toggleReduced(); return;
+      case 'KeyG': d = { ...d, gi: !d.gi }; return;
     }
-    if (event.code === 'KeyR') reset();
-    if (event.code === 'KeyM') toggleMotion();
-    if (event.code === 'KeyG') d = { ...d, gi: !d.gi };
-    if (snapshot().paused) return;
-    if (event.code === 'KeyE') useRelay();
-    if (event.code === 'KeyF') queued |= buttons.light;
-    if (event.code === 'KeyQ') launchProbe();
-    if (event.code === 'Space') queued |= buttons.jump;
+    if (code === 'KeyE') useRelay();
+    else if (code === 'KeyF') queued |= buttons.light;
+    else if (code === 'KeyQ') launchProbe();
+    else if (code === 'Space') queued |= buttons.jump;
+    else keys.add(code);
   });
   window.addEventListener('keyup', event => { keys.delete(event.code); });
   window.addEventListener('mousemove', event => {
-    if (document.pointerLockElement !== canvas || snapshot().paused) return;
+    if (document.pointerLockElement !== canvas || state[12] || inspectionPose || activeReplay) return;
     yawDelta += event.movementX * .0019;
     pitchDelta -= event.movementY * .0019;
   });
@@ -363,32 +376,26 @@ async function start() {
     locked = next;
   });
   document.addEventListener('visibilitychange', () => {
-    clearInput();
     if (document.hidden && !activeReplay) pause(true);
+    else clearInput();
+  });
+  window.addEventListener('blur', () => {
+    if (activeReplay) clearInput();
+    else pause(true);
   });
   canvas.addEventListener('click', () => {
     if (state[12]) return;
     if (locked) launchProbe();
     else requestLook();
   });
-  byId('resume').addEventListener('click', () => { pause(false); requestLook(); });
+  resumeButton.addEventListener('click', () => { pause(false); requestLook(); });
   byId('reset').addEventListener('click', reset);
-  motionButton.addEventListener('click', toggleMotion);
   sound.addEventListener('click', () => {
     if (!ambience) return;
     ambience.unlock();
     ambience.toggle();
     updateSoundButton();
   });
-  updateMotionButton();
-
-  function resize() {
-    renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
-    camera.aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
-    camera.updateProjectionMatrix();
-  }
-  window.addEventListener('resize', resize);
-  resize();
 
   if (review) window.lockNine = {
     stage, preset, scene, exposure,
@@ -396,8 +403,10 @@ async function start() {
     get presented() { return presented; },
     snapshot, pause, reset,
     setPose(id) {
-      inspectionPose = id === null ? null : scene.poses.find(p => p.id === id) ?? null;
-      if (id !== null && !inspectionPose) throw new Error(`Unknown pose: ${id}`);
+      const pose = id === null ? null : walk.poses.find(p => p.id === id) ?? null;
+      if (id !== null && !pose) throw new Error(`Unknown pose: ${id}`);
+      inspectionPose = pose;
+      clearInput();
     },
     async setDiagnostics(values) { d = { ...d, ...values }; },
     playReplay(file) {
@@ -411,6 +420,7 @@ async function start() {
     inputLog: () => JSON.parse(bridge.InputLog()),
     activity: () => actors.current,
     water: () => optics && { level: optics.level, inlet: optics.inletFlow },
+    heritage: () => ({ area: heritageRoomAt(state[6], state[8]), shower: heritageWater?.showerAt(state[6], state[8]) ?? -1 }),
   };
 
   const front = new THREE.Vector3();
@@ -418,27 +428,31 @@ async function start() {
     const dt = lastTime === null ? 0 : (now - lastTime) * .001;
     lastTime = now;
     const axis = (plus: string, minus: string) => Number(keys.has(plus)) - Number(keys.has(minus));
-    const x = activeReplay ? 0 : axis('KeyD', 'KeyA');
-    const z = activeReplay ? 0 : axis('KeyW', 'KeyS');
-    state = bridge.Frame(dt, x, z, yawDelta + axis('ArrowRight', 'ArrowLeft') * dt * 1.25,
-      pitchDelta + axis('ArrowUp', 'ArrowDown') * dt * 1.1, queued | (keys.has('KeyC') ? buttons.crouch : 0));
+    const liveInput = !activeReplay && !inspectionPose && !state[12];
+    const held = (keys.has('KeyC') ? buttons.crouch : 0) | (keys.has('ShiftLeft') ? buttons.sprint : 0);
+    state = liveInput
+      ? bridge.Frame(dt, axis('KeyD', 'KeyA'), axis('KeyW', 'KeyS'), yawDelta + axis('ArrowRight', 'ArrowLeft') * dt * 1.25,
+        pitchDelta + axis('ArrowUp', 'ArrowDown') * dt * 1.1, queued | held)
+      : bridge.Frame(dt, 0, 0, 0, 0, 0);
     yawDelta = pitchDelta = queued = 0;
     const alpha = state[11];
     actors = readActivity(state);
     const crouched = state[poseFields.crouched] !== 0;
-    const walking = Math.hypot(state[6] - state[1], state[8] - state[3]) > .003 && state[12] === 0 &&
-      state[poseFields.grounded] !== 0;
-    sway = mix(sway, walking ? 1 : 0, Math.min(1, dt * 10));
-    const seconds = (state[0] + alpha) / 60;
-    const bob = reduced || review ? 0 : Math.sin(seconds * 10.5) * (crouched ? .009 : .021) * sway;
+    const reduced = motion.reduced;
+    const gait = reduced || !motion.body || review || inspectionPose || state[12] || state[18] ? 'off' :
+      !state[poseFields.grounded] ? 'air' : crouched ? 'crouch' : state[poseFields.sprinting] ? 'run' : 'walk';
+    const speed = Math.hypot(state[6] - state[1], state[8] - state[3]) * tickRate;
+    const body = bodyMotion.update(dt, speed, gait);
+    const seconds = (state[0] + alpha) / tickRate;
     if (inspectionPose) {
       camera.position.set(...inspectionPose.eye);
       camera.rotation.set(inspectionPose.pitch, -inspectionPose.yaw, 0);
     } else {
       const eye = mix(state[poseFields.previousEye], state[poseFields.eye], alpha);
-      camera.position.set(mix(state[1], state[6], alpha), mix(state[2], state[7], alpha) + eye + bob,
-        mix(state[3], state[8], alpha));
-      camera.rotation.set(mix(state[5], state[10], alpha), -mix(state[4], state[9], alpha), 0);
+      const yaw = mix(state[4], state[9], alpha);
+      camera.position.set(mix(state[1], state[6], alpha) + Math.cos(yaw) * body.sway,
+        mix(state[2], state[7], alpha) + eye + body.rise, mix(state[3], state[8], alpha) + Math.sin(yaw) * body.sway);
+      camera.rotation.set(mix(state[5], state[10], alpha), -yaw, body.roll);
     }
     camera.updateMatrixWorld();
     flashlight.visible = state[17] === 1;
@@ -449,6 +463,11 @@ async function start() {
     }
     const pumpOn = state[14] === 1;
     const contacts = state[20];
+    const area = heritageRoomAt(state[6], state[8]);
+    if (area !== previousArea) {
+      station.textContent = areas[area].name;
+      pumpStatus.hidden = area !== 'works';
+    }
     const fill = mix(state[poseFields.previousFill], state[poseFields.fill], alpha);
     ambience?.update(pumpOn && !state[12], fill);
     const fillPercent = pumpOn ? Math.round(fill * 100) : -1;
@@ -461,10 +480,12 @@ async function start() {
       relaySwitch!.material.emissive.set(pumpOn ? '#48a02b' : '#000000');
       relaySwitch!.material.emissiveIntensity = .75;
     }
-    if (pumpOn !== previousPump || contacts !== previousContacts) {
-      objective.textContent = !pumpOn ? 'Find the pump relay.' : !activity ? 'Relay restored. Check the inspection basin.' :
-        contacts ? `Survey confirmed · ${contacts} ${contacts === 1 ? 'contact' : 'contacts'} recorded.` :
-          'Survey online. Aim at a calibration float and press Q.';
+    if (area !== previousArea || pumpOn !== previousPump || contacts !== previousContacts) {
+      objective.textContent = area !== 'works' ? areas[area].guide : !pumpOn ? 'Find the pump relay.' :
+        !activity ? 'Relay restored. Check the inspection basin.' :
+          contacts ? `Survey confirmed · ${contacts} ${contacts === 1 ? 'contact' : 'contacts'} recorded.` :
+            'Survey online. Aim at a calibration float and press Q.';
+      previousArea = area;
       previousPump = pumpOn;
       previousContacts = contacts;
     }
@@ -474,6 +495,8 @@ async function start() {
       previousCanUse = canUse;
     }
     const lockedProof = d.phase !== null || d.flat;
+    heritage.update(d.phase ?? (d.flat || reduced ? 0 : seconds), d.gi);
+    heritageWater?.update(seconds, inspectionPose?.eye[0] ?? state[6], inspectionPose?.eye[2] ?? state[8], d, reduced);
     optics?.update(camera, seconds, pumpOn, d, fill);
     atmosphere?.update(seconds, pumpOn, fill, lockedProof);
     activity?.update(actors.previous, actors.current, alpha);
@@ -506,6 +529,7 @@ async function start() {
     if (pumpOn && !lockedProof && !inspectionPose)
       instrument?.draw(renderer, camera, seconds, seconds - lastCast, crouched, reduced);
     if (!presented && state[0] > 0) {
+      canvas.removeAttribute('data-loading');
       status.hidden = true;
       byId('hud').hidden = false;
       presented = true;
@@ -518,11 +542,7 @@ async function start() {
     requestAnimationFrame(frame);
   }
 
-  canvas.addEventListener('webglcontextlost', event => {
-    event.preventDefault();
-    showError(new Error('WebGL context lost. Reload to restart the shift.'));
-    pause(true);
-  });
+  canvas.addEventListener('webglcontextlost', () => pause(true));
   requestAnimationFrame(frame);
 }
 

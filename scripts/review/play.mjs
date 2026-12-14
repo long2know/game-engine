@@ -123,7 +123,7 @@ export function validateReplay(replay, { scene, ticks } = {}) {
   for (const run of replay.inputs) {
     requireThat(Array.isArray(run) && run.length === 6 && run.every(Number.isFinite) && Number.isInteger(run[0]) &&
       run[0] > 0 && Math.abs(run[1]) <= 1 && Math.abs(run[2]) <= 1 && Number.isInteger(run[5]) &&
-      run[5] >= 0 && run[5] <= 31, 'Invalid tick input run');
+      run[5] >= 0 && run[5] <= 63, 'Invalid tick input run');
     count += run[0];
     if (run[1] !== 0 || run[2] !== 0) moving += run[0];
     if (run[5] & 1) uses += run[0];

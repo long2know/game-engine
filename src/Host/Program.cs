@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.AspNetCore.ResponseCompression;
 
 const string defaultRoot = "wwwroot";
@@ -38,13 +37,8 @@ if (prefix.Length > 0)
 }
 
 app.UseResponseCompression();
-app.UseDefaultFiles();
-var types = new FileExtensionContentTypeProvider();
-types.Mappings[".wasm"] = "application/wasm";
-types.Mappings[".mjs"] = "text/javascript";
-types.Mappings[".webcil"] = "application/octet-stream";
-types.Mappings[".dat"] = "application/octet-stream";
-types.Mappings[".pdb"] = "application/octet-stream";
-app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = types });
-app.MapGet("/healthz", () => Results.Json(new { game = "lock-nine", status = "ok" }));
+app.UseRouting();
+var titles = TitleMounts.Load();
+app.MapGet("/healthz", () => Results.Json(new { game = titles.DefaultTitle, status = "ok" }));
+titles.Mount(app);
 app.Run();

@@ -16,6 +16,7 @@ const finishes = {
   cover: { id: 8, swatch: 'paint', response: 'paint', normal: .71 },
   receiver: { id: 9, swatch: 'concrete', response: 'concrete', normal: .43 },
   tread: { id: 10, swatch: 'concrete', response: 'concrete', normal: .82 },
+  service: { id: 11, swatch: 'concrete', response: 'plaster', normal: .65 },
 } as const satisfies Record<string, { id: number; swatch: Swatch; response: Response; normal: number }>;
 
 type Finish = keyof typeof finishes;
@@ -72,6 +73,13 @@ const surface = /* glsl */`
     vec3 d = max(w1Box - abs(w1Local), vec3(0.0));
     return max(min(d.x, d.y), min(max(d.x, d.y), d.z));
   }
+
+  float w1Runoff(vec2 p, vec2 origin, float width, float reach, float bleed) {
+    float fall = origin.y - p.y;
+    float track = abs(p.x - origin.x + width * (bleed - .5));
+    return (1.0 - smoothstep(width * .24, width, track)) *
+      smoothstep(-.02, .06, fall) * (1.0 - smoothstep(reach * .22, reach, fall));
+  }
 `;
 
 const color = /* glsl */`
@@ -81,7 +89,8 @@ const color = /* glsl */`
   float upright = 1.0 - smoothstep(.24, .92, axisW1.y);
   float modeW1 = w1Finish.x;
   bool tread = modeW1 == W1_TREAD;
-  bool mineral = modeW1 == W1_PLASTER || modeW1 == W1_FORMWORK || tread;
+  bool plaster = modeW1 == W1_PLASTER || modeW1 == W1_SERVICE;
+  bool mineral = plaster || modeW1 == W1_FORMWORK || tread;
   bool enamel = modeW1 == W1_PAINT || modeW1 == W1_COVER;
   vec2 qW1 = w1Plane(pW1, axisW1);
   if (modeW1 == W1_FLOOR || modeW1 == W1_COVER) qW1 = pW1.xz;
@@ -118,13 +127,30 @@ const color = /* glsl */`
     patina *= mix(vec3(1.0), vec3(1.22, 1.18, 1.06), salts * (.42 + .58 * bands.b));
     roughW1 += .12 * salts;
     heightW1 += .0013 * salts;
-    if (modeW1 == W1_PLASTER) {
+    if (plaster) {
       float skim = smoothstep(.22, .76, .68 * bands.r + .32 * bands.g);
       float skimLoss = smoothstep(.56, .80, .62 * bands.b + .38 * bleed) * (.10 + .90 * stain);
       patina *= mix(vec3(.77, .87, .87), vec3(1.23, 1.16, 1.07), skim);
       patina *= mix(vec3(1.0), vec3(.72, .69, .62), .75 * skimLoss);
       roughW1 += .13 * skimLoss - .055 * skim;
       heightW1 += .008 * (bands.g - .5) - .0028 * skimLoss;
+      if (modeW1 == W1_SERVICE && w1Normal.z < -.5) {
+        // Runoff starts at the washdown penetration and under the isolator enclosure.
+        float waterRun = w1Runoff(qW1, vec2(-2.01, 1.765), .106, .79, bleed);
+        float rustRun = w1Runoff(qW1, vec2(3.535, .95), .089, .68, bleed);
+        patina *= mix(vec3(1.0), vec3(.62, .68, .59), waterRun * (.44 + .56 * bleed));
+        patina *= mix(vec3(1.0), vec3(.66, .52, .39), rustRun * (.38 + .62 * bands.b));
+        wetW1 = max(wetW1, waterRun * .33);
+
+        vec2 head = vec2(abs(pW1.x) - 1.49, yW1 - mix(2.54, 2.60, step(0.0, pW1.x)));
+        float split = head.x - .36 * head.y + .032 * (bleed - .5);
+        float reach = smoothstep(-.015, .034, head.y) * (1.0 - smoothstep(.20, .52, head.y));
+        float crack = w1Strip(split, .006, max(.002, fwidth(split))) * reach;
+        float skimEdge = (1.0 - smoothstep(.011, .046, abs(split))) * reach * bands.g;
+        patina *= 1.0 + .22 * skimEdge - .56 * crack;
+        roughW1 += .12 * skimEdge + .11 * rustRun;
+        heightW1 -= .0025 * crack;
+      }
     } else {
       vec2 panel = vec2(qW1.x + .23, qW1.y - .17);
       vec2 pitch = vec2(2.18, .96);

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { DressingBatch, legend } from './dressing-geometry';
+import { dressWayfinding } from './dressing-room-lighting';
 import { frameNorthLight, frameRoof } from './dressing-room-structure';
-import type { ShopFinishes } from './dressing-machine';
+import { pressureDial, type ShopFinishes } from './dressing-machine';
 import type { RenderContext, Vec3 } from './scene';
 
 const xAxis: Vec3 = [1, 0, 0];
@@ -34,14 +35,25 @@ export function dressArchitecture(ctx: RenderContext, trim: THREE.Material, tile
   for (const tread of ctx.scene.objects.filter(object => object.step)) {
     const [x, y, z] = tread.at;
     const [w, h, d] = tread.size;
-    hall.box(steel, [x, y + h / 2 + .003, z + d / 2 - .027], [w - .035, .012, .043], .004);
-    hall.box(gasket, [x, y + h / 2 + .010, z + d / 2 - .034], [w - .095, .004, .022], .001);
+    const top = y + h / 2, lip = z + d / 2;
+    hall.box(steel, [x, top - .003, lip - .017], [w - .035, .026, .047], .005);
+    hall.box(gasket, [x, top + .011, lip - .028], [w - .095, .004, .021], .001);
+    for (const dx of [-.61, .61]) hall.cylinder(brass, [x + dx, top + .011, lip - .006], .010, .006, yAxis, 10);
   }
   hall.pipe(steel, [[-5.77, 1.04, -.48], [-5.77, 2.24, -3.08], [-5.77, 2.24, -4.48]], .029, .12, 12);
   for (const [y, z] of [[1.19, -.81], [1.60, -1.69], [2.17, -2.92], [2.24, -4.27]]) {
     hall.cylinder(iron, [-5.876, y - .11, z], .061, .041, xAxis, 18);
+    for (const dz of [-.038, .038]) {
+      hall.cylinder(steel, [-5.853, y - .11, z + dz], .010, .011, xAxis, 6);
+    }
     hall.pipe(iron, [[-5.87, y - .11, z], [-5.77, y - .11, z], [-5.77, y, z]], .017, .032, 10);
   }
+  hall.box(iron, [-4.25, 1.93, -4.607], [.54, .215, .021], .009);
+  const landingPlate = legend('Landing identification', ['LOWER GALLERY', 'SERVICE LANDING'], 'cream');
+  landingPlate.emissive.set(0);
+  hall.plane(landingPlate, [-4.25, 1.93, -4.595], [.49, .170]);
+  for (const dx of [-.256, .256]) hall.cylinder(steel, [-4.25 + dx, 1.93, -4.595], .009, .011, zAxis, 6);
+
   hall.box(trim, [-3.685, 3.335, -2.599], [4.97, .089, .070], .011, 0, [3.2, .25]);
   hall.box(iron, [-3.685, 3.196, -2.613], [4.97, .171, .038], 0, 0, [3.2, .22]);
   hall.box(steel, [-3.685, 3.126, -2.599], [4.97, .039, .061], .007, 0, [3.2, .15]);
@@ -101,14 +113,19 @@ export function dressArchitecture(ctx: RenderContext, trim: THREE.Material, tile
   access.box(gasket, [3.47, 1.59, 5.201], [.008, .023, .009], .002);
   for (const x of [3.035, 3.327]) {
     access.pipe(steel, [[x, 2.02, 5.303], [x, 3.974, 5.303], [5.83, 3.974, 5.303]], .023, .19, 10);
-    for (const y of [2.24, 2.94, 3.59]) access.cylinder(iron, [x, y, 5.303], .040, .039, yAxis, 16);
+    for (const y of [2.24, 2.94, 3.59]) {
+      access.box(iron, [x, y, 5.361], [.101, .034, .097], .007);
+      access.cylinder(steel, [x, y, 5.303], .039, .035, yAxis, 16);
+    }
   }
+  for (const x of [2.825, 3.535]) access.cylinder(steel, [x, .982, 5.228], .018, .017, zAxis, 6);
   for (const y of [1.09, 1.84]) {
     access.box(iron, [2.817, y, 5.222], [.084, .125, .025], .008);
     access.cylinder(steel, [2.776, y, 5.225], .022, .146, yAxis, 10);
   }
   dressWashdown(access, tile, finishes);
   access.finish(ctx.world, 'W1 / threshold, service feed and washdown');
+  dressWayfinding(ctx.world, finishes);
 }
 
 function dressWashdown(batch: DressingBatch, tile: THREE.Material, { steel, iron, brass, gasket }: ShopFinishes) {
@@ -124,6 +141,21 @@ function dressWashdown(batch: DressingBatch, tile: THREE.Material, { steel, iron
   batch.cylinder(iron, [x + .394, 1.275, 5.232], .024, .100, yAxis, 10);
   batch.box(brass, [x + .422, 1.319, 5.232], [.120, .024, .039], .008);
   batch.cylinder(steel, [x + .394, 1.168, 5.220], .040, .045, yAxis, 10);
+
+  const supply = x + .62;
+  batch.pipe(steel, [[x + .394, 1.295, 5.334], [x + .394, 1.455, 5.334],
+    [supply, 1.455, 5.334], [supply, 1.765, 5.334], [supply, 1.765, 5.408]], .024, .053, 12);
+  batch.cylinder(iron, [supply, 1.765, 5.383], .061, .047, zAxis, 18);
+  batch.cylinder(brass, [supply, 1.565, 5.301], .032, .077, zAxis, 12);
+  batch.cylinder(iron, [supply, 1.565, 5.248], .100, .068, zAxis, 28);
+  batch.turned(brass, [supply, 1.565, 5.214], [0, 0, -1],
+    [[.080, -.004], [.099, -.003], [.099, .007], [.088, .017], [.080, .017]], 28);
+  batch.add(pressureDial(0), new THREE.CircleGeometry(.081, 28).rotateY(Math.PI), [supply, 1.565, 5.208]);
+
+  batch.box(iron, [x - .032, 1.478, 5.383], [.419, .155, .049], .011);
+  const washdownPlate = legend('Washdown identification', ['WASHDOWN', 'SERVICE WATER'], 'cream');
+  washdownPlate.emissive.set(0);
+  batch.plane(washdownPlate, [x - .032, 1.478, 5.357], [.367, .123], Math.PI);
 
   const hose = new THREE.CatmullRomCurve3([
     [.394, 1.155, 5.220], [.382, .980, 5.211], [.213, 1.039, 5.211], [.065, 1.130, 5.202],

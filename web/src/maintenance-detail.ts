@@ -168,6 +168,12 @@ function maintenanceCradle(batch: DressingBatch, metal: THREE.Material, matte: T
 
 function maintenancePumpParts(batch: DressingBatch, metal: THREE.Material) {
   const { iron, oxide, graphite, zinc } = maintenancePalette;
+  for (const z of [-4.56, -3.46]) {
+    maintenancePart(batch, metal, new RoundedBoxGeometry(.423, .048, .165, 1, .010), oxide, [.814, .424, z]);
+    maintenancePart(batch, metal, new THREE.CylinderGeometry(.040, .045, .008, 14), iron, [.965, .452, z]);
+    maintenancePart(batch, metal, new THREE.CylinderGeometry(.023, .027, .031, 6), zinc, [.965, .471, z]);
+  }
+
   const flat = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, .17));
   maintenancePart(batch, metal, maintenanceFlange(.099, .024, 4), oxide, [1.153, .415, -3.52], flat);
   maintenancePart(batch, metal, new THREE.TorusGeometry(.060, .0065, 6, 26).rotateX(-Math.PI / 2),

@@ -130,6 +130,7 @@ export interface GameState {
   scanTarget: number;
   crouched: boolean;
   grounded: boolean;
+  sprinting: boolean;
   eyeHeight: number;
   fill: number;
 }
@@ -150,4 +151,5 @@ export interface ReviewApi {
   inputLog(): ReplayFile;
   activity(): readonly ActivityBody[];
   water(): { level: number; inlet: number } | null;
+  heritage(): { area: string; shower: number };
 }

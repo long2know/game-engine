@@ -49,6 +49,7 @@ public static partial class BrowserBridge
             activity.Launches, activity.Contacts, activity.LastContactTick, activity.ScanWeight,
             game.World.Crouched ? 1 : 0, game.World.Grounded ? 1 : 0, game.PreviousCameraHeight, game.World.CameraHeight,
             hyd?.FillAt(game.Mode.RelayTick, previousTick) ?? 1, hyd?.FillAt(game.Mode.RelayTick, game.Tick) ?? 1, activity.ScanTarget,
+            game.Mode.Sprinting && !game.Paused && !game.ReplayDone ? 1 : 0,
         };
         const int stride = 15;
         var frame = new double[header.Length + stride * activity.Bodies.Count];

@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace LockNine;
 
 [Flags]
-public enum Buttons { None = 0, Use = 1, Light = 2, Survey = 4, Jump = 8, Crouch = 16 }
+public enum Buttons { None = 0, Use = 1, Light = 2, Survey = 4, Jump = 8, Crouch = 16, Sprint = 32 }
 
 public readonly record struct TickInput(double Strafe, double Forward, double Yaw, double Pitch, Buttons Buttons);
 
@@ -11,9 +11,11 @@ public sealed class LastShiftMode(World world, Relay relay)
 {
     private const double WalkSpeed = 2.45;
     private const double CrouchSpeed = 1.4;
+    private const double SprintSpeed = 4.05;
 
     public bool PumpOn { get; private set; }
     public bool Flashlight { get; private set; }
+    public bool Sprinting { get; private set; }
     public int RelayTick { get; private set; } = -1;
 
     public bool CanUse
@@ -32,19 +34,22 @@ public sealed class LastShiftMode(World world, Relay relay)
         }
     }
 
-    public void Reset() => (PumpOn, Flashlight, RelayTick) = (false, false, -1);
+    public void Reset() => (PumpOn, Flashlight, Sprinting, RelayTick) = (false, false, false, -1);
 
     public void Step(int tick, double dt, TickInput input)
     {
         world.Look(input.Yaw, input.Pitch);
         world.UpdateCrouch((input.Buttons & Buttons.Crouch) != 0);
         var p = world.Player;
-        var speed = (world.Crouched ? CrouchSpeed : WalkSpeed) * dt
+        var jump = (input.Buttons & Buttons.Jump) != 0;
+        var sprint = input.Forward > 0 && (input.Buttons & Buttons.Sprint) != 0 && world.Grounded && !world.Crouched && !jump;
+        var speed = (world.Crouched ? CrouchSpeed : sprint ? SprintSpeed : WalkSpeed) * dt
             / Math.Max(1, Math.Sqrt(input.Strafe * input.Strafe + input.Forward * input.Forward));
         var cos = Math.Cos(p.Yaw);
         var sin = Math.Sin(p.Yaw);
         world.Move(speed * (input.Strafe * cos + input.Forward * sin),
-            speed * (input.Strafe * sin - input.Forward * cos), dt, jump: (input.Buttons & Buttons.Jump) != 0);
+            speed * (input.Strafe * sin - input.Forward * cos), dt, jump);
+        Sprinting = sprint && world.Grounded;
 
         if ((input.Buttons & Buttons.Light) != 0) Flashlight = !Flashlight;
         if ((input.Buttons & Buttons.Use) != 0 && CanUse)
@@ -63,6 +68,7 @@ public sealed class GameSession
 {
     public const int TickRate = 60;
     private const double Dt = 1.0 / TickRate;
+    private const Buttons HeldButtons = Buttons.Crouch | Buttons.Sprint;
     private readonly Scene scene;
     private readonly List<double[]> recorded = [];
     private Replay? replay;
@@ -128,8 +134,8 @@ public sealed class GameSession
         accumulator += Math.Clamp(seconds, 0, 0.2);
         yawQueue += input.Yaw;
         pitchQueue += input.Pitch;
-        var heldButtons = input.Buttons & Buttons.Crouch;
-        actionQueue |= input.Buttons & ~Buttons.Crouch;
+        var heldButtons = input.Buttons & HeldButtons;
+        actionQueue |= input.Buttons & ~HeldButtons;
         var steps = (int)((accumulator + 1e-10) / Dt);
         if (steps == 0) return;
         var yaw = yawQueue / steps;

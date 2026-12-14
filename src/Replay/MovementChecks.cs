@@ -8,8 +8,9 @@ internal static class MovementChecks
     {
         CheckJump(scene);
         CheckCrouch(scene);
+        CheckSprint(scene);
         if (scene.Hydraulics is not null) CheckBasin(scene);
-        Console.WriteLine("PASS: queued jump, ceiling and floor contacts, held crouch, basin entry/exit, camera poses, and movement replay.");
+        Console.WriteLine("PASS: queued jump, ceiling and floor contacts, held crouch and sprint, basin entry/exit, camera poses, and movement replay.");
     }
 
     private static void CheckJump(Scene scene)
@@ -68,10 +69,16 @@ internal static class MovementChecks
 
         Repeat(game, walk, 32);
         Check(game.World.Player.Z is > -1 and < -.6, "The standing player crossed the low opening");
-        Repeat(game, walk with { Buttons = Buttons.Crouch }, 33);
+        var noSprint = new GameSession(testScene);
+        Repeat(noSprint, walk, 32);
+        Repeat(noSprint, walk with { Buttons = Buttons.Crouch }, 33);
+        Repeat(game, walk with { Buttons = Buttons.Crouch | Buttons.Sprint }, 33);
         Check(game.World.Player.Z is > -2 and < -1, "The crouched player could not pass under the low ceiling");
-        game.Advance(Dt, default);
-        Check(game.World.Crouched, "Releasing crouch stood up into the ceiling");
+        Check(!game.Mode.Sprinting && game.World.Player == noSprint.World.Player, "Sprinting changed the held crouch pace");
+        game.Advance(Dt, walk with { Buttons = Buttons.Sprint });
+        noSprint.Advance(Dt, walk);
+        Check(game.World.Crouched && !game.Mode.Sprinting && game.World.Player == noSprint.World.Player,
+            "Sprinting after releasing crouch bypassed the low ceiling");
 
         game.Advance(Dt, crouch with { Buttons = Buttons.Jump | Buttons.Crouch });
         Check(!game.World.Grounded && game.World.Player.Y > 0, "The crouched jump never lifted off");
@@ -93,6 +100,88 @@ internal static class MovementChecks
         Check(playback.ReplayDone && playback.Tick == game.Tick && playback.InputLog() == log &&
             playback.World.Player == game.World.Player && playback.World.CameraHeight == game.World.CameraHeight,
             "Jump and crouch replay changed when played at a different render rate");
+    }
+
+    private static void CheckSprint(Scene scene)
+    {
+        var testScene = scene with
+        {
+            Poses = [new(scene.Entrance, [0, World.EyeHeight, 0], 0, 0)],
+            Objects = [
+                new("floor", [0, -.05, -4], [20, .10, 18], true, false, 0),
+                new("wall", [0, 1, -6], [10, 2, .07], true, false, 0),
+            ],
+            Activity = null,
+        };
+        var walk = new TickInput(0, 1, 0, 0, Buttons.None);
+        var sprint = walk with { Buttons = Buttons.Sprint };
+        var game = new GameSession(testScene);
+        var single = new GameSession(testScene);
+        game.Advance(Dt / 2, sprint);
+        game.Advance(Dt / 2, walk);
+        single.Advance(Dt, walk);
+        var walkPace = -single.World.Player.Z;
+        Check(!game.Mode.Sprinting && game.InputLog() == single.InputLog(),
+            "A sprint released before a tick was queued as an action");
+
+        game.Advance(6 * Dt, sprint);
+        Repeat(single, sprint, 6);
+        var sprintPace = (-game.World.Player.Z - walkPace) / 6;
+        Check(game.Mode.Sprinting && sprintPace > walkPace * 1.4 &&
+            game.World.Player == single.World.Player && game.InputLog() == single.InputLog(),
+            "Holding sprint did not increase speed for every tick in the batch");
+        var beforeRelease = game.World.Player.Z;
+        game.Advance(Dt, walk);
+        single.Advance(Dt, walk);
+        Check(!game.Mode.Sprinting && Math.Abs(beforeRelease - game.World.Player.Z - walkPace) < 1e-10,
+            "Releasing sprint did not restore walk pace on the next tick");
+
+        var diagonal = new GameSession(testScene);
+        diagonal.Advance(Dt, sprint with { Strafe = 1 });
+        var p = diagonal.World.Player;
+        Check(p.X > 0 && p.Z < 0 && Math.Abs(Math.Sqrt(p.X * p.X + p.Z * p.Z) - sprintPace) < 1e-10,
+            "Diagonal sprint bypassed movement normalization");
+        foreach (var (strafe, forward) in new (double, double)[] { (0, 0), (1, 0), (1, -1) })
+        {
+            var input = new TickInput(strafe, forward, 0, 0, Buttons.None);
+            diagonal.Reset(testScene.Entrance);
+            var basePace = new GameSession(testScene);
+            diagonal.Advance(Dt, input with { Buttons = Buttons.Sprint });
+            basePace.Advance(Dt, input);
+            Check(!diagonal.Mode.Sprinting && diagonal.World.Player == basePace.World.Player,
+                "Sprint changed stationary, lateral or backward movement");
+        }
+
+        game.Advance(Dt, sprint with { Buttons = Buttons.Sprint | Buttons.Jump });
+        single.Advance(Dt, walk with { Buttons = Buttons.Jump });
+        Check(!game.World.Grounded && game.World.Player == single.World.Player, "Sprint changed jump takeoff");
+        for (var tick = 0; tick < GameSession.TickRate && !single.World.Grounded; tick++)
+        {
+            game.Advance(Dt, sprint);
+            single.Advance(Dt, walk);
+            Check(!game.Mode.Sprinting && game.World.Player == single.World.Player, "Sprint changed airborne movement");
+        }
+        Check(game.World.Grounded, "The sprint jump never landed");
+        game.Advance(Dt, sprint);
+        Check(game.Mode.Sprinting, "Holding sprint did not resume it after landing");
+
+        var log = game.InputLog();
+        var replay = Replay.Load(log, testScene);
+        foreach (var hz in new[] { 30, 144 })
+        {
+            var playback = new GameSession(testScene);
+            playback.LoadReplay(replay);
+            for (var frame = 0; frame < 3 * game.Tick + 10 && !playback.ReplayDone; frame++)
+                playback.Advance(1.0 / hz, walk);
+            Check(playback.ReplayDone && playback.Tick == game.Tick && playback.InputLog() == log &&
+                playback.World.Player == game.World.Player && playback.Mode.Sprinting == game.Mode.Sprinting,
+                $"Sprint replay differed at {hz} Hz");
+        }
+
+        Repeat(game, sprint, 120);
+        Check(game.World.Player.Z is > -5.8 and < -5.6, "The sprinting player crossed or never reached the wall");
+        game.Reset(testScene.Entrance);
+        Check(!game.Mode.Sprinting && game.World.Player.Z == 0, "Reset retained the sprint state");
     }
 
     private static void Repeat(GameSession game, TickInput input, int ticks)

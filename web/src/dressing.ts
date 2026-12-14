@@ -53,10 +53,10 @@ export async function dressRoom(ctx: RenderContext): Promise<void> {
     } else if (material === 'floor') {
       meterUvs(mesh, 1.53);
       treat(mesh.material, { finish: 'floor', grain: .71 });
-    } else if (material === 'plaster') {
+    } else if (material === 'plaster' || material === 'service-plaster') {
       meterUvs(mesh, 1.74);
-      treat(mesh.material, { finish: 'plaster', grain: .54 });
-    } else if (material === 'concrete') {
+      treat(mesh.material, { finish: material === 'service-plaster' ? 'service' : 'plaster', grain: .54 });
+    } else if (material === 'concrete' || material === 'stair-cement') {
       meterUvs(mesh, 1.74);
       treat(mesh.material, {
         finish: object.step ? 'tread' : 'formwork', grain: .69,
@@ -67,7 +67,7 @@ export async function dressRoom(ctx: RenderContext): Promise<void> {
       treat(mesh.material, { finish: 'rim', grain: .60, box: object.size });
     } else if (material === 'steel' && id.startsWith('rail-')) {
       treat(mesh.material, { finish: 'rail', grain: .24 });
-    } else if (id === 'pump-apron' || id.startsWith('door-') || id === 'passage-back') {
+    } else if (id === 'pump-apron' || id.startsWith('door-') || id.startsWith('passage-back')) {
       meterUvs(mesh, .96);
       treat(mesh.material, { finish: 'metal', grain: .38 });
     }
