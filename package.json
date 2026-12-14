@@ -1,0 +1,33 @@
+{
+  "name": "lock-nine-last-shift",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "npm@12.2.3",
+  "engines": { "node": "26.13.1", "npm": "12.2.3" },
+  "scripts": {
+    "dev:prepare": "node scripts/local.mjs prepare",
+    "dev:wait": "node scripts/local.mjs wait",
+    "dev": "node scripts/local.mjs dev",
+    "build": "node scripts/local.mjs build",
+    "check": "tsc --noEmit -p web/tsconfig.json",
+    "test": "dotnet run --project src/Replay -- --self-test",
+    "bake": "dotnet run --project src/Bake -c Release --",
+    "review:release": "node scripts/local.mjs release",
+    "review:serve": "node scripts/local.mjs serve",
+    "review:w1": "node scripts/review/w1.mjs",
+    "verify:w1": "node scripts/review/verify.mjs",
+    "smoke:container": "node scripts/smoke-container.mjs"
+  },
+  "dependencies": {
+    "three": "0.183.2"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.13",
+    "@types/three": "0.183.1",
+    "playwright": "1.66.0",
+    "pngjs": "7.0.0",
+    "typescript": "5.9.3",
+    "vite": "7.3.1"
+  }
+}

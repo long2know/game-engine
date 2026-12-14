@@ -1,0 +1,14 @@
+**/node_modules
+artifacts
+art-source
+.git
+.github
+.vscode
+.dotnet
+.npmrc
+**/.env
+**/.env.*
+**/bin
+**/obj
+**/.stage
+**/dist

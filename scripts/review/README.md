@@ -1,0 +1,96 @@
+# Independent W1 review
+
+Run from the repository root after `npm ci` and the game prerequisites. Use
+headed Google Chrome 158 on the target RTX 3070 for qualification. The gate
+reads the game's unmasked WebGL2 renderer and drawing buffer, not the machine's
+advertised GPU. It requires High, 1280×720, DPR 1 and native scale. Playwright
+needs its video encoder (`npx playwright install ffmpeg` if missing), and
+`ffprobe` must be on `PATH`. Use an idle hardware display for timing.
+
+## Checkpoints
+
+With the dev server running:
+
+```sh
+npm run review:w1 -- checkpoint graybox http://127.0.0.1:5173/
+npm run review:w1 -- checkpoint optics http://127.0.0.1:5173/
+npm run review:w1 -- checkpoint dressed http://127.0.0.1:5173/
+```
+
+Each command insists on the named stage and a presented WASM tick. Inspect
+the PNGs under `artifacts/review/checkpoints/<stage>/<run>/stills/`. Optics
+and dressed additionally retain the raw locked pairs, crops and measurements.
+Checkpoint artifacts are not release evidence.
+
+## Freeze, collect and inspect
+
+```sh
+npm run review:w1
+# Or freeze an already published production output, without rebuilding:
+npm run review:w1 -- release artifacts/release/publish
+```
+
+The collector copies the complete publish into `artifacts/review/<B>/build/`
+and never overwrites an existing candidate. `B` hashes the sorted file
+manifest. Both local Kestrel mounts are booted cold with the frozen files.
+The packet retains browser-observed body hashes and measured transfer bytes
+for matching the served build. Graphics settings, source digest, scene data,
+locked exposures/ticks/phase, and the blue/red bake hashes are recorded.
+
+Inspect the raw stills, geometric crops, `optics.json`, `walk.webm`, the
+unplanned live view and `root.json`/`subpath.json`. The movie is one
+unmodified native-size Playwright recording; `root.json` gives the elapsed
+wall-millisecond route cues, including relay use, ripple view and both lip
+traversals. `timing.json` comes from a distinct no-video foreground context:
+the same input log extended to 1800 simulation ticks, with raw rAF stamps,
+median and p95. Read the actual artifacts; do not score unobserved evidence.
+
+The printed serve commands run **B without rebuilding** on both mounts.
+`npm run review:w1 -- replay <manifest>` replays the archived live input log in
+that build and confirms its relay tick and end state. The desktop C# replay is
+also run at 30 and 144 Hz. A collector can return nonzero while preserving a
+playable frozen build and a partial or failed packet.
+
+Browser profiles use a private directory in the OS temporary filesystem,
+separate from the checkout. If that filesystem cannot preserve private
+permissions, set `TMPDIR` to a suitable local directory or use a dedicated,
+already-running local Chrome CDP session (`--cdp http://127.0.0.1:<port>`).
+Set `LOCK_NINE_REVIEW_CDP` to that loopback origin to use it with the ordinary
+checkpoint, release, and replay commands without repeating `--cdp`.
+It must still report target Chrome and actual NVIDIA WebGL2. Headless hardware
+diagnostics (`--headless`) do not substitute for inspecting the raw walk.
+
+## Container, independent findings and verification
+
+If a local Docker daemon is unavailable, the packet retains `UNMEASURED`
+container evidence and cannot verify. Once a local daemon is available:
+
+```sh
+docker build -t lock-nine:w1 .
+npm run review:w1 -- container <manifest> lock-nine:w1
+```
+
+The command uses the existing local image ID, never pulls or pushes, hashes
+its `/app` against B, and repeats cold boot, HTTP and live keyboard checks at
+both mounts with a non-root UID. If rebuilding the image produces different
+publish bytes, use `npm run review:w1 -- release-image lock-nine:w1` to freeze
+the image's exact `/app`, then run `container` on that new packet.
+
+Copy the current packet's `qa.json`. Fill in the reviewer and for each
+`PASS`/`FAIL` give an actual observation and an evidence reference. Use
+`{"file":"optics/<effect>/<crop>.png"}` for each optical result,
+`{"file":"walk.webm","seconds":9.2}` with a real route timestamp for motion,
+and `root.json` or `subpath.json`, `timing.json` and `docker.json` for the
+other respective checks. Keep unavailable checks `UNMEASURED`.
+
+```sh
+npm run review:w1 -- findings <manifest> <qa-findings.json>
+npm run verify:w1 -- <new-manifest> <printed-P>
+node --test tests/Review/verify.test.mjs
+```
+
+Container and findings operations create new immutable packets, leaving the
+original untouched. `P` binds B, High, and sorted evidence file hashes;
+verification rehashes the complete build and packet. `AWAITING_OWNER` only
+means the measurements and independent findings qualified. The owner must
+explicitly accept B, P and High after playing. There is no approval field.

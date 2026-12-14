@@ -1,0 +1,54 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #e8e4d4;
+  background: #101818;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; }
+main, #view { width: 100%; height: 100dvh; }
+#view { display: block; outline: none; }
+#view:focus-visible { outline: 1px solid #e8be80; outline-offset: -2px; }
+#status {
+  position: absolute;
+  inset: auto 1.5rem 1.5rem;
+  max-width: 46rem;
+  padding: .8rem 1rem;
+  background: #101818;
+}
+#status[data-error] { color: #ffd2ad; }
+#hud { pointer-events: none; text-shadow: 0 1px 5px #090b09, 0 1px 2px #090b09; }
+.station {
+  position: absolute;
+  top: clamp(1rem, 3vw, 2.4rem);
+  left: clamp(1rem, 3vw, 2.4rem);
+  padding-left: .72rem;
+  border-left: 2px solid #d5ac71;
+}
+.station > span, #pause > p { letter-spacing: .2em; font-size: .65rem; }
+.station strong { display: block; font-size: clamp(1.05rem, 3vw, 1.6rem); font-weight: 580; }
+.station strong span { margin-left: .55rem; font-size: .62em; color: #dcc69e; font-weight: 450; }
+#objective { position: absolute; top: clamp(3.2rem, 7vw, 5.2rem); left: clamp(1rem, 3vw, 2.4rem); font-size: .78rem; }
+.reticle {
+  position: absolute; top: 50%; left: 50%;
+  width: 4px; height: 4px; margin: -2px;
+  border-radius: 50%; background: #eee5ce; box-shadow: 0 0 4px #1d2723;
+}
+#action { position: absolute; inset: 53% 0 auto; text-align: center; color: #ffe3a2; }
+#controls {
+  position: absolute; bottom: .8rem; left: 1.2rem; right: 1.2rem;
+  font-size: .73rem; letter-spacing: .035em; color: #eee9d9;
+}
+#pause {
+  position: absolute; inset: 0; display: grid; align-content: center; justify-items: center;
+  gap: .7rem; background: #081112bd;
+}
+#pause h1 { margin: 0 0 .85rem; font-size: clamp(1.7rem, 5vw, 3.2rem); font-weight: 470; }
+#pause button {
+  width: min(18rem, 80vw); border: 1px solid #8a8e7c; border-radius: 3px;
+  background: #202a27; color: inherit; padding: .72rem 1rem; text-align: left; font: inherit; cursor: pointer;
+}
+#pause button:hover, #pause button:focus-visible, #pause button[aria-pressed="true"] { border-color: #e8be80; }
+body[data-review] #hud, body[data-review] #pause { display: none !important; }

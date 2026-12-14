@@ -1,0 +1,58 @@
+{
+  "version": "0.2.0",
+  "compounds": [
+    {
+      "name": "Play",
+      "preLaunchTask": "dev:prepare",
+      "configurations": ["Play / Host", "Play / Vite", "Play / Browser"],
+      "stopAll": true
+    }
+  ],
+  "configurations": [
+    {
+      "name": "Play / Host",
+      "type": "coreclr",
+      "request": "launch",
+      "program": "${workspaceFolder}/src/Host/bin/Debug/net10.0/Host.dll",
+      "cwd": "${workspaceFolder}/src/Host",
+      "env": {
+        "ASPNETCORE_URLS": "http://127.0.0.1:5080",
+        "LOCK_NINE_WEBROOT": "${workspaceFolder}/src/Host/.stage/wwwroot",
+        "BASE_URL": "/"
+      }
+    },
+    {
+      "name": "Play / Vite",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/node_modules/vite/bin/vite.js",
+      "cwd": "${workspaceFolder}/web",
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "Play / Browser",
+      "type": "chrome",
+      "request": "launch",
+      "url": "http://127.0.0.1:5173/",
+      "preLaunchTask": "dev:wait",
+      "webRoot": "${workspaceFolder}/web"
+    },
+    {
+      "name": "Debug replay",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "replay:build",
+      "program": "${workspaceFolder}/src/Replay/bin/Debug/net10.0/Replay.dll",
+      "cwd": "${workspaceFolder}",
+      "args": ["--replay", "${input:replayFile}"]
+    }
+  ],
+  "inputs": [
+    {
+      "id": "replayFile",
+      "type": "promptString",
+      "description": "Path to recorded Lock Nine input JSON",
+      "default": "tests/relay-replay.json"
+    }
+  ]
+}

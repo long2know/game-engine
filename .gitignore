@@ -1,0 +1,35 @@
+# Build outputs and local review evidence
+node_modules/
+bin/
+obj/
+dist/
+.stage/
+.vite/
+/artifacts/
+/.dotnet/
+coverage/
+TestResults/
+test-results/
+playwright-report/
+*.tsbuildinfo
+*.log
+
+# Local configuration
+.env
+.env.*
+!.env.example
+/.npmrc
+.npmrc.local
+.vs/
+.idea/
+*.user
+*.suo
+.DS_Store
+Thumbs.db
+/.vscode/*
+!/.vscode/extensions.json
+!/.vscode/launch.json
+!/.vscode/tasks.json
+
+# The commissioning brief is not part of the game source.
+/GAME-ENGINE-PLAYBOOK.md
