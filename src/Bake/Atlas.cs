@@ -5,8 +5,10 @@ using System.Numerics;
 internal sealed class Atlas
 {
     private const int Padding = 1;
-    private const float TexelsPerMeter = 14;
+    private const float TexelsPerMeter = 16;
     private readonly Dictionary<Face, int[]> rects = [];
+    private readonly record struct Sample(float Sky, float Contact);
+    private Sample[] field = [];
     public Dictionary<string, int[]?[]> Layout { get; } = new(StringComparer.Ordinal);
     public int Size { get; }
 
@@ -42,8 +44,44 @@ internal sealed class Atlas
         throw new InvalidOperationException("W1 lightmap exceeds maximum atlas dimensions");
     }
 
-    public byte[] Encode(Vector3[] irradiance)
+    public void Prepare(BakeGeometry geometry, List<Patch> patches)
     {
+        field = new Sample[Size * Size];
+        var skylight = patches.Select(p => new Vector3(p.Sky)).ToArray();
+        Parallel.ForEach(rects, new ParallelOptions { MaxDegreeOfParallelism = Math.Min(8, Environment.ProcessorCount) }, entry =>
+        {
+            var (face, rect) = entry;
+            Vector3 n = face.Normal;
+            Vector3 uDir = Vector3.Normalize(Vector3.Cross(n, MathF.Abs(n.Y) > .9f ? Vector3.UnitZ : Vector3.UnitY));
+            Vector3 vDir = Vector3.Cross(n, uDir);
+            Vector3[] rays = Enumerable.Range(0, 8).Select(i =>
+            {
+                float angle = i * MathF.Tau / 8;
+                return .60f * n + .80f * (MathF.Cos(angle) * uDir + MathF.Sin(angle) * vDir);
+            }).ToArray();
+            int x = rect[0], y = rect[1], w = rect[2], h = rect[3];
+            for (int j = -Padding; j < h + Padding; j++)
+            for (int i = -Padding; i < w + Padding; i++)
+            {
+                float u = Texel(i, w), v = Texel(j, h);
+                Vector3 point = face.Point(u, v) + .0025f * n;
+                if (!geometry.Exposed(point, face.Box)) continue;
+                int near = 0, middle = 0;
+                foreach (Vector3 ray in rays)
+                {
+                    if (geometry.Blocked(point, ray, .18f, face.Box)) near++;
+                    else if (geometry.Blocked(point, ray, .55f, face.Box)) middle++;
+                }
+                float contact = 1 - (.375f * near + .125f * middle) / rays.Length;
+                float sky = Interpolate(face, skylight, u, v).X;
+                field[(y + j) * Size + x + i] = new(sky * (.36f * contact + .64f), contact);
+            }
+        });
+    }
+
+    public byte[] Encode(Vector3[] irradiance, ProbeVolume probes, bool redVariant)
+    {
+        if (field.Length == 0) throw new InvalidOperationException("Prepare the lightmap field before encoding.");
         byte[] raw = new byte[Size * Size * 8];
         foreach (var (face, rect) in rects)
         {
@@ -51,19 +89,26 @@ internal sealed class Atlas
             for (int j = -Padding; j < h + Padding; j++)
             for (int i = -Padding; i < w + Padding; i++)
             {
-                float u = (float)Math.Clamp(i, 0, w - 1) / (w - 1), v = (float)Math.Clamp(j, 0, h - 1) / (h - 1);
-                Vector3 value = Interpolate(face, irradiance, u, v);
-                Span<byte> pixel = raw.AsSpan(((y + j) * Size + x + i) * 8, 8);
+                int index = (y + j) * Size + x + i;
+                var sample = field[index];
+                Vector3 value = sample.Contact * Interpolate(face, irradiance, Texel(i, w), Texel(j, h));
+                Span<byte> pixel = raw.AsSpan(index * 8, 8);
                 BinaryPrimitives.WriteHalfLittleEndian(pixel, (Half)value.X);
                 BinaryPrimitives.WriteHalfLittleEndian(pixel[2..], (Half)value.Y);
                 BinaryPrimitives.WriteHalfLittleEndian(pixel[4..], (Half)value.Z);
-                BinaryPrimitives.WriteHalfLittleEndian(pixel[6..], (Half)1);
+                BinaryPrimitives.WriteHalfLittleEndian(pixel[6..], (Half)sample.Sky);
             }
         }
         using MemoryStream result = new();
-        using (var gzip = new GZipStream(result, CompressionLevel.SmallestSize, leaveOpen: true)) gzip.Write(raw);
+        using (var gzip = new GZipStream(result, CompressionLevel.SmallestSize, leaveOpen: true))
+        {
+            gzip.Write(raw);
+            probes.Write(gzip, redVariant);
+        }
         return result.ToArray();
     }
+
+    private static float Texel(int index, int size) => (float)Math.Clamp(index, 0, size - 1) / (size - 1);
 
     private static Vector3 Interpolate(Face face, Vector3[] irradiance, float u, float v)
     {

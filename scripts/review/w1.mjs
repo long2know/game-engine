@@ -5,10 +5,13 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
 import { captureStills, cdpOrigin, checkHost, launchReview, loopback, openGame, restore } from './browser.mjs';
 import { exerciseContainer, exportImageBuild, localImage } from './container.mjs';
 import { collectOptics, lockedPhase } from './optics.mjs';
 import { compactInfo, headlessReplay, playLive, probeVideo, profile, timingRoute, validateReplay } from './play.mjs';
+import { playSurvey } from './survey.mjs';
+import { collectHydraulics } from './hydraulics.mjs';
 import {
   canonical, checks, derivePacket, freezeBuild, mounts, normal, readJson, readPacket, requireThat, root,
   runId, sealPacket, shellPath, sourceSnapshot, stages, stills, target, viewport, writeJson,
@@ -40,9 +43,9 @@ for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => {
   for (const child of children) terminate(child, 'SIGTERM');
 });
 
-function npm(args, env = {}) {
+function launch(program, args, env = {}) {
   abort.signal.throwIfAborted();
-  const child = spawn('npm', args, {
+  const child = spawn(program, args, {
     stdio: 'inherit', env: { ...process.env, ...env }, detached: process.platform !== 'win32',
   });
   children.add(child);
@@ -51,10 +54,13 @@ function npm(args, env = {}) {
   return { child, done };
 }
 
+const npm = args => launch('npm', args);
+const local = fileURLToPath(new URL('../local.mjs', import.meta.url));
+
 async function releaseHost(dir, port, mount, use) {
   await portAvailable(port);
   const base = `http://127.0.0.1:${port}${mount}`;
-  const { child, done } = npm(['run', 'review:serve', '--', dir], { PORT: String(port), BASE_URL: mount });
+  const { child, done } = launch(process.execPath, [local, 'serve', dir], { PORT: String(port), BASE_URL: mount });
   let exited = false;
   void done.then(() => { exited = true; }, () => { exited = true; });
   let health;
@@ -235,6 +241,38 @@ async function collectRelease(input, opts, scratch, launchMode, image = null) {
                   bakeObserved: observed.files });
               } finally {
                 await optics.context.close();
+              }
+            });
+            if (scene.activity) await attempt('survey', async () => {
+              const route = await readJson(new URL('../../tests/activity-replay.json', import.meta.url));
+              const startedAt = Date.now();
+              const game = await openGame(browser, base, {
+                stage: 'dressed', recordDir: scratch, frozen, launchMode, requireHardware: true,
+              });
+              const recording = game.page.video();
+              let trace;
+              try {
+                await restore(game.page);
+                trace = await playSurvey(game, route, startedAt);
+              } finally {
+                await game.context.close();
+                if (recording) await rename(await recording.path(), join(dir, 'survey.webm'));
+              }
+              const media = await probeVideo(join(dir, 'survey.webm'));
+              requireThat(trace.marks.settled.ms / 1000 <= media.seconds + .75, 'Video ended before the survey did');
+              await writeJson(join(dir, 'survey-replay.json'), route);
+              await writeJson(join(dir, 'survey.json'), { ...trace, B: frozen.B, preset: target.preset,
+                raw: true, video: media, info: compactInfo(game.info), cold: game.cold });
+            });
+            if (scene.hydraulics) await attempt('hydraulics', async () => {
+              const game = await openGame(browser, base, {
+                stage: 'dressed', frozen, launchMode, requireHardware: true,
+              });
+              try {
+                const samples = await collectHydraulics(game, dir);
+                await writeJson(join(dir, 'hydraulics.json'), { B: frozen.B, samples, pose: 'basin', info: compactInfo(game.info) });
+              } finally {
+                await game.context.close();
               }
             });
             if (walk) await attempt('timing', async () => {

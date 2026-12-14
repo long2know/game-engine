@@ -36,16 +36,17 @@ internal sealed class Face
         .WithElement(vAxis, (v - .5f) * Height));
 }
 
-internal readonly record struct Patch(Box Box, Vector3 Point, Vector3 Normal, float Area, Vector3 Direct)
+internal readonly record struct Patch(Box Box, Vector3 Point, Vector3 Normal, float Area, Vector3 Direct, float Sky = 0)
 {
     public bool Donor => Box.Id == "enamel-source";
 }
 
 internal readonly record struct Link(int A, int B, float Kernel);
+internal readonly record struct LightingSolution(Vector3[] Indirect, Vector3[] Emitted);
 
 internal static class Transport
 {
-    public static (List<Patch> Patches, List<Face> Faces) Discretize(BakeGeometry geometry)
+    public static (List<Patch> Patches, List<Face> Faces) Discretize(BakeGeometry geometry, Daylight? daylight = null)
     {
         const int subdivisions = 3;
         List<Patch> patches = [];
@@ -77,11 +78,14 @@ internal static class Transport
                 }
                 if (exposed == 0) continue;
 
+                center /= exposed;
                 float area = face.Width * face.Height * exposed /
                     (face.Columns * face.Rows * subdivisions * subdivisions);
                 Vector3 direct = sunlit == 0 ? Vector3.Zero : geometry.Sunlight * (cosine * sunlit / exposed);
+                float sky = daylight?.OnSurface(center, face.Normal, box) ?? 0;
+                if (daylight is not null) direct += sky * daylight.Tint;
                 face.Patches[row * face.Columns + col] = patches.Count;
-                patches.Add(new(box, center / exposed, face.Normal, area, direct));
+                patches.Add(new(box, center, face.Normal, area, direct, sky));
             }
         }
         return (patches, faces);
@@ -123,7 +127,7 @@ internal static class Transport
         return links;
     }
 
-    public static Vector3[] Solve(List<Patch> patches, List<Link> links, int bounces, Vector3? donor = null)
+    public static LightingSolution Solve(List<Patch> patches, List<Link> links, int bounces, Vector3? donor = null)
     {
         Vector3[] previous = patches.Select(p => p.Direct).ToArray();
         Vector3[] albedo = patches.Select(p => p.Donor && donor.HasValue ? donor.Value : p.Box.Albedo).ToArray();
@@ -142,6 +146,9 @@ internal static class Transport
             (previous, next) = (next, previous);
             Array.Clear(next);
         }
-        return total;
+        Vector3[] emitted = new Vector3[patches.Count];
+        for (int i = 0; i < patches.Count; i++)
+            emitted[i] = (patches[i].Direct + total[i] - previous[i]) * albedo[i] * patches[i].Area / MathF.PI;
+        return new(total, emitted);
     }
 }

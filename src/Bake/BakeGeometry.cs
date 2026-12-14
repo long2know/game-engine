@@ -1,8 +1,8 @@
 using System.Numerics;
 
-internal sealed record Scene(int Version, Sun Sun, Basin Basin, Dictionary<string, Surface> Materials, Placement[] Objects);
+internal sealed record Scene(int Version, Sun Sun, Basin Basin, Dictionary<string, Surface> Materials, Placement[] Objects, Sky? Sky = null);
 internal sealed record Sun(float[] ToSun, float[] Color, float Intensity);
-internal sealed record Basin(string Id, float[] Min, float[] Max, float Floor);
+internal sealed record Basin(string Id, float[] Min, float[] Max, float Floor, float Level = -.04f);
 internal sealed record Surface(float[] Albedo);
 internal sealed record Placement(string Id, float[] At, float[] Size, string Material,
     float Yaw = 0, bool? Visible = null, bool Bake = false);
@@ -61,12 +61,17 @@ internal sealed class BakeGeometry
 
     public static Vector3 Vec(float[] a) => new(a[0], a[1], a[2]);
 
-    public bool Exposed(Vector3 p, Box owner) => !Boxes.Any(b => b != owner && b.Contains(p));
+    public bool Exposed(Vector3 p, Box? owner = null)
+    {
+        foreach (Box box in Boxes)
+            if (box != owner && box.Contains(p)) return false;
+        return true;
+    }
 
-    public bool Blocked(Vector3 origin, Vector3 direction, float far, Box source, Box? target = null) =>
+    public bool Blocked(Vector3 origin, Vector3 direction, float far, Box? source = null, Box? target = null) =>
         Blocked(0, origin, direction, far, source, target);
 
-    private bool Blocked(int index, Vector3 origin, Vector3 direction, float far, Box source, Box? target)
+    private bool Blocked(int index, Vector3 origin, Vector3 direction, float far, Box? source, Box? target)
     {
         Node n = nodes[index];
         if (!HitsBounds(n.Min, n.Max, origin, direction, far)) return false;

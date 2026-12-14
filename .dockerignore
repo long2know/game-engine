@@ -5,6 +5,7 @@ art-source
 .github
 .vscode
 .dotnet
+.nuget
 .npmrc
 **/.env
 **/.env.*

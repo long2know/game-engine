@@ -1,10 +1,11 @@
 import {
-  AmbientLight, Color, HemisphereLight, PlaneGeometry, ShaderMaterial,
+  AmbientLight, Color, HemisphereLight, MathUtils, PlaneGeometry, ShaderMaterial,
   Vector2, Vector3, Vector4, type Texture,
 } from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
+import { createBasinInlet, inletSurfaceGLSL } from './hydraulics-inlet';
 import type { Diagnostics, RenderContext } from './scene';
-import { createCaustics, surfaceGLSL } from './optics-caustics';
+import { basinLevelAtFill, createCaustics, surfaceGLSL } from './optics-caustics';
 import type { loadLightmaps } from './optics-lightmap';
 
 const vertexShader = /* glsl */`
@@ -23,12 +24,13 @@ const vertexShader = /* glsl */`
 `;
 
 const fragmentShader = /* glsl */`
-  uniform sampler2D tDiffuse, caustics, indirect, tileDetail;
+  uniform sampler2D tDiffuse, caustics, indirect, tileDetail, surfaceSun;
   uniform mat4 textureMatrix;
-  uniform vec4 indirectRect;
+  uniform vec4 indirectRect, sunMaskRect;
   uniform vec2 basinMin, basinSpan, basinCenter;
-  uniform float waterLevel, floorLevel, eta, phase, waveStrength, bounceOn, bendOn, reflectOn, sunOn;
-  uniform vec3 sunlight, ambient, tile, iron;
+  uniform float fullLevel, liveWater;
+  uniform float waterLevel, floorLevel, eta, phase, waveStrength, bounceOn, bendOn, reflectOn, sunOn, sunEnergy;
+  uniform vec3 sunlight, ambient, skyTint, tile, iron, toSun, sunColor;
   varying vec2 vWorldXZ;
   #include <common>
   #include <logdepthbuf_pars_fragment>
@@ -40,6 +42,8 @@ const fragmentShader = /* glsl */`
     vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7))) + vec4(0.0, 127.1, 311.7, 438.8)) * 43758.5453);
     return mix(mix(h.x,h.y,u.x), mix(h.z,h.w,u.x), u.y);
   }
+
+  ${inletSurfaceGLSL}
 
   float segment(vec2 p, vec2 a, vec2 b, float edge) {
     vec2 r = b - a, q = p - a;
@@ -110,17 +114,20 @@ const fragmentShader = /* glsl */`
       timeToSide(water.z, ray.z, basinMin.y, basinMax.y));
     float tHit = min(tFloor, tSide);
     vec2 meters = clamp(water.xz + tHit * ray.xz - basinMin, vec2(0), basinSpan - .00001);
-    vec3 irradiance = ambient;
+    vec2 uvFloor = meters / basinSpan;
+    vec4 floorLight = texture2D(indirect, indirectRect.xy + indirectRect.zw * uvFloor);
+    vec3 irradiance = ambient + bounceOn * floorLight.rgb + skyTint * floorLight.a;
     vec3 albedo;
 
     if (tFloor <= tSide) {
-      vec2 uv = meters / basinSpan;
       albedo = floorAlbedo(meters);
-      if (bounceOn > .5) irradiance += texture2D(indirect, indirectRect.xy + indirectRect.zw * uv).rgb;
-      if (sunOn > .5) irradiance += sunlight * texture2D(caustics, uv).r;
+      if (sunOn > .5) irradiance += sunlight * texture2D(caustics, uvFloor).r;
     } else {
-      albedo = tile * (.54 + .23 * noise(meters * 19.0));
-      irradiance *= .61;
+      float depth = clamp(-tHit * ray.y / (waterLevel - floorLevel), 0.0, 1.0);
+      float sediment = smoothstep(.34, 1.0, depth + .09 * noise(meters * 16.0));
+      albedo = tile * mix(vec3(.67, .78, .74), vec3(.34, .43, .32), sediment)
+        * (.86 + .22 * noise(meters * 19.0));
+      irradiance *= .49;
     }
 
     float tGrate = (water.y - floorLevel - .012) / max(.0001, -ray.y);
@@ -139,7 +146,8 @@ const fragmentShader = /* glsl */`
     vec3 scattered = vec3(.032, .155, .172) * ambient;
     vec3 transmitted = irradiance * albedo * RECIPROCAL_PI * transmittance + scattered * (1.0 - transmittance);
     if (reflectOn > .5) {
-      vec3 mirrorRay = reflect(incoming, normal);
+      vec3 viewNormal = normalize(mix(vec3(0, 1, 0), normal, .68));
+      vec3 mirrorRay = reflect(incoming, viewNormal);
       vec3 p = water + 3.0 * mirrorRay;
       vec4 projected = textureMatrix * vec4(p.x - basinCenter.x, basinCenter.y - p.z, p.y - waterLevel, 1.0);
       vec2 uv = projected.xy / projected.w;
@@ -147,15 +155,38 @@ const fragmentShader = /* glsl */`
       float fresnel = reflectance(clamp(dot(normal, -incoming), 0.0, 1.0));
       vec3 reflected = texture2D(tDiffuse, clamp(uv, 0.0, 1.0)).rgb;
       if (waveStrength > 0.0) {
-        vec2 spread = min(fwidth(uv) * .44, vec2(.004)) * waveStrength;
-        reflected = .5 * reflected
-          + .125 * (texture2D(tDiffuse, uv + vec2(spread.x, 0.0)).rgb
-          + texture2D(tDiffuse, uv - vec2(spread.x, 0.0)).rgb
-          + texture2D(tDiffuse, uv + vec2(0.0, spread.y)).rgb
-          + texture2D(tDiffuse, uv - vec2(0.0, spread.y)).rgb);
+        float grazing = 1.0 - clamp(dot(viewNormal, -incoming), 0.0, 1.0);
+        vec2 spread = min(fwidth(uv) * .36, vec2(.004))
+          + mix(.003, .009, grazing) * waveStrength * vec2(.62, 1.0);
+        reflected = .25 * reflected
+          + .125 * (texture2D(tDiffuse, uv + spread * vec2(1.0, .32)).rgb
+          + texture2D(tDiffuse, uv - spread * vec2(1.0, .32)).rgb
+          + texture2D(tDiffuse, uv + spread * vec2(-.37, 1.0)).rgb
+          + texture2D(tDiffuse, uv - spread * vec2(-.37, 1.0)).rgb
+          + texture2D(tDiffuse, uv + spread * vec2(.66, -.66)).rgb
+          + texture2D(tDiffuse, uv - spread * vec2(.66, -.66)).rgb);
       }
       transmitted = mix(transmitted, reflected, fresnel * smoothstep(0.0, .018, border));
     }
+    if (sunOn > .5) {
+      vec3 halfVector = normalize(toSun - incoming);
+      float NoH = max(0.0, dot(normal, halfVector));
+      float NoV = clamp(dot(normal, -incoming), .04, 1.0);
+      float NoL = max(0.0, dot(normal, toSun));
+      float alpha2 = .0042 + .0035 * waveStrength;
+      float d = NoH * NoH * (alpha2 - 1.0) + 1.0;
+      float ggx = RECIPROCAL_PI * alpha2 / (d * d);
+      vec2 sunUV = (water.xz - basinMin) / basinSpan;
+      if (liveWater > .5) {
+        vec2 onFull = water.xz - (water.y - fullLevel) * toSun.xz / toSun.y;
+        sunUV = (onFull - sunMaskRect.xy) * sunMaskRect.zw;
+      }
+      float visibleSun = texture2D(surfaceSun, sunUV).r;
+      float glint = sunEnergy * visibleSun * min(1.0, ggx * reflectance(NoV) * NoL / (4.0 * NoV));
+      if (liveWater > .5) glint /= 1.0 + glint / .55;
+      transmitted += sunColor * glint;
+    }
+    transmitted = inletSurface(transmitted, water.xz, phase);
     gl_FragColor = vec4(transmitted, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -177,14 +208,19 @@ function ambientIrradiance(ctx: RenderContext) {
 export function createWater(ctx: RenderContext, lightmaps: Awaited<ReturnType<typeof loadLightmaps>>, tileDetail: Texture) {
   const { basin, materials, sun: source } = ctx.scene;
   const caustics = createCaustics(ctx.scene);
+  const inlet = createBasinInlet(ctx);
   const span = new Vector2(basin.max[0] - basin.min[0], basin.max[1] - basin.min[1]);
   const center = new Vector2(...basin.min).addScaledVector(span, .5);
-  const depth = basin.level - basin.floor;
-  const sunTravel = depth / Math.sqrt(1 - (1 - caustics.sun.y ** 2) / basin.ior ** 2);
-  const sunlight = new Color(...source.color).multiplyScalar(source.intensity * caustics.sun.y * caustics.sunTransmission);
-  sunlight.r *= Math.exp(-.69 * sunTravel);
-  sunlight.g *= Math.exp(-.29 * sunTravel);
-  sunlight.b *= Math.exp(-.15 * sunTravel);
+  const sunCosine = Math.sqrt(1 - (1 - caustics.sun.y ** 2) / basin.ior ** 2);
+  const surfaceIrradiance = new Color(...source.color)
+    .multiplyScalar(source.intensity * caustics.sun.y * caustics.sunTransmission);
+  const sunlight = new Color();
+  function absorbSunlight(level: number) {
+    const travel = (level - basin.floor) / sunCosine;
+    sunlight.setRGB(surfaceIrradiance.r * Math.exp(-.69 * travel),
+      surfaceIrradiance.g * Math.exp(-.29 * travel), surfaceIrradiance.b * Math.exp(-.15 * travel));
+  }
+  absorbSunlight(basin.level);
 
   const value = <T>(v: T) => ({ value: v });
   const geometry = new PlaneGeometry(span.x, span.y, Math.ceil(span.x * 24), Math.ceil(span.y * 24));
@@ -199,17 +235,23 @@ export function createWater(ctx: RenderContext, lightmaps: Awaited<ReturnType<ty
       uniforms: {
         tDiffuse: value(null), color: value(null), textureMatrix: value(null),
         caustics: value(null), indirect: value(null), indirectRect: value(new Vector4()), tileDetail: value(tileDetail),
+        surfaceSun: value(caustics.surfaceSun), sunMaskRect: value(caustics.sunMaskRect),
         basinMin: value(new Vector2(...basin.min)), basinSpan: value(span), basinCenter: value(center),
         waterLevel: value(basin.level), floorLevel: value(basin.floor), eta: value(1 / basin.ior),
+        fullLevel: value(basin.level), liveWater: value(0), inletFlow: value(0), inletImpact: value(null),
         phase: value(0), waveStrength: value(0), bounceOn: value(1),
         bendOn: value(1), reflectOn: value(1), sunOn: value(1),
-        sunlight: value(sunlight), ambient: value(ambientIrradiance(ctx)),
+        sunlight: value(null), ambient: value(ambientIrradiance(ctx)), skyTint: value(lightmaps.skyTint),
+        toSun: value(caustics.sun), sunColor: value(new Color(...source.color)), sunEnergy: value(source.intensity),
         tile: value(new Color(...materials.tile.albedo)), iron: value(new Color(...materials.iron.albedo)),
       },
       vertexShader, fragmentShader,
     },
   });
   const uniforms = (water.material as ShaderMaterial).uniforms;
+  // Bind the live values after Reflector clones its initial uniforms.
+  uniforms.sunlight.value = sunlight;
+  uniforms.inletImpact.value = inlet.impact;
   uniforms.indirectRect.value.copy(lightmaps.floorRect);
   uniforms.indirect.value = lightmaps.textures.blue;
   uniforms.caustics.value = caustics.update(0, 0);
@@ -223,18 +265,35 @@ export function createWater(ctx: RenderContext, lightmaps: Awaited<ReturnType<ty
   ctx.world.add(water);
 
   let relayStart: number | null = null;
-  return (seconds: number, pumpOn: boolean, d: Diagnostics) => {
-    const phase = d.phase ?? seconds;
-    relayStart = pumpOn ? relayStart ?? seconds : null;
-    const elapsed = relayStart === null ? 0 : Math.min(1, Math.max(0, (seconds - relayStart) / .64));
-    const strength = d.flat ? 0 : d.phase !== null ? 1 : .1 + .9 * elapsed * elapsed * (3 - 2 * elapsed);
-    uniforms.phase.value = phase;
-    uniforms.waveStrength.value = strength;
-    uniforms.indirect.value = lightmaps.textures[d.bake];
-    uniforms.bounceOn.value = Number(d.gi);
-    uniforms.bendOn.value = Number(d.bend);
-    uniforms.reflectOn.value = Number(d.reflect);
-    uniforms.sunOn.value = Number(d.waterSun);
-    if (d.waterSun) uniforms.caustics.value = caustics.update(phase, d.focus ? strength : 0);
+  let inletFlow = 0;
+  return {
+    get level() { return water.position.y; },
+    get inletFlow() { return inletFlow; },
+    update(seconds: number, pumpOn: boolean, d: Diagnostics, fill: number) {
+      const live = d.phase === null && !d.flat;
+      const level = live ? basinLevelAtFill(basin, fill) : basin.level;
+      if (level !== water.position.y) {
+        water.position.y = uniforms.waterLevel.value = level;
+        absorbSunlight(level);
+      }
+      inletFlow = live && pumpOn ? 1 - .63 * MathUtils.smoothstep(fill, .86, 1) : 0;
+      inlet.update(level, seconds, live, inletFlow);
+      uniforms.liveWater.value = Number(live);
+      uniforms.inletFlow.value = inletFlow;
+      uniforms.surfaceSun.value = live ? caustics.sunMask : caustics.surfaceSun;
+
+      const phase = d.phase ?? seconds;
+      relayStart = pumpOn ? relayStart ?? seconds : null;
+      const elapsed = relayStart === null ? 0 : MathUtils.clamp((seconds - relayStart) / .64, 0, 1);
+      const strength = d.flat ? 0 : d.phase !== null ? 1 : .1 + .9 * elapsed * elapsed * (3 - 2 * elapsed);
+      uniforms.phase.value = phase;
+      uniforms.waveStrength.value = strength;
+      uniforms.indirect.value = lightmaps.textures[d.bake];
+      uniforms.bounceOn.value = Number(d.gi);
+      uniforms.bendOn.value = Number(d.bend);
+      uniforms.reflectOn.value = Number(d.reflect);
+      uniforms.sunOn.value = Number(d.waterSun);
+      if (d.waterSun) uniforms.caustics.value = caustics.update(phase, d.focus ? strength : 0, level);
+    },
   };
 }

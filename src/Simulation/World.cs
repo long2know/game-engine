@@ -8,22 +8,34 @@ public sealed class World(Scene scene)
 {
     public const double EyeHeight = 1.65;
     private const double HeadHeight = 1.75;
+    private const double CrouchEyeHeight = 1.05;
+    private const double CrouchHeadHeight = 1.15;
     private const double Radius = 0.245;
     private const double MaxStep = 0.18;
+    private const double JumpSpeed = 3.5;
     private const double Epsilon = 1e-6;
     private readonly Collider[] colliders = scene.Objects.Where(o => o.Solid).Select(o => new Collider(o)).ToArray();
     private readonly List<WorldEvent> events = [];
     private double fallSpeed;
 
     public EntityId PlayerId { get; } = new(scene.Zone, "operator");
+    public SurveyActivity Activity { get; } = new(scene);
     public Transform Player { get; private set; }
+    public bool Crouched { get; private set; }
+    public bool Grounded { get; private set; }
+    public double CameraHeight => Crouched ? CrouchEyeHeight : EyeHeight;
     public IReadOnlyList<WorldEvent> Events => events;
+    private double BodyHeight => Crouched ? CrouchHeadHeight : HeadHeight;
 
     public void Spawn(Pose pose)
     {
         Player = new Transform(pose.Eye[0], pose.Eye[1] - EyeHeight, pose.Eye[2], pose.Yaw, pose.Pitch);
+        var (x, y, z, _, _) = Player;
+        Crouched = Blocked(x, y, z, HeadHeight) && !Blocked(x, y, z, CrouchHeadHeight);
+        Grounded = GroundBelow(x, y, z) >= y - Epsilon;
         fallSpeed = 0;
         events.Clear();
+        Activity.Reset();
     }
 
     public void Look(double yaw, double pitch) => Player = Player with
@@ -34,32 +46,59 @@ public sealed class World(Scene scene)
 
     public void Emit(int tick, string objectId, string kind) => events.Add(new(tick, new(scene.Zone, objectId), kind));
 
-    public void Move(double dx, double dz, double dt)
+    internal void UpdateCrouch(bool held) =>
+        Crouched = held || (Crouched && Blocked(Player.X, Player.Y, Player.Z, HeadHeight));
+
+    public void Move(double dx, double dz, double dt, bool jump = false)
     {
         var (x, y, z, _, _) = Player;
+        if (jump && Grounded)
+        {
+            fallSpeed = -JumpSpeed;
+            Grounded = false;
+        }
         TryMove(x + dx, z, ref x, ref y, ref z);
         TryMove(x, z + dz, ref x, ref y, ref z);
 
+        fallSpeed += 9.81 * dt;
+        var nextY = y - fallSpeed * dt;
+        if (nextY > y)
+        {
+            var height = BodyHeight;
+            foreach (var collider in colliders)
+            {
+                var ceiling = collider.Bottom - height;
+                if (ceiling < y - Epsilon || ceiling > nextY || !collider.Overlaps(x, z, Radius))
+                    continue;
+                nextY = Math.Max(y, ceiling);
+                fallSpeed = 0;
+            }
+        }
+        var ground = GroundBelow(x, y, z);
+        Grounded = fallSpeed >= 0 && nextY <= ground;
+        if (Grounded)
+        {
+            nextY = ground;
+            fallSpeed = 0;
+        }
+        Player = Player with { X = x, Y = nextY, Z = z };
+    }
+
+    private double GroundBelow(double x, double y, double z)
+    {
         var ground = double.NegativeInfinity;
         foreach (var collider in colliders)
         {
             if (collider.Top <= y + Epsilon && collider.Overlaps(x, z, collider.Step ? Radius : 0))
                 ground = Math.Max(ground, collider.Top);
         }
-        fallSpeed += 9.81 * dt;
-        var dropped = y - fallSpeed * dt;
-        if (dropped <= ground)
-        {
-            dropped = ground;
-            fallSpeed = 0;
-        }
-        Player = Player with { X = x, Y = dropped, Z = z };
+        return ground;
     }
 
     private void TryMove(double toX, double toZ, ref double x, ref double y, ref double z)
     {
         var raised = y;
-        if (fallSpeed <= Epsilon)
+        if (Grounded)
         {
             foreach (var collider in colliders)
             {
@@ -67,13 +106,19 @@ public sealed class World(Scene scene)
                     raised = Math.Max(raised, collider.Top);
             }
         }
+        if (!Blocked(toX, raised, toZ, BodyHeight))
+            (x, y, z) = (toX, raised, toZ);
+    }
+
+    private bool Blocked(double x, double y, double z, double height)
+    {
         foreach (var collider in colliders)
         {
-            if (collider.Top > raised + Epsilon && collider.Bottom < raised + HeadHeight - Epsilon
-                && collider.Overlaps(toX, toZ, Radius))
-                return;
+            if (collider.Top > y + Epsilon && collider.Bottom < y + height - Epsilon
+                && collider.Overlaps(x, z, Radius))
+                return true;
         }
-        (x, y, z) = (toX, raised, toZ);
+        return false;
     }
 
     private sealed class Collider(Placement box)

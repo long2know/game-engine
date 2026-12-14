@@ -25,19 +25,19 @@ export async function dressRoom(ctx: RenderContext): Promise<void> {
     new THREE.MeshStandardMaterial({ name, color, roughness, metalness });
   const metals: ShopFinishes = {
     enamel: treat(standard('Petrol vitreous enamel', 0x387c8f, .43, .14),
-      { finish: 'paint', family: 'paint', grain: .69, fill: .81 }),
+      { finish: 'paint', grain: .43 }),
     iron: treat(standard('Phosphated cast iron', 0x535b54, .74, .22),
-      { finish: 'metal', family: 'concrete', grain: .47, fill: .39 }),
+      { finish: 'metal', grain: .38 }),
     steel: treat(standard('Oiled steel and fixings', 0x8d8980, .56, .26),
-      { finish: 'metal', family: 'concrete', grain: .38, fill: .47 }),
+      { finish: 'metal', grain: .27 }),
     brass: treat(standard('Worn brass', 0xa48960, .46, .23),
-      { finish: 'metal', family: 'concrete', grain: .28, fill: .41 }),
+      { finish: 'metal', grain: .23 }),
     gasket: standard('Graphite packing', 0x353934, .89),
   };
   const trim = treat(standard('Rolled cement edges', 0xa39e8e, .87),
-    { finish: 'wall', family: 'concrete', grain: .65, fill: .39 });
+    { finish: 'plaster', grain: .52 });
   const tile = treat(standard('Wet-area ceramic', 0xaaad93, .57),
-    { finish: 'tile', family: 'tile', grain: .75, fill: .42 });
+    { finish: 'tile', grain: .67 });
 
   for (const object of ctx.scene.objects) {
     const { id, material } = object;
@@ -46,27 +46,30 @@ export async function dressRoom(ctx: RenderContext): Promise<void> {
     if (id === 'enamel-source') {
       easedLightmappedBox(mesh, object.size, .016);
       meterUvs(mesh, 1.04);
-      treat(mesh.material, { finish: 'cover', family: 'paint', grain: .45, fill: .24 });
+      treat(mesh.material, { finish: 'cover', grain: .45, box: object.size });
     } else if (material === 'cast-concrete') {
       meterUvs(mesh, 1.36);
-      treat(mesh.material, { finish: 'receiver', family: 'concrete', grain: .68, fill: 0 });
+      treat(mesh.material, { finish: 'receiver', grain: .68 });
     } else if (material === 'floor') {
       meterUvs(mesh, 1.53);
-      treat(mesh.material, { finish: 'floor', family: 'concrete', grain: .84, fill: id === 'passage-floor' ? .21 : .41 });
-    } else if (material === 'plaster' || material === 'concrete') {
+      treat(mesh.material, { finish: 'floor', grain: .71 });
+    } else if (material === 'plaster') {
+      meterUvs(mesh, 1.74);
+      treat(mesh.material, { finish: 'plaster', grain: .54 });
+    } else if (material === 'concrete') {
       meterUvs(mesh, 1.74);
       treat(mesh.material, {
-        finish: 'wall', family: 'concrete', grain: .82,
-        fill: id.startsWith('passage-') ? .14 : id === 'roof' ? .23 : .45,
+        finish: object.step ? 'tread' : 'formwork', grain: .69,
+        box: id.startsWith('passage-') ? undefined : object.size,
       });
     } else if (material === 'rim') {
       meterUvs(mesh, .80);
-      treat(mesh.material, { finish: 'rim', family: 'tile', grain: .72, fill: .32 });
+      treat(mesh.material, { finish: 'rim', grain: .60, box: object.size });
     } else if (material === 'steel' && id.startsWith('rail-')) {
-      treat(mesh.material, { finish: 'rail', family: 'paint', grain: .24, fill: .61 });
+      treat(mesh.material, { finish: 'rail', grain: .24 });
     } else if (id === 'pump-apron' || id.startsWith('door-') || id === 'passage-back') {
       meterUvs(mesh, .96);
-      treat(mesh.material, { finish: 'metal', family: 'concrete', grain: .58, fill: id === 'pump-apron' ? .53 : .22 });
+      treat(mesh.material, { finish: 'metal', grain: .38 });
     }
   }
 

@@ -15,7 +15,7 @@ import {
 
 const exec = promisify(execFile);
 const work = join('tests/Review', `.regression-${randomUUID()}`);
-const scene = await readJson('web/public/scene/w1.json');
+const { activity: _activity, hydraulics: _hydraulics, ...scene } = await readJson('web/public/scene/w1.json');
 const exposure = .96;
 let B, buildFiles, build, video, next = 0;
 

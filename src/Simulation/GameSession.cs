@@ -3,13 +3,14 @@ using System.Text.Json;
 namespace LockNine;
 
 [Flags]
-public enum Buttons { None = 0, Use = 1, Light = 2 }
+public enum Buttons { None = 0, Use = 1, Light = 2, Survey = 4, Jump = 8, Crouch = 16 }
 
 public readonly record struct TickInput(double Strafe, double Forward, double Yaw, double Pitch, Buttons Buttons);
 
 public sealed class LastShiftMode(World world, Relay relay)
 {
     private const double WalkSpeed = 2.45;
+    private const double CrouchSpeed = 1.4;
 
     public bool PumpOn { get; private set; }
     public bool Flashlight { get; private set; }
@@ -22,7 +23,7 @@ public sealed class LastShiftMode(World world, Relay relay)
             if (PumpOn) return false;
             var p = world.Player;
             var dx = relay.At[0] - p.X;
-            var dy = relay.At[1] - p.Y - World.EyeHeight;
+            var dy = relay.At[1] - p.Y - world.CameraHeight;
             var dz = relay.At[2] - p.Z;
             var distance = Math.Sqrt(dx * dx + dy * dy + dz * dz);
             var aim = Math.Cos(p.Pitch) * (Math.Sin(p.Yaw) * dx - Math.Cos(p.Yaw) * dz)
@@ -36,18 +37,25 @@ public sealed class LastShiftMode(World world, Relay relay)
     public void Step(int tick, double dt, TickInput input)
     {
         world.Look(input.Yaw, input.Pitch);
+        world.UpdateCrouch((input.Buttons & Buttons.Crouch) != 0);
         var p = world.Player;
-        var speed = WalkSpeed * dt / Math.Max(1, Math.Sqrt(input.Strafe * input.Strafe + input.Forward * input.Forward));
+        var speed = (world.Crouched ? CrouchSpeed : WalkSpeed) * dt
+            / Math.Max(1, Math.Sqrt(input.Strafe * input.Strafe + input.Forward * input.Forward));
         var cos = Math.Cos(p.Yaw);
         var sin = Math.Sin(p.Yaw);
         world.Move(speed * (input.Strafe * cos + input.Forward * sin),
-            speed * (input.Strafe * sin - input.Forward * cos), dt);
+            speed * (input.Strafe * sin - input.Forward * cos), dt, jump: (input.Buttons & Buttons.Jump) != 0);
 
         if ((input.Buttons & Buttons.Light) != 0) Flashlight = !Flashlight;
-        if ((input.Buttons & Buttons.Use) == 0 || !CanUse) return;
-        PumpOn = true;
-        RelayTick = tick;
-        world.Emit(tick, relay.Id, relay.Event);
+        if ((input.Buttons & Buttons.Use) != 0 && CanUse)
+        {
+            PumpOn = true;
+            RelayTick = tick;
+            world.Emit(tick, relay.Id, relay.Event);
+            world.Activity.PowerOn();
+        }
+        if ((input.Buttons & Buttons.Survey) != 0) world.Activity.Launch(tick, world.Player, world.CameraHeight);
+        world.Activity.Step(tick, (float)dt);
     }
 }
 
@@ -69,6 +77,7 @@ public sealed class GameSession
     public World World { get; }
     public LastShiftMode Mode { get; }
     public Transform Previous { get; private set; }
+    public double PreviousCameraHeight { get; private set; }
     public int Tick { get; private set; }
     public bool Paused { get; private set; }
     public bool ReplayDone { get; private set; }
@@ -88,7 +97,7 @@ public sealed class GameSession
         World.Spawn(scene.FindPose(pose));
         start = pose;
         Mode.Reset();
-        Previous = World.Player;
+        SyncPlayerPose();
         Tick = 0;
         Paused = false;
         replay = null;
@@ -102,7 +111,8 @@ public sealed class GameSession
     {
         if (Paused == value) return;
         Paused = value;
-        Previous = World.Player;
+        SyncPlayerPose();
+        World.Activity.SyncPoses();
         ClearClock();
     }
 
@@ -118,7 +128,8 @@ public sealed class GameSession
         accumulator += Math.Clamp(seconds, 0, 0.2);
         yawQueue += input.Yaw;
         pitchQueue += input.Pitch;
-        actionQueue |= input.Buttons;
+        var heldButtons = input.Buttons & Buttons.Crouch;
+        actionQueue |= input.Buttons & ~Buttons.Crouch;
         var steps = (int)((accumulator + 1e-10) / Dt);
         if (steps == 0) return;
         var yaw = yawQueue / steps;
@@ -130,7 +141,8 @@ public sealed class GameSession
                 if (replayIndex >= file.Inputs.Length)
                 {
                     ReplayDone = true;
-                    Previous = World.Player;
+                    SyncPlayerPose();
+                    World.Activity.SyncPoses();
                     ClearClock();
                     break;
                 }
@@ -144,7 +156,7 @@ public sealed class GameSession
             }
             else
             {
-                Step(input with { Yaw = yaw, Pitch = pitch, Buttons = index == 0 ? actionQueue : Buttons.None });
+                Step(input with { Yaw = yaw, Pitch = pitch, Buttons = heldButtons | (index == 0 ? actionQueue : Buttons.None) });
             }
             accumulator = Math.Max(0, accumulator - Dt);
         }
@@ -156,7 +168,7 @@ public sealed class GameSession
 
     private void Step(TickInput input)
     {
-        Previous = World.Player;
+        SyncPlayerPose();
         Mode.Step(++Tick, Dt, input);
         if (recorded.Count > 0 && recorded[^1] is var last && last[1] == input.Strafe && last[2] == input.Forward
             && last[3] == input.Yaw && last[4] == input.Pitch && last[5] == (int)input.Buttons)
@@ -164,6 +176,8 @@ public sealed class GameSession
         else
             recorded.Add([1, input.Strafe, input.Forward, input.Yaw, input.Pitch, (int)input.Buttons]);
     }
+
+    private void SyncPlayerPose() => (Previous, PreviousCameraHeight) = (World.Player, World.CameraHeight);
 
     private void ClearClock()
     {

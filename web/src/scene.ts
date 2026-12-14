@@ -24,6 +24,7 @@ export interface PlacedObject {
   material: string;
   yaw?: number;
   solid?: boolean;
+  dynamicSolid?: boolean;
   step?: boolean;
   visible?: boolean;
   bake?: boolean;
@@ -38,8 +39,21 @@ export interface SceneFile {
   fov: number;
   bounds: { min: Vec3; max: Vec3 };
   sun: { toSun: Vec3; color: Vec3; intensity: number };
-  basin: { id: string; min: Vec2; max: Vec2; level: number; floor: number; ior: number };
+  sky: {
+    tint: Vec3;
+    radiance: number;
+    openings: { id: string; at: Vec3; halfU: Vec3; halfV: Vec3 }[];
+    probes: { min: Vec3; max: Vec3; size: Vec3 };
+  };
+  basin: { id: string; min: Vec2; max: Vec2; level: number; idleLevel?: number; floor: number; ior: number };
   relay: { id: string; at: Vec3; reach: number; event: string };
+  hydraulics?: { fillTicks: number };
+  activity?: {
+    drone: { id: string; at: Vec3; radius: number };
+    roller: { id: string; at: Vec3; radius: number };
+    marker?: { id: string; at: Vec3; radius: number };
+    patrol: Vec3[];
+  };
   materials: Record<string, Surface>;
   poses: Pose[];
   objects: PlacedObject[];
@@ -76,6 +90,18 @@ export const normalDiagnostics: Readonly<Diagnostics> = Object.freeze({
 export type Stage = 'graybox' | 'optics' | 'dressed';
 export type Preset = 'High' | 'Low';
 
+export interface ActivityBody {
+  id: number;
+  kind: 'drone' | 'roller' | 'probe' | 'marker';
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  roll: number;
+  radius: number;
+  phase: number;
+}
+
 // Each run is [tick count, strafe, forward, yaw radians/tick, pitch radians/tick, action bits].
 export type InputRun = [number, number, number, number, number, number];
 export interface ReplayFile {
@@ -97,6 +123,15 @@ export interface GameState {
   canUse: boolean;
   relayUses: number;
   relayTick: number;
+  launches: number;
+  contacts: number;
+  contactTick: number;
+  surveyScan: number;
+  scanTarget: number;
+  crouched: boolean;
+  grounded: boolean;
+  eyeHeight: number;
+  fill: number;
 }
 
 export interface ReviewApi {
@@ -113,4 +148,6 @@ export interface ReviewApi {
   reset(): void;
   playReplay(replay: ReplayFile): Promise<GameState>;
   inputLog(): ReplayFile;
+  activity(): readonly ActivityBody[];
+  water(): { level: number; inlet: number } | null;
 }

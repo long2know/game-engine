@@ -4,6 +4,8 @@ import { pathToFileURL } from 'node:url';
 import { hardware, loopback, native } from './browser.mjs';
 import { gates, lockedPhase, variants } from './optics.mjs';
 import { probeVideo, timingRoute, timingSummary, validateReplay } from './play.mjs';
+import { verifySurveyTrace } from './survey.mjs';
+import { hydraulicShots, verifyHydraulics } from './hydraulics.mjs';
 import {
   canonical, checks, isDigest, mounts, normal, readJson, readPacket, requireThat, stills, target, viewport,
 } from './packet.mjs';
@@ -182,6 +184,29 @@ export async function verifyQualifications(packet) {
       a.result.Events[0].Entity.Object === 'relay-switch' &&
       ['X', 'Y', 'Z', 'Yaw', 'Pitch'].every(key => Math.abs(a.result.Player[key] - end[key.toLowerCase()]) < 1e-8),
     'Native 30/144 Hz did not reproduce WASM game state and relay event');
+  });
+  if (scene?.activity) await check('survey motion and contact', async () => {
+    const survey = await json('survey.json');
+    const input = await json('survey-replay.json');
+    requireThat(settings?.collection?.survey?.status === 'PASS' && survey.B === packet.B &&
+      survey.preset === target.preset && survey.raw === true, 'Survey was not recorded from this High build');
+    assertAdapter(survey.info, scene, exposure);
+    requireThat(survey.info.renderer === rootPlay.info.renderer && survey.info.browser === rootPlay.info.browser,
+      'Survey and the live walk used different devices');
+    verifyCold(survey.cold, build);
+    const video = await probeVideo(file('survey.webm'));
+    requireThat(same(video, survey.video) && survey.marks.settled.ms / 1000 <= video.seconds + .75,
+      'Raw video stream does not cover the activity replay');
+    verifySurveyTrace(survey, input, scene);
+  });
+  if (scene?.hydraulics) await check('rendered basin fill', async () => {
+    const hydro = await json('hydraulics.json');
+    requireThat(settings?.collection?.hydraulics?.status === 'PASS' && hydro.B === packet.B &&
+      hydro.pose === 'basin' && hydro.info.renderer === rootPlay.info.renderer && hydro.info.browser === rootPlay.info.browser,
+    'Basin fill was not captured at the locked pose on the same hardware and build');
+    assertAdapter(hydro.info, scene, exposure);
+    verifyHydraulics(hydro.samples, scene);
+    for (const id of hydraulicShots) await assertPng(file(`hydraulics/${id}.png`), viewport);
   });
   await check('native presets and matched art stills', async () => {
     optical = await json('optics.json');

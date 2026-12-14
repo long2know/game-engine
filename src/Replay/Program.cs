@@ -21,6 +21,15 @@ Console.WriteLine(JsonSerializer.Serialize(new
     result.Mode.PumpOn,
     result.Mode.RelayTick,
     result.World.Events,
+    Activity = new
+    {
+        result.World.Activity.Launches,
+        result.World.Activity.Contacts,
+        result.World.Activity.LastContactTick,
+        result.World.Activity.ContactBudgetDrops,
+        Bodies = result.World.Activity.Bodies.Select(body => new { body.Entity, body.Kind,
+            body.Current.Position.X, body.Current.Position.Y, body.Current.Position.Z, body.Current.Yaw, body.Current.Roll }),
+    },
 }));
 
 string? Option(string name)
@@ -75,6 +84,8 @@ static void SelfTest(Scene scene)
     Check(game.Mode.PumpOn && game.Mode.RelayTick == 1, "an action before the first tick was lost");
     game.Reset(scene.Entrance);
     Check(!game.Mode.PumpOn && game.Tick == 0 && game.World.Events.Count == 0, "reset retained old state");
+    ActivityChecks.Run(scene, (scene, route, hz) => Play(scene, route, hz));
+    MovementChecks.Run(scene);
     Console.WriteLine($"PASS: deterministic {a.Tick}-tick replay at 30 and 144 Hz, relay, wall, basin, action queuing, pause and reset.");
 }
 

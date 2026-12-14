@@ -47,7 +47,7 @@ async function prepare() {
   await Promise.all(['Browser', 'Host'].map(name =>
     start('dotnet', ['build', `${project(name)}/${name}.csproj`, '--nologo'])));
   if (stopping) return;
-  const framework = join(project('Browser'), 'bin/Debug/net10.0/wwwroot/_framework');
+  const framework = join(project('Browser'), 'bin/Debug/net11.0/wwwroot/_framework');
   await stat(join(framework, 'dotnet.js'));
   await mkdir(staged, { recursive: true });
   const stagedFramework = join(staged, '_framework');
@@ -85,7 +85,7 @@ async function dev() {
   await prepare();
   if (stopping) return;
   const servers = [
-    start('dotnet', [join(project('Host'), 'bin/Debug/net10.0/Host.dll')], {
+    start('dotnet', [join(project('Host'), 'bin/Debug/net11.0/Host.dll')], {
       cwd: project('Host'),
       env: { ...process.env, ASPNETCORE_URLS: hostUrl, LOCK_NINE_WEBROOT: staged, BASE_URL: '/' },
     }),

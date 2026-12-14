@@ -31,6 +31,14 @@ main, #view { width: 100%; height: 100dvh; }
 .station strong { display: block; font-size: clamp(1.05rem, 3vw, 1.6rem); font-weight: 580; }
 .station strong span { margin-left: .55rem; font-size: .62em; color: #dcc69e; font-weight: 450; }
 #objective { position: absolute; top: clamp(3.2rem, 7vw, 5.2rem); left: clamp(1rem, 3vw, 2.4rem); font-size: .78rem; }
+#pump-status {
+  position: absolute;
+  top: calc(clamp(3.2rem, 7vw, 5.2rem) + 1.5rem);
+  left: clamp(1rem, 3vw, 2.4rem);
+  font-size: .66rem;
+  letter-spacing: .035em;
+  color: #b7d4ca;
+}
 .reticle {
   position: absolute; top: 50%; left: 50%;
   width: 4px; height: 4px; margin: -2px;

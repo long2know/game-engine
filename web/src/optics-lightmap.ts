@@ -1,18 +1,23 @@
 import {
-  BufferAttribute, DataTexture, HalfFloatType, LinearFilter,
+  BufferAttribute, Color, Data3DTexture, DataTexture, HalfFloatType, LinearFilter,
   LinearSRGBColorSpace, RGBAFormat, Vector3, Vector4,
 } from 'three';
-import type { RenderContext, SceneMesh, Vec3 } from './scene';
+import { bindRoomLighting } from './lighting-probes';
+import type { RenderContext, SceneFile, SceneMesh, Vec3 } from './scene';
 
 type Rect = [number, number, number, number];
 interface BakeLayout {
-  version: 1;
+  version: 2;
   format: 'gzip-rgba16f-le';
   width: number;
   height: number;
   redAlbedo: Vec3;
+  skyTint: Vec3;
+  probes: SceneFile['sky']['probes'];
   faces: Record<string, (Rect | null)[]>;
 }
+
+const isVector = (v: unknown): v is Vec3 => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
 
 function atlasRect(rect: Rect, width: number, height: number) {
   const [x, y, w, h] = rect;
@@ -52,18 +57,28 @@ async function unpack(response: Response, layout: BakeLayout) {
   if (!response.body) throw new Error(`Empty W1 atlas: ${response.url}`);
   const stream = response.body.pipeThrough(new DecompressionStream('gzip'));
   const bytes = await new Response(stream).arrayBuffer();
-  if (bytes.byteLength !== layout.width * layout.height * 8) throw new Error(`Wrong W1 atlas size: ${response.url}`);
+  const [nx, ny, nz] = layout.probes.size;
+  const atlasValues = layout.width * layout.height * 4;
+  const probeValues = nx * ny * nz * 6 * 4;
+  if (bytes.byteLength !== (atlasValues + probeValues) * 2) throw new Error(`Wrong W1 lighting data size: ${response.url}`);
   const data = new Uint16Array(bytes);
   if (new Uint16Array(new Uint8Array([1, 0]).buffer)[0] !== 1) {
     for (let i = 0; i < data.length; i++) data[i] = (data[i] >>> 8) | (data[i] << 8);
   }
-  const texture = new DataTexture(data, layout.width, layout.height, RGBAFormat, HalfFloatType);
+  const texture = new DataTexture(data.subarray(0, atlasValues), layout.width, layout.height, RGBAFormat, HalfFloatType);
   texture.name = response.url;
   texture.colorSpace = LinearSRGBColorSpace;
   texture.minFilter = texture.magFilter = LinearFilter;
   texture.channel = 1;
   texture.needsUpdate = true;
-  return texture;
+  const probes = new Data3DTexture(data.subarray(atlasValues), nx, ny, nz * 6);
+  probes.name = `${response.url}/probes`;
+  probes.format = RGBAFormat;
+  probes.type = HalfFloatType;
+  probes.minFilter = probes.magFilter = LinearFilter;
+  probes.colorSpace = LinearSRGBColorSpace;
+  probes.needsUpdate = true;
+  return { texture, probes };
 }
 
 export async function loadLightmaps(ctx: RenderContext) {
@@ -72,17 +87,26 @@ export async function loadLightmaps(ctx: RenderContext) {
     fetchBake(ctx.baseUrl, 'blue.bin'),
     fetchBake(ctx.baseUrl, 'red.bin'),
   ]);
-  if (layout.version !== 1 || layout.format !== 'gzip-rgba16f-le'
-      || !Number.isInteger(layout.width) || layout.width < 1
-      || !Number.isInteger(layout.height) || layout.height < 1) {
+  if (layout.version !== 2 || layout.format !== 'gzip-rgba16f-le'
+      || !Number.isInteger(layout.width) || layout.width < 1 || layout.width > 2048
+      || !Number.isInteger(layout.height) || layout.height < 1 || layout.height > 2048
+      || !layout.probes || !isVector(layout.probes.size)
+      || layout.probes.size.some(n => !Number.isInteger(n) || n < 2 || n > 32)
+      || !isVector(layout.probes.min) || !isVector(layout.probes.max)
+      || layout.probes.max.some((n, i) => n <= layout.probes.min[i])
+      || !isVector(layout.skyTint) || layout.skyTint.some(n => n < 0)) {
     throw new Error('Unsupported W1 lightmap layout');
   }
   const basinRect = layout.faces[`${ctx.scene.basin.id}-floor`]?.[2];
   if (!basinRect) throw new Error('W1 lightmap has no basin receiver');
   const [blue, red] = await Promise.all([unpack(blueFile, layout), unpack(redFile, layout)]);
-  const textures = { blue, red };
-  ctx.renderer.initTexture(blue);
-  ctx.renderer.initTexture(red);
+  const textures = { blue: blue.texture, red: red.texture };
+  const skyTint = new Color(...layout.skyTint);
+  const binding = bindRoomLighting(ctx, layout.probes, skyTint, blue.probes, red.probes);
+  for (const bake of [blue, red]) {
+    ctx.renderer.initTexture(bake.texture);
+    ctx.renderer.initTexture(bake.probes);
+  }
 
   const receivers: SceneMesh[] = [];
   const counts = new Map<SceneMesh['material'], number>();
@@ -98,7 +122,7 @@ export async function loadLightmaps(ctx: RenderContext) {
       mesh.material.customProgramCacheKey = source.customProgramCacheKey;
     }
     // Three's standard BRDF applies the current receiver color to this irradiance.
-    mesh.material.lightMap = blue;
+    mesh.material.lightMap = blue.texture;
     mesh.material.lightMapIntensity = 1;
     mesh.material.needsUpdate = true;
     receivers.push(mesh);
@@ -109,6 +133,8 @@ export async function loadLightmaps(ctx: RenderContext) {
   let active: keyof typeof textures = 'blue', activeGi = true;
   return {
     textures,
+    skyTint,
+    install: binding.install,
     floorRect: atlasRect(basinRect, layout.width, layout.height),
     update(variant: keyof typeof textures, gi: boolean) {
       if (variant === active && gi === activeGi) return;
@@ -124,6 +150,7 @@ export async function loadLightmaps(ctx: RenderContext) {
         mesh.material.lightMap = textures[variant];
         mesh.material.lightMapIntensity = gi ? 1 : 0;
       }
+      binding.update(variant, gi);
       active = variant;
       activeGi = gi;
     },

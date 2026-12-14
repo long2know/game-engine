@@ -7,6 +7,7 @@ dist/
 .vite/
 /artifacts/
 /.dotnet/
+/.nuget/
 coverage/
 TestResults/
 test-results/

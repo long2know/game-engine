@@ -13,7 +13,7 @@
       "name": "Play / Host",
       "type": "coreclr",
       "request": "launch",
-      "program": "${workspaceFolder}/src/Host/bin/Debug/net10.0/Host.dll",
+      "program": "${workspaceFolder}/src/Host/bin/Debug/net11.0/Host.dll",
       "cwd": "${workspaceFolder}/src/Host",
       "env": {
         "ASPNETCORE_URLS": "http://127.0.0.1:5080",
@@ -42,7 +42,7 @@
       "type": "coreclr",
       "request": "launch",
       "preLaunchTask": "replay:build",
-      "program": "${workspaceFolder}/src/Replay/bin/Debug/net10.0/Replay.dll",
+      "program": "${workspaceFolder}/src/Replay/bin/Debug/net11.0/Replay.dll",
       "cwd": "${workspaceFolder}",
       "args": ["--replay", "${input:replayFile}"]
     }

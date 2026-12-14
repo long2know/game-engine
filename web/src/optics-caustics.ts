@@ -1,10 +1,17 @@
-import { DataTexture, DataUtils, HalfFloatType, LinearFilter, RedFormat, Vector3 } from 'three';
+import { DataTexture, DataUtils, HalfFloatType, LinearFilter, RedFormat, Vector3, Vector4 } from 'three';
 import type { SceneFile, Vec3 } from './scene';
+
+export function basinLevelAtFill(basin: SceneFile['basin'], fill: number) {
+  const idle = basin.idleLevel ?? basin.level - Math.min(.11, (basin.level - basin.floor) * .5);
+  const progress = Math.min(1, Math.max(0, fill));
+  return basin.level - (basin.level - idle) * (1 - progress);
+}
 
 const waves = [
   // Amplitude (m), wave vector (rad/m), angular frequency and phase offset.
   [.0126, 16.26, .65, 2.13, 5.40],
   [.0082, .52, 12.53, 2.40, 4.675],
+  [.0028, 5.60, -4.93, 1.34, .62],
   [.0013, -5.42, 17.75, .93, 2.24],
 ] as const;
 const maxHeight = waves.reduce((sum, [a]) => sum + a, 0);
@@ -71,13 +78,22 @@ function densityTexture(width: number, height: number, name: string) {
   return { data, texture };
 }
 
+function visibilityTexture(data: Uint8Array<ArrayBuffer>, width: number, height: number, name: string) {
+  const texture = new DataTexture(data, width, height, RedFormat);
+  texture.name = name;
+  texture.minFilter = texture.magFilter = LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 export function createCaustics(scene: SceneFile) {
   const { basin } = scene;
   const [minX, minZ] = basin.min, [maxX, maxZ] = basin.max;
   const spanX = maxX - minX, spanZ = maxZ - minZ;
   const width = 96, height = Math.round(width * spanZ / spanX), supersample = 2;
   const nx = width * supersample, nz = height * supersample;
-  const stepX = spanX / nx, stepZ = spanZ / nz, depth = basin.level - basin.floor;
+  const stepX = spanX / nx, stepZ = spanZ / nz;
+  const idleLevel = basinLevelAtFill(basin, 0), drawdown = basin.level - idleLevel;
   const sun = new Vector3(...scene.sun.toSun).normalize();
   if (sun.y <= 0) throw new Error('W1 sun must be above the basin');
   const eta = 1 / basin.ior;
@@ -88,18 +104,31 @@ export function createCaustics(scene: SceneFile) {
   };
   const sunTransmission = transmission(sun.y, Math.sqrt(1 - eta * eta * (1 - sun.y * sun.y)));
   const sx = sun.x / sun.y / stepX, sz = sun.z / sun.y / stepZ;
-  const padX = Math.ceil(maxHeight * Math.abs(sx)) + 1, padZ = Math.ceil(maxHeight * Math.abs(sz)) + 1;
+  const wavePadX = Math.ceil(maxHeight * Math.abs(sx)) + 1, wavePadZ = Math.ceil(maxHeight * Math.abs(sz)) + 1;
+  const levelPadX = Math.ceil(drawdown * Math.abs(sx)), levelPadZ = Math.ceil(drawdown * Math.abs(sz));
+  const padX = wavePadX + levelPadX, padZ = wavePadZ + levelPadZ;
   const maskWidth = nx + 2 * padX, maskHeight = nz + 2 * padZ;
   const mask = new Uint8Array(maskWidth * maskHeight);
   const sunTest = makeSunTest(scene, sun);
   for (let j = 0; j < maskHeight; j++) for (let i = 0; i < maskWidth; i++) {
     mask[j * maskWidth + i] = sunTest(minX + (i - padX + .5) * stepX, minZ + (j - padZ + .5) * stepZ);
   }
+  const visibility = new Uint8Array(nx * nz);
+  for (let row = 0; row < nz; row++) for (let col = 0; col < nx; col++) {
+    visibility[row * nx + col] = 255 * mask[(row + padZ) * maskWidth + col + padX];
+  }
+  const surfaceSun = visibilityTexture(visibility, nx, nz, 'lock-nine/sun visibility on the water surface');
+  const sunMask = visibilityTexture(Uint8Array.from(mask, v => 255 * v), maskWidth, maskHeight,
+    'lock-nine/sun visibility across basin levels');
+  const sunMaskRect = new Vector4(minX - padX * stepX, minZ - padZ * stepZ,
+    1 / (maskWidth * stepX), 1 / (maskHeight * stepZ));
 
   const points: number[] = [];
+  const left = wavePadX + (sx < 0 ? levelPadX : 0), right = wavePadX + (sx > 0 ? levelPadX : 0);
+  const top = wavePadZ + (sz < 0 ? levelPadZ : 0), bottom = wavePadZ + (sz > 0 ? levelPadZ : 0);
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     let potentiallyLit = false;
-    for (let y = -padZ; y <= padZ && !potentiallyLit; y++) for (let x = -padX; x <= padX; x++) {
+    for (let y = -top; y <= bottom && !potentiallyLit; y++) for (let x = -left; x <= right; x++) {
       if (mask[(j + padZ + y) * maskWidth + i + padX + x]) { potentiallyLit = true; break; }
     }
     if (!potentiallyLit) continue;
@@ -117,15 +146,17 @@ export function createCaustics(scene: SceneFile) {
   const phaseShift = new Float64Array(waves.length * 2);
   const flat = densityTexture(width, height, 'lock-nine/flat sunlight landings');
   const focused = densityTexture(width, height, 'lock-nine/focused sunlight landings');
-  function splat(phase: number, strength: number, packed: Uint16Array) {
+  function splat(phase: number, strength: number, level: number, packed: Uint16Array) {
+    const depth = level - basin.floor, levelOffset = level - basin.level;
+    const waveCount = strength === 0 ? 0 : waves.length;
     accum.fill(0);
-    for (let w = 0; w < waves.length; w++) {
+    for (let w = 0; w < waveCount; w++) {
       phaseShift[w * 2] = Math.sin(-phase * waves[w][3]);
       phaseShift[w * 2 + 1] = Math.cos(-phase * waves[w][3]);
     }
     for (let i = 0; i < samples.length; i += stride) {
       let h = 0, dx = 0, dz = 0;
-      for (let w = 0; w < waves.length; w++) {
+      for (let w = 0; w < waveCount; w++) {
         const [a, kx, kz] = waves[w];
         const s = samples[i + 4 + w * 2], c = samples[i + 5 + w * 2];
         const ps = phaseShift[w * 2], pc = phaseShift[w * 2 + 1];
@@ -136,8 +167,9 @@ export function createCaustics(scene: SceneFile) {
       }
       h *= strength; dx *= strength; dz *= strength;
 
-      // Parallel rays at displaced water points address the flat visibility plane along the sun ray.
-      const ux = samples[i + 2] - sx * h, uz = samples[i + 3] - sz * h;
+      // Reproject to the full-level shadow mask along the sun ray, including drawdown and waves.
+      const patchOffset = levelOffset + h;
+      const ux = samples[i + 2] - sx * patchOffset, uz = samples[i + 3] - sz * patchOffset;
       const ix = Math.floor(ux), iz = Math.floor(uz);
       const fu = ux - ix, fv = uz - iz;
       const offset = iz * maskWidth + ix;
@@ -174,18 +206,26 @@ export function createCaustics(scene: SceneFile) {
     for (let i = 0; i < accum.length; i++) packed[i] = DataUtils.toHalfFloat(accum[i]);
   }
 
-  splat(0, 0, flat.data);
-  let lastPhase = NaN, lastStrength = NaN;
+  splat(0, 0, basin.level, flat.data);
+  let lastPhase = NaN, lastStrength = NaN, lastLevel = NaN;
   return {
     sun,
     sunTransmission,
-    update(phase: number, strength: number) {
-      if (strength === 0) return flat.texture;
-      if (phase !== lastPhase || strength !== lastStrength) {
-        splat(phase, strength, focused.data);
+    surfaceSun,
+    sunMask,
+    sunMaskRect,
+    update(phase: number, strength: number, level = basin.level) {
+      level = Math.max(idleLevel, Math.min(basin.level, level));
+      if (strength === 0) {
+        if (level === basin.level) return flat.texture;
+        phase = 0;
+      }
+      if (phase !== lastPhase || strength !== lastStrength || level !== lastLevel) {
+        splat(phase, strength, level, focused.data);
         focused.texture.needsUpdate = true;
         lastPhase = phase;
         lastStrength = strength;
+        lastLevel = level;
       }
       return focused.texture;
     },

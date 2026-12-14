@@ -7,9 +7,19 @@ import { localImage, useContainer } from './review/container.mjs';
 import { mounts } from './review/packet.mjs';
 
 const route = JSON.parse(await readFile(new URL('../tests/container-replay.json', import.meta.url)));
+const surveyRoute = JSON.parse(await readFile(new URL('../tests/activity-replay.json', import.meta.url)));
 const snapshot = page => page.evaluate(() => window.lockNine.snapshot());
 const waitForTick = (page, tick, timeout = 15_000) =>
   page.waitForFunction(tick => window.lockNine.snapshot().tick >= tick, tick, { timeout });
+
+async function playRoute(page, replay) {
+  const endTick = replay.inputs.reduce((ticks, input) => ticks + input[0], 0);
+  const [end] = await Promise.all([
+    page.evaluate(input => window.lockNine.playReplay(input), replay),
+    waitForTick(page, endTick, 45_000),
+  ]);
+  return end;
+}
 
 async function checkGameplay(page) {
   const start = await snapshot(page);
@@ -35,11 +45,7 @@ async function checkGameplay(page) {
   await page.keyboard.press('Escape');
   await waitForTick(page, paused.tick + 1);
 
-  const endTick = route.inputs.reduce((ticks, input) => ticks + input[0], 0);
-  const [end] = await Promise.all([
-    page.evaluate(route => window.lockNine.playReplay(route), route),
-    waitForTick(page, endTick, 45_000),
-  ]);
+  const end = await playRoute(page, route);
   assert.ok(end.pumpOn && end.relayUses === 1 && end.relayTick === 271, 'Relay must fire once on the recorded use tick');
   assert.ok(end.x > 3.3 && end.z > 1.3 && end.z < 1.9, 'Could not walk around both basin lips');
 
@@ -47,7 +53,28 @@ async function checkGameplay(page) {
   const reset = await snapshot(page);
   assert.ok(!reset.pumpOn && reset.relayUses === 0 && reset.x === start.x && reset.z === start.z,
     'Reset did not return to the entrance with the relay off');
-  return end;
+  if (!await page.evaluate(() => Boolean(window.lockNine.scene.activity))) return { end, survey: null };
+  const survey = await playRoute(page, surveyRoute);
+  assert.ok(survey.launches === 1 && survey.contacts === 1 && survey.contactTick === 461,
+    `Survey did not register the deterministic sphere impact: ${JSON.stringify(survey)}`);
+  const actors = await page.evaluate(() => window.lockNine.activity());
+  const scene = await page.evaluate(() => window.lockNine.scene);
+  assert.ok(actors.length === (scene.activity.marker ? 3 : 2) && actors.some(a => a.kind === 'roller' && a.roll > 1),
+    'Survey puck did not expire after transferring its impulse');
+  if (scene.hydraulics) {
+    assert.ok(survey.fill === 1 && survey.grounded && !survey.crouched, 'Survey did not fill, land and return to standing');
+    await page.keyboard.press('r');
+    assert.equal((await snapshot(page)).fill, 0, 'Reset did not return the basin to its idle level');
+    await page.keyboard.down('c');
+    try {
+      await page.waitForFunction(() => window.lockNine.snapshot().crouched, null, { timeout: 5000 });
+    } finally { await page.keyboard.up('c'); }
+    await page.waitForFunction(() => !window.lockNine.snapshot().crouched, null, { timeout: 5000 });
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => !window.lockNine.snapshot().grounded && window.lockNine.snapshot().y > .15,
+      null, { timeout: 5000 });
+  }
+  return { end, survey };
 }
 
 export async function smokeBrowser(browser, address) {
@@ -92,9 +119,10 @@ export async function smokeBrowser(browser, address) {
     assert.ok(wasm.size > 0, 'No WebAssembly response during browser boot');
     for (const [url, type] of wasm) assert.equal(type, 'application/wasm', url);
 
-    const end = await checkGameplay(page);
+    const { end, survey } = await checkGameplay(page);
     assert.deepEqual(errors, [], 'Browser requests or runtime errors during the smoke route');
     console.log(`PASS ${base.pathname}: ${wasm.size} WASM resources, relay tick ${end.relayTick}, collision, pause and reset.`);
+    if (survey) console.log(`PASS ${base.pathname}: survey contact at tick ${survey.contactTick}.`);
   } finally {
     await context.close();
   }

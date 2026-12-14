@@ -3,7 +3,8 @@ using System.Text.Json.Serialization;
 
 namespace LockNine;
 
-public sealed record Scene(int Version, string Zone, string Entrance, string Units, Pose[] Poses, Placement[] Objects, Relay Relay)
+public sealed record Scene(int Version, string Zone, string Entrance, string Units, Pose[] Poses, Placement[] Objects, Relay Relay,
+    SceneBounds? Bounds = null, ActivityPlan? Activity = null, Hydraulics? Hydraulics = null)
 {
     public static Scene Load(string json)
     {
@@ -20,6 +21,15 @@ public sealed record Scene(int Version, string Zone, string Entrance, string Uni
             || !double.IsFinite(scene.Relay.Reach) || scene.Relay.Reach <= 0 || string.IsNullOrWhiteSpace(scene.Relay.Event))
             throw new InvalidDataException("Invalid Lock Nine scene contract.");
         scene.FindPose(scene.Entrance);
+        if (scene.Activity is { } plan &&
+            (scene.Bounds is not { } bounds || !IsVector(bounds.Min) || !IsVector(bounds.Max) ||
+             bounds.Min.Zip(bounds.Max).Any(range => range.First >= range.Second) ||
+             !ActorValid(plan.Drone) || !ActorValid(plan.Roller) || plan.Drone.Id == plan.Roller.Id ||
+             (plan.Marker is { } marker && (!ActorValid(marker) || marker.Id == plan.Roller.Id || marker.Id == plan.Drone.Id)) ||
+             plan.Patrol is not { Length: >= 2 and <= 24 } || plan.Patrol.Any(p => !IsVector(p))))
+            throw new InvalidDataException("Invalid W1 activity bounds or actor placement.");
+        if (scene.Hydraulics is { FillTicks: < 60 or > 3600 })
+            throw new InvalidDataException("The inspection basin requires a fill time of 1–60 seconds.");
         return scene;
     }
 
@@ -27,11 +37,21 @@ public sealed record Scene(int Version, string Zone, string Entrance, string Uni
         ?? throw new InvalidDataException($"No pose '{Zone}/{id}'.");
 
     private static bool IsVector(double[]? numbers) => numbers is { Length: 3 } && numbers.All(double.IsFinite);
+    private static bool ActorValid(ActorSpawn? actor) => actor is not null && !string.IsNullOrWhiteSpace(actor.Id) &&
+        IsVector(actor.At) && actor.Radius is >= .05 and <= 1;
 }
 
 public sealed record Pose(string Id, double[] Eye, double Yaw, double Pitch);
-public sealed record Placement(string Id, double[] At, double[] Size, bool Solid, bool Step, double Yaw);
+public sealed record Placement(string Id, double[] At, double[] Size, bool Solid, bool Step, double Yaw, bool DynamicSolid = false);
 public sealed record Relay(string Id, double[] At, double Reach, string Event);
+public sealed record SceneBounds(double[] Min, double[] Max);
+public sealed record ActorSpawn(string Id, double[] At, double Radius);
+public sealed record ActivityPlan(ActorSpawn Drone, ActorSpawn Roller, double[][] Patrol, ActorSpawn? Marker = null);
+public sealed record Hydraulics(int FillTicks)
+{
+    public double FillAt(int relayTick, int tick) =>
+        relayTick < 0 ? 0 : Math.Clamp((tick - relayTick) / (double)FillTicks, 0, 1);
+}
 public sealed record Replay(int Version, string Zone, string Start, double[][] Inputs)
 {
     public static Replay Load(string json, Scene scene)
@@ -42,7 +62,7 @@ public sealed record Replay(int Version, string Zone, string Start, double[][] I
             || replay.Inputs.Any(run => run is not { Length: 6 } || run.Any(n => !double.IsFinite(n))
                 || run[0] != Math.Truncate(run[0]) || run[0] < 1 || run[0] > 216000
                 || Math.Abs(run[1]) > 1 || Math.Abs(run[2]) > 1 || run[5] != Math.Truncate(run[5])
-                || run[5] < 0 || run[5] > (int)(Buttons.Use | Buttons.Light))
+                || run[5] < 0 || run[5] > (int)(Buttons.Use | Buttons.Light | Buttons.Survey | Buttons.Jump | Buttons.Crouch))
             || replay.Inputs.Sum(run => run[0]) > 216000)
             throw new InvalidDataException("Invalid Lock Nine input replay.");
         scene.FindPose(replay.Start);

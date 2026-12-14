@@ -1,12 +1,24 @@
 import * as THREE from 'three';
-import type { RenderContext, SceneMesh } from './scene';
+import { makeResponse, makeWeather, type Response } from './dressing-response';
+import type { RenderContext, SceneMesh, Vec3 } from './scene';
 
-type Family = 'concrete' | 'paint' | 'tile';
-type Finish = 'wall' | 'floor' | 'paint' | 'rim' | 'rail' | 'tile' | 'metal' | 'cover' | 'receiver';
+type Swatch = 'concrete' | 'paint' | 'tile';
 
-const finishes: Record<Finish, number> = {
-  wall: 0, floor: 1, paint: 2, rim: 3, rail: 4, tile: 5, metal: 6, cover: 7, receiver: 8,
-};
+const finishes = {
+  plaster: { id: 0, swatch: 'concrete', response: 'plaster', normal: .65 },
+  formwork: { id: 1, swatch: 'concrete', response: 'concrete', normal: .81 },
+  floor: { id: 2, swatch: 'concrete', response: 'concrete', normal: .69 },
+  paint: { id: 3, swatch: 'paint', response: 'paint', normal: .76 },
+  rim: { id: 4, swatch: 'tile', response: 'tile', normal: .72 },
+  rail: { id: 5, swatch: 'paint', response: 'metal', normal: .46 },
+  tile: { id: 6, swatch: 'tile', response: 'tile', normal: .65 },
+  metal: { id: 7, swatch: 'concrete', response: 'metal', normal: .59 },
+  cover: { id: 8, swatch: 'paint', response: 'paint', normal: .71 },
+  receiver: { id: 9, swatch: 'concrete', response: 'concrete', normal: .43 },
+  tread: { id: 10, swatch: 'concrete', response: 'concrete', normal: .82 },
+} as const satisfies Record<string, { id: number; swatch: Swatch; response: Response; normal: number }>;
+
+type Finish = keyof typeof finishes;
 
 function meanAlbedo(texture: THREE.Texture) {
   const canvas = document.createElement('canvas');
@@ -24,145 +36,207 @@ function meanAlbedo(texture: THREE.Texture) {
   return mean.set(1024 / Math.max(12, mean.x), 1024 / Math.max(12, mean.y), 1024 / Math.max(12, mean.z));
 }
 
-function relief(seed: number, family: Family, anisotropy: number) {
-  const size = 128;
-  const heights = new Float32Array(size * size);
-  const data = new Uint8Array(size * size * 4);
-  const random = () => {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
-  const wrap = (i: number) => i & (size - 1);
-  const index = (x: number, y: number) => wrap(y) * size + wrap(x);
-  const cast = family === 'concrete';
-  const pits = family === 'tile' ? .045 : cast ? .22 : .092;
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      heights[index(x, y)] = (random() - .5) * pits;
-      if (random() < .018) heights[index(x, y)] -= pits * 1.24;
-    }
-  }
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const i = index(x, y);
-      const dx = heights[index(x - 1, y)] - heights[index(x + 1, y)];
-      const dy = heights[index(x, y - 1)] - heights[index(x, y + 1)];
-      const n = Math.hypot(dx, dy, 1);
-      data.set([128 + 127 * dx / n, 128 + 127 * dy / n, 128 + 127 / n,
-        255 * THREE.MathUtils.clamp(.56 + .5 * random() - 2 * heights[i], 0, 1)], 4 * i);
-    }
-  }
-  // RGB is tangent-space relief; A is independently authored roughness variation.
-  const texture = new THREE.DataTexture(data, size, size);
-  texture.name = `W1 ${family} surface response`;
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
-  texture.magFilter = THREE.LinearFilter;
-  texture.anisotropy = anisotropy;
-  texture.generateMipmaps = true;
-  texture.needsUpdate = true;
-  return texture;
-}
-
 const surface = /* glsl */`
+  ${Object.entries(finishes).map(([name, finish]) => `#define W1_${name.toUpperCase()} ${finish.id}.0`).join('\n')}
   uniform vec3 w1Gain;
-  uniform vec3 w1Finish;
-  uniform vec4 w1Cover;
+  uniform vec2 w1Finish;
+  uniform vec3 w1Box;
+  uniform vec4 w1Basin;
   uniform float w1Water;
-  varying vec3 w1Position, w1Normal;
+  uniform sampler2D w1Weather;
+  varying vec3 w1Position, w1Normal, w1Local;
 
-  float w1Noise(vec2 p) {
-    vec2 i = floor(p), f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    vec4 h = fract(sin(dot(i, vec2(127.1, 311.7)) + vec4(0.0, 127.1, 311.7, 438.8)) * 43758.5453);
-    return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
+  vec2 w1Plane(vec3 p, vec3 n) {
+    if (n.y >= max(n.x, n.z)) return p.xz;
+    return n.x >= n.z ? p.zy : p.xy;
   }
 
+  float w1Cell(vec2 q) {
+    vec3 h = fract(vec3(q.xyx) * vec3(.1031, .1030, .0973));
+    h += dot(h, h.yzx + 33.33);
+    return fract((h.x + h.y) * h.z);
+  }
+
+  float w1Strip(float d, float halfWidth, float pixel) {
+    return clamp((min(d + .5 * pixel, halfWidth) - max(d - .5 * pixel, -halfWidth)) / pixel, 0.0, 1.0);
+  }
+
+  // Integrate the line over the pixel, rather than widening distant hairline joints.
   float w1Joint(float p, float spacing, float width) {
-    float d = abs(fract(p / spacing + .5) - .5) * spacing;
-    return 1.0 - smoothstep(width, width + max(.001, fwidth(p)), d);
+    float pixel = max(.0012, fwidth(p));
+    float d = (fract(p / spacing + .5) - .5) * spacing;
+    return mix(w1Strip(d, width, pixel), 2.0 * width / spacing, smoothstep(.30, .85, pixel / spacing));
+  }
+
+  float w1Edge() {
+    vec3 d = max(w1Box - abs(w1Local), vec3(0.0));
+    return max(min(d.x, d.y), min(max(d.x, d.y), d.z));
   }
 `;
 
 const color = /* glsl */`
   vec3 pW1 = w1Position;
-  vec3 nW1 = normalize(w1Normal);
+  vec3 axisW1 = abs(normalize(w1Normal));
   float yW1 = pW1.y;
-  float wallU = abs(nW1.x) > .5 ? pW1.z : pW1.x;
+  float upright = 1.0 - smoothstep(.24, .92, axisW1.y);
   float modeW1 = w1Finish.x;
-  float weightW1 = 1.0;
-  if (modeW1 == 3.0) weightW1 = 1.0 - abs(nW1.y);
-  vec3 sampleW1 = clamp(texture2D(map, vMapUv).rgb * w1Gain, vec3(.16), vec3(2.7));
-  if (modeW1 == 7.0 || modeW1 == 8.0) sampleW1 = vec3(dot(sampleW1, vec3(.2126, .7152, .0722)));
-  vec3 patina = mix(vec3(1.0), sampleW1, w1Finish.y);
-  float wetW1 = 0.0;
-  float polishW1 = 0.0;
-  if (modeW1 == 0.0) {
-    float pore = w1Noise(vec2(wallU * 2.6, yW1 * 1.7));
-    float track = w1Noise(vec2(wallU * 11.8, yW1 * .69));
-    float face = 1.0 - abs(nW1.y);
-    float tide = .99 + .067 * pore + .045 * track;
-    float skirt = (1.0 - smoothstep(tide, tide + .016, yW1)) * face;
-    wetW1 = (1.0 - smoothstep(.08, .68 + .28 * pore, yW1)) * face;
-    float seam = w1Joint(yW1 - .07, 1.51, .004);
-    seam = max(seam, .55 * w1Joint(wallU + .78 * mod(floor((yW1 - .07) / 1.51), 2.0), 2.27, .004));
-    patina *= mix(vec3(.81, .94, .94), vec3(1.08, 1.035, .96), pore);
-    patina *= mix(vec3(1.0), vec3(.63, .74, .73), .68 * skirt);
-    patina *= (1.0 - .28 * seam * face) * (1.0 - .21 * face * smoothstep(.45, .92, track) * (.25 + .75 * wetW1));
-  } else if (modeW1 == 1.0) {
-    float marbling = w1Noise(pW1.xz * 1.67);
-    vec2 edge = abs(pW1.xz - vec2(2.70, -.70)) - vec2(1.24, 1.74);
-    float drip = max(edge.x, edge.y);
-    wetW1 = (1.0 - smoothstep(-.05, .37 + .46 * marbling, drip)) * (.44 + .56 * marbling);
-    float joint = max(w1Joint(pW1.x + .14, 2.84, .005), w1Joint(pW1.z + 1.24, 2.26, .004));
-    float plinth = 1.0 - smoothstep(.98, 1.45, length((pW1.xz - vec2(.16, -3.97)) * vec2(.92, 1.17)));
-    patina *= mix(vec3(.83, .91, .88), vec3(1.16, 1.09, .99), marbling);
-    patina *= 1.0 - max(.33 * joint, .25 * plinth);
-  } else if (modeW1 == 2.0) {
-    float chips = w1Noise(vec2(wallU * 16.0, yW1 * 14.0));
-    float bleed = w1Noise(vec2(wallU * 25.0, yW1 * 4.1));
-    float edgeWear = smoothstep(.70, .92, abs(nW1.y)) * smoothstep(.49, .85, chips);
-    float chip = max(smoothstep(.72, .89, bleed) * smoothstep(.46, .74, chips), .35 * edgeWear);
-    patina = mix(patina, vec3(.66, .52, .43), chip * .72);
-    polishW1 = edgeWear * .46;
-  } else if (modeW1 == 3.0) {
-    float scale = w1Noise(vec2(wallU * 28.0, yW1 * 35.0));
-    float inner = 1.0 - smoothstep(1.005, 1.024,
-      max(abs(pW1.x - 2.70), abs(pW1.z + .70) - .50));
-    float lineY = w1Water + .042 + .014 * scale;
-    float line = 1.0 - smoothstep(.016, .038, abs(yW1 - lineY));
-    wetW1 = inner * (1.0 - smoothstep(w1Water + .05, w1Water + .15, yW1));
-    patina *= mix(vec3(1.0), vec3(1.62, 1.49, 1.18), line * inner * (.38 + .62 * scale));
-    patina *= 1.0 - .23 * w1Joint(wallU - .20, .25, .003) * inner;
-  } else if (modeW1 == 4.0) {
-    float grip = 1.0 - smoothstep(.18, .32, abs(pW1.x - 3.33));
-    grip *= smoothstep(.70, .83, yW1) * (.62 + .38 * w1Noise(vec2(pW1.x * 26.0, pW1.z * 31.0)));
-    patina = mix(patina, vec3(2.45, 2.14, 1.72), grip * .68);
-    polishW1 = grip * .92;
-    wetW1 = 1.0 - smoothstep(.18, .30, yW1);
-  } else if (modeW1 == 5.0) {
-    float grout = max(w1Joint(wallU + .01, .242, .003), w1Joint(yW1 - .12, .164, .003));
-    float cell = w1Noise(floor(vec2((wallU + .01) / .242, (yW1 - .12) / .164)) * vec2(1.7, 2.1));
-    patina *= mix(vec3(.65, .77, .77), vec3(1.18, 1.11, 1.02), cell) * (1.0 - .60 * grout);
-    wetW1 = 1.0 - smoothstep(.16, .45, yW1);
-  } else if (modeW1 == 7.0) {
-    vec2 inset = w1Cover.zw - abs(pW1.xz - w1Cover.xy);
-    float rim = 1.0 - smoothstep(.007, .057, min(inset.x, inset.y));
-    rim *= mix(.18, 1.0, smoothstep(.08, .73, abs(nW1.y)));
-    float damage = w1Noise(vec2(wallU * 91.0, yW1 * 112.0));
-    float abrasion = rim * smoothstep(.42, .78, damage);
-    patina *= mix(1.0, mix(.86, 1.27, smoothstep(.26, .79, damage)), rim);
-    polishW1 = .68 * abrasion;
+  bool tread = modeW1 == W1_TREAD;
+  bool mineral = modeW1 == W1_PLASTER || modeW1 == W1_FORMWORK || tread;
+  bool enamel = modeW1 == W1_PAINT || modeW1 == W1_COVER;
+  vec2 qW1 = w1Plane(pW1, axisW1);
+  if (modeW1 == W1_FLOOR || modeW1 == W1_COVER) qW1 = pW1.xz;
+  if (modeW1 == W1_PAINT || modeW1 == W1_METAL || modeW1 == W1_RAIL) {
+    qW1 = pW1.xy + vec2(.56, .38) * pW1.z;
   }
-  patina *= mix(vec3(1.0), vec3(.62, .72, .67), wetW1 * .72);
-  diffuseColor.rgb *= mix(vec3(1.0), patina, weightW1);
+  vec4 bands = modeW1 == W1_RECEIVER ? vec4(.5) :
+    texture2D(w1Weather, mat2(.111, .028, -.028, .111) * qW1 + vec2(.15, .41));
+  vec3 swatch = clamp(texture2D(map, vMapUv).rgb * w1Gain, vec3(.16), vec3(2.7));
+  if (modeW1 == W1_COVER || modeW1 == W1_RECEIVER || modeW1 == W1_METAL) {
+    swatch = vec3(dot(swatch, vec3(.2126, .7152, .0722)));
+  }
+  vec3 patina = mix(vec3(1.0), swatch, w1Finish.y);
+  vec3 substrate = diffuseColor.rgb;
+  float primer = 0.0;
+  float wetW1 = 0.0;
+  float roughW1 = 0.0;
+  float heightW1 = 0.0;
+  float metalW1 = 0.0;
+  float edgeW1 = w1Box.x > 0.0 ? w1Edge() : 1.0;
+  vec2 basin = max(w1Basin.xy - pW1.xz, pW1.xz - w1Basin.zw);
+  float fromBasin = max(basin.x, basin.y);
+
+  if (mineral) {
+    float bleed = texture2D(w1Weather, qW1 * vec2(.48, .16) + vec2(.38 + .043 * bands.g, .12)).b;
+    float tide = .42 + .68 * bands.r + .24 * (bands.g - .5) + .038 * (bleed - .5);
+    float stain = upright * (1.0 - smoothstep(tide - .18, tide + .10, yW1));
+    float salts = upright * w1Strip(yW1 - tide, .016 + .015 * bands.b, max(.024, fwidth(yW1 - tide)));
+    float seep = smoothstep(.30, .71, .59 * bands.g + .41 * bands.r);
+    float run = seep * smoothstep(.50, .81, bleed) * upright * (.15 + .85 * stain);
+    wetW1 = stain * (1.0 - smoothstep(.09, tide, yW1)) * (.52 + .48 * bands.g);
+    patina *= mix(vec3(1.0), vec3(.70, .81, .75), .73 * stain);
+    patina *= 1.0 - .23 * run;
+    patina *= mix(vec3(1.0), vec3(1.22, 1.18, 1.06), salts * (.42 + .58 * bands.b));
+    roughW1 += .12 * salts;
+    heightW1 += .0013 * salts;
+    if (modeW1 == W1_PLASTER) {
+      float skim = smoothstep(.22, .76, .68 * bands.r + .32 * bands.g);
+      float skimLoss = smoothstep(.56, .80, .62 * bands.b + .38 * bleed) * (.10 + .90 * stain);
+      patina *= mix(vec3(.77, .87, .87), vec3(1.23, 1.16, 1.07), skim);
+      patina *= mix(vec3(1.0), vec3(.72, .69, .62), .75 * skimLoss);
+      roughW1 += .13 * skimLoss - .055 * skim;
+      heightW1 += .008 * (bands.g - .5) - .0028 * skimLoss;
+    } else {
+      vec2 panel = vec2(qW1.x + .23, qW1.y - .17);
+      vec2 pitch = vec2(2.18, .96);
+      float t = w1Cell(floor(panel / pitch));
+      vec2 footprint = fwidth(panel) / pitch;
+      t = mix(t, .5, smoothstep(.22, .8, max(footprint.x, footprint.y)));
+      float seam = max(w1Joint(panel.x, pitch.x, .0045), w1Joint(panel.y, pitch.y, .0055));
+      vec2 tie = (fract(panel / pitch + vec2(.50, 0.0)) - .5) * pitch;
+      float socket = w1Strip(length(tie), .014, max(.006, length(fwidth(panel))));
+      float shutter = texture2D(w1Weather, qW1 * vec2(.18, .77) + .28).a;
+      patina *= mix(vec3(.80, .89, .91), vec3(1.16, 1.10, 1.02), .55 * t + .45 * bands.r);
+      patina *= 1.0 - upright * (.31 * seam + .46 * socket);
+      patina *= mix(.91, 1.075, shutter);
+      heightW1 += .0016 * shutter - upright * (.0028 * seam + .005 * socket);
+      roughW1 += .10 * upright * max(socket, seam) + .09 * (t - .5);
+      if (tread) {
+        float track = 1.0 - smoothstep(.29, .75, abs(w1Local.x));
+        float lip = max(w1Box.y - w1Local.y, w1Box.z - w1Local.z);
+        float abrasion = (1.0 - smoothstep(.019, .089, lip)) * (.45 + .55 * track) * (.62 + .38 * bands.b);
+        float top = axisW1.y * step(0.0, w1Local.y);
+        patina *= mix(vec3(1.0), vec3(1.36, 1.29, 1.17), max(abrasion, .43 * top * track));
+        wetW1 *= 1.0 - .74 * abrasion;
+        roughW1 -= .17 * abrasion;
+        heightW1 -= .0015 * abrasion;
+      }
+    }
+  } else if (modeW1 == W1_FLOOR) {
+    float joint = max(w1Joint(pW1.x + .14, 2.84, .005), w1Joint(pW1.z + 1.24, 2.26, .004));
+    float scrub = (1.0 - smoothstep(.33, 1.44, abs(pW1.x + .97 + .57 * (bands.r - .5)))) * bands.g;
+    float drip = fromBasin + .30 * (bands.b - .5) + .32 * (bands.g - .5);
+    wetW1 = (1.0 - smoothstep(.06, .68, drip)) * smoothstep(.25, .72, .64 * bands.g + .36 * bands.b);
+    float plinth = 1.0 - smoothstep(.91, 1.57, length((pW1.xz - vec2(.16, -3.97)) * vec2(.90, 1.24)));
+    patina *= mix(vec3(.73, .81, .80), vec3(1.22, 1.16, 1.04), .62 * bands.r + .38 * bands.g);
+    patina *= 1.0 + .20 * scrub - max(.29 * joint, .21 * plinth);
+    heightW1 += .006 * (bands.b - .5) - .0022 * joint;
+    roughW1 += .12 * joint - .16 * scrub;
+  } else if (enamel) {
+    vec4 erosion = texture2D(w1Weather, .58 * qW1 + vec2(.61, .26));
+    float chalk = smoothstep(.33, .77, .66 * bands.r + .34 * bands.b);
+    float wear = .27 + .65 * (1.0 - smoothstep(.54, 1.22, yW1)) + .18 * axisW1.y;
+    float eroded = .64 * erosion.b + .36 * erosion.g + .11 * (erosion.a - .5);
+    if (modeW1 == W1_COVER) {
+      vec2 lip = w1Local.xz / w1Box.xz;
+      float front = smoothstep(.77, .98, lip.y) * smoothstep(.33, .72, erosion.r);
+      float corner = smoothstep(.68, .97, abs(lip.x)) * smoothstep(.66, .97, abs(lip.y));
+      eroded += .22 * max(front, corner);
+      wear = 1.0 - smoothstep(.006, .034 + .037 * erosion.g, edgeW1);
+    }
+    float loss = wear * smoothstep(.49, .74, eroded);
+    float bare = smoothstep(.45, .78, loss);
+    if (modeW1 == W1_COVER) {
+      // The baked donor keeps its authored hue when the diagnostic swaps material.color.
+      float scab = mix(.55, 1.55, smoothstep(.29, .77, erosion.a));
+      patina *= mix(.92, 1.14, chalk) * mix(1.0, scab, loss);
+    } else {
+      patina *= mix(vec3(.88, .94, .97), vec3(1.21, 1.16, 1.02), chalk);
+      primer = min(1.0, 1.6 * loss);
+      substrate = mix(vec3(.23, .137, .076), vec3(.075, .069, .058), bare);
+      metalW1 += .28 * bare;
+    }
+    roughW1 += .17 * chalk + .28 * loss - .16 * bare;
+    heightW1 -= .0017 * loss + .0007 * bare;
+  } else if (modeW1 == W1_RIM || modeW1 == W1_TILE) {
+    bool rim = modeW1 == W1_RIM;
+    float liner = rim ? upright * (1.0 - smoothstep(.004, .035, fromBasin)) : upright;
+    vec2 pitch = rim ? vec2(.25, .25) : vec2(.242, .164);
+    vec2 grid = qW1 + (rim ? vec2(-.20, .19) : vec2(.01, -.12));
+    float grout = max(w1Joint(grid.x, pitch.x, .0040), w1Joint(grid.y, pitch.y, .0038)) * liner;
+    float glaze = w1Cell(floor(grid / pitch) + vec2(6.7, 2.3));
+    vec2 tilePixel = fwidth(grid) / pitch;
+    glaze = mix(glaze, .5, smoothstep(.22, .8, max(tilePixel.x, tilePixel.y)));
+    float tide = rim ? w1Water + .040 + .024 * (bands.b - .5) : .22 + .29 * bands.r;
+    float scale = liner * w1Strip(yW1 - tide, .018, max(.027, fwidth(yW1 - tide))) * (.36 + .64 * bands.b);
+    wetW1 = liner * (1.0 - smoothstep(tide - .065, tide + .11, yW1)) * (.62 + .38 * bands.g);
+    patina *= mix(vec3(.79, .85, .86), vec3(1.19, 1.14, 1.04), .67 * glaze * liner + .33 * bands.g);
+    patina *= mix(vec3(1.0), vec3(.52, .56, .50), grout * (.70 + .30 * wetW1));
+    patina *= mix(vec3(1.0), vec3(1.31, 1.29, 1.15), scale);
+    roughW1 += .24 * grout + .14 * scale - .14 * liner;
+    heightW1 += .0016 * scale - .0026 * grout;
+  } else if (modeW1 == W1_METAL || modeW1 == W1_RAIL) {
+    float handling = smoothstep(.42, .80, .62 * bands.b + .38 * bands.g);
+    float polish = handling * .55;
+    if (modeW1 == W1_RAIL) {
+      float center = .5 * (w1Basin.x + w1Basin.z) + .63;
+      float grip = (1.0 - smoothstep(.12, .30, abs(pW1.x - center))) * smoothstep(.70, .86, yW1);
+      polish = grip * (.62 + .38 * handling);
+      wetW1 = (1.0 - smoothstep(.18, .37, yW1)) * .69;
+    }
+    float oxidation = smoothstep(.37, .82, .72 * bands.r + .28 * bands.g) * (1.0 - polish);
+    patina *= mix(vec3(.81, .74, .66), vec3(1.10, 1.07, 1.02), 1.0 - oxidation);
+    patina = mix(patina, vec3(2.04, 1.94, 1.73), polish * .77);
+    roughW1 += .20 * oxidation - .29 * polish;
+    metalW1 += .18 * polish;
+  }
+
+  if (modeW1 == W1_FORMWORK || modeW1 == W1_RIM || tread) {
+    vec4 fracture = texture2D(w1Weather, .61 * qW1 + vec2(.34, .68));
+    float chip = (1.0 - smoothstep(.003, .019 + .044 * fracture.g, edgeW1)) *
+      smoothstep(.53, .78, .65 * fracture.b + .35 * fracture.r);
+    vec3 broken = mix(vec3(.65, .68, .63), vec3(1.46, 1.33, 1.14), smoothstep(.22, .77, fracture.a));
+    patina *= mix(vec3(1.0), broken, chip);
+    roughW1 += .17 * chip;
+    heightW1 -= .0055 * chip;
+  }
+  diffuseColor.rgb = mix(diffuseColor.rgb * patina, substrate, primer);
+  diffuseColor.rgb *= mix(vec3(1.0), vec3(.49, .63, .59), wetW1 * .81);
 `;
 
 interface Treatment {
   finish: Finish;
-  family: Family;
   grain: number;
-  fill: number;
+  box?: Vec3;
 }
 
 export async function loadDressingMaterials(ctx: RenderContext) {
@@ -173,53 +247,67 @@ export async function loadDressingMaterials(ctx: RenderContext) {
   ]);
   const anisotropy = Math.min(8, ctx.renderer.capabilities.getMaxAnisotropy());
   const atlas = { concrete, paint, tile };
-  const detail = Object.fromEntries(Object.entries(atlas).map(([name, map], i) => {
+  const detail = Object.fromEntries(Object.entries(atlas).map(([name, map]) => {
     map.colorSpace = THREE.SRGBColorSpace;
     map.wrapS = map.wrapT = THREE.RepeatWrapping;
     map.anisotropy = anisotropy;
-    return [name, { map, gain: meanAlbedo(map), relief: relief(ctx.scene.seed + 11 * i, name as Family, anisotropy) }];
-  })) as Record<Family, { map: THREE.Texture; gain: THREE.Vector3; relief: THREE.DataTexture }>;
+    map.minFilter = THREE.LinearMipmapLinearFilter;
+    return [name, { map, gain: meanAlbedo(map) }];
+  })) as Record<Swatch, { map: THREE.Texture; gain: THREE.Vector3 }>;
+  const profiles = [...new Set(Object.values(finishes).map(style => style.response))];
+  const responses = new Map(profiles.map((profile, i) =>
+    [profile, makeResponse(ctx.scene.seed + 11 * i, profile, anisotropy)]));
+  const weather = makeWeather(ctx.scene.seed + 71, anisotropy);
   inspection.colorSpace = THREE.SRGBColorSpace;
   inspection.anisotropy = anisotropy;
-  const cover = ctx.scene.objects.find(object => object.id === 'enamel-source')!;
-  const coverBounds = new THREE.Vector4(cover.at[0], cover.at[2], cover.size[0] / 2, cover.size[2] / 2);
+  const basinBounds = new THREE.Vector4(...ctx.scene.basin.min, ...ctx.scene.basin.max);
 
-  function treat(material: THREE.MeshStandardMaterial, { finish, family, grain, fill }: Treatment) {
-    const data = detail[family];
-    material.map = data.map;
-    material.normalMap = data.relief;
-    material.roughnessMap = data.relief;
-    material.normalScale.setScalar(finish === 'receiver' ? .43 : family === 'concrete' ? .72 : .82);
-    material.customProgramCacheKey = () => 'w1-patina';
+  function treat(material: THREE.MeshStandardMaterial, { finish, grain, box }: Treatment) {
+    const style = finishes[finish];
+    const { map, gain } = detail[style.swatch];
+    material.map = map;
+    material.normalMap = responses.get(style.response)!;
+    material.normalScale.setScalar(style.normal);
+    material.customProgramCacheKey = () => 'w1-surface';
+    const finishParams = new THREE.Vector2(style.id, grain);
+    const halfBox = box ? new THREE.Vector3(...box).multiplyScalar(.5) : new THREE.Vector3();
     material.onBeforeCompile = shader => {
-      shader.uniforms.w1Gain = { value: data.gain };
-      shader.uniforms.w1Finish = { value: new THREE.Vector3(finishes[finish], grain, fill) };
-      shader.uniforms.w1Cover = { value: coverBounds };
+      shader.uniforms.w1Gain = { value: gain };
+      shader.uniforms.w1Finish = { value: finishParams };
+      shader.uniforms.w1Box = { value: halfBox };
+      shader.uniforms.w1Basin = { value: basinBounds };
       shader.uniforms.w1Water = { value: ctx.scene.basin.level };
-      shader.vertexShader = `varying vec3 w1Position, w1Normal;\n${shader.vertexShader}`
+      shader.uniforms.w1Weather = { value: weather };
+      shader.vertexShader = `varying vec3 w1Position, w1Normal, w1Local;\n${shader.vertexShader}`
         .replace('#include <project_vertex>', `
           #include <project_vertex>
           w1Position = (modelMatrix * vec4(transformed, 1.0)).xyz;
           w1Normal = mat3(modelMatrix) * objectNormal;
+          w1Local = transformed;
         `);
       shader.fragmentShader = `${surface}\n${shader.fragmentShader}`
         .replace('#include <map_fragment>', color)
         .replace('#include <roughnessmap_fragment>', `
-          float roughnessFactor = roughness;
-          float variation = texture2D(roughnessMap, vRoughnessMapUv).a - .65;
-          roughnessFactor *= mix(1.0, 1.0 + .22 * variation - .23 * wetW1 - .44 * polishW1, weightW1);
+          // A is independent roughness; the filtered RGB vector also supplies unresolved normal variance.
+          vec4 responseW1 = texture2D(normalMap, vNormalMapUv);
+          vec3 reliefW1 = (255.0 * responseW1.rgb - 128.0) / 127.0;
+          float varianceW1 = max(0.0, 1.0 - dot(reliefW1, reliefW1));
+          float roughnessFactor = clamp(roughness + .20 * (responseW1.a - .5) + roughW1
+            - .34 * wetW1 + .30 * varianceW1 * normalScale.x * normalScale.x, .14, 1.0);
+        `)
+        .replace('#include <metalnessmap_fragment>', `
+          #include <metalnessmap_fragment>
+          metalnessFactor = clamp(metalnessFactor + metalW1, 0.0, 1.0);
         `)
         .replace('#include <normal_fragment_maps>', `
-          vec3 originalW1Normal = normal;
-          #include <normal_fragment_maps>
-          normal = weightW1 == 0.0 ? originalW1Normal : normalize(mix(originalW1Normal, normal, weightW1));
-        `)
-        .replace('#include <lights_fragment_maps>', `
-          #include <lights_fragment_maps>
-          // Diffuse sky fill on dressed finishes only, separate from the authored bake.
-          float skyW1 = .37 + .25 * max(0.0, nW1.x) + .24 * max(0.0, nW1.y);
-          skyW1 += .30 * (1.0 - smoothstep(1.2, 8.0, length(pW1 - vec3(2.1, 2.8, -7.7))));
-          irradiance += vec3(.82, .93, 1.0) * (w1Finish.z * weightW1 * skyW1);
+          reliefW1.xy *= normalScale * (1.0 - .62 * wetW1);
+          vec3 grainNormalW1 = normalize(tbn * reliefW1);
+          // Joints, chips and deposits carry metric relief in addition to the UV0 grain.
+          vec3 dxW1 = dFdx(-vViewPosition), dyW1 = dFdy(-vViewPosition);
+          vec3 cxW1 = cross(dyW1, normal), cyW1 = cross(normal, dxW1);
+          float detW1 = dot(dxW1, cxW1) * faceDirection;
+          vec3 slopeW1 = cxW1 * dFdx(heightW1) + cyW1 * dFdy(heightW1);
+          normal = normalize(max(abs(detW1), 1e-8) * grainNormalW1 - sign(detW1) * slopeW1);
         `);
     };
     material.needsUpdate = true;

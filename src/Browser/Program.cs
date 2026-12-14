@@ -38,10 +38,41 @@ public static partial class BrowserBridge
         game.Advance(elapsed, new(strafe, forward, yaw, pitch, (Buttons)buttons));
         var a = game.Previous;
         var b = game.World.Player;
-        return [
+        var activity = game.World.Activity;
+        var hyd = scene?.Hydraulics;
+        int previousTick = game.Paused || game.ReplayDone ? game.Tick : game.Tick - 1;
+        Span<double> header = stackalloc double[]
+        {
             game.Tick, a.X, a.Y, a.Z, a.Yaw, a.Pitch, b.X, b.Y, b.Z, b.Yaw, b.Pitch, game.Alpha,
             game.Paused ? 1 : 0, game.Mode.CanUse ? 1 : 0, game.Mode.PumpOn ? 1 : 0, game.World.Events.Count,
             game.Mode.RelayTick, game.Mode.Flashlight ? 1 : 0, game.ReplayDone ? 1 : 0,
-        ];
+            activity.Launches, activity.Contacts, activity.LastContactTick, activity.ScanWeight,
+            game.World.Crouched ? 1 : 0, game.World.Grounded ? 1 : 0, game.PreviousCameraHeight, game.World.CameraHeight,
+            hyd?.FillAt(game.Mode.RelayTick, previousTick) ?? 1, hyd?.FillAt(game.Mode.RelayTick, game.Tick) ?? 1, activity.ScanTarget,
+        };
+        const int stride = 15;
+        var frame = new double[header.Length + stride * activity.Bodies.Count];
+        header.CopyTo(frame);
+        var offset = header.Length;
+        foreach (var actor in activity.Bodies)
+        {
+            frame[offset] = actor.Id;
+            frame[offset + 1] = (int)actor.Kind;
+            frame[offset + 2] = actor.Radius;
+            Pack(frame.AsSpan(offset + 3, 6), actor.Previous);
+            Pack(frame.AsSpan(offset + 9, 6), actor.Current);
+            offset += stride;
+        }
+        return frame;
+    }
+
+    private static void Pack(Span<double> into, BodyPose pose)
+    {
+        into[0] = pose.Position.X;
+        into[1] = pose.Position.Y;
+        into[2] = pose.Position.Z;
+        into[3] = pose.Yaw;
+        into[4] = pose.Roll;
+        into[5] = pose.Phase;
     }
 }
