@@ -1,8 +1,9 @@
 # Lock Nine diffuse bake
 
-From the project root, run `npm run bake` after changing the static W1 scene.
+From the project root, run `npm run bake` after changing the static W1 scene,
+the room layout in `heritage-layout.ts`, or the offline lighting inputs in `scripts/bake.mjs`.
 `npm run bake -- --verify` recomputes and compares every shipped byte;
-`npm run bake -- --self-test` checks aperture visibility, occlusion,
+`npm run bake -- --self-test` checks rectangular and arched aperture visibility, occlusion,
 indirect-only separation and color transfer across a second bounce.
 `node src/Bake/optics-check.mjs` checks the fixture's sun visibility,
 normalized flux and motion. No browser or GPU is required for these checks.
@@ -28,6 +29,17 @@ glossy response; it is not a sharp scene-reflection system. Sky stays on
 when bounced energy is disabled. The red diagnostic changes only the
 enamel input and the resulting transported light. Direct sun remains live
 and is never added straight to an atlas receiver.
+
+`scripts/bake.mjs` loads the same TypeScript floor slabs, walls, apertures,
+lamp positions and grid definitions used in play and sends them to the C#
+solver. The heritage pass uses the enclosing boxes and a coarse roof and pool
+surface for diffuse transfer. It clips the skylight samples at the arched
+heads, adds local fixture irradiance to the sending patches and solves three
+bounces across the connected interiors. `heritage.bin` is one gzip payload
+of six-direction RGBA16F volumes in `heritageGrids` order. RGB holds bounced
+irradiance and A the direct diffuse sky term. Switching off GI removes RGB,
+not the sky. Detailed trim, fanlight pigment, wet sheen, and moving wakes
+are shaded in the browser, not baked into these values.
 
 Water uses independent camera and sunlight traces through one analytic wave
 field. The caustic texture is a floor-space accumulation of louver-visible sun

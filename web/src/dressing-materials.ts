@@ -3,6 +3,7 @@ import { makeResponse, makeWeather, type Response } from './dressing-response';
 import type { RenderContext, SceneMesh, Vec3 } from './scene';
 
 type Swatch = 'concrete' | 'paint' | 'tile';
+export type SurfaceDetail = Record<Swatch, { map: THREE.Texture; gain: THREE.Vector3 }>;
 
 const finishes = {
   plaster: { id: 0, swatch: 'concrete', response: 'plaster', normal: .65 },
@@ -45,6 +46,9 @@ const surface = /* glsl */`
   uniform vec4 w1Basin;
   uniform float w1Water;
   uniform sampler2D w1Weather;
+  uniform mat4 w1NorthFrame, w1LouverFrame;
+  uniform vec2 w1NorthHalf, w1LouverHalf;
+  uniform vec3 w1SkyRadiance;
   varying vec3 w1Position, w1Normal, w1Local;
 
   vec2 w1Plane(vec3 p, vec3 n) {
@@ -60,6 +64,16 @@ const surface = /* glsl */`
 
   float w1Strip(float d, float halfWidth, float pixel) {
     return clamp((min(d + .5 * pixel, halfWidth) - max(d - .5 * pixel, -halfWidth)) / pixel, 0.0, 1.0);
+  }
+
+  float w1Aperture(mat4 frame, vec2 halfSize, vec3 reflection, float spread) {
+    vec3 p = (frame * vec4(w1Position, 1.0)).xyz;
+    vec3 ray = mat3(frame) * reflection;
+    if (p.z >= 0.0 || ray.z <= 0.0) return 0.0;
+    // Integrate the rough reflection footprint over the opening, scaled by ray.z to avoid grazing divides.
+    vec2 offset = p.xy * ray.z - p.z * ray.xy;
+    vec2 width = max(vec2(.02), spread * sqrt(p.xy * p.xy + p.z * p.z));
+    return w1Strip(offset.x, halfSize.x * ray.z, width.x) * w1Strip(offset.y, halfSize.y * ray.z, width.y);
   }
 
   // Integrate the line over the pixel, rather than widening distant hairline joints.
@@ -279,7 +293,7 @@ export async function loadDressingMaterials(ctx: RenderContext) {
     map.anisotropy = anisotropy;
     map.minFilter = THREE.LinearMipmapLinearFilter;
     return [name, { map, gain: meanAlbedo(map) }];
-  })) as Record<Swatch, { map: THREE.Texture; gain: THREE.Vector3 }>;
+  })) as SurfaceDetail;
   const profiles = [...new Set(Object.values(finishes).map(style => style.response))];
   const responses = new Map(profiles.map((profile, i) =>
     [profile, makeResponse(ctx.scene.seed + 11 * i, profile, anisotropy)]));
@@ -287,6 +301,19 @@ export async function loadDressingMaterials(ctx: RenderContext) {
   inspection.colorSpace = THREE.SRGBColorSpace;
   inspection.anisotropy = anisotropy;
   const basinBounds = new THREE.Vector4(...ctx.scene.basin.min, ...ctx.scene.basin.max);
+
+  const { sky } = ctx.scene;
+  function aperture(id: string) {
+    const opening = sky.openings.find(o => o.id === id);
+    if (!opening) throw new Error(`Missing Pump Works light opening: ${id}`);
+    const u = new THREE.Vector3(...opening.halfU), v = new THREE.Vector3(...opening.halfV);
+    const half = new THREE.Vector2(u.length(), v.length());
+    const outward = new THREE.Vector3().crossVectors(u, v).normalize();
+    const frame = new THREE.Matrix4().makeBasis(u.normalize(), v.normalize(), outward);
+    return { frame: frame.setPosition(...opening.at).invert(), half };
+  }
+  const north = aperture('north-aperture'), louver = aperture('louver-aperture');
+  const skyRadiance = new THREE.Color(...sky.tint).multiplyScalar(sky.radiance);
 
   function treat(material: THREE.MeshStandardMaterial, { finish, grain, box }: Treatment) {
     const style = finishes[finish];
@@ -304,6 +331,11 @@ export async function loadDressingMaterials(ctx: RenderContext) {
       shader.uniforms.w1Basin = { value: basinBounds };
       shader.uniforms.w1Water = { value: ctx.scene.basin.level };
       shader.uniforms.w1Weather = { value: weather };
+      shader.uniforms.w1NorthFrame = { value: north.frame };
+      shader.uniforms.w1NorthHalf = { value: north.half };
+      shader.uniforms.w1LouverFrame = { value: louver.frame };
+      shader.uniforms.w1LouverHalf = { value: louver.half };
+      shader.uniforms.w1SkyRadiance = { value: skyRadiance };
       shader.vertexShader = `varying vec3 w1Position, w1Normal, w1Local;\n${shader.vertexShader}`
         .replace('#include <project_vertex>', `
           #include <project_vertex>
@@ -334,13 +366,25 @@ export async function loadDressingMaterials(ctx: RenderContext) {
           float detW1 = dot(dxW1, cxW1) * faceDirection;
           vec3 slopeW1 = cxW1 * dFdx(heightW1) + cyW1 * dFdy(heightW1);
           normal = normalize(max(abs(detW1), 1e-8) * grainNormalW1 - sign(detW1) * slopeW1);
+        `)
+        .replace('#include <lights_fragment_end>', `
+          if (enamel || modeW1 == W1_METAL || modeW1 == W1_RAIL) {
+            vec3 rayW1 = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
+            float spreadW1 = .08 + 1.15 * roughnessFactor * material.roughness;
+            float glossW1 = 1.0 - smoothstep(.39, .76, roughnessFactor);
+            float skyW1 = .50 * w1Aperture(w1NorthFrame, w1NorthHalf, rayW1, spreadW1)
+                        + .36 * w1Aperture(w1LouverFrame, w1LouverHalf, rayW1, spreadW1);
+            // Supplement the broad probe response before Three applies Fresnel and metal tint.
+            radiance += w1SkyRadiance * (skyW1 * glossW1);
+          }
+          #include <lights_fragment_end>
         `);
     };
     material.needsUpdate = true;
     return material;
   }
 
-  return { treat, inspection };
+  return { treat, inspection, detail };
 }
 
 export function meterUvs(mesh: SceneMesh, period: number) {

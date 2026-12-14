@@ -4,7 +4,7 @@ public readonly record struct EntityId(string Zone, string Object);
 public readonly record struct Transform(double X, double Y, double Z, double Yaw, double Pitch);
 public readonly record struct WorldEvent(int Tick, EntityId Entity, string Kind);
 
-public sealed class World(Scene scene)
+public sealed class World
 {
     public const double EyeHeight = 1.65;
     private const double HeadHeight = 1.75;
@@ -14,12 +14,14 @@ public sealed class World(Scene scene)
     private const double MaxStep = 0.18;
     private const double JumpSpeed = 3.5;
     private const double Epsilon = 1e-6;
-    private readonly Collider[] colliders = scene.Objects.Where(o => o.Solid).Select(o => new Collider(o)).ToArray();
+    private readonly DoorState[] doors;
+    private readonly Collider[] colliders;
     private readonly List<WorldEvent> events = [];
     private double fallSpeed;
 
-    public EntityId PlayerId { get; } = new(scene.Zone, "operator");
-    public SurveyActivity Activity { get; } = new(scene);
+    public EntityId PlayerId { get; }
+    public SurveyActivity Activity { get; }
+    public IReadOnlyList<DoorState> Doors => doors;
     public Transform Player { get; private set; }
     public bool Crouched { get; private set; }
     public bool Grounded { get; private set; }
@@ -27,8 +29,18 @@ public sealed class World(Scene scene)
     public IReadOnlyList<WorldEvent> Events => events;
     private double BodyHeight => Crouched ? CrouchHeadHeight : HeadHeight;
 
+    public World(Scene scene)
+    {
+        PlayerId = new(scene.Zone, "operator");
+        Activity = new(scene);
+        doors = scene.Doors?.Select(d => new DoorState(d)).ToArray() ?? [];
+        colliders = [.. scene.Objects.Where(o => o.Solid).Select(o => new Collider(o)),
+            .. doors.Select(d => new Collider(d.Barrier, d))];
+    }
+
     public void Spawn(Pose pose)
     {
+        foreach (var door in doors) door.Reset();
         Player = new Transform(pose.Eye[0], pose.Eye[1] - EyeHeight, pose.Eye[2], pose.Yaw, pose.Pitch);
         var (x, y, z, _, _) = Player;
         Crouched = Blocked(x, y, z, HeadHeight) && !Blocked(x, y, z, CrouchHeadHeight);
@@ -44,7 +56,37 @@ public sealed class World(Scene scene)
         Pitch = Math.Clamp(Player.Pitch + pitch, -1.42, 1.42),
     };
 
-    public void Emit(int tick, string objectId, string kind) => events.Add(new(tick, new(scene.Zone, objectId), kind));
+    public void Emit(int tick, string objectId, string kind) => events.Add(new(tick, new(PlayerId.Zone, objectId), kind));
+
+    internal int FindDoor()
+    {
+        var nearest = double.PositiveInfinity;
+        var target = -1;
+        for (var i = 0; i < doors.Length; i++)
+        {
+            if (doors[i].AimDistance(Player, CameraHeight, Radius) is not double distance || distance >= nearest) continue;
+            nearest = distance;
+            target = i;
+        }
+        return target;
+    }
+
+    internal void StepDoors(int tick, bool use)
+    {
+        var target = use ? FindDoor() : -1;
+        for (var i = 0; i < doors.Length; i++)
+        {
+            var door = doors[i];
+            door.Step(i == target);
+            if (i == target) Emit(tick, door.Id, door.Open ? "door-opening" : "door-closing");
+        }
+    }
+
+    internal void SyncPoses()
+    {
+        foreach (var door in doors) door.SyncPose();
+        Activity.SyncPoses();
+    }
 
     internal void UpdateCrouch(bool held) =>
         Crouched = held || (Crouched && Blocked(Player.X, Player.Y, Player.Z, HeadHeight));
@@ -121,7 +163,7 @@ public sealed class World(Scene scene)
         return false;
     }
 
-    private sealed class Collider(Placement box)
+    private sealed class Collider(Placement box, DoorState? door = null)
     {
         private readonly double cosine = Math.Cos(box.Yaw);
         private readonly double sine = Math.Sin(box.Yaw);
@@ -132,6 +174,7 @@ public sealed class World(Scene scene)
 
         public bool Overlaps(double x, double z, double radius)
         {
+            if (door is { Blocking: false }) return false;
             var dx = x - box.At[0];
             var dz = z - box.At[2];
             var edgeX = Math.Max(0, Math.Abs(dx * cosine - dz * sine) - box.Size[0] / 2);

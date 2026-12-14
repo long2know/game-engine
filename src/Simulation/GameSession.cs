@@ -13,7 +13,9 @@ public sealed class LastShiftMode(World world, Relay relay)
     private const double CrouchSpeed = 1.4;
     private const double SprintSpeed = 4.05;
 
-    public bool PumpOn { get; private set; }
+    public int RelayUses { get; private set; }
+    public bool PumpOn => RelayUses > 0;
+    public int DoorTarget => CanUse ? -1 : world.FindDoor();
     public bool Flashlight { get; private set; }
     public bool Sprinting { get; private set; }
     public int RelayTick { get; private set; } = -1;
@@ -34,7 +36,7 @@ public sealed class LastShiftMode(World world, Relay relay)
         }
     }
 
-    public void Reset() => (PumpOn, Flashlight, Sprinting, RelayTick) = (false, false, false, -1);
+    public void Reset() => (RelayUses, Flashlight, Sprinting, RelayTick) = (0, false, false, -1);
 
     public void Step(int tick, double dt, TickInput input)
     {
@@ -52,13 +54,16 @@ public sealed class LastShiftMode(World world, Relay relay)
         Sprinting = sprint && world.Grounded;
 
         if ((input.Buttons & Buttons.Light) != 0) Flashlight = !Flashlight;
-        if ((input.Buttons & Buttons.Use) != 0 && CanUse)
+        var use = (input.Buttons & Buttons.Use) != 0;
+        var restore = use && CanUse;
+        if (restore)
         {
-            PumpOn = true;
+            RelayUses++;
             RelayTick = tick;
             world.Emit(tick, relay.Id, relay.Event);
             world.Activity.PowerOn();
         }
+        world.StepDoors(tick, use && !restore);
         if ((input.Buttons & Buttons.Survey) != 0) world.Activity.Launch(tick, world.Player, world.CameraHeight);
         world.Activity.Step(tick, (float)dt);
     }
@@ -118,7 +123,7 @@ public sealed class GameSession
         if (Paused == value) return;
         Paused = value;
         SyncPlayerPose();
-        World.Activity.SyncPoses();
+        World.SyncPoses();
         ClearClock();
     }
 
@@ -148,7 +153,7 @@ public sealed class GameSession
                 {
                     ReplayDone = true;
                     SyncPlayerPose();
-                    World.Activity.SyncPoses();
+                    World.SyncPoses();
                     ClearClock();
                     break;
                 }

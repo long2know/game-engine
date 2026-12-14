@@ -71,7 +71,19 @@ npm run review:heritage -- http://127.0.0.1:5080/game-engine/lock-nine/
 
 This drives the managed replay through the gallery, into and out of the
 teaching pool, past both sensor showers, and back to the Pump Works. It checks
-that a bath hall window stops the player. The supplemental captures compare
+that a bath hall window stops the player. A second continuous route opens
+the Water Gallery doors, closes them from outside, climbs the canal steps
+and returns through Cypress Baths. Separate probes sprint into the closed
+glass, jump at the rail and reset both gates. The normal, non-review title
+must also show the E prompt and admit the player using real keyboard input.
+At the gallery entrance, compare the moving leaf and sunlit floor with the
+fixed transom. At the quay, compare the live mirror, fallback and later
+wave phase against unchanged bridge masonry. Full-motion replays with the same
+end pose and tick place a wait before or after wading to separate the wake
+from the ambient wave field. A locked gallery on/off/restored comparison
+checks the bounce response of shaded plaster against a clear window, and
+three dial shots cover the intake's idle, filling and return states.
+The supplemental captures compare
 live shower pixels at one pose with motion on, reduced, and phase-locked.
 During actual keyboard play, camera samples distinguish the walk from the
 sprint and verify that turning body movement off steadies the view without

@@ -94,7 +94,8 @@ for (const mount of ['/', '/game-engine', '/games/lock-nine/']) {
       for (const [asset, mime] of [
         ...assets.map(path => [path, path.endsWith('.js') ? /javascript/ : /text\/css/]),
         ['scene/w1.json', /application\/json/], ['materials/tile.webp', /image\/webp/],
-        ['bake/blue.bin', /application\/octet-stream/], ['_framework/probe.wasm', /^application\/wasm$/],
+        ['bake/blue.bin', /application\/octet-stream/], ['bake/heritage.bin', /application\/octet-stream/],
+        ['_framework/probe.wasm', /^application\/wasm$/],
       ]) {
         const url = new URL(asset, entry);
         assert.ok(url.href.startsWith(entry), `${asset} escaped ${entry}`);

@@ -20,7 +20,10 @@ Console.WriteLine(JsonSerializer.Serialize(new
     result.World.Player,
     result.Mode.PumpOn,
     result.Mode.RelayTick,
+    result.Mode.RelayUses,
     result.World.Events,
+    result.Mode.DoorTarget,
+    Doors = result.World.Doors.Select(door => new { door.Id, door.Open, door.Current }),
     Activity = new
     {
         result.World.Activity.Launches,
@@ -86,6 +89,7 @@ static void SelfTest(Scene scene)
     Check(!game.Mode.PumpOn && game.Tick == 0 && game.World.Events.Count == 0, "reset retained old state");
     ActivityChecks.Run(scene, (scene, route, hz) => Play(scene, route, hz));
     MovementChecks.Run(scene);
+    DoorChecks.Run(scene, Play);
     Console.WriteLine($"PASS: deterministic {a.Tick}-tick replay at 30 and 144 Hz, relay, wall, basin, action queuing, pause and reset.");
 }
 

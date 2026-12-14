@@ -1,6 +1,51 @@
 type Gait = 'walk' | 'run' | 'crouch' | 'air' | 'off';
 const still = { rise: 0, sway: 0, roll: 0 } as const;
 const turn = Math.PI * 2;
+const strideLength = (crouched: boolean, run: number) => crouched ? 1.8 : 2.45 + .45 * run;
+
+export interface Footfall {
+  time: number;
+  x: number;
+  z: number;
+  side: number;
+}
+
+// Foot placement follows real grounded displacement, even with the camera sway turned off.
+export function createFootfalls() {
+  let last = -1, px = 0, pz = 0, progress = 0, side = 1, inAir = false;
+  function reset() {
+    last = -1;
+    progress = 0;
+    side = 1;
+    inAir = false;
+  }
+  function track(time: number, x: number, z: number, yaw: number, grounded: boolean, crouched: boolean,
+    sprinting: boolean): Footfall | null {
+    if (time === last) return null;
+    if (time < last) reset();
+    const dx = x - px, dz = z - pz, dt = time - last;
+    const moved = Math.hypot(dx, dz);
+    let event = null;
+    if (last >= 0 && grounded) {
+      const step = 2 * moved / strideLength(crouched, Number(sprinting));
+      progress = inAir ? 1 : progress + step;
+      if (progress >= 1) {
+        progress -= 1;
+        const back = step > 0 ? progress / step : 0;
+        event = {
+          time: time - dt * back, x: x - dx * back + side * .102 * Math.cos(yaw),
+          z: z - dz * back + side * .102 * Math.sin(yaw), side,
+        };
+        side = -side;
+      }
+    }
+    last = time;
+    px = x; pz = z;
+    inAir = !grounded;
+    return event;
+  }
+  return { track, reset };
+}
 
 export function createBodyMotion() {
   let phase = 0, weight = 0, lean = 0;
@@ -27,7 +72,7 @@ export function createBodyMotion() {
       }
 
       // One stride moves across both feet; let each footfall lift and settle the view.
-      phase = (phase + step * strideSpeed * turn / (crouched ? 1.8 : 2.45 + .45 * lean)) % turn;
+      phase = (phase + step * strideSpeed * turn / strideLength(crouched, lean)) % turn;
       const swing = Math.sin(phase);
       return {
         rise: Math.cos(phase * 2) * weight * (crouched ? .011 : .027 + .018 * lean) - .072 * lean,

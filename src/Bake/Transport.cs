@@ -12,7 +12,7 @@ internal sealed class Face
     public int Rows { get; }
     public int[] Patches { get; }
 
-    public Face(Box box, int index)
+    public Face(Box box, int index, float spacing)
     {
         Box = box;
         Index = index;
@@ -23,7 +23,6 @@ internal sealed class Face
         Normal = box.Direction(Vector3.Zero.WithElement(axis, sign));
         Width = box.Half[uAxis] * 2;
         Height = box.Half[vAxis] * 2;
-        float spacing = box.Id == "enamel-source" ? .16f : .52f;
         Columns = Math.Max(1, (int)MathF.Ceiling(Width / spacing));
         Rows = Math.Max(1, (int)MathF.Ceiling(Height / spacing));
         Patches = new int[Columns * Rows];
@@ -46,7 +45,8 @@ internal readonly record struct LightingSolution(Vector3[] Indirect, Vector3[] E
 
 internal static class Transport
 {
-    public static (List<Patch> Patches, List<Face> Faces) Discretize(BakeGeometry geometry, Daylight? daylight = null)
+    public static (List<Patch> Patches, List<Face> Faces) Discretize(BakeGeometry geometry, Daylight? daylight = null,
+        float spacing = .52f)
     {
         const int subdivisions = 3;
         List<Patch> patches = [];
@@ -55,7 +55,7 @@ internal static class Transport
         for (int i = 0; i < 6; i++)
         {
             if (box.Submerged && i != 2) continue;
-            Face face = new(box, i);
+            Face face = new(box, i, box.Id == "enamel-source" ? .16f : spacing);
             faces.Add(face);
             float cosine = Vector3.Dot(face.Normal, geometry.ToSun);
             Vector3 offset = .0015f * face.Normal;

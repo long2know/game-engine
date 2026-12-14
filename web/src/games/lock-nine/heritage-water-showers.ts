@@ -85,13 +85,13 @@ const dropVertex = /* glsl */`
       float speed = mix(2.16, 3.2, dropSeed.y);
       float t = fallTime(height - .014, speed) * age;
       y = -(speed * t + .5 * gravity * t * t);
-      p = (.077 * dropSeed.y + t * (.18 + .55 * dropSeed.z)) * axis + vec2(.12, 0) * t;
+      p = (.077 * dropSeed.y + t * (.18 + .55 * dropSeed.z)) * axis + vec2(.12, 0.0) * t;
       stretch = 1.8 + 2.5 * age;
     } else {
       float launch = .78 + 1.05 * dropSeed.y;
       float t = age * 2.0 * launch / gravity;
       y = .013 - height + launch * t - .5 * gravity * t * t;
-      p = (.12 + .245 * dropSeed.z + (.23 + .20 * dropSeed.y) * t) * axis + vec2(.047, 0);
+      p = (.12 + .245 * dropSeed.z + (.23 + .20 * dropSeed.y) * t) * axis + vec2(.047, 0.0);
       stretch = 1.0 + .5 * dropSeed.y;
     }
     vec4 view = modelViewMatrix * vec4(p.x, y, p.y, 1.0);

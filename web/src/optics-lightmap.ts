@@ -53,31 +53,44 @@ async function fetchBake(base: URL, name: string) {
   return response;
 }
 
-async function unpack(response: Response, layout: BakeLayout) {
+export async function readLightingData(response: Response, values: number) {
+  if (!response.ok) throw new Error(`Could not load lighting data: ${response.url} (${response.status})`);
   if (!response.body) throw new Error(`Empty W1 atlas: ${response.url}`);
   const stream = response.body.pipeThrough(new DecompressionStream('gzip'));
   const bytes = await new Response(stream).arrayBuffer();
-  const [nx, ny, nz] = layout.probes.size;
-  const atlasValues = layout.width * layout.height * 4;
-  const probeValues = nx * ny * nz * 6 * 4;
-  if (bytes.byteLength !== (atlasValues + probeValues) * 2) throw new Error(`Wrong W1 lighting data size: ${response.url}`);
+  if (bytes.byteLength !== values * 2) throw new Error(`Wrong W1 lighting data size: ${response.url}`);
   const data = new Uint16Array(bytes);
   if (new Uint16Array(new Uint8Array([1, 0]).buffer)[0] !== 1) {
     for (let i = 0; i < data.length; i++) data[i] = (data[i] >>> 8) | (data[i] << 8);
   }
+  return data;
+}
+
+export function probeValueCount({ size: [nx, ny, nz] }: SceneFile['sky']['probes']) {
+  return nx * ny * nz * 6 * 4;
+}
+
+export function createProbeTexture(data: Uint16Array<ArrayBuffer>, [nx, ny, nz]: Vec3, name: string) {
+  const probes = new Data3DTexture(data, nx, ny, nz * 6);
+  probes.name = name;
+  probes.format = RGBAFormat;
+  probes.type = HalfFloatType;
+  probes.minFilter = probes.magFilter = LinearFilter;
+  probes.colorSpace = LinearSRGBColorSpace;
+  probes.needsUpdate = true;
+  return probes;
+}
+
+async function unpack(response: Response, layout: BakeLayout) {
+  const atlasValues = layout.width * layout.height * 4;
+  const data = await readLightingData(response, atlasValues + probeValueCount(layout.probes));
   const texture = new DataTexture(data.subarray(0, atlasValues), layout.width, layout.height, RGBAFormat, HalfFloatType);
   texture.name = response.url;
   texture.colorSpace = LinearSRGBColorSpace;
   texture.minFilter = texture.magFilter = LinearFilter;
   texture.channel = 1;
   texture.needsUpdate = true;
-  const probes = new Data3DTexture(data.subarray(atlasValues), nx, ny, nz * 6);
-  probes.name = `${response.url}/probes`;
-  probes.format = RGBAFormat;
-  probes.type = HalfFloatType;
-  probes.minFilter = probes.magFilter = LinearFilter;
-  probes.colorSpace = LinearSRGBColorSpace;
-  probes.needsUpdate = true;
+  const probes = createProbeTexture(data.subarray(atlasValues), layout.probes.size, `${response.url}/probes`);
   return { texture, probes };
 }
 

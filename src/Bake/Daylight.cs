@@ -1,7 +1,7 @@
 using System.Numerics;
 
 internal sealed record Sky(float[] Tint, float Radiance, Aperture[] Openings, ProbeGrid Probes);
-internal sealed record Aperture(string Id, float[] At, float[] HalfU, float[] HalfV);
+internal sealed record Aperture(string Id, float[] At, float[] HalfU, float[] HalfV, float Rise = 0);
 internal sealed record ProbeGrid(float[] Min, float[] Max, int[] Size)
 {
     public void Validate()
@@ -48,15 +48,18 @@ internal sealed class Daylight
         int nx = Math.Clamp((int)MathF.Ceiling(2 * u.Length() / .32f), 3, 24);
         int ny = Math.Clamp((int)MathF.Ceiling(2 * v.Length() / .32f), 3, 24);
         float area = 4 * cross.Length() / (nx * ny);
-        Sample[] samples = new Sample[nx * ny];
+        if (!float.IsFinite(aperture.Rise) || aperture.Rise < 0 || aperture.Rise > 2 * v.Length())
+            throw new InvalidDataException($"Invalid arch rise for '{aperture.Id}'.");
+        List<Sample> samples = new(nx * ny);
         for (int j = 0; j < ny; j++)
         for (int i = 0; i < nx; i++)
         {
             float s = (i + .29f + .42f * ((j * 7) % 13) / 12) / nx * 2 - 1;
             float t = (j + .29f + .42f * ((i * 11) % 13) / 12) / ny * 2 - 1;
-            samples[j * nx + i] = new(center + s * u + t * v, normal, area);
+            if (aperture.Rise > 0 && (1 - t) * v.Length() < aperture.Rise * (1 - MathF.Sqrt(1 - s * s))) continue;
+            samples.Add(new(center + s * u + t * v, normal, area));
         }
-        return samples;
+        return samples.ToArray();
     }
 
     private static bool IsVector(float[] v) => v.Length == 3 && v.All(float.IsFinite);

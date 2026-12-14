@@ -62,14 +62,24 @@ function bolts(batch: DressingBatch, metal: THREE.Material, at: Vec3, axis: Vec3
   }
 }
 
-export function pressureDial(emissive = 0x3a3225) {
+export function pressureDial(emissive = 0x3a3225, fixedPointer = true) {
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 192;
+  canvas.width = canvas.height = 384;
   const ink = canvas.getContext('2d')!;
-  ink.fillStyle = '#b7ab87';
+  ink.scale(2, 2);
+  ink.fillStyle = '#d7c99f';
   ink.fillRect(0, 0, 192, 192);
   ink.translate(96, 96);
+  ink.beginPath();
+  ink.arc(0, 0, 79, 1.86 * Math.PI, 2.22 * Math.PI);
+  ink.strokeStyle = '#a44b30';
+  ink.lineWidth = 6;
+  ink.stroke();
   ink.strokeStyle = '#463b31';
+  ink.fillStyle = '#362821';
+  ink.font = 'bold 17px sans-serif';
+  ink.textAlign = 'center';
+  ink.textBaseline = 'middle';
   for (let i = 0; i <= 20; i++) {
     const a = (.77 + i / 20 * 1.45) * Math.PI;
     const x = Math.cos(a), y = Math.sin(a);
@@ -79,25 +89,50 @@ export function pressureDial(emissive = 0x3a3225) {
     ink.moveTo(x * length, y * length);
     ink.lineTo(x * 77, y * 77);
     ink.stroke();
+    if (i % 5 === 0) ink.fillText(String(i / 5), x * 48, y * 48);
   }
   ink.fillStyle = '#514335';
-  ink.font = 'bold 24px monospace';
-  ink.textAlign = 'center';
+  ink.font = 'bold 17px monospace';
   ink.fillText('bar', 0, 38);
-  ink.rotate(-.53);
-  ink.fillStyle = '#793f2d';
-  ink.beginPath();
-  ink.moveTo(-7, 12);
-  ink.lineTo(1, -60);
-  ink.lineTo(5, 12);
-  ink.fill();
+  ink.font = '9px monospace';
+  ink.fillText('CANAL WORKS', 0, 60);
+  if (fixedPointer) {
+    ink.rotate(-.53);
+    ink.fillStyle = '#793f2d';
+    ink.beginPath();
+    ink.moveTo(-7, 12);
+    ink.lineTo(1, -60);
+    ink.lineTo(5, 12);
+    ink.fill();
+  }
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   return new THREE.MeshStandardMaterial({ name: 'Pressure dial', map, color: 0xf3ecd1, roughness: .48,
     emissiveMap: map, emissive });
 }
 
-export function dressPump(ctx: RenderContext, { enamel, iron, steel, brass, gasket }: ShopFinishes) {
+function inspectionLamp(ctx: RenderContext, pump: DressingBatch, metal: ShopFinishes) {
+  const x = -.44, y = 2.82, z = -3.09;
+  pump.box(metal.iron, [-.717, y + .12, z], [.064, .23, .177], .014);
+  pump.pipe(metal.steel, [[-.71, y + .12, z], [x, y + .12, z], [x, y, z]], .022, .058, 10);
+  pump.turned(metal.iron, [x, y, z], vertical, [[.040, .086], [.065, .076], [.108, .043],
+    [.132, .017], [.137, -.021], [.127, -.021]], 24);
+  const lens = new THREE.MeshStandardMaterial({
+    name: 'Intake / frosted meter light', color: 0xfff7dc, emissive: 0xffdeaf, emissiveIntensity: 1.3,
+  });
+  pump.cylinder(lens, [x, y - .022, z], .119, .019, vertical, 24);
+  for (const dx of [-.068, 0, .068]) {
+    pump.box(metal.steel, [x + dx, y - .036, z], [.008, .011, dx === 0 ? .251 : .217], .002);
+  }
+  const lamp = new THREE.SpotLight(0xffdfb1, 2.35, 2.16, .69, .66, 2);
+  lamp.name = 'Intake / dial and casing task light';
+  lamp.position.set(x, y - .048, z);
+  lamp.target.position.set(-.137, 1.77, -3.84);
+  ctx.world.add(lamp, lamp.target);
+}
+
+export function dressPump(ctx: RenderContext, finishes: ShopFinishes) {
+  const { enamel, iron, steel, brass, gasket } = finishes;
   // Keep the baked blocker boxes in the exact sun shadow pass; only their visible shells change.
   for (const id of ['pump-body', 'pump-outlet']) {
     const material = ctx.objects.get(id)!.material;
@@ -163,7 +198,16 @@ export function dressPump(ctx: RenderContext, { enamel, iron, steel, brass, gask
   pump.cylinder(iron, [-.34, 2.079, -3.868], .134, .096, front, 32);
   pump.turned(brass, [-.34, 2.079, -3.81], front, [[.103, -.014], [.132, -.013], [.135, .001],
     [.13, .015], [.111, .020], [.105, .011]]);
-  pump.add(pressureDial(), new THREE.CircleGeometry(.107, 40), [-.34, 2.079, -3.796]);
+  pump.add(pressureDial(0x3a3225, false), new THREE.CircleGeometry(.107, 40), [-.34, 2.079, -3.796]);
+  pump.cylinder(brass, [-.34, 2.079, -3.789], .009, .011, front, 18);
+  const pointer = new THREE.Shape();
+  pointer.moveTo(-.019, -.005).lineTo(.074, -.0015).lineTo(.079, 0).lineTo(.074, .0015).lineTo(-.019, .005);
+  const needle = new THREE.Mesh(new THREE.ShapeGeometry(pointer),
+    new THREE.MeshStandardMaterial({ color: '#8a2921', roughness: .47 }));
+  needle.name = 'Intake / delivery pressure needle';
+  needle.position.set(-.34, 2.079, -3.793);
+  ctx.world.add(needle);
+  inspectionLamp(ctx, pump, finishes);
 
   pump.box(steel, [.445, .680, -2.319], [.94, .36, .039], .013);
   pump.box(iron, [.445, .683, -2.287], [.72, .236, .036], .017);
@@ -172,4 +216,9 @@ export function dressPump(ctx: RenderContext, { enamel, iron, steel, brass, gask
   for (const x of [.041, .849]) for (const y of [.56, .80]) pump.cylinder(brass, [x, y, -2.287], .021, .021, front, 6);
   for (const x of [.05, .34, .64, .93]) pump.box(iron, [x, .129, -2.974], [.184, .151, .039], .018);
   pump.finish(ctx.world, 'W1 / pump and delivery main');
+  return (fill: number) => {
+    const primed = THREE.MathUtils.smoothstep(fill, 0, .34);
+    const reading = primed * (.68 - .13 * THREE.MathUtils.smoothstep(fill, .82, 1));
+    needle.rotation.z = -Math.PI * (.77 + 1.45 * reading);
+  };
 }

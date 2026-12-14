@@ -1,15 +1,11 @@
 import { MathUtils } from 'three';
 import type { Vec2, Vec3 } from '../../scene';
-import { crossing, waterline } from './heritage-vista-materials';
+import { abutment, crossing, endWalls, frame, landings, quay, rails } from './heritage-gardens';
+import { waterline } from './heritage-vista-materials';
 import { surface, VistaMesh } from './heritage-vista-mesh';
 
 const travertine = [0xbb9f79, 0xcbb38f, 0xd1bb97, 0xb69b77, 0xc4aa83];
 const iron = 0x4d5650;
-
-function frame(x: number, z: number, angle: number) {
-  const c = Math.cos(angle), s = Math.sin(angle);
-  return (u: number, y: number, v: number): Vec3 => [x + c * u - s * v, y, z + s * u + c * v];
-}
 
 function block(mesh: VistaMesh, place: ReturnType<typeof frame>, profile: Vec2[],
   near: number, far: number, tint: number, finish: number, edges = true) {
@@ -79,6 +75,67 @@ export function bridge(mesh: VistaMesh) {
     mesh.stem(base, top, .153, .132, 0x595d4f, 10);
     mesh.stem(top, place(0, b.crown - .13, side * (b.halfWidth + .162)), .065, .065, 0xc2a675, 4);
   }
+
+  const { start, end, pier, half } = abutment;
+  const sill = height(start) + .06, spanMid = (pier + end) / 2;
+  mesh.box(place(spanMid, .51, half - .09), [end - pier, 1.06, .18], travertine[3], surface.courses, -b.angle);
+  mesh.box(place(spanMid, 1.08, half - .09), [end - pier, .12, .24], travertine[2], surface.stone, -b.angle);
+  for (const sign of [-1, 1]) {
+    const v = sign * (b.halfWidth - .10);
+    mesh.box(place(start + .008, 1.12, v), [.16, 1.48, .17], iron, surface.plain, -b.angle);
+    mesh.box(place(start, 1.85, v), [.21, .067, .21], 0xaa8c55, surface.plain, -b.angle);
+    mesh.stem(place(start, sill + .13, v), place(start, 1.52, sign * .033), .019, .019, iron);
+  }
+  for (const h of [sill + .09, sill + .24, 1.48])
+    mesh.box(place(start, h, 0), [.065, .048, 2 * b.halfWidth - .18], iron, surface.plain, -b.angle);
+  const spindle = (i: number, y: number) => place(start, y, (b.halfWidth - .10) * i / 8);
+  const tip = (i: number) => spindle(i, 1.86 - .0038 * i * i);
+  for (let i = -8; i <= 8; i++) {
+    if (i > -8) mesh.stem(tip(i - 1), tip(i), .034, .034, iron);
+    mesh.stem(spindle(i, sill + .08), tip(i), .019, .019, iron, 5);
+  }
+  mesh.box(place(start - .056, 1.22, 0), [.082, .193, .27], 0xab8b53, surface.plain, -b.angle);
+}
+
+export function gardenEdges(mesh: VistaMesh) {
+  for (const panels of rails) for (const [i, { length, point, angle }] of panels.entries()) {
+    const box = (s: number, y: number, size: Vec3, tint = iron) =>
+      mesh.box(point(s, y, 0), size, tint, surface.plain, -angle);
+    const post = (s: number) => {
+      box(s, .818, [.082, 1.017, .082]);
+      box(s, .407, [.147, .176, .147]);
+      box(s, .496, [.16, .028, .16], 0x88744d);
+      box(s, quay.rail, [.128, .06, .128], 0xa48e60);
+    };
+    if (!i) post(-length / 2);
+    post(length / 2);
+    for (const h of [.475, 1.112, quay.rail - .036]) box(0, h, [length, .043, .055]);
+    box(0, quay.rail - .007, [length, .018, .074], 0x98774f);
+    const count = Math.ceil(length / .23);
+    for (let j = 1; j < count; j++) {
+      const s = length * (j / count - .5);
+      box(s, .876, [.023, .812, .023]);
+      if (j % 2) box(s, 1.197, [.053, .058, .053], 0xa88c58);
+    }
+  }
+  for (const { length, point, angle } of endWalls) {
+    const stone = (u: number, y: number, size: Vec3, tint: number, finish = surface.stone) =>
+      mesh.box(point(u, y, 0), size, tint, finish, -angle);
+    stone(0, 1.22, [length, 2.58, .31], 0xb39d7c, surface.courses);
+    stone(0, .18, [length, .41, .405], travertine[3]);
+    stone(0, .417, [length, .081, .45], travertine[1]);
+    stone(0, 2.54, [length, .16, .405], travertine[2]);
+    const bays = Math.ceil(length / 3);
+    for (let i = 0; i <= bays; i++) {
+      const s = length * (i / bays - .5);
+      stone(s, 1.29, [.327, 2.63, .42], travertine[0]);
+      stone(s, .234, [.43, .51, .48], travertine[3]);
+      stone(s, 2.63, [.47, .15, .50], travertine[2]);
+      stone(s, 2.73, [.39, .071, .42], travertine[1]);
+    }
+  }
+  for (const { x, z, angle, width, run } of landings)
+    stairs(mesh, x, z, .002, quay.lip / 2, angle, width, run, 2);
 }
 
 type Pavilion = {

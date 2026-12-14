@@ -6,13 +6,14 @@ internal sealed class ProbeVolume
     private readonly ushort[] blue, red;
 
     public ProbeVolume(ProbeGrid grid, BakeGeometry geometry, Daylight daylight,
-        List<Patch> patches, LightingSolution blueSolution, LightingSolution redSolution)
+        List<Patch> patches, LightingSolution blueSolution, LightingSolution? redSolution = null)
     {
         grid.Validate();
         int nx = grid.Size[0], ny = grid.Size[1], nz = grid.Size[2], count = nx * ny * nz;
         Vector3 min = BakeGeometry.Vec(grid.Min), span = BakeGeometry.Vec(grid.Max) - min;
         blue = new ushort[count * 6 * 4];
-        red = new ushort[blue.Length];
+        Vector3[]? redFlux = redSolution?.Emitted;
+        red = redFlux is null ? [] : new ushort[blue.Length];
         Parallel.For(0, count, new ParallelOptions { MaxDegreeOfParallelism = Math.Min(8, Environment.ProcessorCount) }, i =>
         {
             int x = i % nx, y = i / nx % ny, z = i / (nx * ny);
@@ -31,7 +32,7 @@ internal sealed class ProbeVolume
                 float square = delta.LengthSquared();
                 float cosine = -Vector3.Dot(patch.Normal, delta);
                 if (cosine <= 0 || square < .001f || patch.Area / square < 1e-4f ||
-                    (blueSolution.Emitted[j].LengthSquared() == 0 && redSolution.Emitted[j].LengthSquared() == 0)) continue;
+                    (blueSolution.Emitted[j].LengthSquared() == 0 && (redFlux is null || redFlux[j].LengthSquared() == 0))) continue;
                 float distance = MathF.Sqrt(square);
                 Vector3 direction = delta / distance;
                 if (geometry.Blocked(point, direction, distance - .0003f, target: patch.Box)) continue;
@@ -42,14 +43,14 @@ internal sealed class ProbeVolume
                     int face = axis * 2 + (component < 0 ? 1 : 0);
                     float weight = MathF.Abs(component) * factor;
                     diffuseBlue[face] += weight * blueSolution.Emitted[j];
-                    diffuseRed[face] += weight * redSolution.Emitted[j];
+                    if (redFlux is not null) diffuseRed[face] += weight * redFlux[j];
                 }
             }
             for (int face = 0; face < 6; face++)
             {
                 int offset = (face * count + i) * 4;
                 Store(blue, offset, diffuseBlue[face], sky[face]);
-                Store(red, offset, diffuseRed[face], sky[face]);
+                if (redFlux is not null) Store(red, offset, diffuseRed[face], sky[face]);
             }
         });
     }

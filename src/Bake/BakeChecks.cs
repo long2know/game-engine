@@ -42,7 +42,12 @@ internal static class BakeChecks
         daylight.OnAxes(patches[0].Point, axes);
         Check(MathF.Abs(axes[0] - lit) < 1e-5f && axes[1] == 0,
             "Probe axes measure the same visible sky as surface receivers");
-        Console.WriteLine("Bake checks passed: indirect-only separation, color variants, multiple bounces, and visible aperture skylight.");
+        var bay = new Aperture("bay", [2.3f, 0, 0], [0, 0, -.85f], [0, .95f, 0]);
+        float WindowLight(float rise) => new Daylight(geometry, sky with { Openings = [bay with { Rise = rise }] },
+            scene.Basin.Level).OnSurface(patches[0].Point, Vector3.UnitX, geometry.Boxes[0]);
+        float arched = WindowLight(.85f);
+        Check(arched > 0 && arched < WindowLight(0), "Arch shoulders must occlude sky without sealing the bay");
+        Console.WriteLine("Bake checks passed: indirect-only separation, color variants, multiple bounces, and rectangular and arched skylight.");
     }
 
     private static List<Patch> TestPatches(BakeGeometry g) =>

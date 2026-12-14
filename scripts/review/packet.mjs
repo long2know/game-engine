@@ -12,6 +12,12 @@ export const normal = Object.freeze({
 export const stages = ['graybox', 'optics', 'dressed'];
 export const stills = ['doorway', 'stair', 'basin', 'relay', 'close', 'reverse'];
 export const mounts = { root: '/', subpath: '/games/lock-nine/' };
+export function lightingFiles(build) {
+  const required = ['wwwroot/bake/layout.json', 'wwwroot/bake/blue.bin', 'wwwroot/bake/red.bin'];
+  // Pre-heritage candidates keep their original three-file proof contract.
+  if (build.has('wwwroot/bake/heritage.bin')) required.push('wwwroot/bake/heritage.bin');
+  return required;
+}
 export const checks = ['gi', 'refraction', 'caustics', 'reflection', 'shadow', 'motion', 'gameplay', 'performance', 'container'];
 export const digest = data => createHash('sha256').update(data).digest('hex');
 export const isDigest = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);

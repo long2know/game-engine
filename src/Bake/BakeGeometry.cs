@@ -44,17 +44,24 @@ internal sealed class BakeGeometry
     public readonly Vector3 ToSun;
     public readonly Vector3 Sunlight;
 
-    public BakeGeometry(Scene scene)
+    public BakeGeometry(Scene scene) : this(scene.Sun, WithBasinFloor(scene)) { }
+
+    private static IEnumerable<Box> WithBasinFloor(Scene scene)
     {
         var b = scene.Basin;
         var floor = new Placement($"{b.Id}-floor",
             [(b.Min[0] + b.Max[0]) / 2, b.Floor - .01f, (b.Min[1] + b.Max[1]) / 2],
             [b.Max[0] - b.Min[0], .02f, b.Max[1] - b.Min[1]], "tile", Bake: true);
-        Boxes = scene.Objects.Where(o => o.Visible != false)
+        return scene.Objects.Where(o => o.Visible != false)
             .Select(o => new Box(o, Vec(scene.Materials[o.Material].Albedo)))
-            .Append(new Box(floor, Vec(scene.Materials["tile"].Albedo), submerged: true)).ToArray();
-        ToSun = Vector3.Normalize(Vec(scene.Sun.ToSun));
-        Sunlight = Vec(scene.Sun.Color) * scene.Sun.Intensity;
+            .Append(new Box(floor, Vec(scene.Materials["tile"].Albedo), submerged: true));
+    }
+
+    public BakeGeometry(Sun sun, IEnumerable<Box> boxes)
+    {
+        Boxes = boxes.ToArray();
+        ToSun = Vector3.Normalize(Vec(sun.ToSun));
+        Sunlight = Vec(sun.Color) * sun.Intensity;
         ordered = (Box[])Boxes.Clone();
         Build(0, ordered.Length);
     }

@@ -19,8 +19,8 @@ function bendRail(ctx: RenderContext) {
   }
 }
 
-export async function dressRoom(ctx: RenderContext): Promise<void> {
-  const { treat, inspection } = await loadDressingMaterials(ctx);
+export async function dressRoom(ctx: RenderContext) {
+  const { treat, inspection, detail } = await loadDressingMaterials(ctx);
   const standard = (name: string, color: number, roughness: number, metalness = 0) =>
     new THREE.MeshStandardMaterial({ name, color, roughness, metalness });
   const metals: ShopFinishes = {
@@ -74,7 +74,8 @@ export async function dressRoom(ctx: RenderContext): Promise<void> {
   }
 
   bendRail(ctx);
-  dressPump(ctx, metals);
+  const updateGauge = dressPump(ctx, metals);
   dressArchitecture(ctx, trim, tile, metals);
   dressService(ctx, inspection, metals);
+  return { detail, updateGauge };
 }

@@ -47,8 +47,12 @@ const sliceFragment = /* glsl */`
     // Average each slice's footprint on the louvers so oblique rays don't break into bands.
     vec3 footprint = ray - toSun * (dot(ray, normalToOpening) * travelPerMeter);
     vec2 spread = .35 * stepLength * vec2(dot(footprint, axisU), dot(footprint, axisV)) * inverseSize;
-    float beam = .44 * texture2D(louver, uv).r
-      + .28 * (texture2D(louver, uv - spread).r + texture2D(louver, uv + spread).r);
+    vec3 through = .44 * texture2D(louver, uv).rgb
+      + .28 * (texture2D(louver, uv - spread).rgb + texture2D(louver, uv + spread).rgb);
+    #ifdef CLEAR_APERTURE
+      through = through.rrr;
+    #endif
+    float beam = max(through.r, max(through.g, through.b));
     float window = smoothstep(0.0, .065, edge.x) * smoothstep(0.0, .042, edge.y);
     float envelope = window * smoothstep(.28, .83, travel) * (1.0 - smoothstep(2.35, reach, travel))
       * smoothstep(lowEdge, lowEdge + .57, vWorld.y);
@@ -58,7 +62,11 @@ const sliceFragment = /* glsl */`
     float phase = .718 / pow(1.282 - 1.062 * mu, 1.5);
     float sigma = humidity * mix(.016, 1.0, beam) * envelope * eddies;
     float alpha = 1.0 - exp(-sigma * stepLength);
-    gl_FragColor = vec4(sunlight * min(1.7, .47 + .50 * phase), alpha);
+    vec3 hazeColor = sunlight * min(1.7, .47 + .50 * phase);
+    #ifndef CLEAR_APERTURE
+      hazeColor *= mix(vec3(1.0), through / max(.02, beam), .82);
+    #endif
+    gl_FragColor = vec4(hazeColor, alpha);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
@@ -134,8 +142,9 @@ export function addDaylightBeam(ctx: RenderContext, aperture: Aperture, options:
   geometry.setIndex([0, 1, 2, 0, 2, 3]);
   geometry.boundingBox = bounds;
   geometry.boundingSphere = bounds.getBoundingSphere(new THREE.Sphere());
+  const transmission = options.mask(opening, u, v, width, height, toSun);
   const uniforms = {
-    louver: { value: options.mask(opening, u, v, width, height, toSun) },
+    louver: { value: transmission },
     opening: { value: opening }, normalToOpening: { value: normal }, axisU: { value: u }, axisV: { value: v },
     inverseSize: { value: new THREE.Vector2(1 / width, 1 / height) },
     toSun: { value: toSun },
@@ -149,6 +158,7 @@ export function addDaylightBeam(ctx: RenderContext, aperture: Aperture, options:
   };
   const haze = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
     name: 'Atmosphere / sunlit humidity',
+    defines: transmission.format === THREE.RedFormat ? { CLEAR_APERTURE: 1 } : {},
     uniforms,
     transparent: true,
     depthWrite: false,

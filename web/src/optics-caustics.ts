@@ -16,6 +16,12 @@ const waves = [
 ] as const;
 const maxHeight = waves.reduce((sum, [a]) => sum + a, 0);
 
+export function surfaceHeight(x: number, z: number, time: number) {
+  let height = 0;
+  for (const [a, kx, kz, rate, seed] of waves) height += a * Math.sin(kx * x + kz * z - rate * time + seed);
+  return height;
+}
+
 export const surfaceGLSL = /* glsl */`
   // Height and its two world-space derivatives.
   vec3 waterField(vec2 p, float time) {

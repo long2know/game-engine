@@ -4,6 +4,8 @@ using System.Text.Json;
 
 const int bounces = 3;
 var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+bool heritage = args.FirstOrDefault() == "--with-heritage";
+if (heritage) args = args[1..];
 if (args is ["--self-test"])
 {
     BakeChecks.Run();
@@ -22,6 +24,15 @@ var scene = JsonSerializer.Deserialize<Scene>(input, options)
     ?? throw new InvalidDataException("Missing W1 scene");
 if (scene.Version != 1) throw new InvalidDataException("Unsupported W1 scene revision");
 
+const string output = "web/public/bake/";
+if (!verify) Directory.CreateDirectory(output);
+bool valid = true;
+if (heritage)
+{
+    var annex = JsonSerializer.Deserialize<HeritageLighting>(Console.In.ReadToEnd(), options)
+        ?? throw new InvalidDataException("Missing heritage lighting layout.");
+    Save("heritage.bin", annex.Bake(scene, bounces));
+}
 var geometry = new BakeGeometry(scene);
 var sky = scene.Sky ?? throw new InvalidDataException("The W1 scene must describe its sky openings.");
 var daylight = new Daylight(geometry, sky, scene.Basin.Level);
@@ -46,9 +57,6 @@ var layout = new
     redAlbedo = new[] { redAlbedo.X, redAlbedo.Y, redAlbedo.Z },
     faces = atlas.Layout
 };
-const string output = "web/public/bake/";
-if (!verify) Directory.CreateDirectory(output);
-bool valid = true;
 Save("blue.bin", atlas.Encode(blue.Indirect, probes, false));
 Save("red.bin", atlas.Encode(red.Indirect, probes, true));
 Save("layout.json", JsonSerializer.SerializeToUtf8Bytes(layout, options));

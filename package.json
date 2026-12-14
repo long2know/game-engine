@@ -12,7 +12,7 @@
     "build": "node scripts/local.mjs build",
     "check": "tsc --noEmit -p web/tsconfig.json",
     "test": "dotnet run --project src/Replay -- --self-test",
-    "bake": "dotnet run --project src/Bake -c Release --",
+    "bake": "node scripts/bake.mjs",
     "review:release": "node scripts/local.mjs release",
     "review:serve": "node scripts/local.mjs serve",
     "review:w1": "node scripts/review/w1.mjs",

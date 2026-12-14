@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createBodyMotion } from '../../web/src/body-motion.ts';
+import { createBodyMotion, createFootfalls } from '../../web/src/body-motion.ts';
 import { validateReplay } from '../../scripts/review/play.mjs';
 
 function simulate(motion, gait, speed) {
@@ -26,4 +26,20 @@ test('the frozen replay validator carries sprint without permitting unknown butt
   assert.equal(validateReplay(replay).count, 481);
   replay.inputs[0][5] = 64;
   assert.throws(() => validateReplay(replay), /Invalid tick input run/);
+});
+
+test('footfalls follow actual displacement, not input, camera sway or time spent airborne', () => {
+  const feet = createFootfalls();
+  const move = (time, z, grounded = true) => feet.track(time, 0, z, 0, grounded, false, true);
+  assert.equal(move(0, 0), null);
+  assert.equal(move(.2, 0), null);
+  assert.equal(move(.4, -.8), null);
+  const step = move(.6, -1.6);
+  assert.ok(step && step.time < .6 && step.z > -1.6 && step.z < -.8);
+  assert.equal(move(.6, -1.6), null);
+  assert.equal(move(.8, -2.4, false), null);
+  assert.equal(move(1, -3.2, false), null);
+  const landing = move(1.2, -4);
+  assert.ok(landing && landing.side === -step.side && landing.z === -4);
+  assert.equal(move(0, 0), null);
 });

@@ -5,13 +5,14 @@ import {
   type ReviewApi, type SceneFile, type SceneMesh, type Diagnostics, type Stage, normalDiagnostics,
 } from '../../scene';
 import { poseFields, readActivity } from '../../world-snapshot';
-import { bindMotionSettings, createBodyMotion } from '../../body-motion';
+import { bindMotionSettings, createBodyMotion, createFootfalls } from '../../body-motion';
 import { createPumpAmbience } from '../../pump-ambience';
 import { createWebGL, fitViewport, startManaged, warmViewports, webGLContextLost } from '../../engine/browser-host';
 import { titleAssetBase } from '../../hosting/title-entry';
-import { addHeritage, composeWalk } from './heritage';
-import { heritageRoomAt } from './heritage-layout';
-import { createHeritageWater } from './heritage-water';
+import type { HeritageLight } from './heritage';
+import { bowl, fountain, gardenParts, gardenPoses } from './heritage-gardens';
+import { composeWalk, heritageRoomAt, pool } from './heritage-layout';
+import { loadHeritageProbes } from './heritage-lighting';
 import '../../style.css';
 
 interface Bridge {
@@ -30,7 +31,7 @@ type Optics = {
   update(camera: THREE.PerspectiveCamera, seconds: number, pumpOn: boolean, d: Diagnostics, fill: number): void;
 };
 type OpticsModule = { createOptics(ctx: RenderContext): Promise<Optics> };
-type DressModule = { dressRoom(ctx: RenderContext): Promise<void> };
+type DressModule = typeof import('../../dressing');
 type ActivityRenderer = {
   update(previous: readonly ActivityBody[], current: readonly ActivityBody[], alpha: number): void;
 };
@@ -57,8 +58,9 @@ const tickRate = 60;
 const mix = THREE.MathUtils.lerp;
 const areas = {
   works: { name: 'CANAL WORKS / 09', guide: '' },
-  gallery: { name: 'THE WATER GALLERY', guide: 'Cypress Baths ahead. Turn back for the Pump Works.' },
-  baths: { name: 'CYPRESS BATHS', guide: 'Shallow teaching pool · Steps at the gallery end.' },
+  gallery: { name: 'THE WATER GALLERY', guide: 'Garden doors on the east wall · Baths ahead · Pump Works behind you' },
+  baths: { name: 'CYPRESS BATHS', guide: 'Pool steps at the gallery end · Garden doors at the far end' },
+  garden: { name: 'CANAL GARDENS', guide: 'Follow the waterside path between the Water Gallery and Cypress Baths.' },
   wash: { name: 'THE WASH COURT', guide: 'Step into a stall to start its rinse shower.' },
   link: { name: 'THE WEST PASSAGE', guide: 'Wash Court and Cypress Baths.' },
 } as const;
@@ -157,8 +159,11 @@ async function start() {
   const sceneResponse = await fetch(new URL('scene/w1.json', baseUrl));
   if (!sceneResponse.ok) throw new Error(`Scene request failed: HTTP ${sceneResponse.status}`);
   const scene: SceneFile = await sceneResponse.json();
-  const { walk, parts } = composeWalk(scene, !review && stage === 'dressed');
-  const { BrowserBridge: bridge } = await startManaged<{ BrowserBridge: Bridge }>(baseUrl, 'Browser.dll');
+  const gardens = stage === 'dressed' ? { objects: gardenParts(), poses: gardenPoses } : undefined;
+  const { walk, parts } = composeWalk(scene, !review && stage === 'dressed', gardens);
+  const [{ BrowserBridge: bridge }, { addHeritage }] = await Promise.all([
+    startManaged<{ BrowserBridge: Bridge }>(baseUrl, 'Browser.dll'), import('./heritage'),
+  ]);
   bridge.Load(JSON.stringify(walk));
 
   const world = new THREE.Scene();
@@ -193,6 +198,8 @@ async function start() {
   let optics: Optics | null = null;
   let activity: ActivityRenderer | null = null;
   let atmosphere: Atmosphere | null = null;
+  let heritageLight: HeritageLight | undefined;
+  let updateGauge: ((fill: number) => void) | undefined;
   let instrument: ReturnType<typeof import('../../survey-instrument').createSurveyInstrument> | null = null;
   if (stage === 'graybox') {
     giveBasinDepth(renderContext);
@@ -207,7 +214,9 @@ async function start() {
         loadDressing(), import('../../canal-vista'), scene.activity ? import('../../activity-render') : null,
         scene.activity ? import('../../survey-instrument') : null, import('../../atmosphere'), import('../../maintenance-detail'),
       ]);
-      await dressing.dressRoom(renderContext);
+      const [room, probes] = await Promise.all([dressing.dressRoom(renderContext), loadHeritageProbes(renderContext)]);
+      updateGauge = room.updateGauge;
+      heritageLight = { detail: room.detail, probes };
       vista.addCanalVista(renderContext);
       details.addMaintenanceDetails(renderContext);
       if (visualActors) activity = visualActors.createActivityRenderer(renderContext);
@@ -216,15 +225,15 @@ async function start() {
     }
     optics.installLighting();
   }
-  const heritage = addHeritage(renderContext, parts, stage);
-  const heritageWater = stage === 'dressed' ? createHeritageWater(renderContext, camera) : null;
+  const heritage = addHeritage(renderContext, camera, parts, heritageLight);
+  const heritageWater = heritage?.water;
   renderer.shadowMap.needsUpdate = true;
 
   const inspectionLight = activity ? new THREE.SpotLight('#e0eee6', 0, 4.1, .44, .7, 2) : null;
   if (inspectionLight) world.add(inspectionLight, inspectionLight.target);
   fitViewport(canvas, renderer, camera);
   if (heritageWater) {
-    const galleryViews = ['gallery-entry', 'baths-entry', 'baths-reverse', 'wash-stall'].map(id => {
+    const galleryViews = ['gallery-entry', 'baths-entry', 'baths-reverse', 'wash-stall', 'garden-gallery'].map(id => {
       const pose = walk.poses.find(p => p.id === id);
       if (!pose) throw new Error(`Missing heritage view '${id}'.`);
       return () => {
@@ -241,15 +250,16 @@ async function start() {
   const resumeButton = byId<HTMLButtonElement>('resume');
   const motion = bindMotionSettings(byId<HTMLButtonElement>('motion'));
   const bodyMotion = createBodyMotion();
+  const footsteps = createFootfalls();
   const objective = byId('objective');
   const station = byId('station-label');
   const pumpStatus = byId('pump-status');
   const sound = byId<HTMLButtonElement>('sound');
-  const ambience = review || !scene.hydraulics ? null : createPumpAmbience();
+  const ambience = review || !scene.hydraulics ? null : createPumpAmbience(walk, fountain);
   sound.hidden = !ambience;
   const action = byId('action');
   const controls = byId('controls');
-  const controlKeys = `WASD walk · Hold Left Shift to sprint forward · Space jump · C crouch · E relay · ${activity ? 'Q cast · ' : ''}F light · Esc motion settings`;
+  const controlKeys = `WASD walk · Left Shift sprint · Space jump · C crouch · E doors / relay · ${activity ? 'Q cast · ' : ''}F light · Esc settings`;
   controls.textContent = `Click to look · ${controlKeys}`;
   let inspectionPose: Pose | null = null;
   let d: Diagnostics = { ...normalDiagnostics };
@@ -261,13 +271,15 @@ async function start() {
   let presented = false;
   let lastTime: number | null = null;
   let previousPump = false;
-  let previousCanUse = false;
+  let previousAction = '';
   let previousContacts = 0;
   let previousArea: keyof typeof areas | null = null;
   let previousLaunches = 0;
   let lastCast = -Infinity;
   let displayedFill = -1;
   let actors = readActivity(state);
+  if (actors.doors.length !== walk.doors.length) throw new Error('Managed door count does not match the walk.');
+  const doorTravel = walk.doors.map(() => 0);
   let previousRailLift = d.railLift;
 
   function snapshot(): GameState {
@@ -286,6 +298,7 @@ async function start() {
     yawDelta = pitchDelta = queued = 0;
     lastTime = null;
     bodyMotion.reset();
+    ambience?.reset();
   }
 
   function pause(paused: boolean) {
@@ -301,6 +314,9 @@ async function start() {
   function reset() {
     if (activeReplay) throw new Error('Cannot reset an active replay.');
     bridge.Reset();
+    heritageWater?.reset();
+    heritage?.soles.reset();
+    footsteps.reset();
     inspectionPose = null;
     state = bridge.Frame(0, 0, 0, 0, 0, 0);
     actors = readActivity(state);
@@ -333,9 +349,6 @@ async function start() {
     }
   }
 
-  function useRelay() {
-    queued |= buttons.use;
-  }
   function launchProbe() { if (activity && !activeReplay && !state[12] && !inspectionPose) queued |= buttons.survey; }
 
   const shortcuts = new Set(['Escape', 'KeyR', 'KeyM', 'KeyG']);
@@ -357,7 +370,7 @@ async function start() {
       case 'KeyM': motion.toggleReduced(); return;
       case 'KeyG': d = { ...d, gi: !d.gi }; return;
     }
-    if (code === 'KeyE') useRelay();
+    if (code === 'KeyE') queued |= buttons.use;
     else if (code === 'KeyF') queued |= buttons.light;
     else if (code === 'KeyQ') launchProbe();
     else if (code === 'Space') queued |= buttons.jump;
@@ -421,6 +434,9 @@ async function start() {
     activity: () => actors.current,
     water: () => optics && { level: optics.level, inlet: optics.inletFlow },
     heritage: () => ({ area: heritageRoomAt(state[6], state[8]), shower: heritageWater?.showerAt(state[6], state[8]) ?? -1 }),
+    doors: () => actors.doors.map((door, i) => ({
+      id: walk.doors[i].id, open: door.open, fraction: door.current, inReach: i === actors.doorTarget,
+    })),
   };
 
   const front = new THREE.Vector3();
@@ -464,12 +480,22 @@ async function start() {
     const pumpOn = state[14] === 1;
     const contacts = state[20];
     const area = heritageRoomAt(state[6], state[8]);
+    const grounded = state[poseFields.grounded] === 1;
+    const time = state[0] / tickRate;
+    const step = footsteps.track(time, state[6], state[8], state[9], grounded, crouched, state[poseFields.sprinting] === 1);
+    const shower = heritageWater?.showerAt(state[6], state[8]) ?? -1;
+    const soaked = shower >= 0 || (area === 'baths' && state[7] < pool.water) ||
+      (area === 'garden' && state[7] < bowl.water && Math.hypot(state[6] - fountain[0], state[8] - fountain[2]) < bowl.inner);
     if (area !== previousArea) {
       station.textContent = areas[area].name;
       pumpStatus.hidden = area !== 'works';
     }
     const fill = mix(state[poseFields.previousFill], state[poseFields.fill], alpha);
-    ambience?.update(pumpOn && !state[12], fill);
+    updateGauge?.(fill);
+    if (ambience?.enabled) ambience.update(snapshot(), {
+      stepped: step !== null, wading: soaked, showering: shower >= 0, outdoors: area === 'garden',
+      sliding: actors.doors.findIndex(door => door.current !== door.previous),
+    });
     const fillPercent = pumpOn ? Math.round(fill * 100) : -1;
     if (scene.hydraulics && fillPercent !== displayedFill) {
       pumpStatus.textContent = fillPercent < 0 ? 'Intake off · Basin on standby' :
@@ -489,13 +515,21 @@ async function start() {
       previousPump = pumpOn;
       previousContacts = contacts;
     }
-    const canUse = state[13] === 1;
-    if (canUse !== previousCanUse) {
-      action.textContent = canUse ? 'E  /  Restore relay' : '';
-      previousCanUse = canUse;
+    for (let i = 0; i < doorTravel.length; i++) {
+      const door = actors.doors[i];
+      doorTravel[i] = mix(door.previous, door.current, alpha);
+    }
+    const door = actors.doors[actors.doorTarget];
+    const prompt = door ? `E  /  ${door.open ? 'Close' : 'Open'} garden doors` :
+      state[13] === 1 ? 'E  /  Restore relay' : '';
+    if (prompt !== previousAction) {
+      action.textContent = prompt;
+      previousAction = prompt;
     }
     const lockedProof = d.phase !== null || d.flat;
-    heritage.update(d.phase ?? (d.flat || reduced ? 0 : seconds), d.gi);
+    heritage?.update(seconds, d, reduced, doorTravel);
+    if (!inspectionPose) heritageWater?.track(time, state[6], state[7], state[8], step);
+    heritage?.soles.update(time, step, state[9], soaked && grounded, Math.abs(state[7]) < .002, lockedProof || inspectionPose !== null);
     heritageWater?.update(seconds, inspectionPose?.eye[0] ?? state[6], inspectionPose?.eye[2] ?? state[8], d, reduced);
     optics?.update(camera, seconds, pumpOn, d, fill);
     atmosphere?.update(seconds, pumpOn, fill, lockedProof);

@@ -7,12 +7,11 @@ import { probeVideo, timingRoute, timingSummary, validateReplay } from './play.m
 import { verifySurveyTrace } from './survey.mjs';
 import { hydraulicShots, verifyBasinTraversal, verifyHydraulics } from './hydraulics.mjs';
 import {
-  canonical, checks, isDigest, mounts, normal, readJson, readPacket, requireThat, stills, target, viewport,
+  canonical, checks, isDigest, lightingFiles, mounts, normal, readJson, readPacket, requireThat, stills, target, viewport,
 } from './packet.mjs';
 
 const same = (a, b) => canonical(a) === canonical(b);
 const scenePath = 'wwwroot/scene/w1.json';
-const bakePaths = ['layout.json', 'blue.bin', 'red.bin'].map(name => `wwwroot/bake/${name}`);
 
 export function gradeErrors(packet, qa, requirePass = true) {
   const errors = [];
@@ -60,7 +59,7 @@ function verifyCold(cold, build) {
     cold.files.some(f => /^wwwroot\/_framework\/.*\.wasm$/.test(f.path) && f.mime === 'application/wasm') &&
     cold.files.some(f => f.path === 'wwwroot/_framework/dotnet.js' && /^(text|application)\/javascript$/.test(f.mime)) &&
     cold.files.some(f => /^wwwroot\/assets\/.+\.js$/.test(f.path) && /^(text|application)\/javascript$/.test(f.mime)) &&
-    [scenePath, ...bakePaths].every(path => cold.files.some(f => f.path === path)), 'Cold boot missing served WASM, game bundle, scene or bake');
+    [scenePath, ...lightingFiles(build)].every(path => cold.files.some(f => f.path === path)), 'Cold boot missing served WASM, game bundle, scene or bake');
 }
 
 function verifyServed(files, build) {
@@ -133,6 +132,7 @@ export async function verifyQualifications(packet) {
   };
   const json = name => readJson(file(name));
   const build = new Map(packet.build.map(f => [f.path, f]));
+  const bakePaths = lightingFiles(build);
   let scene, settings, exposure, qa, video, rootPlay, replay, optical;
   await check('settings', async () => {
     scene = await readJson(join(packet.buildDir, scenePath));
@@ -216,7 +216,7 @@ export async function verifyQualifications(packet) {
     requireThat(optical.info.renderer === rootPlay.info.renderer && optical.info.browser === rootPlay.info.browser,
       'Optical captures used a different adapter');
     verifyServed(optical.bakeObserved, build);
-    requireThat(bakePaths.every(path => optical.bakeObserved.some(f => f.path === path)), 'Diagnostic blue/red atlases were not observed');
+    requireThat(bakePaths.every(path => optical.bakeObserved.some(f => f.path === path)), 'Not all lighting data was observed');
     for (const id of stills) {
       const frame = optical.frames.find(f => f.pose === id);
       const expected = `stills/${id}.png`;

@@ -40,6 +40,7 @@ before(async () => {
     'wwwroot/assets/game.js': '/* fixture */', 'wwwroot/_framework/native.wasm': 'fixture',
     'wwwroot/_framework/dotnet.js': '/* fixture */', 'wwwroot/bake/layout.json': '{}',
     'wwwroot/bake/blue.bin': 'synthetic blue', 'wwwroot/bake/red.bin': 'synthetic red',
+    'wwwroot/bake/heritage.bin': 'synthetic heritage',
   };
   for (const [file, text] of Object.entries(fakeFiles)) {
     await mkdir(join(pub, file, '..'), { recursive: true });
@@ -218,6 +219,16 @@ test('modifying the served bake invalidates B', async () => {
   } finally {
     await writeFile(bake, 'synthetic blue');
   }
+});
+
+test('a build with heritage probes cannot qualify with only Pump Works lighting observed', async () => {
+  const { path } = await fixture(docs => {
+    const optics = docs['optics.json'];
+    optics.bakeObserved = optics.bakeObserved.filter(f => f.path !== 'wwwroot/bake/heritage.bin');
+  });
+  const { code, message } = verify(path);
+  assert.equal(code, 1);
+  assert.match(message, /Not all lighting data was observed/);
 });
 
 test('a freshly sealed packet still rejects Low timing and unmeasured optical results', async () => {

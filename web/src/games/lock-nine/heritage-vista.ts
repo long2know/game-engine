@@ -1,37 +1,28 @@
 import * as THREE from 'three';
 import type { RenderContext, Vec2, Vec3 } from '../../scene';
-import { bench, bridge, pavilion, stairs, urn } from './heritage-vista-architecture';
+import { addHeritageFacade } from './heritage-facade';
+import { bank, bathGarden, bowl, fountain, frame, quay, springCourt, stations, type GardenFeature, type Station } from './heritage-gardens';
 import { baths, bathWindows, gallery, galleryWindows, southWindows } from './heritage-layout';
+import { bench, bridge, gardenEdges, pavilion, stairs, urn } from './heritage-vista-architecture';
+import { shoot } from './heritage-vista-foliage';
 import { heritageMaterials, waterline } from './heritage-vista-materials';
 import { Planting, surface, VistaMesh } from './heritage-vista-mesh';
+import { gardenShade } from './heritage-vista-shade';
 
-const terrace = .44;
+const terrace = 0, farTerrace = .44;
 const coping = [0xc1ac8d, 0xb9a382, 0xcbb698, 0xb3a081, 0xc5b296];
-const flags = [0xb3a085, 0xa9997f, 0xb8a78d, 0xa99c85, 0xc0ad90, 0xa6937a];
-const lavender = [0x8074c3, 0x8c7cb7, 0xa095c8, 0x7176a8];
-const apricot = [0xd99166, 0xe7b175, 0xdd805f, 0xe5cc8c];
+const flags = [0xb3a085, 0xa9997f, 0xb8a78d, 0x9e9786, 0xc0ad90, 0xa6937a];
+const flowers = {
+  lavender: [0x8074c3, 0x8c7cb7, 0xa095c8, 0x7176a8],
+  apricot: [0xd99166, 0xe7b175, 0xdd805f, 0xe5cc8c],
+  mixed: [0xccbb88, 0xd89073, 0xa886a8],
+};
+const pavilions = [
+  { x: 30.05, z: 17.68, angle: -Math.PI * .5 + .11, width: 5.86, depth: 3.59, cupola: true },
+  { x: -7.76, z: 68.3, angle: -.16, width: 7.5, depth: 3.39, cupola: false },
+];
 
-type Station = { x: number; z: number; nx: number; nz: number; s: number; half: number };
 type Side = -1 | 1;
-
-function canalStations(): Station[] {
-  const course: Vec2[] = [[23.4, -11.8], [21.5, 1.8], [20.24, 12.6], [20.2, 18.2],
-    [21.05, 25.8], [22.1, 33.4], [22.8, 39.9], [22.03, 46.5], [18.8, 52.3], [13.2, 56.44],
-    [6.28, 58.35], [-1.4, 58.9], [-11.8, 60.98], [-23.8, 64.8], [-35.6, 69.3]];
-  const river = new THREE.CatmullRomCurve3(course.map(([x, z]) => new THREE.Vector3(x, 0, z)));
-  river.arcLengthDivisions = 600;
-  const length = river.getLength(), count = Math.ceil(length / .78);
-  return Array.from({ length: count + 1 }, (_, i) => {
-    const t = i / count, p = river.getPointAt(t), dir = river.getTangentAt(t);
-    return { x: p.x, z: p.z, nx: dir.z, nz: -dir.x, s: t * length,
-      half: 4.39 + .27 * Math.sin(7.5 * t + .8) + .21 * Math.sin(17 * t) };
-  });
-}
-
-function bank(p: Station, side: Side, offset: number, y: number): Vec3 {
-  const u = side * (p.half + offset);
-  return [p.x + p.nx * u, y, p.z + p.nz * u];
-}
 
 function channel(stations: Station[]) {
   const pos: number[] = [], uv: number[] = [], flow: number[] = [], indices: number[] = [];
@@ -56,9 +47,10 @@ function channel(stations: Station[]) {
 
 function farHeight(p: Station, offset: number) {
   const width = Math.max(0, offset - 2.45);
-  const rise = THREE.MathUtils.smoothstep(width, 0, 40);
-  return terrace + .022 * width + rise * (2.12 + 1.2 * Math.sin(.104 * p.s + .46)
-    + 1.11 * Math.sin(.16 * offset - .062 * p.s));
+  const saddle = THREE.MathUtils.smoothstep(Math.abs(p.z - pavilions[0].z), 1, 11);
+  const rise = THREE.MathUtils.smoothstep(width, 3, 29) * (.55 + .45 * saddle);
+  return farTerrace + .022 * width + rise * (4.88 + 1.39 * Math.sin(.104 * p.s + .46)
+    + 1.32 * Math.sin(.16 * offset - .062 * p.s));
 }
 
 function farGrade(stations: Station[], x: number, z: number) {
@@ -71,7 +63,7 @@ function farGrade(stations: Station[], x: number, z: number) {
 }
 
 function quays(mesh: VistaMesh, plants: Planting, stations: Station[], side: Side) {
-  const near = side < 0, lip = .236, toe = waterline - .52;
+  const near = side < 0, toe = waterline - .52, { lip, step, curb, edge } = quay;
   const band = (a: Station, b: Station, offset: number, outer: number, y: number, yy: number,
     tint: number, style: number, reverse = false) => {
     const points = [bank(a, side, offset, y), bank(a, side, outer, yy), bank(b, side, outer, yy), bank(b, side, offset, y)];
@@ -81,11 +73,17 @@ function quays(mesh: VistaMesh, plants: Planting, stations: Station[], side: Sid
     const a = stations[i - 1], b = stations[i];
     band(a, b, -.21, 0, toe, lip,
       near ? 0x9c8b73 : 0xad9b7a, surface.courses);
-    band(a, b, .065, 1.84, lip, lip + .012,
-      near ? 0xa99a80 : 0x9d8e74, surface.stone);
-    band(a, b, 1.84, 1.89, lip + .012, terrace,
-      near ? 0xb19d83 : 0xc0a67e, surface.courses);
-    band(a, b, 1.89, 2.45, terrace, terrace, 0xad9a7e, surface.stone);
+    if (near) {
+      band(a, b, 0, step, lip, lip, 0xa99a80, surface.stone);
+      band(a, b, step, step, lip, lip / 2, 0xb19d83, surface.courses);
+      band(a, b, step, curb, lip / 2, lip / 2, 0xad9a7e, surface.stone);
+      band(a, b, curb, curb, lip / 2, terrace, 0xa99072, surface.courses);
+      band(a, b, curb, 2.45, terrace, terrace, 0xad9a7e, surface.stone);
+    } else {
+      band(a, b, 0, 1.84, lip, lip + .012, 0x9d8e74, surface.stone);
+      band(a, b, 1.84, 1.89, lip + .012, farTerrace, 0xc0a67e, surface.courses);
+      band(a, b, 1.89, 2.45, farTerrace, farTerrace, 0xad9a7e, surface.stone);
+    }
 
     const ahead = Math.atan2(-a.nz - b.nz, a.nx + b.nx);
     const midpoint = (offset: number, y: number): Vec3 => {
@@ -96,9 +94,17 @@ function quays(mesh: VistaMesh, plants: Planting, stations: Station[], side: Sid
       const lo = bank(a, side, offset, 0), hi = bank(b, side, offset, 0);
       return Math.hypot(hi[0] - lo[0], hi[2] - lo[2]) - .025;
     };
-    mesh.box(midpoint(.15, lip + .035), [.42, .121, blockLength(.15)], coping[(3 * i) % coping.length], surface.stone, ahead);
-    mesh.box(midpoint(1.91, terrace + .005), [.205, .103, blockLength(1.91)], coping[(i + 2) % coping.length], surface.stone, ahead);
-    if (i % 3 === 0) {
+    mesh.box(midpoint(edge, lip + .035), [.42, .121, blockLength(edge)], coping[(3 * i) % coping.length], surface.stone, ahead);
+    if (near) {
+      const u = (step + curb) / 2, variation = .002 * Math.sin(i * 3.7);
+      mesh.box(midpoint(u, lip / 2 - .039 + variation), [curb - step + .027, .096, blockLength(u)],
+        coping[(i + 2) % coping.length], surface.stone, ahead);
+      mesh.box(midpoint(1.08, lip - .01 + variation), [1.37, .038, blockLength(1.08)], flags[i % flags.length], surface.stone, ahead);
+    } else {
+      mesh.box(midpoint(1.91, farTerrace + .005), [.205, .103, blockLength(1.91)],
+        coping[(i + 2) % coping.length], surface.stone, ahead);
+    }
+    if (!near && i % 3 === 0) {
       mesh.box(midpoint(.95, lip + .017), [1.32, .031, blockLength(.95)], flags[i % flags.length], surface.stone, ahead);
     }
     if (i % 11 === 4 || i % 23 === 15) {
@@ -110,7 +116,7 @@ function quays(mesh: VistaMesh, plants: Planting, stations: Station[], side: Sid
 }
 
 function grounds(near: VistaMesh, far: VistaMesh, stations: Station[]) {
-  const outside = .187;
+  const outside = .14;
   const bankline: Vec2[] = stations.map(p => {
     const [x, , z] = bank(p, -1, 2.45, terrace);
     return [x, z];
@@ -118,10 +124,10 @@ function grounds(near: VistaMesh, far: VistaMesh, stations: Station[]) {
   near.ground([[8, -11.8], [8, gallery.near], [gallery.right + outside, gallery.near],
     [gallery.right + outside, gallery.far - outside], [baths.right + outside, gallery.far - outside],
     [baths.right + outside, baths.far + outside], [-35, baths.far + outside], ...bankline.reverse()],
-  terrace, 0xa7997c);
+  terrace, 0x91846a);
 
-  const bands = [2.45, 4.2, 7.6, 11.6, 16, 23, 31, 40, 50];
-  const hues = [0x878765, 0x7f8563, 0x737f5c, 0x7c8463, 0x77815f, 0x748067];
+  const bands = [2.45, 4.2, 7.6, 11.6, 16, 20, 25, 31, 40, 50];
+  const hues = [0x72785c, 0x7f8563, 0x737f5c, 0x78805e, 0x6e7859, 0x677660];
   for (let i = 1; i < stations.length; i++) {
     for (let k = 1; k < bands.length; k++) {
       const a = stations[i - 1], b = stations[i], u = bands[k - 1], v = bands[k];
@@ -143,8 +149,8 @@ function paving(mesh: VistaMesh, plants: Planting, x0: number, x1: number, z0: n
     }
     breaks.push(x1);
     for (let i = 1; i < breaks.length; i++) {
-      mesh.box([.5 * (breaks[i - 1] + breaks[i]), terrace + plants.between(.018, .029), z0 + (r + .5) * dz],
-        [breaks[i] - breaks[i - 1] - .025, .067, dz - .035], plants.pick(flags), surface.stone);
+      mesh.flag([.5 * (breaks[i - 1] + breaks[i]), terrace + plants.between(.006, .010), z0 + (r + .5) * dz],
+        breaks[i] - breaks[i - 1] - .015, dz - .019, plants.pick(flags));
     }
   }
 }
@@ -155,83 +161,74 @@ function planter(mesh: VistaMesh, plants: Planting, x: number, z: number, w: num
     mesh.box([x + side * w * .5, terrace + .086, z], [.112, .172, l + .115], coping[2], surface.stone);
     mesh.box([x, terrace + .082, z + side * l * .5], [w, .164, .105], coping[1], surface.stone);
   }
-  plants.shrubs(mesh, x, terrace + .115, z, .35 * w, .29 * l, .29, 13);
-  plants.flowers(mesh, x, terrace + .195, z, .43 * w, .45 * l, 31, tint);
+  plants.shrubs(mesh, x, terrace + .115, z, .35 * w, .38 * l, .29, 15);
+  plants.flowers(mesh, x, terrace + .195, z, .43 * w, .45 * l, 41, tint, tint === flowers.lavender);
+}
+
+function furnish(mesh: VistaMesh, plants: Planting, features: GardenFeature[]) {
+  for (const item of features) {
+    const { x, z } = item;
+    switch (item.kind) {
+      case 'planter':
+        planter(mesh, plants, x, z, item.w, item.l, flowers[item.flowers]);
+        break;
+      case 'bench':
+        bench(mesh, x, terrace, z, item.angle, item.length);
+        break;
+      case 'urn': {
+        if (item.pedestal) {
+          mesh.box([x, terrace + .27, z], [.309, .54, .31], coping[0], surface.stone);
+          mesh.box([x, terrace + .57, z], [.433, .106, .43], coping[2], surface.stone);
+        }
+        const y = terrace + (item.pedestal ? .63 : 0);
+        urn(mesh, x, y, z, item.r, item.tint);
+        if (item.flowers) {
+          const [color, count] = item.flowers;
+          plants.flowers(mesh, x, y + 1.34 * item.r, z, .62 * item.r, .61 * item.r,
+            count, flowers[color], color === 'lavender');
+        }
+        break;
+      }
+      case 'tree':
+        plants.tree(mesh, x, terrace, z, item.h, item.species);
+        break;
+      case 'cypress':
+        plants.cypress(mesh, x, terrace, z, item.h, item.r);
+        break;
+      case 'shrubs':
+        plants.shrubs(mesh, x, terrace, z, item.rx, item.rz, item.h, item.count);
+        if (item.flowers) {
+          const [color, count] = item.flowers;
+          plants.flowers(mesh, x, terrace + .11, z, .91 * item.rx, .85 * item.rz, count, flowers[color], color === 'lavender');
+        }
+    }
+  }
 }
 
 function gardenCourt(mesh: VistaMesh, plants: Planting) {
-  const [orchard, court, steps] = galleryWindows.map(opening => opening.center);
+  const court = galleryWindows[1].center;
   paving(mesh, plants, gallery.right + .19, 7.27, gallery.near + .22, gallery.far - .22, 4, 19);
   paving(mesh, plants, 7.26, 12.1, court - 1.63, court + 1.65, 5, 4);
-  planter(mesh, plants, 8.29, orchard + .22, 1.17, 1.8, apricot);
-  planter(mesh, plants, 9.89, steps + .51, 1.25, 2.4, lavender);
-  bench(mesh, 7.29, terrace, orchard + 1.69, .04);
-  urn(mesh, 8.06, terrace, court - 1.79, .34, 0xa76b52);
-  plants.flowers(mesh, 8.06, terrace + .45, court - 1.79, .22, .21, 10, apricot);
-  urn(mesh, 7.72, terrace, steps + 1.91, .29, 0x708477);
-  plants.flowers(mesh, 7.72, terrace + .39, steps + 1.91, .17, .18, 8, lavender);
-  stairs(mesh, 13.42, steps + .19, .25, .199, Math.PI, 1.67, .97, 3);
+  furnish(mesh, plants, springCourt);
 
-  const x = 9.37, z = court - .03;
-  mesh.lathe([x, terrace, z], [[0, 0], [1.35, 0], [1.35, .08], [1.24, .12], [1.16, .19],
-    [1.15, .41], [1.23, .42], [1.24, .53], [1.03, .53], [1, .34]], 0xc3ac8a, surface.stone, 20);
-  mesh.stem([x, terrace + .35, z], [x, terrace + .458, z], 1.035, 1.028, 0x698c7b, 24);
-  mesh.lathe([x, terrace + .46, z], [[.22, 0], [.23, .045], [.128, .11], [.095, .30],
-    [.145, .33], [.152, .39], [.096, .44], [.01, .484]], 0x6d7561, surface.plain);
-  for (let i = 0; i < 5; i++) {
-    const a = 1.2566 * i, c = Math.cos(a), s = Math.sin(a);
-    const jet = (t: number): Vec3 => [x + (.098 + .44 * t) * c, terrace + .84 + .24 * t - .62 * t * t,
-      z + (.098 + .44 * t) * s];
-    for (let j = 0; j < 5; j++) mesh.stem(jet(j / 5), jet((j + 1) / 5), .011, .009, 0x9abdb0, 5);
-  }
-  plants.tree(mesh, 11.21, terrace, orchard - 1.82, 3.63, 'maple');
-  plants.tree(mesh, 12.64, terrace, steps + 1.90, 4.32, 'olive');
-  plants.cypress(mesh, 12.93, terrace, steps - 1.72, 4.65, .49);
+  const [x, y, z] = fountain;
+  mesh.lathe(fountain, [[0, 0], [1.35, 0], [1.35, .08], [1.24, .12], [1.16, .19],
+    [1.15, .41], [1.23, .42], [bowl.outer, bowl.rim], [bowl.inner, bowl.rim],
+    [1, bowl.floor], [0, bowl.floor]], 0xc3ac8a, surface.stone, bowl.sides);
+  mesh.lathe([x, y + .46, z], [[.21, -.11], [.22, 0], [.23, .045], [.128, .11], [.095, .30],
+    [.145, .33], [.152, .39], [.096, .44], [0, .484]], 0x6d7561, surface.plain);
 }
 
 function bathCourts(mesh: VistaMesh, plants: Planting) {
-  const [steps, crossingView, willows, bend] = bathWindows.map(opening => opening.center);
-  const [west, axis, east] = southWindows.map(opening => opening.center);
+  const steps = bathWindows[0].center, bend = bathWindows[3].center;
+  const axis = southWindows[1].center;
   const apron = baths.far + .19;
   paving(mesh, plants, baths.right + .19, 10.36, baths.near - .17, apron - .017, 4, 26);
   paving(mesh, plants, baths.left - .17, 10.36, apron, apron + 2.06, 21, 3);
-  paving(mesh, plants, axis - 1.42, axis + 1.42, apron + 2.062, apron + 7.17, 4, 7);
+  paving(mesh, plants, axis - 1.42, axis + 1.42, apron + 2.062, apron + 5.65, 4, 7);
   paving(mesh, plants, 10.37, 14.51, steps - 1.10, steps + 1.63, 5, 4);
-  paving(mesh, plants, 10.37, 14.68, bend - .83, bend + 1.36, 5, 3);
-  planter(mesh, plants, 10.86, crossingView + 1.60, .85, 2.61, lavender);
-  planter(mesh, plants, 11.35, willows + .54, 1.28, 2.33, [0xccbb88, 0xd89073, 0xa886a8]);
-  bench(mesh, 9.58, terrace, steps + 2.54, Math.PI / 2);
-  bench(mesh, 11.61, terrace, bend + 1.18, -.19);
-  urn(mesh, 9.46, terrace, steps - 1.82, .34, 0xa0684c);
-  urn(mesh, 10.51, terrace, bend - 1.91, .31, 0xae7757);
-  plants.flowers(mesh, 9.46, terrace + .45, steps - 1.82, .21, .20, 7, lavender);
-  stairs(mesh, 15.71, bend + .62, .25, .199, Math.PI, 1.9, 1.04, 3);
-  plants.cypress(mesh, 13.96, terrace, steps + 3.11, 5.79, .69);
-  plants.cypress(mesh, 14.62, terrace, bend - 2.06, 4.33, .54);
-  plants.shrubs(mesh, 14.91, terrace, bend + 2.72, .76, .93, .38, 13);
-
-  planter(mesh, plants, west - .42, apron + 2.84, 1.38, 1.55, apricot);
-  bench(mesh, west + .39, terrace, apron + 5.29, .17, 1.97);
-  urn(mesh, west - 1.41, terrace, apron + 4.15, .43, 0x748a82);
-  plants.flowers(mesh, west - 1.41, terrace + .58, apron + 4.15, .26, .26, 10, apricot);
-  planter(mesh, plants, east + .22, apron + 3.55, 2.03, 1.19, lavender);
-  plants.shrubs(mesh, axis - 2.28, terrace, apron + 3.36, .51, 1.03, .252, 11);
-  plants.flowers(mesh, axis - 2.25, terrace + .11, apron + 3.33, .45, .90, 16, lavender);
-  plants.shrubs(mesh, axis + 2.52, terrace, apron + 4.61, .67, .82, .31, 12);
-  plants.flowers(mesh, axis + 2.54, terrace + .12, apron + 4.59, .66, .64, 12, apricot);
-  bench(mesh, east + 1.23, terrace, apron + 5.87, -.37, 1.75);
-  stairs(mesh, axis, apron + 8.43, .25, .199, -Math.PI * .5, 2.55, 1.22, 3);
-  for (const x of [axis - 1.48, axis + 1.48]) {
-    mesh.box([x, terrace + .27, apron + 6.95], [.309, .54, .31], coping[0], surface.stone);
-    mesh.box([x, terrace + .57, apron + 6.95], [.433, .106, .43], coping[2], surface.stone);
-    urn(mesh, x, terrace + .63, apron + 6.95, .206, 0xa87555);
-  }
-  for (let i = -3; i <= 3; i++) {
-    mesh.box([axis + i * .306, terrace + .064, apron + 3.59], [.174, .014, .174], 0x938874, surface.stone, Math.PI * .25);
-  }
-  plants.shrubs(mesh, west - .77, terrace, apron + 6.69, 1.72, .56, .34, 14);
-  plants.tree(mesh, west - 2.58, terrace, apron + 6.92, 3.28, 'olive');
-  plants.tree(mesh, east + 3.7, terrace, apron + 6.06, 4.84, 'pine');
+  paving(mesh, plants, 10.37, 15.19, bend - .83, bend + 1.36, 5, 3);
+  furnish(mesh, plants, bathGarden);
 }
 
 function skiff(mesh: VistaMesh, stations: Station[]) {
@@ -255,17 +252,49 @@ function skiff(mesh: VistaMesh, stations: Station[]) {
   const yaw = Math.atan2(-p.nz, p.nx);
   mesh.box(at(0, y - .18, 0), [.72, .077, 2.4], 0x665342, surface.plain, yaw);
   for (const u of [-.65, .47]) mesh.box(at(u, y - .035, 0), [.90, .049, .244], 0xa1825e, surface.plain, yaw);
-  const anchorage = bank(p, -1, .38, .36);
+  const anchorage = bank(p, -1, quay.edge + .10, quay.lip + .068);
   mesh.stem(anchorage, [anchorage[0], .56, anchorage[2]], .063, .056, 0x686457, 8);
   mesh.stem(at(1.55, y + .023, 0), [anchorage[0], .48, anchorage[2]], .013, .013, 0xb5a076, 5);
 }
 
+function lockReach(mesh: VistaMesh, plants: Planting, p: Station, reverse = false) {
+  const angle = Math.atan2(p.nz, p.nx) + (reverse ? Math.PI : 0);
+  const at = frame(p.x, p.z, angle), w = p.half;
+  const box = (u: number, y: number, v: number, size: Vec3, color: number, finish = surface.stone) =>
+    mesh.box(at(u, y, v), size, color, finish, -angle);
+  box(0, .18, 0, [2 * w + .4, 1.64, .41], 0x46554e, surface.plain);
+  box(0, 1.06, 0, [2 * w + 2.6, .18, .98], coping[1]);
+  box(0, 1.97, .35, [2 * w, .085, .09], 0x44534c, surface.plain);
+  for (let i = -6; i <= 6; i++) box(w * i / 6, 1.53, .35, [.071, .83, .071], 0x44534c, surface.plain);
+  for (const side of [-1, 1]) {
+    const pier = side * (w + .47);
+    box(pier, .638, .02, [1.43, 2.53, 1.84], 0xad9673, surface.courses);
+    box(pier, 1.94, .02, [1.65, .186, 2.02], coping[2]);
+    for (const y of [.02, .82]) box(.5 * side * w, y, .24, [w, .13, .1], 0x816749, surface.plain);
+    mesh.stem(at(.1 * side, .82, .24), at(side * w, .02, .24), .094, .094, 0x836c4f, 5);
+  }
+
+  // The silhouette behind the lock must also close the view through the bridge arch.
+  const crest = (u: number) => 3.1 + .77 * Math.sin(.34 * u + angle) + .51 * Math.cos(.57 * u);
+  for (let u = -21; u < 21; u += 3) {
+    mesh.face([at(u, -.5, -1), at(u + 3, -.5, -1), at(u + 3, crest(u + 3), -5.7), at(u, crest(u), -5.7)],
+      0x657658, surface.ground);
+    const [x, y, z] = at(u, crest(u) - .39, -5);
+    plants.tuft(mesh, [x, y + .48, z], plants.between(2.2, 3.1), plants.between(1.25, 2.15),
+      plants.pick([0x596847, 0x536345, 0x66794f, 0x38574b]), shoot.broad, 5);
+    if (u % 6 === 0) plants.tree(mesh, x, y, z, plants.between(4.1, 7.3), plants.pick(['olive', 'pine', 'maple'] as const), true);
+    else if (u % 9 === 0) plants.cypress(mesh, x, y, z, plants.between(5, 8), .72, true);
+  }
+}
+
 function outerGardens(mesh: VistaMesh, plants: Planting, stations: Station[]) {
   const grade = (x: number, z: number) => farGrade(stations, x, z);
-  pavilion(mesh, { x: 30.05, z: 17.68, y: grade(30.05, 17.68) + .13,
-    angle: -Math.PI * .5 + .11, width: 5.86, depth: 3.59, cupola: true });
-  pavilion(mesh, { x: -7.76, z: 68.3, y: grade(-7.76, 68.3) + .12,
-    angle: -.16, width: 7.5, depth: 3.39, cupola: false });
+  for (const site of pavilions) {
+    pavilion(mesh, { ...site, y: grade(site.x, site.z) + (site.cupola ? .13 : .12) });
+  }
+  const openGround = (x: number, z: number, radius: number) =>
+    pavilions.every(site => Math.hypot(site.x - x, site.z - z) > .5 * site.width + radius)
+    && Math.hypot(x - 8.43, z - 71.4) > 1.5 + radius;
   stairs(mesh, 27.01, 17.75, .36, .44, .10, 2.03, 1.63, 4);
   stairs(mesh, -.35, 64.53, .28, .63, Math.PI / 2, 2.83, 2.16, 5);
 
@@ -295,24 +324,39 @@ function outerGardens(mesh: VistaMesh, plants: Planting, stations: Station[]) {
   for (let i = 5; i < stations.length - 4; i += 4) {
     const p = stations[i], offset = plants.between(14, 23);
     const [x, y, z] = bank(p, 1, offset, farHeight(p, offset));
-    plants.tree(mesh, x, y, z, plants.between(4.0, 7.9), plants.pick(['maple', 'olive', 'pine'] as const), true);
+    plants.tree(mesh, x, y, z, plants.between(3.9, 6.8), plants.pick(['maple', 'olive', 'pine'] as const), true);
     if (i % 3 !== 0) {
       const d = plants.between(26.0, 32);
       const [xx, yy, zz] = bank(p, 1, d, farHeight(p, d));
-      plants.cypress(mesh, xx, yy, zz, plants.between(4.68, 8.44), plants.between(.56, .9), true);
+      plants.cypress(mesh, xx, yy, zz, plants.between(3.85, 6.85), plants.between(.49, .79), true);
     }
-    if (i % 2 === 1) {
+    if (plants.between(0, 1) < .82) {
       const d = plants.between(2.61, 3.45);
       const [xx, yy, zz] = bank(p, 1, d, farHeight(p, d));
-      plants.shrubs(mesh, xx, yy, zz, .69, .72, .68, 9);
+      if (openGround(xx, zz, 1.5)) {
+        plants.shrubs(mesh, xx, yy, zz, plants.between(.64, 1.19), .72, plants.between(.55, 1.32), 8);
+      }
     }
   }
+
+  // Two uneven shelter belts on the actual grade, behind the open canal frontage.
+  for (const ridge of [10, 26]) for (const p of stations) {
+    if (ridge === 10 && Math.sin(.32 * p.s) + plants.between(-1, 1) < -.62) continue;
+    const offset = ridge + 1.73 * Math.sin(.21 * p.s) + plants.between(-1.58, 1.58);
+    const h = plants.between(.89, 2.15) * (ridge === 10 ? .77 : 1.33);
+    const at = bank(p, 1, offset, farHeight(p, offset) + .33 * h);
+    if (!openGround(at[0], at[2], 2.65)) continue;
+    plants.tuft(mesh, at, plants.between(1.15, 2.68), h,
+      plants.pick([0x496347, 0x576a43, 0x657749, 0x365646, 0x4c644d]), shoot.broad, 6);
+  }
+  lockReach(mesh, plants, stations[3]);
+  lockReach(mesh, plants, stations[stations.length - 4], true);
 }
 
-export function addHeritageVista(ctx: RenderContext, parent: THREE.Group): (seconds: number) => void {
+export function addHeritageVista(ctx: RenderContext, parent: THREE.Group) {
   const group = new THREE.Group();
   group.name = 'Heritage / canal gardens and south reach';
-  const materials = heritageMaterials(ctx.scene), stations = canalStations();
+  const materials = heritageMaterials(ctx.scene, channel(stations), ctx.renderer.getPixelRatio() >= 1);
   const plants = new Planting(ctx.scene.seed ^ 0x47307489);
   const nearBank = new VistaMesh(), farBank = new VistaMesh();
   grounds(nearBank, farBank, stations);
@@ -327,13 +371,18 @@ export function addHeritageVista(ctx: RenderContext, parent: THREE.Group): (seco
   outerGardens(structures, plants, stations);
   bridge(structures);
   skiff(galleryCourt, stations);
-  galleryCourt.finish(group, 'spring court, orchard and skiff', materials.solid);
-  bathCourt.finish(group, 'promenades and southern parterre', materials.solid);
-  structures.finish(group, 'vaulted crossing and far garden masonry', materials.solid);
+  gardenEdges(bathCourt);
+  paving(galleryCourt, plants, 7.28, 10.36, 24.48, baths.near - .18, 4, 2);
+  const casters = [
+    addHeritageFacade(group, materials.solid),
+    galleryCourt.finish(group, 'spring court, orchard and skiff', materials.solid),
+    bathCourt.finish(group, 'promenades and southern parterre', materials.solid),
+    structures.finish(group, 'vaulted crossing and far garden masonry', materials.solid),
+  ];
+  const sprays = plants.sprays.finish(group, materials.sprays);
+  materials.shade.value = gardenShade(ctx.scene.sun.toSun, casters, sprays, materials.atlas);
 
-  const water = new THREE.Mesh(channel(stations), materials.water);
-  water.name = 'Heritage / flowing canal';
-  group.add(water);
+  group.add(materials.water);
   parent.add(group);
-  return seconds => { materials.time.value = seconds; };
+  return materials.update;
 }

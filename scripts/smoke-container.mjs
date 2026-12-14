@@ -5,6 +5,7 @@ import { chromium } from 'playwright';
 import { loopback } from './review/browser.mjs';
 import { localImage, useContainer } from './review/container.mjs';
 import { playBasinTraversal } from './review/hydraulics.mjs';
+import { crossGardenDoor } from './review/gardens.mjs';
 import { mounts } from './review/packet.mjs';
 
 const route = JSON.parse(await readFile(new URL('../tests/container-replay.json', import.meta.url)));
@@ -133,8 +134,10 @@ export async function smokeBrowser(browser, address, { gameplay = true } = {}) {
     for (const [url, type] of wasm) assert.equal(type, 'application/wasm', url);
 
     const replay = gameplay ? await checkGameplay(page) : null;
+    const exit = await crossGardenDoor(page, gameplay ? 0 : 1);
     assert.deepEqual(errors, [], 'Browser requests or runtime errors during the smoke route');
     console.log(`PASS ${base.pathname}: ${wasm.size} WASM resources, dressed scene and loaded bake.`);
+    console.log(`PASS ${base.pathname}: ${exit.run.start} opened, outdoor ground reached, both doors reset.`);
     if (replay) {
       console.log(`PASS ${base.pathname}: relay tick ${replay.end.relayTick}, collision, pause and reset.`);
       if (replay.survey) console.log(`PASS ${base.pathname}: survey contact at tick ${replay.survey.contactTick}.`);

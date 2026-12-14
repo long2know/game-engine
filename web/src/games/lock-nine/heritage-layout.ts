@@ -1,6 +1,7 @@
-import type { PlacedObject, Pose, Vec3 } from '../../scene';
+import type { PlacedObject, Pose, SceneFile, SlidingDoor, Vec3 } from '../../scene';
 
-export type HeritageRoom = 'gallery' | 'baths' | 'wash' | 'link';
+export const heritageRooms = ['gallery', 'baths', 'wash', 'link'] as const;
+export type HeritageRoom = typeof heritageRooms[number];
 export type Finish = 'limestone' | 'plaster' | 'terrazzo' | 'teal' | 'ivory' | 'bronze' | 'pedestal';
 export type HeritagePart = PlacedObject & { room: HeritageRoom; material: Finish };
 
@@ -40,6 +41,41 @@ export const bathWindows = windows([29, 33.2, 37.4, 41.6], 2.55, .92, 5.16, 1.24
 export const southWindows = windows([-4.65, 0, 4.65], 2.60, .98, 5.56, 1.24);
 export const washWindows = windows([25.46, 34.21], 1.42, 1.91, 2.94, .36);
 
+galleryWindows[1].bottom = southWindows[1].bottom = 0;
+export const gardenDoors: SlidingDoor[] = [
+  { id: 'gallery-garden', at: [gallery.right, 0, galleryWindows[1].center], axis: 'x', width: 1.88, height: 2.42 },
+  { id: 'baths-garden', at: [southWindows[1].center, 0, baths.far], axis: 'z', width: 2.36, height: 2.60 },
+];
+export const leafProfile = { meeting: .128, outer: .09, bottom: .576, top: .125, header: .204, recess: .007 };
+
+type ProbeGrid = SceneFile['sky']['probes'];
+
+function interiorGrid(room: typeof gallery, size: Vec3): ProbeGrid {
+  return {
+    min: [room.left + .29, .15, room.near + .29],
+    max: [room.right - .29, room.height - .25, room.far - .29], size,
+  };
+}
+
+export const heritageGrids: Record<HeritageRoom, ProbeGrid> = {
+  gallery: interiorGrid(gallery, [11, 9, 20]),
+  baths: interiorGrid(baths, [19, 10, 25]),
+  wash: interiorGrid(wash, [8, 6, 20]),
+  link: interiorGrid(link, [6, 5, 6]),
+};
+
+export const fixtures = {
+  gallery: { wall: -3.68, height: 2.60, z: [14.20, 19.09, 24.85], tint: [1.32, .86, .39] },
+  baths: { wall: -7.29, height: 2.93, z: [28.50, 37.22, 41.56, 44.65], tint: [1.06, .82, .51] },
+  wash: { wall: -12.35, height: 2.62, z: [22.8, 26.52, 30.24, 33.96], tint: [.95, 1.09, .90] },
+  link: { wall: -7.36, height: 2.60, z: [21.34], tint: [1.41, .83, .36] },
+} satisfies Record<HeritageRoom, { wall: number; height: number; z: number[]; tint: Vec3 }>;
+
+export function lampCenters(room: HeritageRoom): Vec3[] {
+  const { wall, height, z } = fixtures[room];
+  return z.map(depth => [wall + .316, height - .12, depth]);
+}
+
 export const galleryEntry: Pose = {
   id: 'gallery-entry', eye: [0, 1.65, 13.12], yaw: 3.054, pitch: .055,
 };
@@ -54,13 +90,39 @@ export const heritagePoses: Pose[] = [
   { id: 'baths-south', eye: [.3, 1.65, 43.26], yaw: 3.17, pitch: .03 },
   { id: 'wash-entry', eye: [-8.52, 1.65, 32.88], yaw: -1.03, pitch: .01 },
   { id: 'wash-stall', eye: [-10.74, 1.65, 28.54], yaw: -.96, pitch: .12 },
+  { id: 'intake-gauge', eye: [-.12, 1.65, -1.93], yaw: -.114, pitch: .20 },
+  { id: 'baths-waterline', eye: [-.42, 1.485, 31.16], yaw: 1.43, pitch: -.46 },
+  { id: 'gallery-gate', eye: [2.57, 1.65, galleryWindows[1].center], yaw: Math.PI / 2, pitch: 0 },
+  { id: 'baths-gate', eye: [southWindows[1].center, 1.65, 44.07], yaw: Math.PI, pitch: 0 },
 ];
 
-export function heritageRoomAt(x: number, z: number): HeritageRoom | 'works' {
+export function heritageRoomAt(x: number, z: number): HeritageRoom | 'works' | 'garden' {
+  if (z > baths.far || (z >= gallery.near && x > (z < baths.near ? gallery.right : baths.right))) return 'garden';
   if (z >= baths.near && x >= baths.left) return 'baths';
   if (z >= wash.near && x < wash.right) return 'wash';
   if (z >= link.near && x < link.right) return 'link';
   return z >= gallery.near ? 'gallery' : 'works';
+}
+
+export function composeWalk(scene: SceneFile, startInGallery: boolean, gardens?: { objects: PlacedObject[]; poses: Pose[] }) {
+  const parts = heritageParts();
+  if (!gardens) {
+    for (const door of gardenDoors) {
+      parts.push({
+        id: `${door.id}-closed`, room: door.axis === 'x' ? 'gallery' : 'baths', material: 'bronze', solid: true,
+        at: [door.at[0], door.height / 2, door.at[2]],
+        size: door.axis === 'x' ? [.10, door.height, door.width] : [door.width, door.height, .10],
+      });
+    }
+  }
+  const walk = {
+    ...scene,
+    entrance: startInGallery ? galleryEntry.id : scene.entrance,
+    poses: scene.poses.concat(heritagePoses, gardens?.poses ?? []),
+    objects: scene.objects.concat(parts, gardens?.objects ?? []),
+    doors: gardens ? gardenDoors : [],
+  };
+  return { walk, parts };
 }
 
 export function heritageParts(): HeritagePart[] {
@@ -89,6 +151,12 @@ export function heritageParts(): HeritagePart[] {
       section(`pier-${i}`, start, a, 0, top);
       section(`sill-${i}`, a, b, 0, opening.bottom);
       section(`head-${i}`, a, b, opening.top, top);
+      if (opening.bottom > 0) {
+        const h = opening.top - opening.bottom, y = opening.bottom + h / 2;
+        box(room, `${name}-glass-${i}`,
+          axis === 'x' ? [plane, y, opening.center] : [opening.center, y, plane],
+          axis === 'x' ? [.12, h, opening.width] : [opening.width, h, .12], face, false, false);
+      }
       start = b;
     }
     section('end', start, hi, 0, top);
@@ -118,6 +186,21 @@ export function heritageParts(): HeritagePart[] {
   wall('baths', 'baths-south', 'z', baths.far, baths.left, baths.right, baths.height, 'plaster', southWindows);
   wall('baths', 'baths-east', 'x', baths.right, baths.near, baths.far, baths.height, 'plaster', bathWindows);
   wall('baths', 'baths-west', 'x', baths.left, baths.near, baths.far, baths.height, 'plaster', [washDoor]);
+  for (const [index, door] of gardenDoors.entries()) {
+    const east = door.axis === 'x';
+    const room = east ? 'gallery' : 'baths';
+    const bay = east ? galleryWindows[1] : southWindows[1];
+    const [x, , z] = door.at;
+    const jamb = (bay.width - door.width) / 2;
+    const section = (name: string, offset: number, w: number, low: number, high: number) => {
+      const h = high - low;
+      box(room, `opening-${index}-${name}`, [x + (east ? 0 : offset), low + h / 2, z + (east ? offset : 0)],
+        east ? [.34, h, w] : [w, h, .34], 'limestone', false, false);
+    };
+    section('threshold', 0, bay.width, -.18, 0);
+    section('fanlight', 0, bay.width, door.height, bay.top);
+    for (const side of [-1, 1]) section(`jamb-${side}`, side * (door.width + jamb) / 2, jamb, 0, door.height);
+  }
   slab('baths', 'deck-west', baths.left, pool.left, baths.near, baths.far, 0, .74);
   slab('baths', 'deck-east', pool.right, baths.right, baths.near, baths.far, 0, .74);
   slab('baths', 'deck-south', pool.left, pool.right, pool.far, baths.far, 0, .74);

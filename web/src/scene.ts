@@ -30,6 +30,14 @@ export interface PlacedObject {
   bake?: boolean;
 }
 
+export interface SlidingDoor {
+  id: string;
+  at: Vec3;
+  axis: 'x' | 'z';
+  width: number;
+  height: number;
+}
+
 export interface SceneFile {
   version: 1;
   zone: string;
@@ -57,6 +65,7 @@ export interface SceneFile {
   materials: Record<string, Surface>;
   poses: Pose[];
   objects: PlacedObject[];
+  doors?: SlidingDoor[];
 }
 
 export type SceneMesh = THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
@@ -152,4 +161,5 @@ export interface ReviewApi {
   activity(): readonly ActivityBody[];
   water(): { level: number; inlet: number } | null;
   heritage(): { area: string; shower: number };
+  doors(): { id: string; open: boolean; fraction: number; inReach: boolean }[];
 }

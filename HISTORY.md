@@ -115,6 +115,45 @@ The corrected local production build passed the full headed heritage route, five
 
 On the owner's request, [Container run 49397934237](https://github.com/long2know/game-engine/actions/runs/49397934237) published the shader, shower, and camera fixes from `8eb6e6f` after non-root smoke tests at both mounts. The public `:latest` and commit tags both resolved without login to `sha256:ebec015e9efb5693abd4c2f3ef33b6413fdfdb048eacf82bec1016880937428a`. This is not W1 sign-off.
 
+### 2026-12-14 — Light and movement across the existing walk
+
+> Look at the history of the project and see if you can move the needle further to get us toward the goals I have laid out in terms of realism.
+
+The live Afterlight observations and the last release's stills exposed a mismatch: the old pump hall transported diffuse light between surfaces, while the newer galleries used a hand-tuned approximation. The same C# solver now samples arched openings and transports three bounces from sky, sun and interior lamps through a coarse model of the connected rooms. Four directional grids add 317,511 compressed bytes; the original Pump Works bake is unchanged. The browser takes a separate one-time shadow map of the detailed interior and projects the fanlight colors from the actual windows. The stained panes, deck highlights, water and shafts use the same pattern. No room-wide exposure change was made.
+
+The fleet reworked the Water Keeper sculpture and its drapery, painted two original bridge studies and ceramic murals, and fitted the windows and pool furniture. The first integrated views caught a cornice across the fanlights and raised inserts in the south garden path. We cleared the arches and removed the overlapping stones. Outside, layered trees, wind-driven leaf sprays, flower beds and the bridge cast shadows onto the terrace. Inside, wet tile and polished metal catch window highlights. The pump's gauge rises during filling, then backs off as the bypass opens; the reading illustrates the existing fill state, not a new pressure simulation.
+
+The three-fish mosaic is sampled on the pool floor through refraction. Crossing the waterline or planting a foot now sends out a short-lived wave; the ring and ball ride the same field. A wet exit leaves alternating prints which dry in simulation time. Optional sound uses the same footfalls, with separate shower, splash, pump and intake layers. We inspected unplanned close-ups from a submerged step and the dry deck, then replaced square noise on the terrazzo and submerged glaze and stopped raised step stripes from breaking through the shallow water.
+
+On the final native High build (Chrome 158, RTX 3070, 1280x720, DPR 1, exposure 0.96), the gallery plaster crop measured 69.5 / 34.4 / 69.5 mean RGB levels with bounce on / off / restored, with zero change in the window control. Waiting before and after wading produced the same player pose at tick 318 but a 5.79-level mean absolute difference in the water crop. All 16 trail marks, both shower settings, dial movement and the locked W1 optics passed. Median / p95 were 16.7 / 16.7 ms on the extended route and 16.7 / 16.8 ms on the original 30-second walk. The original route transferred 6,091,078 bytes cold.
+
+The 39-second uncut tour and inputs are in `artifacts/review/realism/heritage-tour/`. The matched `*-before-after.png` pairs one directory above put the previous release on the left. The final headed supplemental measurements are in `artifacts/review/heritage/2026-12-14T22-27-11-268Z-cbf57598/heritage.json`. Independent QA inspected the headed W1 packet and used a separate hardware headless browser for live input and sound-signal checks. Eight measured checks passed. Distant foliage still looks stylized, and no Windows Direct3D retest was possible here. The local Docker daemon was unavailable, so exact-image qualification remains **BLOCKED**. This is a local candidate, not a publication, a claim of reference parity, or W1 approval.
+
+To play this exact build at `http://127.0.0.1:5091/game-engine/lock-nine/`, or replay its original review walk:
+
+```sh
+PORT=5091 BASE_URL=/game-engine npm run review:serve -- artifacts/review/d7d32547aa898fc6f331b9f2394041f4eeaab23ece0b7f6478fd704ed395dcaa/build
+npm run review:w1 -- replay artifacts/review/d7d32547aa898fc6f331b9f2394041f4eeaab23ece0b7f6478fd704ed395dcaa/2026-12-14T22-29-29-384Z-7283472a/manifest.json
+```
+
+### 2026-12-14 — Opening the canal gardens
+
+> Let's also make it so the user can open the doors and go outside to explore. Publish new image once this is available.
+
+The Water Gallery's middle east bay and the middle south bay at Cypress Baths now open onto the same walk. Face the glazed doors and press **E** from either side. The managed simulation chooses the reachable target, moves the leaves over 48 ticks and lets the player reverse them. It keeps the opening solid until clear and refuses to close on an occupant. Door events do not count as relay uses. The moving leaves, shafts, direct sunlight and highlights share the same travel; the diffuse bake uses the new floor-height openings with average glazing transmission. The original Pump Works bake did not change.
+
+The old raised backdrop became a level fountain court, two shallow steps onto a curved quay, a promenade beside the baths and a south garden. Placements drive both the outdoor meshes and player contacts. Railings, end walls and the closed bridge gate bound the walk; the opposite shore remains scenery. The courtyard fountain runs five streams over refracted tiles, with separate collision for the rim, shallow floor and spout. Optional sound follows the fountain and door rollers. There is no level load, teleport or second game.
+
+At walking height the first build exposed a bare back wall, a canal that ended in sky, and broad stripes where the old distant water approximation failed. The revised exterior has clad returns and roofs, terminal locks and a live planar reflection near the bank. The reflection renders the actual bridge, foliage and quay, without recursing through the indoor water passes. The first scripted sprint also came up 53 cm short on the way down the quay: sprint is grounded only. The route now walks down the risers rather than assuming sprint speed in the air.
+
+On native High (Chrome 158, RTX 3070, 1280x720) the continuous 2,233-tick outdoor replay reached all ten waypoints, opened and closed both pairs, and returned dry to the baths. The full managed scene matched at 30 and 144 Hz. Normal play also crossed the first door with keyboard input and the on-screen prompt. The closed glass and quay rail stopped the player. A jump into the fountain landed at 0.355 m, below its 0.458 m waterline, and the player could step back out.
+
+The gallery floor crop rose from 138.4 to 193.6 mean RGB levels as the doors opened, while the clear transom stayed fixed. With the same camera and phase, the live canal reflection differed from the fallback by 19.75 levels; advancing the waves changed the water by 13.59 levels against the fixed bridge. Median / p95 frame intervals were 16.7 / 16.7 ms outdoors, 16.7 / 16.8 ms on the indoor trail and 16.7 / 16.7 ms on the original 30-second route. The cold W1 transfer was 6,110,481 bytes.
+
+`artifacts/review/heritage/2026-12-14T22-56-00-775Z-3de2c7f3/heritage.json` records the two walks and controls. `artifacts/review/canal-gardens/61111d53/` contains the uncut 49.56-second `walk.webm`, inputs, area changes and observed resource hashes for the longer walk from the gallery entrance. All 40 observed resources matched the frozen build.
+
+Independent review checked the optical crops, both raw walks and a reverse trip through the frozen browser WASM, including a reversal at half travel, an attempted close while crossing and a jump at the south rail. Eight measured categories passed. Both `/game-engine/` and `/game-engine/lock-nine/` also passed the Low-preset browser smoke against the frozen host. No Docker daemon was available for the separate local, exact-image High review, so that gate remains **BLOCKED**. Publication through the non-root container workflow is authorized separately; it is not W1 art approval.
+
 ### Local review packets
 
 Each path is relative to `artifacts/review/` and contains `manifest.json`. The first component is the exact build ID (`B`); `P` identifies the independently reviewed packet. These generated artifacts are not tracked in Git.
@@ -127,3 +166,5 @@ Each path is relative to `artifacts/review/` and contains `manifest.json`. The f
 | Intake with old support (rejected) | `8cb42e3a04d6d9e09200e4786589151b852ff4c700c42560d2dcddbe4533efc7/2026-12-14T08-00-14-642Z-a1a142a2` | `3d809a0b4a56fd2e664848f4962c7cc3f0198ff06f190ba8c78d40205454d2e8` |
 | Corrected .NET 11 intake | `998e0483876674c6b727164fc34cea8301d33954da278a897f7a264b8ded26bb/2026-12-14T08-12-43-875Z-b40a1c9c` | `463191c9d3c2f3be90abb4a38ca1bf31e3fc334ef01e1b029125524cb5c5a51f` |
 | Heritage trail (Docker unmeasured) | `8d768d75680c5f42af851623f39454f50a80875e5a86029506d329b8cf0b937f/2026-12-14T16-51-25-189Z-1f15c49e` | `937141bc82f0da1317d90a9933c7e476c984517c09840d07354d1043e977fe5d` |
+| Heritage light and movement (Docker unmeasured) | `d7d32547aa898fc6f331b9f2394041f4eeaab23ece0b7f6478fd704ed395dcaa/2026-12-14T22-29-29-384Z-7283472a` | `3361e7fee4b9fa0d36e526a12927dbb7aab4795c87e0e6e87a090d2fc1385bf4` |
+| Canal gardens (local Docker unmeasured) | `61111d53ae4c2151d34e69622b67380d4d99408640192fdad68ce77a42067aab/2026-12-14T23-07-01-513Z-c2b51bfd` | `3fe3333a913cd101dfb0f8119e1eced8d9469d6bf73243d749da7395c6c8a512` |

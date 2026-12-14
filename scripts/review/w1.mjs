@@ -13,7 +13,7 @@ import { compactInfo, headlessReplay, playLive, probeVideo, profile, timingRoute
 import { playSurvey } from './survey.mjs';
 import { collectHydraulics, playBasinTraversal } from './hydraulics.mjs';
 import {
-  canonical, checks, derivePacket, freezeBuild, mounts, normal, readJson, readPacket, requireThat, root,
+  canonical, checks, derivePacket, freezeBuild, lightingFiles, mounts, normal, readJson, readPacket, requireThat, root,
   runId, sealPacket, shellPath, sourceSnapshot, stages, stills, target, viewport, writeJson,
 } from './packet.mjs';
 import { gradeErrors, verifyQualifications } from './verify.mjs';
@@ -301,11 +301,11 @@ async function collectRelease(input, opts, scratch, launchMode, image = null) {
     const result = await headlessReplay(join(frozen.dir, 'wwwroot/scene/w1.json'), join(dir, 'replay.json'), walk.end.state);
     await writeJson(join(dir, 'native-replay.json'), result);
   });
-  const find = path => frozen.files.find(f => f.path === `wwwroot/${path}`) ?? null;
-  const bakes = Object.fromEntries(['layout.json', 'blue.bin', 'red.bin'].map(name => [name, find(`bake/${name}`)]));
+  const build = new Map(frozen.files.map(file => [file.path, file]));
+  const bakes = Object.fromEntries(lightingFiles(build).map(path => [path.split('/').at(-1), build.get(path) ?? null]));
   await writeJson(join(dir, 'settings.json'), { B: frozen.B, target, stage: 'dressed', source, image,
     sourceRelation: publishHere ? 'source digest held during publish' : 'workspace at review; supplied publish bound by B',
-    scene: find('scene/w1.json'), bakes, normal, viewpointPhase: lockedPhase, viewport, collection });
+    scene: build.get('wwwroot/scene/w1.json') ?? null, bakes, normal, viewpointPhase: lockedPhase, viewport, collection });
   await writeJson(join(dir, 'docker.json'), { status: 'UNMEASURED', B: frozen.B, preset: target.preset,
     error: 'Local Docker image has not been exercised. Use review:w1 -- container with a built image.' });
   await writeJson(join(dir, 'qa.json'), pendingFindings(frozen.B));
