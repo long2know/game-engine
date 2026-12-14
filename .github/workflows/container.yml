@@ -73,12 +73,12 @@ jobs:
           overwrite: true
 
   publish:
-    name: Publish tested preview to GHCR
+    name: Publish tested image to GHCR
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: verify
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    concurrency: ghcr-preview
+    concurrency: ghcr-latest
     permissions:
       packages: write
     env:
@@ -100,11 +100,11 @@ jobs:
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
           revision="$image:sha-$GITHUB_SHA"
-          preview="$image:preview"
+          latest="$image:latest"
           mkdir -m 700 "$DOCKER_CONFIG"
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           trap 'docker logout ghcr.io' EXIT
-          for ref in "$revision" "$preview"; do
+          for ref in "$revision" "$latest"; do
             docker image tag "$LOCAL_IMAGE" "$ref"
             docker image push "$ref"
           done
@@ -113,11 +113,11 @@ jobs:
               | jq -er '.digest | select(test("^sha256:[a-f0-9]{64}$"))'
           }
           digest="$(remote_digest "$revision")"
-          test "$digest" = "$(remote_digest "$preview")"
+          test "$digest" = "$(remote_digest "$latest")"
           docker image pull "$image@$digest"
           test "$(docker image inspect --format '{{.Id}}' "$image@$digest")" = "$VERIFIED_IMAGE_ID"
           {
-            printf '### Published Lock Nine preview\n\n'
-            printf -- '- Revision: `%s`\n- Preview: `%s`\n- Digest: `%s@%s`\n' "$revision" "$preview" "$image" "$digest"
+            printf '### Published Lock Nine\n\n'
+            printf -- '- Revision: `%s`\n- Latest: `%s`\n- Digest: `%s@%s`\n' "$revision" "$latest" "$image" "$digest"
             printf '\nBoth tags point to the exact image tested at `/` and `/games/lock-nine/`. This is not W1 art approval.\n'
           } | tee -a "$GITHUB_STEP_SUMMARY"

@@ -57,13 +57,13 @@ npm run review:w1 -- release-image lock-nine:w1-local
 
 The image uses a non-root runtime on port 8080. The image review runs it at both mounts on loopback. Missing Docker smoke is `UNMEASURED`, not a pass. These commands do not push an image or publish the game.
 
-## Run the GHCR preview
+## Run the GHCR image
 
 The package is `ghcr.io/long2know/game-engine`. If it is private, authenticate to `ghcr.io` with a GitHub account that has package access and a classic PAT with `read:packages` before pulling.
 
 ```sh
-docker pull ghcr.io/long2know/game-engine:preview
-docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/long2know/game-engine:preview
+docker pull ghcr.io/long2know/game-engine:latest
+docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/long2know/game-engine:latest
 # Open http://127.0.0.1:8080/
 ```
 
@@ -71,10 +71,10 @@ For a subpath, the same image serves the game, assets, and health check undernea
 
 ```sh
 docker run --rm -p 127.0.0.1:8081:8080 -e BASE_URL=/games/lock-nine/ \
-  ghcr.io/long2know/game-engine:preview
+  ghcr.io/long2know/game-engine:latest
 # Open http://127.0.0.1:8081/games/lock-nine/; health is /games/lock-nine/healthz.
 ```
 
 A reverse proxy must preserve the configured prefix. `-p` can choose any available host port; the container listens on 8080.
 
-GitHub Actions runs the build and a headless WASM gameplay smoke test at both mounts for pull requests and pushes to `main`. Dispatch **Container** from `main` (`gh workflow run container.yml --ref main`) to publish the tested Linux AMD64 image as `:preview` and `:sha-<full-commit>`. Only that job can write packages. It checks both tags against the same registry digest and reports the digest in its run summary. Pull `ghcr.io/long2know/game-engine@sha256:<digest>` to pin deployments. A preview publish is not W1 art or performance approval.
+GitHub Actions runs the build and a headless WASM gameplay smoke test at both mounts for pull requests and pushes to `main`. Dispatch **Container** from `main` (`gh workflow run container.yml --ref main`) to publish the tested Linux AMD64 image as `:latest` and `:sha-<full-commit>`. Only that job can write packages. It checks both tags against the same registry digest and reports the digest in its run summary. Pull `ghcr.io/long2know/game-engine@sha256:<digest>` to pin deployments. Publishing the image is not W1 art or performance approval.
