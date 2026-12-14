@@ -4,6 +4,57 @@ import { requireThat } from './packet.mjs';
 
 export const hydraulicShots = ['idle', 'filling', 'recirculating'];
 
+export function verifyBasinTraversal(trace, input, scene) {
+  requireThat(trace, 'Missing recorded basin traversal');
+  const { rim, floor, walked, deck } = trace;
+  const basin = scene.basin;
+  const west = scene.objects.find(o => o.id === 'rim-west');
+  const stop = west.at[0] - west.size[0] / 2 - .245;
+  const onFloor = s => s?.grounded && Math.abs(s.y - basin.floor) < .002 &&
+    s.x > basin.min[0] && s.x < basin.max[0] && s.z > basin.min[1] && s.z < basin.max[1];
+  requireThat(rim?.grounded && Math.abs(rim.y) < .002 && Math.abs(rim.x - stop) < .065 &&
+    onFloor(floor) && onFloor(walked) && walked.z - floor.z > .9 &&
+    deck?.grounded && Math.abs(deck.y) < .002 && deck.z > basin.max[1] + .55 &&
+    rim.tick < floor.tick && floor.tick < walked.tick && walked.tick < deck.tick &&
+    deck.tick === input.inputs.reduce((sum, run) => sum + run[0], 0),
+  'Basin traversal did not stop at the west rim, land and walk on the submerged floor, then jump back onto the deck');
+}
+
+export async function playBasinTraversal(page, scene, input) {
+  const trace = await page.evaluate(async input => {
+    const api = window.lockNine;
+    let tickCount = 0;
+    const end = input.inputs.map(run => tickCount += run[0]);
+    const marks = {};
+    let active = true;
+    let deadline;
+    const sample = () => {
+      if (!active) return;
+      const state = api.snapshot();
+      const { tick } = state;
+      if (tick >= end[0] - 12 && tick <= end[0]) marks.rim = state;
+      if (tick >= end[3] - 14 && tick <= end[3]) marks.floor = state;
+      if (tick >= end[4] - 12 && tick <= end[4]) marks.walked = state;
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+    try {
+      marks.deck = await Promise.race([
+        api.playReplay(input),
+        new Promise((_, reject) => {
+          deadline = setTimeout(() => reject(new Error('Basin traversal replay did not finish')), 25000);
+        }),
+      ]);
+      return marks;
+    } finally {
+      active = false;
+      clearTimeout(deadline);
+    }
+  }, input);
+  verifyBasinTraversal(trace, input, scene);
+  return trace;
+}
+
 export function verifyHydraulics(samples, scene) {
   const [idle, mid, full] = hydraulicShots.map(id => samples[id]);
   const { idleLevel, level } = scene.basin;

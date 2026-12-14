@@ -65,6 +65,12 @@ The relay now fills the inspection basin from the canal inlet and settles at a r
 
 The frozen Kestrel candidate passed both mounts, all five optical checks, the survey run, and the same-pose basin height and inlet measurements. The High preset at 720p on Chrome 158 and an RTX 3070 measured 16.7 ms median and 16.8 ms p95. The matched stills and three fill states are in `artifacts/review/intake-before-after/`. The raw capture is under `artifacts/review/8cb42e3a04d6d9e09200e4786589151b852ff4c700c42560d2dcddbe4533efc7/2026-12-14T07-51-33-286Z-6bea5aac/`. The public image is released separately after a non-root container smoke at both mounts. Neither validation establishes Afterlight parity or owner acceptance.
 
+### 2026-12-14 — Basin jump regression before publishing
+
+Independent play rejected the first intake candidate: jumping over the west rim landed the player on the old invisible walk blocker above the water and could strand them at the south rim. We moved support to the actual shallow floor and kept the visible rims non-step. A new native and WASM replay proves the west rim stops a walking player, a jump lands on the submerged floor, the player can walk there, and a second jump returns to the dry deck. Publication was held until the corrected build.
+
+The corrected High capture passed both mounts, the five optical checks, the fill and traversal trace, and the survey replay. Median and p95 were both 16.7 ms on the same Chrome/RTX setup. The corrected raw packet is `artifacts/review/998e0483876674c6b727164fc34cea8301d33954da278a897f7a264b8ded26bb/2026-12-14T08-06-56-502Z-e5bb8a27/manifest.json`.
+
 ### Local review packets
 
 Each path is relative to `artifacts/review/` and contains `manifest.json`. The first component is the exact build ID (`B`); `P` identifies the independently reviewed packet. These generated artifacts are not tracked in Git.
@@ -74,3 +80,4 @@ Each path is relative to `artifacts/review/` and contains `manifest.json`. The f
 | First W1 | `69fbb49822e6a41cb5eeba7f8967667298eb1920cb1b9f09a0f1403ec80c2eb1/2026-12-14T00-37-38-642Z-6b019293` | `5a14cf345a1c193ff6da75a2e646d96d52db797c57773079fa36b01889cb1443` |
 | Lighting and materials | `90a517d092eecedbc689784c22d12f6c44b75c656bb1c16d4a163c3b25dd549c/2026-12-14T04-12-38-055Z-a4f5a7ac` | `fbbff44d49f1ff8a56d27c0610feb37d059aecc1dc82e38128db92fbe9a88435` |
 | Reactive survey | `8f8b16088f6368a9c60bb37967be0cd6cf99824f5fb07a53568549127f2e117a/2026-12-14T04-43-31-431Z-be8a65b5` | `b7013e796677c038aad13dde25c9e067109b65ce0ea33090bf0e6b54ad038373` |
+| Intake with old support (rejected) | `8cb42e3a04d6d9e09200e4786589151b852ff4c700c42560d2dcddbe4533efc7/2026-12-14T08-00-14-642Z-a1a142a2` | `3d809a0b4a56fd2e664848f4962c7cc3f0198ff06f190ba8c78d40205454d2e8` |

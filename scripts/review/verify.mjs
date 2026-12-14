@@ -5,7 +5,7 @@ import { hardware, loopback, native } from './browser.mjs';
 import { gates, lockedPhase, variants } from './optics.mjs';
 import { probeVideo, timingRoute, timingSummary, validateReplay } from './play.mjs';
 import { verifySurveyTrace } from './survey.mjs';
-import { hydraulicShots, verifyHydraulics } from './hydraulics.mjs';
+import { hydraulicShots, verifyBasinTraversal, verifyHydraulics } from './hydraulics.mjs';
 import {
   canonical, checks, isDigest, mounts, normal, readJson, readPacket, requireThat, stills, target, viewport,
 } from './packet.mjs';
@@ -207,6 +207,7 @@ export async function verifyQualifications(packet) {
     assertAdapter(hydro.info, scene, exposure);
     verifyHydraulics(hydro.samples, scene);
     for (const id of hydraulicShots) await assertPng(file(`hydraulics/${id}.png`), viewport);
+    verifyBasinTraversal(hydro.traversal, await json('basin-traverse-replay.json'), scene);
   });
   await check('native presets and matched art stills', async () => {
     optical = await json('optics.json');

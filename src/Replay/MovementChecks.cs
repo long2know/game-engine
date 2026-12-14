@@ -8,7 +8,8 @@ internal static class MovementChecks
     {
         CheckJump(scene);
         CheckCrouch(scene);
-        Console.WriteLine("PASS: queued jump, ceiling and floor contacts, held crouch, camera poses, and movement replay.");
+        if (scene.Hydraulics is not null) CheckBasin(scene);
+        Console.WriteLine("PASS: queued jump, ceiling and floor contacts, held crouch, basin entry/exit, camera poses, and movement replay.");
     }
 
     private static void CheckJump(Scene scene)
@@ -97,6 +98,27 @@ internal static class MovementChecks
     private static void Repeat(GameSession game, TickInput input, int ticks)
     {
         for (var i = 0; i < ticks; i++) game.Advance(Dt, input);
+    }
+
+    private static void CheckBasin(Scene scene)
+    {
+        var fixture = Replay.Load(File.ReadAllText("tests/basin-traverse-replay.json"), scene);
+        var game = new GameSession(scene);
+        game.LoadReplay(fixture);
+        for (int tick = 1; tick <= fixture.Inputs.Sum(run => run[0]); tick++)
+        {
+            game.Advance(Dt, default);
+            var p = game.World.Player;
+            if (tick == 42)
+                Check(p.X is > 1.15 and < 1.24 && p.Y == 0, "Walking should stop against the visible west rim");
+            if (tick == 112)
+                Check(game.World.Grounded && p.X is > 1.95 and < 3.45 && Math.Abs(p.Y + .29) < .001,
+                    "Jump-in should land on the submerged floor rather than an invisible blocker");
+            if (tick == 152)
+                Check(p.Z > .4 && Math.Abs(p.Y + .29) < .001, "The shallow basin floor must be walkable");
+        }
+        var end = game.World.Player;
+        Check(game.World.Grounded && end.Z > 1.35 && end.Y == 0, "A jump should clear the south rim back onto the deck");
     }
 
     private static void Check(bool success, string message)

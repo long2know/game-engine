@@ -11,7 +11,7 @@ import { exerciseContainer, exportImageBuild, localImage } from './container.mjs
 import { collectOptics, lockedPhase } from './optics.mjs';
 import { compactInfo, headlessReplay, playLive, probeVideo, profile, timingRoute, validateReplay } from './play.mjs';
 import { playSurvey } from './survey.mjs';
-import { collectHydraulics } from './hydraulics.mjs';
+import { collectHydraulics, playBasinTraversal } from './hydraulics.mjs';
 import {
   canonical, checks, derivePacket, freezeBuild, mounts, normal, readJson, readPacket, requireThat, root,
   runId, sealPacket, shellPath, sourceSnapshot, stages, stills, target, viewport, writeJson,
@@ -269,8 +269,11 @@ async function collectRelease(input, opts, scratch, launchMode, image = null) {
                 stage: 'dressed', frozen, launchMode, requireHardware: true,
               });
               try {
+                const input = await readJson(new URL('../../tests/basin-traverse-replay.json', import.meta.url));
+                const traversal = await playBasinTraversal(game.page, scene, input);
                 const samples = await collectHydraulics(game, dir);
-                await writeJson(join(dir, 'hydraulics.json'), { B: frozen.B, samples, pose: 'basin', info: compactInfo(game.info) });
+                await writeJson(join(dir, 'basin-traverse-replay.json'), input);
+                await writeJson(join(dir, 'hydraulics.json'), { B: frozen.B, samples, traversal, pose: 'basin', info: compactInfo(game.info) });
               } finally {
                 await game.context.close();
               }

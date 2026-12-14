@@ -87,7 +87,7 @@
     { "id": "floor-east", "at": [4.86, -0.15, -1.17], "size": [2.32, 0.30, 13.48], "material": "floor", "solid": true, "bake": true },
     { "id": "floor-north", "at": [2.70, -0.15, -5.055], "size": [2.00, 0.30, 5.71], "material": "floor", "solid": true, "bake": true },
     { "id": "floor-south", "at": [2.70, -0.15, 3.185], "size": [2.00, 0.30, 4.77], "material": "floor", "solid": true, "bake": true },
-    { "id": "basin-collision", "at": [2.70, 0.07, -0.70], "size": [2.02, 0.25, 3.02], "material": "tile", "solid": true, "visible": false },
+    { "id": "basin-floor-support", "at": [2.70, -0.30, -0.70], "size": [2.00, 0.02, 3.00], "material": "tile", "solid": true, "visible": false },
     { "id": "rim-west", "at": [1.575, -0.075, -0.70], "size": [0.25, 0.39, 3.50], "material": "rim", "solid": true, "bake": true },
     { "id": "rim-east", "at": [3.825, -0.075, -0.70], "size": [0.25, 0.39, 3.50], "material": "rim", "solid": true, "bake": true },
     { "id": "rim-north", "at": [2.70, -0.075, -2.325], "size": [2.00, 0.39, 0.25], "material": "rim", "solid": true, "bake": true },

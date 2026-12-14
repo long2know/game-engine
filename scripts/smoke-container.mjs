@@ -4,10 +4,12 @@ import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 import { loopback } from './review/browser.mjs';
 import { localImage, useContainer } from './review/container.mjs';
+import { playBasinTraversal } from './review/hydraulics.mjs';
 import { mounts } from './review/packet.mjs';
 
 const route = JSON.parse(await readFile(new URL('../tests/container-replay.json', import.meta.url)));
 const surveyRoute = JSON.parse(await readFile(new URL('../tests/activity-replay.json', import.meta.url)));
+const basinRoute = JSON.parse(await readFile(new URL('../tests/basin-traverse-replay.json', import.meta.url)));
 const snapshot = page => page.evaluate(() => window.lockNine.snapshot());
 const waitForTick = (page, tick, timeout = 15_000) =>
   page.waitForFunction(tick => window.lockNine.snapshot().tick >= tick, tick, { timeout });
@@ -73,6 +75,7 @@ async function checkGameplay(page) {
     await page.keyboard.press('Space');
     await page.waitForFunction(() => !window.lockNine.snapshot().grounded && window.lockNine.snapshot().y > .15,
       null, { timeout: 5000 });
+    await playBasinTraversal(page, scene, basinRoute);
   }
   return { end, survey };
 }
