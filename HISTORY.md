@@ -69,7 +69,9 @@ The frozen Kestrel candidate passed both mounts, all five optical checks, the su
 
 Independent play rejected the first intake candidate: jumping over the west rim landed the player on the old invisible walk blocker above the water and could strand them at the south rim. We moved support to the actual shallow floor and kept the visible rims non-step. A new native and WASM replay proves the west rim stops a walking player, a jump lands on the submerged floor, the player can walk there, and a second jump returns to the dry deck. Publication was held until the corrected build.
 
-The corrected High capture passed both mounts, the five optical checks, the fill and traversal trace, and the survey replay. Median and p95 were both 16.7 ms on the same Chrome/RTX setup. The corrected raw packet is `artifacts/review/998e0483876674c6b727164fc34cea8301d33954da278a897f7a264b8ded26bb/2026-12-14T08-06-56-502Z-e5bb8a27/manifest.json`.
+Independent QA reproduced the original jump and verified walking on the floor, jumping back out, and casting at the float. Both Kestrel mounts, the five optical checks, and the fill, traversal, and survey traces passed. High timing was 16.7 ms median and p95 on the same Chrome/RTX setup. Dark stair detail and sparse reverse views still fall short of the Afterlight still.
+
+The [publish run](https://github.com/long2know/game-engine/actions/runs/49241683604) smoke-tested the corrected `efb377a` image as UID 1654 at both mounts, then published it on .NET 11.0.1. The public `:latest` and commit tag resolved without login to `sha256:a55ac5320a0fd4fa937b4df1107fd348477f1e4a31f474f723c7c058095d2557`. Hosted smoke does not replace the exact local image's High-preset W1 review or the owner's decision.
 
 ### Local review packets
 
@@ -81,3 +83,4 @@ Each path is relative to `artifacts/review/` and contains `manifest.json`. The f
 | Lighting and materials | `90a517d092eecedbc689784c22d12f6c44b75c656bb1c16d4a163c3b25dd549c/2026-12-14T04-12-38-055Z-a4f5a7ac` | `fbbff44d49f1ff8a56d27c0610feb37d059aecc1dc82e38128db92fbe9a88435` |
 | Reactive survey | `8f8b16088f6368a9c60bb37967be0cd6cf99824f5fb07a53568549127f2e117a/2026-12-14T04-43-31-431Z-be8a65b5` | `b7013e796677c038aad13dde25c9e067109b65ce0ea33090bf0e6b54ad038373` |
 | Intake with old support (rejected) | `8cb42e3a04d6d9e09200e4786589151b852ff4c700c42560d2dcddbe4533efc7/2026-12-14T08-00-14-642Z-a1a142a2` | `3d809a0b4a56fd2e664848f4962c7cc3f0198ff06f190ba8c78d40205454d2e8` |
+| Corrected .NET 11 intake | `998e0483876674c6b727164fc34cea8301d33954da278a897f7a264b8ded26bb/2026-12-14T08-12-43-875Z-b40a1c9c` | `463191c9d3c2f3be90abb4a38ca1bf31e3fc334ef01e1b029125524cb5c5a51f` |
