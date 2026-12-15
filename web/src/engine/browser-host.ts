@@ -64,18 +64,22 @@ export async function warmViewports(renderer: THREE.WebGLRenderer, world: THREE.
   try {
     requireGraphicsContext(gl);
     await renderer.compileAsync(world, camera);
-    requireGraphicsContext(gl);
+    // Some drivers queue the uploads and first draws even after compileAsync resolves.
+    // Bound each batch independently so slow, progressing views do not look like a hang.
+    await waitForGraphics(gl);
     for (const view of viewpoints) {
       view();
       camera.updateMatrixWorld();
       renderer.render(world, camera);
-      requireGraphicsContext(gl);
+      await waitForGraphics(gl);
     }
   } finally {
     renderer.debug.onShaderError = previous;
   }
+}
 
-  // Warm draws also allocate geometry and offscreen targets that compileAsync does not touch.
+async function waitForGraphics(gl: WebGL2RenderingContext) {
+  requireGraphicsContext(gl);
   const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
   if (!fence) {
     requireGraphicsContext(gl);
