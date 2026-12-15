@@ -253,11 +253,12 @@ async function inspect(page, dir) {
     await still(page);
     if (captions[id]) assert.match(await page.evaluate(() => window.vatican.identify()), captions[id], id);
     const frame = await page.screenshot({ path: join(dir, `${id}.png`) });
-    if (['portal', 'basilica', 'crossing'].includes(id)) {
+    const cityEdge = ['tevere', 'angels', 'trevi', 'stadium'].includes(id);
+    if (cityEdge || ['portal', 'basilica', 'crossing'].includes(id)) {
       const { data } = PNG.sync.read(frame);
       let black = 0;
       for (let j = 0; j < data.length; j += 4) if (!(data[j] || data[j + 1] || data[j + 2])) black++;
-      assert.ok(black < 256, `Invalid black cutout or reflection at ${id}: ${black} pixels`);
+      assert.ok(black < (cityEdge ? 128 : 256), `Invalid black cutout or reflection at ${id}: ${black} pixels`);
     }
   }
   const spray = async (start, ticks) => {
@@ -371,6 +372,14 @@ async function guide(browser, url, dir) {
     await menu.waitFor();
     assert.deepEqual(await menu.locator('#stops button').allTextContents(),
       routeOrder.map(stop => `${stops.indexOf(stop) + 1}${stop.name}`));
+    const mount = new URL('.', page.url()).href;
+    for (const link of await menu.locator('.credit a').all()) {
+      const href = await link.evaluate(a => a.href);
+      assert.ok(href.startsWith(mount), `Credit page is not hosted under the title: ${await link.textContent()}`);
+      const response = await page.request.get(href);
+      assert.ok(response.ok(), `Missing credits: ${href}`);
+      assert.match(response.headers()['content-type'] ?? '', /^text\/plain;\s*charset=utf-8$/i, href);
+    }
     await page.screenshot({ path: join(dir, 'guide.png') });
     await photographs(page, dir, resources);
     await page.locator('#body-motion').click();

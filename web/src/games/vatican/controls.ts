@@ -4,12 +4,12 @@ import type { photographViewer } from './photographs';
 import { city, directions, inRome, northWalk, place, positionLabel, routeOrder, stops, street, type Stop } from './route';
 import { cityMap } from './rome/map';
 import { planUrl, type Town } from './rome/terrain';
-import credits from './credits.txt?url';
-import basilicaCredits from './basilica/CREDITS.txt?url';
-import mapCredits from './gallery/CREDITS.txt?url';
-import romeCredits from './rome/CREDITS.txt?url';
-import pantheonCredits from './rome/pantheon/CREDITS.txt?url';
-import forumCredits from './rome/forum/CREDITS.txt?url';
+import credits from './credits.txt?url&no-inline';
+import basilicaCredits from './basilica/CREDITS.txt?url&no-inline';
+import mapCredits from './gallery/CREDITS.txt?url&no-inline';
+import romeCredits from './rome/CREDITS.txt?url&no-inline';
+import pantheonCredits from './rome/pantheon/CREDITS.txt?url&no-inline';
+import forumCredits from './rome/forum/CREDITS.txt?url&no-inline';
 
 export const byId = <T extends HTMLElement = HTMLElement>(id: string) => {
   const element = document.getElementById(id);

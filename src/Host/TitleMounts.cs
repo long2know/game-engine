@@ -17,6 +17,7 @@ internal sealed record TitleMounts(string DefaultTitle, Dictionary<string, strin
     public void Mount(WebApplication app)
     {
         var types = new FileExtensionContentTypeProvider();
+        types.Mappings[".txt"] = "text/plain; charset=utf-8";
         types.Mappings[".wasm"] = "application/wasm";
         types.Mappings[".mjs"] = "text/javascript";
         types.Mappings[".webcil"] = "application/octet-stream";

@@ -24,7 +24,7 @@ function cascades(time: { value: number }) {
       uniform float time;
       varying vec2 stream;
       void main() {
-        float t = time, x = stream.x, y = sqrt(1.035 - stream.y);
+        float t = time, x = stream.x, y = sqrt(max(0.0, 1.035 - stream.y));
         float thread = 1141.0 * x + 4.23 * sin(169.0 * x + t) + sin(30.0 * y - 23.0 * t);
         float froth = .5 + .5 * sin(131.0 * y - 41.0 * t + 2.2 * sin(thread * .4));
         float strand = .5 + .5 * sin(thread + 1.1 * froth);

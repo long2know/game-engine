@@ -206,6 +206,12 @@ export function illuminate(scene: THREE.Scene, high: boolean, scans: Surfaces) {
     material.customProgramCacheKey = () => `${key}/vatican`;
     material.onBeforeCompile = function (shader, renderer) {
       compile.call(this, shader, renderer);
+      // Discarding neighbours before the bump derivatives leaves black fringes at cutout edges.
+      if (material.alphaTest && material.bumpMap) {
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <alphatest_fragment>', '')
+          .replace('#include <lights_fragment_begin>', '#include <alphatest_fragment>\n#include <lights_fragment_begin>');
+      }
       const mineral = kind === 'marble' ? scans.marble : kind === 'granite' ? scans.crystal : scans.plaster;
       Object.assign(shader.uniforms, { strata, mineral: { value: mineral }, finishId: { value: surfaces[kind] } });
       shader.fragmentShader = shader.fragmentShader

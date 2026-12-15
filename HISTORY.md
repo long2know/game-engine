@@ -326,3 +326,9 @@ The route review also caught a fragment of the old mapped Vittoriano across the 
 > we need versioning somewhere so we know which version of the image we are running/viewing.
 
 The release pipeline passes the full Git SHA through Docker to the OCI revision label, both HTML entries and `BASE_URL/version.json`. Lock Nine’s pause menu and the Vatican / Rome Guide show a twelve-character Build ID. The host sends `no-store` for the HTML and version response; the page displays its own embedded revision, not a later fetch that could refer to different bytes. Local development and unstamped builds say `local`. Hosting checks cover root, both common prefixes, the alias, both entries and the full revision without requiring WebGL.
+
+### 2026-12-15 — Rome release review
+
+The first 5.5 km native walk reached all 100 marks on foot. The guide worked, but clicking two of its source links exposed a packaging defect: Vite had inlined the smaller Rome and Forum sheets as data URLs, which Chrome would not open in a tab. The first dispatch was stopped before publication. The six credit sheets now have their own addresses and an explicit UTF-8 response type so the browser also renders accented names correctly. All six opened with the original text. The downloaded ODbL database matched the packaged file, and exporting from the two public data sources again reproduced both the ground mask and street database byte for byte.
+
+Matched High views also exposed thin black seams. Bump-mapped materials now evaluate derivatives before discarding cutout fragments. The Trevi spillway guards the square root at the lip where multisampling can extrapolate outside the mesh. The Tiber, angel bridge, Trevi and Palatine stadium views went from 381, 361, 202 and 1,453 black pixels respectively to zero. The review checks those four views and the mounted credit links. The 20 corrected comparison frames and unchanged simulation scene are in `artifacts/review/vatican/roma-banks/`.

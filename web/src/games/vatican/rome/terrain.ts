@@ -54,7 +54,7 @@ export async function buildTerrain(s: Studio, { terrain }: Town, art: Surfaces) 
   map.repeat.setScalar(1 / 2.44);
   bumpMap.repeat.copy(map.repeat);
   const surface = new THREE.MeshStandardMaterial({
-    name: 'Roma / sampietrini and garden paths', map, bumpMap, bumpScale: .021, roughness: .817,
+    name: 'Roma / sampietrini and garden paths', map, bumpMap, bumpScale: .021, roughness: .817, alphaTest: .21,
   });
   surface.userData.noShadow = true;
   surface.onBeforeCompile = shader => {
@@ -73,7 +73,7 @@ export async function buildTerrain(s: Studio, { terrain }: Town, art: Surfaces) 
         vec3 road = vec3(.094, .087, .083) * (.51 + .51*speckle + .36*grain.r);
         vec3 stone = diffuseColor.rgb * vec3(1.25, 1.15, 1.07);
         diffuseColor.rgb = mix(mix(stone, road, cover.b), lawn, smoothstep(.02, .85, cover.g)) * cover.r;
-        if (cover.r < .21) discard;
+        diffuseColor.a = cover.r;
       `);
   };
   for (let j = 0; j < rows - 1; j += 20) for (let i = 0; i < columns - 1; i += 20) {
