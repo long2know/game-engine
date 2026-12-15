@@ -1,0 +1,83 @@
+ROME | A WALK FROM ST. PETER'S
+
+STREETS AND TERRAIN
+
+Map data © OpenStreetMap contributors, available under the Open Database
+License (ODbL) 1.0. The adapted local street and building database is
+distributed under that same license. This does not license the separate
+artwork or software under the ODbL.
+  https://www.openstreetmap.org/copyright
+  https://opendatacommons.org/licenses/odbl/1-0/
+  https://download.geofabrik.de/europe/italy/centro.html
+
+Terrain: Mapzen / Tilezen elevation tiles, Skadi N41E012.
+Europe terrain data produced using Copernicus data and information
+funded by the European Union - EU-DEM layers. Global GMTED2010 and SRTM
+terrain data courtesy of the U.S. Geological Survey.
+  https://registry.opendata.aws/terrain-tiles/
+  https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+
+The city uses local metres relative to the Vatican obelisk. Block outlines,
+roads and elevations are simplified. Building heights and elevations are
+often inferred. Plaza surfaces, bridges, monument approaches, access to
+ruins, and the edges of the walk are adapted for play. This is not a
+survey, a live map or real visitor/access advice.
+
+SCULPTURE AND STREET DETAILS
+
+Original sources are linked below. Adaptations are local WebPs; share-alike
+plates retain the stated license. No endorsement by the photographers,
+institutions or data providers is implied.
+CC0 1.0      https://creativecommons.org/publicdomain/zero/1.0/
+CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0/
+CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/
+
+trevi.webp — Wilfredo Rodríguez (Wilfredor), Fontaine Trevi - Rome, CC0.
+Masked, resized, sharpened and projected onto the fountain's relief.
+  https://commons.wikimedia.org/?curid=146711122
+  https://www.turismoroma.it/en/places/trevi-fountain (reference)
+
+constantine.webp — CC BY-SA 4.0. Rectified, cropped, tone-adjusted and
+reassembled fragments of the inscription, medallions and attic reliefs.
+Some panels repeat, including across the two faces.
+Jordiferrer, 2016 Arco di Costantino 02
+  https://commons.wikimedia.org/?curid=54426602
+Luciano Tronati, Arco di Costantino - Roma 17, 18 and 29
+  https://commons.wikimedia.org/?curid=59588694
+  https://commons.wikimedia.org/?curid=59588696
+  https://commons.wikimedia.org/?curid=59588709
+
+portoni.webp — CC0. Corrected perspective, cropped and tiled details.
+Jebulon, 57 and 59 via del Babuino, Rome, Italy
+  https://commons.wikimedia.org/?curid=30490024
+  https://commons.wikimedia.org/?curid=30490081
+FredSeiller, Ponte - Madonnella, via dei Coronari et viccolo di Monte Vecchio
+  https://commons.wikimedia.org/?curid=176512315
+
+palazzi.webp — Krzysztof Golik, Piazza Navona 93-102 in Rome, CC BY-SA 4.0.
+Cropped upper stories, repeated and tinted for different street fronts.
+  https://commons.wikimedia.org/?curid=96098135
+
+REAL VIEWS
+
+Resized WebP photographs, opened on demand. Source, credit and license
+also appear beside the photograph in the viewer.
+
+El fosilmaníaco, Via della Conciliazione Roma, CC BY-SA 3.0
+  https://commons.wikimedia.org/?curid=15688831
+Danbu14, Ponte Sant Angelo, CC BY-SA 3.0
+  https://commons.wikimedia.org/?curid=19554371
+Myrabella, Piazza Navona 1, CC BY-SA 3.0
+  https://commons.wikimedia.org/?curid=7680717
+Livioandronico2013, Dome of Pantheon (Rome) - interior, CC BY-SA 4.0
+  https://commons.wikimedia.org/?curid=40260229
+Wilfredo Rodríguez (Wilfredor), Fontaine Trevi - Rome, CC0
+  https://commons.wikimedia.org/?curid=146711122
+Paolo Costa Baldi, Piazza Venezia - Il Vittoriano, CC BY-SA 3.0
+  https://commons.wikimedia.org/?curid=18023390
+Nhartmannphotos, Roman Forum east end panorama, CC BY-SA 4.0
+  https://commons.wikimedia.org/?curid=193981866
+Wilfredo Rodríguez (Wilfredor), Colosseum of Rome and Roman forum, CC0
+  https://commons.wikimedia.org/?curid=147036471
+Dietmar Rabich, Rome (IT), Palatin -- 2013 -- 4459-61, CC BY-SA 4.0
+  https://commons.wikimedia.org/?curid=35121911

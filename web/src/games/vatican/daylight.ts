@@ -159,6 +159,29 @@ const bounced = /* glsl */`
   radiance += mix(environment, interior * (1.0 - .23 * naveShade), inside) * contact;
 `;
 
+// Leave the full Vatican shadow atlas fixed during indoor visits. In the
+// city, recenter it in overlapping neighbourhoods, never on every frame.
+export function followSun(sun: THREE.DirectionalLight, renderer: THREE.WebGLRenderer) {
+  let city = false;
+  return ({ x, z }: THREE.Vector3) => {
+    const outside = z > 358;
+    if (outside === city && (!outside || Math.abs(x - sun.target.position.x) < 112 &&
+        Math.abs(z - sun.target.position.z) < 112)) return;
+    const camera = sun.shadow.camera;
+    if (outside) {
+      sun.target.position.set(Math.round(x / 96) * 96, 16, Math.round(z / 96) * 96);
+      Object.assign(camera, { left: -238, right: 238, top: 238, bottom: -238 });
+    } else {
+      sun.target.position.set(0, 23, 45);
+      Object.assign(camera, { left: -234, right: 425, top: 364, bottom: -178 });
+    }
+    city = outside;
+    sun.position.copy(sun.target.position).addScaledVector(lightDirection, 314);
+    camera.updateProjectionMatrix();
+    renderer.shadowMap.needsUpdate = true;
+  };
+}
+
 export function illuminate(scene: THREE.Scene, high: boolean, scans: Surfaces) {
   const sun = new THREE.DirectionalLight(new THREE.Color(1, .915, .799), 4.45);
   sun.name = 'Daylight over the piazza';

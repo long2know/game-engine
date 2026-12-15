@@ -218,8 +218,11 @@ export function arcade(w: Yard, map: THREE.Texture) {
   const rear = z + edge * Math.sin(end);
   const span = (focus + edge * Math.cos(end)) * 2;
   const { b, m, s } = w;
-  for (const h of [.143, .387]) b.box(m.iron, [0, h, rear], [span, .033, .034]);
-  for (let i = -16; i <= 16; i++)
-    b.turned(m.pale, [span * i / 32, 0, rear], up, [[.19, 0], [.181, .311], [.135, .42], [0, .463]], 12);
-  s.solid('Via della Conciliazione rail', [0, .21, rear], [span + .21, .42, .317]);
+  for (const side of sides) {
+    const length = span / 4, x = side * (span / 2 - length / 2);
+    for (const h of [.143, .387]) b.box(m.iron, [x, h, rear], [length, .033, .034]);
+    for (let i = 8; i <= 16; i++)
+      b.turned(m.pale, [side * span * i / 32, 0, rear], up, [[.19, 0], [.181, .311], [.135, .42], [0, .463]], 12);
+    s.solid(`Piazza Pio XII rail ${side}`, [x, .22, rear], [length + .34, .44, .37]);
+  }
 }

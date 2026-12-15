@@ -5,7 +5,7 @@ namespace LockNine;
 
 public sealed record Scene(int Version, string Zone, string Entrance, string Units, Pose[] Poses, Placement[] Objects, Relay? Relay,
     SceneBounds? Bounds = null, ActivityPlan? Activity = null, Hydraulics? Hydraulics = null, SlidingDoor[]? Doors = null,
-    string Rules = "last-shift")
+    string Rules = "last-shift", HeightField? Terrain = null)
 {
     public static Scene Load(string json)
     {
@@ -23,8 +23,9 @@ public sealed record Scene(int Version, string Zone, string Entrance, string Uni
         {
             if (scene.Relay != null || scene.Hydraulics != null || scene.Activity != null)
                 throw new InvalidDataException("An exploration walk cannot specify pump or survey objectives.");
+            scene.Terrain?.Validate();
         }
-        else if (scene.Rules != "last-shift" || scene.Relay is not { } relay ||
+        else if (scene.Terrain != null || scene.Rules != "last-shift" || scene.Relay is not { } relay ||
             !scene.Objects.Any(o => o.Id == relay.Id) || !IsVector(relay.At) ||
             !double.IsFinite(relay.Reach) || relay.Reach <= 0 || string.IsNullOrWhiteSpace(relay.Event))
             throw new InvalidDataException("Invalid scene rules or pump relay.");

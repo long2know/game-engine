@@ -18,7 +18,7 @@ function cell(i: number): [number, number, number, number] {
   return [x, 1792 + (row - 5) * 128, 512, 128];
 }
 
-function transfers(high: boolean) {
+export function transfers(high: boolean) {
   const size = high ? 2048 : 1024;
   const ink = plaque('Borgo / botteghe e toponomastica', size, size, c => {
     c.scale(size / 2048, size / 2048);

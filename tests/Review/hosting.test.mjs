@@ -2,23 +2,43 @@ import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer as createHttpServer } from 'node:http';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { build, createServer } from 'vite';
+import { createServer } from 'vite';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const web = join(root, 'web');
 const work = join(root, 'artifacts', `.hosting-test-${randomUUID()}`);
 const host = join(work, 'managed/bin/Host/debug');
 const wwwroot = join(work, 'wwwroot');
+const revision = '0123456789abcdef0123456789abcdef01234567';
 const exec = promisify(execFile);
 const request = (url, method = 'GET') => fetch(url, {
   method, redirect: 'manual', headers: { accept: 'text/html' }, signal: AbortSignal.timeout(5000),
 });
+
+function buildWeb(outDir, revision) {
+  return exec(process.execPath, [join(root, 'node_modules/vite/bin/vite.js'), 'build', '--logLevel', 'error', '--outDir', outDir], {
+    cwd: web, env: { ...process.env, TMPDIR: work, BUILD_REVISION: revision },
+  });
+}
+
+async function checkVersion(base, revision) {
+  const response = await request(`${base}version.json`);
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type'), /^application\/json/);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await response.json(), { revision });
+}
+
+function checkBuild(html, revision) {
+  assert.ok(html.includes(`<meta name="build-revision" content="${revision}">`), 'Missing full revision in page metadata');
+  assert.ok(html.includes(`title="${revision}">Build ${revision.slice(0, 12)}<`), 'Missing short build ID or full revision tooltip');
+}
 
 before(async () => {
   await mkdir(work, { recursive: true });
@@ -26,13 +46,21 @@ before(async () => {
     exec('dotnet', ['build', 'src/Host/Host.csproj', '--artifacts-path', join(work, 'managed'), '--nologo'], {
       cwd: root, env: { ...process.env, TMPDIR: work },
     }),
-    build({ root: web, logLevel: 'error', build: { outDir: wwwroot } }),
+    buildWeb(wwwroot, revision),
   ]);
   await mkdir(join(wwwroot, '_framework'));
   await writeFile(join(wwwroot, '_framework/probe.wasm'), '\0asm');
 });
 
 after(() => rm(work, { recursive: true, force: true }));
+
+test('production builds without a revision explicitly identify as local', async () => {
+  const directory = join(work, 'local');
+  await buildWeb(directory);
+  assert.deepEqual(JSON.parse(await readFile(join(directory, 'version.json'), 'utf8')), { revision: 'local' });
+  for (const path of ['index.html', 'vatican/index.html'])
+    checkBuild(await readFile(join(directory, path), 'utf8'), 'local');
+});
 
 function serve(t, mount) {
   const child = spawn('dotnet', ['Host.dll'], {
@@ -76,6 +104,7 @@ for (const mount of ['/', '/game-engine', '/games/lock-nine/']) {
     const health = await request(`${legacy}healthz`);
     assert.equal(health.status, 200);
     assert.deepEqual(await health.json(), { game: 'lock-nine', status: 'ok' });
+    await checkVersion(legacy, revision);
 
     for (const entry of [legacy, title, `${legacy}vatican/`]) {
       const vatican = entry === `${legacy}vatican/`;
@@ -86,7 +115,9 @@ for (const mount of ['/', '/game-engine', '/games/lock-nine/']) {
       }
       const page = await request(entry + query);
       assert.equal(page.status, 200);
+      assert.equal(page.headers.get('cache-control'), 'no-store');
       const html = await page.text();
+      checkBuild(html, revision);
       assert.match(html, vatican ? /<title>Vatican City \| A Walk in Rome<\/title>/ : /<title>Lock Nine: Last Shift<\/title>/);
       assert.equal(await (await request(`${entry}index.html`)).text(), html);
 
@@ -114,7 +145,7 @@ for (const mount of ['/', '/game-engine', '/games/lock-nine/']) {
       'lock-nine/vatican/', 'lock-nine/vatican/index.html', 'lock-nine/api/session', 'lock-nine/deep/link/',
       'lock-nine/_framework/missing.js', 'lock-nine/missing.wasm'];
     const addresses = missing.map(path => legacy + path);
-    if (prefix) addresses.push(`${origin}/`, `${origin}/healthz`, `${origin}/lock-nine/`, `${origin}/vatican/`,
+    if (prefix) addresses.push(`${origin}/`, `${origin}/healthz`, `${origin}/version.json`, `${origin}/lock-nine/`, `${origin}/vatican/`,
       `${origin}${prefix}-other/lock-nine/`, `${origin}${prefix}-other/vatican/`);
     await Promise.all(addresses.map(async url => assert.equal((await request(url)).status, 404, url)));
   });
@@ -142,6 +173,7 @@ test('Vite serves both titles and the alias without a game fallback and proxies 
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const base = `http://127.0.0.1:${server.address().port}`;
+  await checkVersion(`${base}/`, 'local');
   for (const slug of ['lock-nine', 'vatican']) {
     const redirect = await request(`${base}/${slug}?review=1`, 'HEAD');
     assert.equal(redirect.status, 302);
@@ -152,7 +184,9 @@ test('Vite serves both titles and the alias without a game fallback and proxies 
     const response = await request(base + path);
     assert.equal(response.status, 200);
     const vatican = path.toLowerCase() === '/vatican/';
-    assert.match(await response.text(), vatican ? /<title>Vatican City \| A Walk in Rome<\/title>/ : /<title>Lock Nine: Last Shift<\/title>/);
+    const html = await response.text();
+    checkBuild(html, 'local');
+    assert.match(html, vatican ? /<title>Vatican City \| A Walk in Rome<\/title>/ : /<title>Lock Nine: Last Shift<\/title>/);
     assert.equal((await request(`${base}${path}scene/w1.json`)).status, vatican ? 404 : 200);
     const wasm = await request(`${base}${path}_framework/probe.wasm`, 'HEAD');
     assert.equal(wasm.status, 200);

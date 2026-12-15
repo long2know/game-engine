@@ -10,8 +10,58 @@ internal static class MovementChecks
         CheckCrouch(scene);
         CheckSprint(scene);
         CheckDiagonalStep(scene);
+        CheckStreetGrade();
+        CheckWalkOffPlinth();
         if (scene.Hydraulics is not null) CheckBasin(scene);
         Console.WriteLine("PASS: queued jump, ceiling and floor contacts, held crouch and sprint, basin entry/exit, camera poses, and movement replay.");
+    }
+
+    private static void CheckWalkOffPlinth()
+    {
+        var top = new Pose("top", [0, World.EyeHeight + .42, 0], 0, 0);
+        var world = new World(new Scene(1, "ruins", "top", "meters", [top],
+            [new("court", [0, -.1, 0], [10, .2, 10], true, false, 0),
+             new("plinth", [0, .21, 0], [1, .42, 1], true, false, .31)], null, Rules: "exploration"));
+        world.Spawn(top);
+        for (var i = 0; i < 60; i++) world.Move(0, -2.45 * Dt, Dt);
+        Check(world.Grounded && world.Player.Y == 0 && world.Player.Z < -2.4,
+            "Walking off a jumpable plinth trapped the player inside its side");
+    }
+
+    private static void CheckStreetGrade()
+    {
+        const string source = """
+            {"version":1,"zone":"hill","rules":"exploration","units":"meters","entrance":"foot",
+             "poses":[{"id":"foot","eye":[-26,1.85,4],"yaw":1.5707963267948966,"pitch":0}],
+             "objects":[],"terrain":{"minX":-26,"minZ":2,"spacing":4,"columns":2,"heights":[0,0.4,0.4,1.2]}}
+            """;
+        var slope = Scene.Load(source);
+        var game = new GameSession(slope);
+        var climb = new TickInput(0, 1, 0, 0, Buttons.Sprint);
+        Repeat(game, climb, 40);
+        Check(game.World.Grounded && Math.Abs(game.World.Player.Y - .54) < 1e-6,
+            "Climbing across the street mesh diagonal did not reach the upper triangle");
+        for (var i = 0; i < 60; i++)
+        {
+            game.Advance(Dt, climb with { Forward = -1 });
+            Check(game.World.Grounded, "Walking down a grade left the pavement");
+        }
+        Check(Math.Abs(game.World.Player.Y - .225) < 1e-6, "Descending the grade did not follow the lower triangle");
+
+        // The entire pillar lies beyond the negative cell boundary; the player's radius reaches across it.
+        var blocked = new GameSession(slope with
+        {
+            Objects = [new("pillar", [-23.9, 1, 4], [.1, 2, .1], true, false, Math.PI / 4)],
+        });
+        Repeat(blocked, climb, 45);
+        Check(blocked.World.Grounded && blocked.World.Player.X is > -24.29 and < -24.21,
+            "A rotated pillar in the next street cell did not stop the player");
+        try
+        {
+            Scene.Load(source.Replace("[0,0.4,0.4,1.2]", "[0,0.4,0.4]"));
+            throw new InvalidOperationException("Accepted an incomplete row of ground heights");
+        }
+        catch (InvalidDataException) { }
     }
 
     private static void CheckDiagonalStep(Scene scene)

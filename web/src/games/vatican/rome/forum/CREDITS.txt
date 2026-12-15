@@ -1,0 +1,87 @@
+FORO ROMANO · VIA SACRA
+
+Original model of the present-day ruins, not a survey or an official
+visitor route. The excavations share a level ground datum. The north aisle
+of Maxentius and the east end of the precinct are drawn in to keep clear of
+the adjacent road. Entrances and public access are interpretive.
+
+Plan and architectural references
+
+Parco archeologico del Colosseo, visitor plan and surviving monuments
+https://colosseo.it/sito/wp-content/uploads/2019/09/PIANTA-accesses-of-PArCO.pdf
+https://colosseo.it/en/area/the-roman-forum/
+https://colosseo.it/en/marvels/temple-of-antoninus-and-faustina/
+https://colosseo.it/en/marvels/temple-of-vesta-and-vestal-house-atrium-vestae/
+https://colosseo.it/en/marvels/temple-of-venus-and-roma/
+Roma Capitale, Turismo Roma: https://www.turismoroma.it/en/places/temple-romulus
+Madain Project, Map of the Roman Forum: https://madainproject.com/map_of_the_roman_forum
+
+Arch locations and orientations checked against the two Pleiades
+Gazetteer place records and their cited locations (© OpenStreetMap
+contributors, https://www.openstreetmap.org/copyright).
+https://pleiades.stoa.org/places/370240026
+https://pleiades.stoa.org/places/236855821
+
+Dimensions: S. B. Platner & T. Ashby, A Topographical Dictionary of
+Ancient Rome (1929), pp. 43–47 and 76–78. LacusCurtius, University of Chicago.
+https://penelope.uchicago.edu/Thayer/E/Gazetteer/Places/Europe/Italy/Lazio/Roma/Rome/_Texts/PLATOP*/home.html
+https://penelope.uchicago.edu/Thayer/E/Gazetteer/Places/Europe/Italy/Lazio/Roma/Rome/Arch_of_Titus/inscriptions.html
+
+Locally packaged image details
+
+CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
+
+rilievi.webp — isolated details, cropped, rectified, masked, tone-balanced
+and packed onto one sheet. Wikimedia Commons, stable page numbers below.
+
+Jebulon, CC0: the two reliefs inside the Arch of Titus and a column
+from the Temple of Romulus.
+https://commons.wikimedia.org/?curid=29534637
+https://commons.wikimedia.org/?curid=29534737
+https://commons.wikimedia.org/?curid=29534905
+
+Daderot, public domain: Arch of Septimius Severus, plinths and other
+reliefs; door of the Temple of Romulus.
+https://commons.wikimedia.org/?curid=79664682
+https://commons.wikimedia.org/?curid=79664683
+https://commons.wikimedia.org/?curid=79664685
+https://commons.wikimedia.org/?curid=79664687
+https://commons.wikimedia.org/?curid=79663935
+
+Gary Todd, public domain: Arch of Septimius Severus, attic and relief
+details; Arch of Titus, the coffered vault.
+https://commons.wikimedia.org/?curid=101210820
+https://commons.wikimedia.org/?curid=101210627
+
+Julian Lupyan, CC0: San Lorenzo in Miranda, Front Façade, Roman Forum.
+https://commons.wikimedia.org/?curid=200704172
+
+pino.webp — Jebulon, Pinus pinea Pompeii, CC0. Crown cropped,
+colour-balanced and cut out for individual sprays.
+https://commons.wikimedia.org/?curid=44156135
+
+Wall and paving textures, Poly Haven, CC0. Cropped, colour-adjusted,
+resampled and combined into tileable surfaces.
+
+laterizio.webp: Rob Tuytel; Rob Tuytel and Matterfield.
+https://polyhaven.com/a/medieval_red_brick
+https://polyhaven.com/a/brick_wall_09
+
+tufo.webp: Charlotte Baglioni; Charlotte Baglioni and Dario Barresi;
+Dimitrios Savva and Dario Barresi.
+https://polyhaven.com/a/old_stone_wall
+https://polyhaven.com/a/rock_wall_03
+https://polyhaven.com/a/rock_wall_06
+
+basoli.webp: Charlotte Baglioni and Dario Barresi; Rob Tuytel;
+Dimitrios Savva and Dario Barresi.
+https://polyhaven.com/a/grassy_cobblestone
+https://polyhaven.com/a/dry_ground_01
+https://polyhaven.com/a/rock_wall_06
+
+prato.webp: Charlotte Baglioni; Dario Barresi.
+https://polyhaven.com/a/grass_ground
+https://polyhaven.com/a/gravelly_sand
+
+breccia.webp and the weathering masks of tufo and laterizio: Rob Tuytel.
+https://polyhaven.com/a/gravel_ground_01

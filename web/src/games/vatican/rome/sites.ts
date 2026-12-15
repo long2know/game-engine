@@ -1,0 +1,50 @@
+import type { Vec2 } from '../../../scene';
+
+export const cityEdge = 288;
+
+// Local north/east metres, projected from the obelisk (41.90223, 12.45727).
+// Heights are relative to the Vatican square. Align the castle to the bridge landings.
+function site(x: number, z: number, turn = 0, height = 0) {
+  return { x, z, turn, height };
+}
+
+export const castel = site(113, 932, .063);
+export const navona = site(-364, 1492, .062, 2);
+export const pantheon = site(-407, 1802, .075, 2);
+export const trevi = site(-130, 2336, -1.22, 5);
+export const venezia = site(-835, 2315, .267, 4);
+export const palatine = site(-1520, 2701, 0, 4);
+export const colosseum = site(-1331, 3092, -.243, 4);
+export const constantine = site(-1385, 2951, 1.37, 4);
+
+export type Site = typeof castel;
+
+export function offset(site: Site, x: number, z: number): Vec2 {
+  const c = Math.cos(site.turn), s = Math.sin(site.turn);
+  return [site.x + c * x + s * z, site.z + c * z - s * x];
+}
+
+type Voice = 'river' | 'fountain' | 'cafe' | 'bells' | 'traffic' | 'pines' | 'ruins' | 'birds';
+function voice(kind: Voice, [x, z]: Vec2) { return { kind, x, z }; }
+
+export const romeVoices = [
+  voice('bells', [24, 487]), voice('traffic', [-20, 555]), voice('cafe', [19, 362]),
+  voice('birds', [-12, 392]), voice('pines', offset(castel, 0, -101)),
+  voice('river', offset(castel, -153, 0)), voice('river', offset(castel, -144, -136)),
+  voice('river', offset(castel, -153, 131)), voice('birds', offset(castel, -81, 36)),
+  voice('cafe', [-201, 1132]), voice('bells', [-300, 1320]),
+  ...[-93, 0, 93].map(x => voice('fountain', offset(navona, x, 0))),
+  voice('cafe', offset(navona, 48, 20)), voice('cafe', offset(navona, -125, -19)),
+  voice('cafe', offset(navona, -92, -20)), voice('cafe', offset(navona, -100, 20)),
+  voice('cafe', offset(navona, -59, 20)), voice('cafe', offset(navona, -25, 19)),
+  voice('cafe', offset(navona, -45, -20)), voice('bells', offset(navona, 21, -44)),
+  voice('fountain', offset(pantheon, 72, 0)), voice('cafe', offset(pantheon, 76, 21)), voice('cafe', offset(pantheon, 63, -17)),
+  voice('birds', offset(pantheon, -30, 20)), voice('traffic', [-391, 2272]),
+  voice('fountain', offset(trevi, 0, 8)), voice('cafe', offset(trevi, -30, 24)),
+  voice('bells', offset(trevi, -82, 46)), voice('traffic', offset(venezia, 120, 39)),
+  voice('birds', offset(venezia, 39, -16)), voice('pines', offset(venezia, -86, -10)),
+  voice('ruins', offset(palatine, 381, -151)), voice('birds', offset(palatine, 248, 87)),
+  voice('pines', offset(palatine, 32, -20)), voice('pines', offset(palatine, -68, 81)),
+  voice('ruins', offset(colosseum, 12, -32)), voice('birds', offset(colosseum, 36, -82)),
+  voice('traffic', offset(colosseum, -38, 154)), voice('pines', offset(constantine, 12, 5)),
+];

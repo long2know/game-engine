@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { brush } from './art';
 import { arms, fountains, obeliskZ, plaque, sides, type Yard } from './piazza-stone';
-import { squareScale } from './route';
+import { portico, squareScale } from './route';
+import { cityEdge } from './rome/sites';
 import type { Surfaces } from './surfaces';
 
-const width = 180, depth = 199;
+const width = 180, depth = (cityEdge - portico) / squareScale;
 
 function occlusion() {
   const canvas = document.createElement('canvas');

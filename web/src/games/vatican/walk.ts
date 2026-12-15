@@ -10,7 +10,7 @@ import { buildBasilica } from './basilica';
 import { buildBorgo } from './borgo-walk';
 import { buildChapel } from './chapel';
 import { byId, controls } from './controls';
-import { illuminate } from './daylight';
+import { followSun, illuminate } from './daylight';
 import { loadFrescoes, magnifier } from './fresco';
 import { polishedFloor } from './marble';
 import { buildMuseums } from './museums';
@@ -18,7 +18,9 @@ import { buildTransfers } from './museums-transfers';
 import { buildSpiral } from './museums-spiral';
 import { photographViewer } from './photographs';
 import { buildPiazza } from './piazza';
-import { chapel, churchScale, elevation, level, place, portico, stops, views } from './route';
+import { buildCity } from './rome/city';
+import { loadTown } from './rome/terrain';
+import { chapel, churchScale, destinations, elevation, level, place, portico, stops, views } from './route';
 import { tourSound } from './sound';
 import { loadSurfaces } from './surfaces';
 import './walk.css';
@@ -88,8 +90,8 @@ async function start() {
   const scene = new THREE.Scene();
   const { studio, objects } = createStudio(high);
   scene.add(studio.root);
-  const [{ BrowserBridge: bridge }, murals, surfaces] = await Promise.all([
-    startManaged<{ BrowserBridge: WalkBridge }>(titleAssetBase(), 'Browser.dll'), loadFrescoes(high), loadSurfaces(high),
+  const [{ BrowserBridge: bridge }, murals, surfaces, town] = await Promise.all([
+    startManaged<{ BrowserBridge: WalkBridge }>(titleAssetBase(), 'Browser.dll'), loadFrescoes(high), loadSurfaces(high), loadTown(),
   ]);
   const sky = addSky(scene, surfaces.clouds);
   studio.solid('Piazza pavement', [0, -elevation - .25, portico + 140], [260, .5, 280]);
@@ -107,11 +109,16 @@ async function start() {
   status.textContent = 'Lighting the chapel...';
   await nextFrame();
   buildChapel(position(studio, [chapel.axis - 49, level.first, chapel.door + 96.45]), murals);
+  status.textContent = 'Laying out the streets of Rome...';
+  await nextFrame();
+  const hdr = high && renderer.extensions.has('EXT_color_buffer_float');
+  const city = await buildCity(position(studio, [0, level.street, 0]), surfaces, town, hdr);
   bridge.Load(JSON.stringify({
     version: 1, zone: 'vatican', rules: 'exploration', units: 'meters', entrance: stops[0].id, poses: views, objects,
+    terrain: { ...town.terrain, heights: town.terrain.heights.map(h => h + level.street) },
   }));
-  const hdr = high && renderer.extensions.has('EXT_color_buffer_float');
   const sun = illuminate(scene, high, surfaces);
+  const sunlight = followSun(sun, renderer);
   const sheen = hdr ? polishedFloor(scene, camera) : null;
   const draw = presentation(renderer, scene, camera, sun, hdr);
   const identify = magnifier(studio.root);
@@ -119,6 +126,7 @@ async function start() {
   await warmViewports(renderer, scene, camera, [...stops, views.find(p => p.id === 'spiral')!].map((stop, i) => () => {
     camera.position.set(...stop.eye);
     camera.rotation.set(stop.pitch, -stop.yaw, 0);
+    city(camera, 0);
     sheen?.();
     if (i === 0) draw();
   }));
@@ -145,7 +153,7 @@ async function start() {
     resetInput();
   }
   const photos = review ? null : photographViewer(renderer);
-  const input = photos && controls(view, visit, pause, photos);
+  const input = photos && controls(view, visit, pause, photos, town);
   if (review) window.vatican = {
     snapshot: () => snapshot(state), identify: () => identify(camera), visit, pause,
     playReplay(file) {
@@ -156,7 +164,7 @@ async function start() {
       return new Promise(resolve => { replay = resolve; });
     },
   };
-  const arrival = stops.find(stop => stop.id === location.hash.slice(1));
+  const arrival = destinations.find(stop => stop.id === location.hash.slice(1));
   if (arrival) visit(arrival.id);
   const mix = THREE.MathUtils.lerp;
   function render(now: number) {
@@ -185,9 +193,11 @@ async function start() {
         ? target : THREE.MathUtils.damp(camera.fov, target, 13, dt);
       camera.updateProjectionMatrix();
     }
-    const caption = input?.zoom && state[8] < portico + 2 ? identify(camera) : '';
+    const caption = input?.zoom ? identify(camera) : '';
     input?.update(state[6], state[7], state[8], state[9], caption);
     const seconds = (state[0] + a) / 60;
+    city(camera, input?.motion.reduced ? seconds * .52 : seconds);
+    sunlight(camera.position);
     sky(input?.motion.reduced ? 0 : seconds);
     fountains(input?.motion.reduced ? seconds * .52 : seconds);
     sheen?.();

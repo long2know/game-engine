@@ -29,6 +29,11 @@ internal sealed record TitleMounts(string DefaultTitle, Dictionary<string, strin
             {
                 ContentTypeProvider = types,
                 FileProvider = BundleFiles(app, title.Value),
+                OnPrepareResponse = response =>
+                {
+                    if (response.File.Name is "index.html" or "version.json")
+                        response.Context.Response.Headers.CacheControl = "no-store";
+                },
             });
         var shared = new[] { "_framework", "assets" }.Select(directory => new StaticFileOptions
         {

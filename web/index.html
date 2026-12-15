@@ -2,6 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8">
+    <meta name="build-revision" content="%BUILD_REVISION%">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="description" content="Lock Nine: Last Shift. Explore a canal pumping station, public baths and waterside gardens. Open the bridge gate and cross to Starfall Vale.">
     <meta name="theme-color" content="#101818">
@@ -60,6 +61,7 @@
         <button id="sound" aria-pressed="false" hidden>Enable sound</button>
         <button id="bounce" aria-pressed="true">Bounced light: On</button>
         <p id="touch-help">Drag on the left to move, farther forward to run. Swipe on the right to look. Tap an action when it appears. Tap Crouch again to stand.</p>
+        <small class="build-id" title="%BUILD_REVISION%">Build %BUILD_ID%</small>
       </section>
     </main>
     <script type="module" src="/src/games/lock-nine/last-shift.ts"></script>

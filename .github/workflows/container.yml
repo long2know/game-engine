@@ -53,7 +53,9 @@ jobs:
       - name: Build the release image
         id: image
         run: |
-          docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" --tag "$LOCAL_IMAGE" .
+          docker build --build-arg "BUILD_REVISION=$GITHUB_SHA" --tag "$LOCAL_IMAGE" .
+          test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$LOCAL_IMAGE")" = "$GITHUB_SHA"
+          test "$(docker run --rm --entrypoint cat "$LOCAL_IMAGE" /app/wwwroot/version.json | jq -er .revision)" = "$GITHUB_SHA"
           printf 'id=%s\n' "$(docker image inspect --format '{{.Id}}' "$LOCAL_IMAGE")" >> "$GITHUB_OUTPUT"
       - name: Install the pinned headless Chromium and run both container mounts
         run: |

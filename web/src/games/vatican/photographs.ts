@@ -7,6 +7,15 @@ import cupola from './photographs/120049664.webp';
 import gallery from './photographs/155890421.webp';
 import chapel from './photographs/63606831.webp';
 import night from './photographs/st-peters-square-night.webp';
+import conciliazione from './photographs/15688831.webp';
+import castle from './photographs/19554371.webp';
+import navona from './photographs/7680717.webp';
+import pantheon from './photographs/40260229.webp';
+import trevi from './photographs/146711122.webp';
+import vittoriano from './photographs/18023390.webp';
+import forum from './photographs/193981866.webp';
+import colosseum from './photographs/147036471.webp';
+import palatine from './photographs/35121911.webp';
 
 const commons = (id: number) => `https://commons.wikimedia.org/?curid=${id}`;
 const licenses = {
@@ -24,6 +33,15 @@ const collection = [
   [gallery, 'Gallery of Maps', 'Tim Sackton', commons(155890421), 'CC BY-SA 2.0'],
   [chapel, 'Sistine Chapel, altar wall', 'Burkhard Mücke', commons(63606831), 'CC BY-SA 4.0'],
   [night, "St. Peter's Square at night", 'Andreas Mischok', 'https://polyhaven.com/a/st_peters_square_night', 'CC0'],
+  [conciliazione, 'Via della Conciliazione', 'El fosilmaníaco', commons(15688831), 'CC BY-SA 3.0'],
+  [castle, 'Ponte and Castel Sant’Angelo', 'Danbu14', commons(19554371), 'CC BY-SA 3.0'],
+  [navona, 'Piazza Navona', 'Myrabella', commons(7680717), 'CC BY-SA 3.0'],
+  [pantheon, 'Oculus of the Pantheon', 'Livioandronico2013', commons(40260229), 'CC BY-SA 4.0'],
+  [trevi, 'Trevi Fountain', 'Wilfredo Rodríguez', commons(146711122), 'CC0'],
+  [vittoriano, 'Piazza Venezia and the Vittoriano', 'Paolo Costa Baldi', commons(18023390), 'CC BY-SA 3.0'],
+  [forum, 'Roman Forum, eastern end', 'Nhartmannphotos', commons(193981866), 'CC BY-SA 4.0'],
+  [colosseum, 'The Colosseum from the Forum', 'Wilfredo Rodríguez', commons(147036471), 'CC0'],
+  [palatine, 'Palatine Hill from Circus Maximus', 'Dietmar Rabich', commons(35121911), 'CC BY-SA 4.0'],
 ] as const;
 
 export function photographViewer(renderer: THREE.WebGLRenderer) {

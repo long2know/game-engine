@@ -106,6 +106,7 @@ Run against the published host, not Vite, to verify the self-contained title mou
 
 ```sh
 npm run review:vatican -- http://127.0.0.1:5080/game-engine/vatican/ --record
+npm run review:vatican -- http://127.0.0.1:5080/game-engine/vatican/ --rome
 ```
 
 One continuous managed input log covers 46 marks in 40,958 ticks (about
@@ -116,20 +117,29 @@ to the Sistine Chapel. It returns through the first-floor collections under
 the same wing, follows the spiral down and finishes outside by the entrance.
 Every mark checks the actual location, ground support and floor height.
 
+`--rome` selects a second continuous walk of about 5.5 km (24 minutes
+29 seconds). From the old railing in the square it crosses Ponte Sant’Angelo,
+walks the lanes via Navona, enters the Pantheon, detours to Trevi, climbs
+the Vittoriano, takes the Via Sacra through the Forum and visits the
+Colosseum arena overlook. The last climb is to the Palatine terraces.
+The 100 marks check position and ground support; the major landings also
+have explicit height targets. Neither walk uses direct visits in transit.
+
 Separate starts challenge the obelisk, glazing, blocked shortcut at the
 Sacrament grille, belfry landings and side rails. Jumping against either
 stair edge must leave room to retreat. The review also captures the art
 and joins, checks magnified labels and black cutout artifacts, measures
-fountain motion and records foreground frame intervals.
+fountain and Tiber motion, checks the opening to Rome in both directions
+and records foreground frame intervals.
 
-A normal page checks the guide, nine destinations, return hints, motion,
-sound and all seven photographs, including a turn of the 360-degree panorama.
+A normal page checks both maps, eighteen destinations, return hints, motion,
+sound and all sixteen photographs, including a turn of the 360-degree panorama.
 The WebP list must match the local scene assets at boot with the optional
 photos fetched only when opened. `--record` adds a separate uncut WebM run
 with the same inputs and endpoint. Allow time for **two** complete walks.
 Results live under `artifacts/review/vatican/<run>/`, not in a W1 packet.
 `smoke:container` also loads the Low tour on both mounts and verifies forward
-movement in each of the nine starting directions.
+movement in each of the eighteen starting directions.
 
 ## Container, independent findings and verification
 

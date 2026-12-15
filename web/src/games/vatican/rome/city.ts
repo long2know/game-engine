@@ -1,0 +1,56 @@
+import * as THREE from 'three';
+import { position, type Studio } from '../art';
+import type { Surfaces } from '../surfaces';
+import { buildBlocks } from './blocks';
+import { buildCafes } from './cafes';
+import { buildCastel } from './castel';
+import { buildColosseum } from './colosseum';
+import { buildArch } from './constantine';
+import { buildForum } from './forum';
+import { buildImperial } from './imperial';
+import { buildNavona } from './navona';
+import { buildPalatine } from './palatine';
+import { buildPantheon } from './pantheon';
+import { promenade } from './promenade';
+import { signposts } from './signs';
+import { castel, colosseum, constantine, navona, palatine, pantheon, trevi, venezia, type Site } from './sites';
+import { buildTerrain, type Town } from './terrain';
+import { buildTiber } from './tiber';
+import { buildTrevi } from './trevi';
+import { buildVittoriano } from './vittoriano';
+
+export async function buildCity(s: Studio, art: Surfaces, town: Town, hdr: boolean) {
+  const districts: { root: THREE.Group; x: number; z: number; range: number }[] = [];
+  function local({ x, z, turn, height }: Site, range: number) {
+    const place = position(s, [x, height, z], 1, 1, turn);
+    districts.push({ root: place.root, x, z, range });
+    return place;
+  }
+  const streets = buildImperial(s, town);
+  const [spring, pool] = await Promise.all([
+    buildPantheon(local(pantheon, 320), art),
+    buildTrevi(local(trevi, 257), hdr),
+    buildArch(local(constantine, 390)),
+    buildForum(local(palatine, 884), art),
+    buildBlocks(s, streets, art),
+    buildTerrain(s, town, art),
+    promenade(s, town),
+  ]);
+  const water = buildTiber(s, town, hdr);
+  signposts(s, town);
+  buildCafes(s);
+  buildCastel(local(castel, 876), art);
+  const fountains = buildNavona(local(navona, 348), art);
+  buildVittoriano(local(venezia, 670), art);
+  buildColosseum(local(colosseum, 772), art);
+  buildPalatine(local(palatine, 682), art);
+  return (camera: THREE.Camera, time: number) => {
+    const { x, z } = camera.position;
+    for (const district of districts)
+      district.root.visible = (district.x - x) ** 2 + (district.z - z) ** 2 < district.range ** 2;
+    spring(time);
+    pool(time);
+    fountains(time);
+    water(x, z, time);
+  };
+}

@@ -1,0 +1,106 @@
+PANTHEON | SANTA MARIA AD MARTYRES | FONTANA DI PIAZZA DELLA ROTONDA
+
+Architectural references
+
+Italian Ministry of Culture — dimensions, chapels, attic and drainage
+  https://direzionemuseiroma.cultura.gov.it/en/pantheon/historical-background/
+Roma Capitale — dome and oculus, marble, dedication, fountain and obelisk
+  https://www.turismoroma.it/en/places/pantheon
+  https://www.turismoroma.it/en/places/fountain-pantheon
+  https://www.turismoroma.it/en/places/macuteo-obelisk
+  https://www.turismoroma.it/en/places/basilica-di-nettuno
+  https://sovraintendenzaroma.it/i_luoghi/roma_medioevale_e_moderna/fontane/fontana_di_piazza_della_rotonda
+Georg Dehio and Gustav von Bezold — Pantheon floor plan, public domain
+  https://commons.wikimedia.org/?curid=522888
+G. Graßhoff and C. Berndt — Decoding the Pantheon Columns (2014)
+  https://doi.org/10.5334/ah.bl
+Smarthistory — architecture and alterations
+  https://smarthistory.org/the-pantheon/
+
+This model approximates today's monument, not a measured survey. The
+approach, opus sectile and fountain steps are adapted to level ground.
+Sculptures, paintings, the Attic restoration and altars are simplified.
+Some marble panels, capitals, inscriptions and masks repeat.
+
+Artwork
+
+The following Wikimedia Commons sources were cropped, rectified,
+tone-adjusted and resized for local WebP texture atlases. Figures and
+reliefs were masked and fitted to modeled surfaces. CC BY-SA adaptations
+are shared under CC BY-SA 4.0. Licenses apply to the credited media, not
+unrelated code. Original titles, files and full credits at the links below.
+
+CC0 1.0      https://creativecommons.org/publicdomain/zero/1.0/
+CC BY 2.0    https://creativecommons.org/licenses/by/2.0/
+CC BY 3.0    https://creativecommons.org/licenses/by/3.0/
+CC BY 4.0    https://creativecommons.org/licenses/by/4.0/
+CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0/
+CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/
+
+pronao.webp
+ParsonsPhotographyNL, Pantheon (J), pediment, revetment and inscription.
+CC BY-SA 4.0 https://commons.wikimedia.org/?curid=86676038
+Nicholas Hartmann, Rome Pantheon porch column capitals and porch ceiling.
+CC BY-SA 4.0 https://commons.wikimedia.org/?curid=97352885
+             https://commons.wikimedia.org/?curid=97352881
+Falk2, L06 990 Pantheon, Westseite and L06 989 Pantheon, Südwandnische.
+CC BY-SA 4.0 https://commons.wikimedia.org/?curid=180635565
+             https://commons.wikimedia.org/?curid=180635464
+Wknight94, Pantheon (Rome) back frieze.
+CC BY-SA 3.0 https://commons.wikimedia.org/?curid=5028947
+Fallaner, Pantheon right side remaining ancient Roman frieze 2020 P01.
+CC BY-SA 4.0 https://commons.wikimedia.org/?curid=94402652
+Sailko, Pantheon, pronao, rilievi marmorei con festoni, 118-128 ca.
+CC BY 3.0    https://commons.wikimedia.org/?curid=134529930
+Jebulon, Ancient Roman brick vault, Pantheon, Rome.
+CC0          https://commons.wikimedia.org/?curid=55240884
+
+opus.webp
+Szilas, Pantheon, Rome, floor, 2013-03-07. Marble inlays and joints
+rectified, mirrored, recolored and reassembled for tiling.
+CC0          https://commons.wikimedia.org/?curid=39664401
+
+cella.webp
+Szilas, Pantheon, floor, entrance, interior view and three side altars.
+CC0          https://commons.wikimedia.org/?curid=39664401
+             https://commons.wikimedia.org/?curid=39664503
+             https://commons.wikimedia.org/?curid=39664514
+             https://commons.wikimedia.org/?curid=39664521
+             https://commons.wikimedia.org/?curid=39664556
+             https://commons.wikimedia.org/?curid=39664577
+Gary Todd, Pantheon (Roman Catholic Church of St. Mary & the Martyrs),
+four statue details, public domain.
+             https://commons.wikimedia.org/?curid=101211282
+             https://commons.wikimedia.org/?curid=101211306
+             https://commons.wikimedia.org/?curid=101211317
+             https://commons.wikimedia.org/?curid=101211279
+Joseolgon, Pantheon (Rome) - Interior 2024 05, St Anne.
+CC BY 4.0    https://commons.wikimedia.org/?curid=151844377
+Wknight94, Pantheon (Rome) entrance and entrance arch.
+CC BY-SA 3.0 https://commons.wikimedia.org/?curid=5026071
+             https://commons.wikimedia.org/?curid=5026730
+Bengt Nyman, Pantheon 0935 2013, 0931 2013 and D8E 0917,
+tomb, altar and attic details.
+CC BY 2.0    https://commons.wikimedia.org/?curid=25123385
+             https://commons.wikimedia.org/?curid=25123370
+             https://commons.wikimedia.org/?curid=49991108
+Jilligate, Tombe delle Loro Maestà Umberto I e Margherita di Savoia.
+CC BY-SA 4.0 https://commons.wikimedia.org/?curid=180146996
+MatthiasKabel, Pantheon (Rome) altar.
+CC BY-SA 3.0 https://commons.wikimedia.org/?curid=3833223
+Fallaner, Rome Pantheon 2020 P05 and P07, altar icon and Raphael's tomb.
+CC BY-SA 4.0 https://commons.wikimedia.org/?curid=107905436
+             https://commons.wikimedia.org/?curid=107905443
+Wilfredo Rodríguez (Wilfredor), Madonna della Clemenza and Annunciation.
+CC0          https://commons.wikimedia.org/?curid=145990572
+             https://commons.wikimedia.org/?curid=145990582
+
+fontana.webp
+Livioandronico2013, Obelisk and fountaine of the Pantheon.
+CC BY-SA 4.0 https://commons.wikimedia.org/?curid=36773449
+Nicholas Hartmann, Rome Piazza della Rotonda fountain 5.
+CC BY-SA 4.0 https://commons.wikimedia.org/?curid=97352897
+Krzysztof Golik, Fontana di Piazza della Rotonda in Rome (1).
+CC BY-SA 4.0 https://commons.wikimedia.org/?curid=109801217
+Galzu, Fontana di piazza della Rotonda - particolare2, public domain.
+             https://commons.wikimedia.org/?curid=12366957

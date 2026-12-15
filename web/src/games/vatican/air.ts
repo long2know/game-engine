@@ -27,7 +27,10 @@ export function addSky(scene: THREE.Scene, clouds: THREE.Texture) {
         float turn = atan(ray.x, -ray.z) - atan(lightDirection.x, -lightDirection.z);
         float u = .593 + .15915494 * turn + .009 * sin(time * .029) * (1.0 - pow(mu, 8.0));
         float v = .63661977 * asin(clamp(ray.y, .0, 1.0));
-        vec3 scan = texture2D(clouds, vec2(u, v)).rgb;
+        // A raw derivative across the longitude seam selects the coarsest mip.
+        vec2 du = vec2(dFdx(u), dFdy(u));
+        du -= round(du);
+        vec3 scan = textureGrad(clouds, vec2(u, v), vec2(du.x, dFdx(v)), vec2(du.y, dFdy(v))).rgb;
         vec3 sky = scan * (1.21 + 1.32 * scan) + vec3(.046, .042, .033) * (1.0 - v);
         sky += vec3(1.0, .88, .69) * (.21 * pow(mu, 11.0) + 1.19 * pow(mu, 214.0)
           + 4.0 * pow(mu, 945.0) + 11.0 * smoothstep(.999936, .99997, mu));

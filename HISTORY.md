@@ -300,3 +300,29 @@ The continuous 2,448 m walk reached all 46 marks on foot. In headed Chrome on th
 [Container run 49605634224](https://github.com/long2know/game-engine/actions/runs/49605634224) published `00bef7beb81a9a2ff4e09028bb36a8f2d76e7159` after exercising Lock Nine and all nine Vatican destinations at `/` and `/games/lock-nine/`. Both `ghcr.io/long2know/game-engine:latest` and `:sha-00bef7beb81a9a2ff4e09028bb36a8f2d76e7159` resolved anonymously to `sha256:52b89a2ff1eafdb16fc83b39e324d8579c28daed92aa8132ad82100671282c41`. The Linux AMD64 image reports that revision and runs as UID 1654.
 
 Major game or engine changes now include dispatching **Container** on `main` without waiting for a separate request. Ordinary pushes still verify only. Publishing does not replace the running Compose service.
+
+### 2026-12-15 — Through the bollards and into Rome
+
+> Why do we have this area blocked off too? We could open this up and allow walking around Italy ..
+>
+> You could include the Roman Coloseum, Palpatine HIll, and all sorts of other cool places and venues to visit.
+>
+> There should be publically available information showing roads, topology, the sites, and sounds, etc.
+
+The railing in the screenshot marked the end of playable St. Peter’s Square. Beyond it was a short stage set ending in a picture of the Rome skyline. The center now opens onto Via della Conciliazione, with the street and two Tiber crossings in the same managed world as the square. The owner’s album required sign-in and the open tab was unavailable here. No private album photos were used. Geofabrik’s central Italy extract, a Mapzen elevation tile, public plans, open photographs and original artwork supplied the references and local assets. `ASSETS.md` records the data sources, credits and offline export.
+
+This is a bounded walk through **central Rome**, not a model of the whole country. The OSM-derived plan contains 670 distinct street names and 1,090 simplified blocks, with selected monument outlines replaced by custom geometry. The terrain suppresses individual roof spikes and levels the main sites. The walk uses modeled, sometimes condensed access to selected interiors, excavations and overlooks; most other buildings are street fronts. There is no map, photo or sound service dependency at runtime.
+
+From Piazza Pia you can take Ponte Sant’Angelo past the angels, or return by Ponte Vittorio Emanuele II. The route through Via dei Coronari and Piazza Navona passes cafés and three working fountains. It leads into the Pantheon under the open oculus, then to Trevi, Via del Corso, the Vittoriano, Trajan’s Column and Markets, the Imperial Fora and the Via Sacra. On the far side of the Arch of Titus, climb the western passage of the Colosseum above the hypogeum. The Arch of Constantine leads towards the Palatine ascent, the palace courtyards, stadium and Farnese overlook. The hill rises 26.4 m above the approach.
+
+The guide keeps the nine Vatican keys and adds a Rome tab, Shift+1–9, direct URLs, a heading marker, nearby streets and nine more on-demand photographs. Sound is opt-in. Original Web Audio layers position café conversation and crockery, bells, traffic, swifts, river and fountain water, insects and ruin echoes. The listener moves with the same camera on foot and when jumping between stops.
+
+The city needed two changes to shared walking. A spatial grid indexes rotated solids with the player radius included, and a shared triangle height field keeps rendered grades and walking support aligned. Independent QA found two traps: it was possible to jump onto a fragment in the Forum or a Colosseum plinth, then fall through the edge while still overlapping the side. Floor support now uses the same radius as wall contact. Both original inputs moved 3.46 m from the stuck position before the recovery jump. Moving one sign clear of the alternate bridge approach also restored the original loop without retiming. All 24 independent probes passed (`artifacts/review/vatican/rome-independent-rc/`).
+
+The route review also caught a fragment of the old mapped Vittoriano across the monumental steps, a disconnected trail line, an incorrect compass heading and duplicate inspection poses. The corrected scene has 97 unique starts and 23,552 colliders. The managed Rome circuit reaches 100 marks over 5,499 m in 88,109 ticks. Its 30 and 144 Hz desktop results match WebAssembly. The original 46-mark Vatican replay and eight additional reverse, branch and terrace routes also passed (`artifacts/review/vatican/roma-rc/`). Lock Nine’s 8,359-tick garden and bridge walk and touch controls passed in `artifacts/review/heritage/2026-12-15T18-50-11-536Z-f9261bdf/`. The six locked Pump Works images remained pixel-identical. This is not W1 approval.
+
+### 2026-12-15 — Identify the running image
+
+> we need versioning somewhere so we know which version of the image we are running/viewing.
+
+The release pipeline passes the full Git SHA through Docker to the OCI revision label, both HTML entries and `BASE_URL/version.json`. Lock Nine’s pause menu and the Vatican / Rome Guide show a twelve-character Build ID. The host sends `no-store` for the HTML and version response; the page displays its own embedded revision, not a later fetch that could refer to different bytes. Local development and unstamped builds say `local`. Hosting checks cover root, both common prefixes, the alias, both entries and the full revision without requiring WebGL.

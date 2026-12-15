@@ -1,10 +1,15 @@
 import { bindMotionSettings } from '../../body-motion';
 import { bindWalkGestures } from '../../engine/walk-gestures';
 import type { photographViewer } from './photographs';
-import { directions, northWalk, place, positionLabel, routeOrder, stops, street, type Stop } from './route';
+import { city, directions, inRome, northWalk, place, positionLabel, routeOrder, stops, street, type Stop } from './route';
+import { cityMap } from './rome/map';
+import { planUrl, type Town } from './rome/terrain';
 import credits from './credits.txt?url';
 import basilicaCredits from './basilica/CREDITS.txt?url';
 import mapCredits from './gallery/CREDITS.txt?url';
+import romeCredits from './rome/CREDITS.txt?url';
+import pantheonCredits from './rome/pantheon/CREDITS.txt?url';
+import forumCredits from './rome/forum/CREDITS.txt?url';
 
 export const byId = <T extends HTMLElement = HTMLElement>(id: string) => {
   const element = document.getElementById(id);
@@ -13,13 +18,17 @@ export const byId = <T extends HTMLElement = HTMLElement>(id: string) => {
 };
 
 export function controls(view: HTMLCanvasElement, visit: (id: string) => void, pause: (value: boolean) => void,
-  photos: ReturnType<typeof photographViewer>) {
+  photos: ReturnType<typeof photographViewer>, town: Town) {
   const menu = byId<HTMLDialogElement>('menu');
   const hud = byId('hud'), guide = byId('guide'), resume = byId('resume'), loading = byId('loading');
   const title = byId('location'), hint = byId('directions'), note = byId('note');
   const magnify = byId('magnify');
   const marker = document.querySelector<SVGGElement>('#you')!;
   const level = byId('level');
+  const atlas = cityMap(town, byId<HTMLCanvasElement>('plan'), byId<HTMLCanvasElement>('compass'));
+  const district = byId('district'), locator = byId('locator'), zoomMap = byId('zoom-map');
+  const vaticanTab = byId('vatican-tab'), romeTab = byId('rome-tab');
+  let showRome = false, nearby = false, xNow = 0, zNow = 0, heading = 0;
   const trail = [[0, -104], [0, 124], [23.5, 179], northWalk(101), ...street];
   byId('street-trail').setAttribute('d', `M${trail.map(p => p.join(' ')).join('L')}`);
   const motion = bindMotionSettings(byId<HTMLButtonElement>('motion'), 'vatican');
@@ -45,11 +54,36 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     gestures.clear();
   }
 
+  function region(rome: boolean) {
+    showRome = rome;
+    nearby = false;
+    zoomMap.textContent = 'Nearby streets';
+    vaticanTab.setAttribute('aria-pressed', String(!rome));
+    romeTab.setAttribute('aria-pressed', String(rome));
+    byId('vatican-map').hidden = byId('stops').hidden = rome;
+    byId('rome-map').hidden = byId('rome-stops').hidden = !rome;
+    byId('guide-title').textContent = rome ? 'Rome' : 'Vatican City';
+    if (rome) atlas.draw(xNow, zNow, heading, nearby);
+    marker.style.display = inRome(zNow) ? 'none' : '';
+    level.hidden = inRome(zNow);
+    note.textContent = rome === inRome(zNow) && area ? area.note : rome
+      ? 'Walk east through the opening in the square or choose a stop. The gold line is a suggested route, not a boundary.'
+      : 'Follow Via della Conciliazione west to St. Peter’s Square, or start at a Vatican landmark.';
+  }
+  vaticanTab.onclick = () => region(false);
+  romeTab.onclick = () => region(true);
+  zoomMap.onclick = () => {
+    nearby = !nearby;
+    zoomMap.textContent = nearby ? 'Full route' : 'Nearby streets';
+    atlas.draw(xNow, zNow, heading, nearby);
+  };
+
   function showGuide() {
     if (menu.open || photos.open || !loading.hidden) return;
     clear();
     pause(true);
     hud.hidden = true;
+    region(inRome(zNow));
     menu.showModal();
     resume.focus({ preventScroll: true });
     menu.scrollTop = 0;
@@ -80,27 +114,34 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     if (menu.open) closeGuide();
     else view.focus({ preventScroll: true });
   }
-  const choices = routeOrder.map(stop => {
+  const choices = [...routeOrder, ...city.stops].map(stop => {
+    const rome = city.stops.includes(stop);
     const button = document.createElement('button');
     button.type = 'button';
     const number = document.createElement('kbd');
-    number.textContent = String(stops.indexOf(stop) + 1);
+    number.textContent = rome ? `Shift+${city.stops.indexOf(stop) + 1}` : String(stops.indexOf(stop) + 1);
     button.append(number, stop.name);
     button.title = stop.italian;
     button.addEventListener('click', () => go(stop.id));
-    byId('stops').append(button);
-    const pin = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    pin.setAttribute('cx', `${stop.eye[0]}`);
-    pin.setAttribute('cy', `${stop.eye[2]}`);
-    pin.setAttribute('r', '6.8');
-    document.querySelector('#pins')!.append(pin);
-    return button;
+    byId(rome ? 'rome-stops' : 'stops').append(button);
+    if (!rome) {
+      const pin = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      pin.setAttribute('cx', `${stop.eye[0]}`);
+      pin.setAttribute('cy', `${stop.eye[2]}`);
+      pin.setAttribute('r', '6.8');
+      document.querySelector('#pins')!.append(pin);
+    }
+    return { button, stop };
   });
 
   const look = byId('look');
   byId<HTMLAnchorElement>('credits').href = credits;
   byId<HTMLAnchorElement>('basilica-credits').href = basilicaCredits;
   byId<HTMLAnchorElement>('map-credits').href = mapCredits;
+  byId<HTMLAnchorElement>('rome-credits').href = romeCredits;
+  byId<HTMLAnchorElement>('pantheon-credits').href = pantheonCredits;
+  byId<HTMLAnchorElement>('forum-credits').href = forumCredits;
+  byId<HTMLAnchorElement>('map-data').href = planUrl;
   function capture() {
     if (!view.requestPointerLock) return;
     const failed = () => { look.textContent = 'Drag or use arrows to look'; };
@@ -137,7 +178,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
       return;
     }
     if (!event.repeat && /^Digit[1-9]$/.test(code)) {
-      go(stops[Number(code.at(-1)) - 1].id);
+      go((event.shiftKey ? city.stops : stops)[Number(code.at(-1)) - 1].id);
       return;
     }
     if (menu.open || event.target instanceof HTMLButtonElement) return;
@@ -178,16 +219,20 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
       return input;
     },
     update(x: number, y: number, z: number, yaw: number, detail: string) {
+      xNow = x; zNow = z; heading = yaw;
       const current = place(x, y, z);
+      const rome = inRome(z);
       if (area !== current) {
         area = current;
+        district.textContent = rome ? 'Rome' : 'Vatican City';
+        locator.hidden = !rome;
         note.textContent = area.note;
-        choices.forEach((button, i) => {
-          if (area === routeOrder[i]) button.setAttribute('aria-current', 'location');
+        choices.forEach(({ button, stop }) => {
+          if (area === stop) button.setAttribute('aria-current', 'location');
           else button.removeAttribute('aria-current');
         });
       }
-      const label = positionLabel(area, x, y, z);
+      const label = rome ? atlas.update(x, z, yaw, area) : positionLabel(area, x, y, z);
       if (title.textContent !== label) title.textContent = label;
       const forward = gestures.forward ?? axis('KeyW', 'KeyS');
       const text = detail || (zoomActive() ? '' : directions(area, x, y, z, yaw, forward < -.15));
@@ -195,7 +240,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
         hint.textContent = text;
         hint.toggleAttribute('data-detail', Boolean(detail));
       }
-      if (menu.open) {
+      if (menu.open && !showRome) {
         const position = `translate(${x} ${z}) rotate(${yaw * 180 / Math.PI})`;
         if (marker.getAttribute('transform') !== position) {
           marker.setAttribute('transform', position);

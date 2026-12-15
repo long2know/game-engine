@@ -8,8 +8,11 @@ import { difference, percentile } from './geometry.mjs';
 import { probeVideo } from './play.mjs';
 import { root, runId, viewport, writeJson } from './packet.mjs';
 import {
-  centre, chapel, elevation, exitStair, focus, level, northWalk, portico, routeOrder, spiral, stops, street, views, wing,
+  centre, chapel, city, destinations, elevation, exitStair, focus, level, northWalk, place, portico, routeOrder, spiral, stops,
+  street, views, wing,
 } from '../../web/src/games/vatican/route.ts';
+import { corso, muratte, pilgrimage, sacra } from '../../web/src/games/vatican/rome/route.ts';
+import { colosseum, offset, palatine, pantheon, venezia } from '../../web/src/games/vatican/rome/sites.ts';
 
 const still = page => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 const assets = (await readdir(new URL('../../web/src/games/vatican/', import.meta.url), { recursive: true }))
@@ -67,22 +70,24 @@ export async function smokeVatican(browser, address) {
         marks.push({ start, before, after });
       }
       return marks;
-    }, stops.map(stop => stop.id));
+    }, destinations.map(stop => stop.id));
     for (const { start, before, after } of progress) {
       const along = (after.x - before.x) * Math.sin(before.yaw) - (after.z - before.z) * Math.cos(before.yaw);
       assert.ok(after.area === start && after.grounded && along > 1.4,
         `Could not walk in ${start}: ${JSON.stringify(after)}`);
     }
     assert.deepEqual(errors, []);
-    console.log(`PASS ${new URL(address).pathname}: shared WASM, local artwork and movement at all ${stops.length} destinations.`);
+    console.log(`PASS ${new URL(address).pathname}: shared WASM, local artwork and movement at all ${destinations.length} destinations.`);
   } finally { await context.close(); }
 }
 
-export function itinerary() {
+function travel(start) {
   const inputs = [], marks = [];
-  let [x, , z] = stops[0].eye, yaw = stops[0].yaw, pitch = stops[0].pitch, tick = 0;
+  let [x, , z] = start.eye, yaw = start.yaw, pitch = start.pitch, tick = 0;
   function add(n, forward = 0, turn = 0, tilt = 0, sprint = false) {
     inputs.push([n, 0, forward, turn / n, tilt / n, sprint ? 32 : 0]);
+    yaw += turn;
+    pitch += tilt;
     tick += n;
   }
   function look(to, elevation) {
@@ -101,6 +106,12 @@ export function itinerary() {
     add(18);
     marks.push({ name, area, x, y, z, tick });
   }
+  const finish = () => ({ replay: { version: 1, zone: 'vatican', start: start.id, inputs }, marks });
+  return { add, look, walk, finish };
+}
+
+export function itinerary() {
+  const { add, look, walk, finish } = travel(stops[0]);
   add(73);
   walk('north optical center', 'square', focus, centre, .138, -elevation);
   look(1.94, .09); add(44);
@@ -155,11 +166,51 @@ export function itinerary() {
   const ticks = 1386, angle = 2 * Math.PI / ticks;
   look(Math.PI / 2 + angle / 2, -.245);
   add(ticks, 2 * spiral.radius * Math.sin(angle / 2) * 60 / 2.45, -2 * Math.PI);
-  yaw -= 2 * Math.PI;
   walk('spiral foot', 'library', spiral.x + 1.2, wing.exit, -.12, -elevation, false);
   walk('Viale exit', 'entrance', 474, wing.exit, .03, -elevation);
   walk('back at the entrance', 'entrance', ...street.at(-1), .13, -elevation);
-  return { replay: { version: 1, zone: 'vatican', start: 'square', inputs }, marks };
+  return finish();
+}
+
+export function romeItinerary() {
+  const { add, look, walk, finish } = travel(views.find(v => v.id === 'rome'));
+  const go = ([x, z], name = `street ${x.toFixed(1)},${z.toFixed(1)}`, y = null, pitch = .107, run = true) =>
+    walk(name, place(x, y, z).id, x, z, pitch, y, run);
+  const visit = (path) => { for (const pt of path) go(pt); };
+  const stop = (site, x, z, name, pitch, rise = 0, run = true) =>
+    go(offset(site, x, z), name, level.street + site.height + rise, pitch, run);
+  add(45);
+  go([0, 297], 'through the bollards', level.street);
+  visit(pilgrimage.slice(1, 8));
+  look(Math.PI / 2, .274); add(65);
+  visit(pilgrimage.slice(8, 23));
+  look(-.165, .268); add(56);
+  visit(pilgrimage.slice(23, 33));
+  stop(pantheon, 59, 0, 'pronaos', .315);
+  stop(pantheon, 0, 0, 'rotunda', .204);
+  look(0, 1.361); add(99);
+  stop(pantheon, 59, 0, 'return to the square', .163);
+  visit(pilgrimage.slice(33));
+  visit(muratte.slice(1));
+  look(1.22, .367); add(94);
+  visit(muratte.slice(0, -1).reverse());
+  visit(corso.slice(1, 6));
+  stop(venezia, 23, 0, 'Altar of the Fatherland', .354, 10.56);
+  look(Math.PI / 2 - venezia.turn, -.167); add(52);
+  stop(venezia, 89, 0, 'back to Venezia', -.21, 0, false);
+  visit(corso.slice(6, 11));
+  visit(sacra.slice(1, -1));
+  stop(colosseum, 0, -125, 'western arch', .293);
+  stop(colosseum, 0, -40, 'arena overlook', .044, 8.64);
+  look(2.851, -.116); add(99);
+  stop(colosseum, 0, -114, 'return to the Forum', -.153, 0, false);
+  visit(corso.slice(15, -1));
+  stop(palatine, 60, 74, 'Palatine summit', .14, 26.4);
+  stop(palatine, 83, 74, 'Colosseum terrace', .1, 26.4);
+  look(2.806, -.058); add(77);
+  stop(palatine, 81, -144, 'Farnese gardens', .028, 26.4);
+  stop(palatine, 85.13, -144, 'Forum overlook', -.16, 26.4, false);
+  return finish();
 }
 
 async function play(page, route) {
@@ -181,7 +232,7 @@ async function play(page, route) {
   assert.equal(result.reached.length, route.marks.length);
   for (const [index, { area, name, x, y, z }] of route.marks.entries()) {
     const p = result.reached[index];
-    assert.ok(p.area === area && p.grounded && Math.abs(p.y - y) < .001 && Math.hypot(p.x - x, p.z - z) < .12,
+    assert.ok(p.area === area && p.grounded && (y === null || Math.abs(p.y - y) < .001) && Math.hypot(p.x - x, p.z - z) < .12,
       `Missed ${name}: ${JSON.stringify(p)}`);
   }
   const intervals = result.stamps.slice(1).map((t, i) => t - result.stamps[i]);
@@ -191,7 +242,7 @@ async function play(page, route) {
 async function inspect(page, dir) {
   const captions = { navicella: /^Navicella /, chart: /Mantuae ducatus/, weaving: /^Resurrection /, pieta: /Piet/,
     nozze: /^Aldobrandini Wedding/, jerome: /Saint Jerome/, sacrament: /Tabernacle/, 'bronze-peter': /Saint Peter/,
-    creation: /Creation of Adam/, altar: /Last Judgment/ };
+    creation: /Creation of Adam/, altar: /Last Judgment/, trevi: /Oceanus/ };
   for (const { id } of views) {
     const position = await page.evaluate(id => {
       window.vatican.visit(id);
@@ -209,15 +260,29 @@ async function inspect(page, dir) {
       assert.ok(black < 256, `Invalid black cutout or reflection at ${id}: ${black} pixels`);
     }
   }
-  const spray = async ticks => {
-    await page.evaluate(ticks => window.vatican.playReplay({
-      version: 1, zone: 'vatican', start: 'fountain', inputs: [[ticks, 0, 0, 0, 0, 0]],
-    }), ticks);
-    return PNG.sync.read(await page.screenshot({ path: join(dir, `spray-${ticks}.png`) }));
+  const spray = async (start, ticks) => {
+    await page.evaluate(({ start, ticks }) => window.vatican.playReplay({
+      version: 1, zone: 'vatican', start, inputs: [[ticks, 0, 0, 0, 0, 0]],
+    }), { start, ticks });
+    const name = start === 'fountain' ? 'spray' : start;
+    return PNG.sync.read(await page.screenshot({ path: join(dir, `${name}-${ticks}.png`) }));
   };
-  const first = await spray(1), later = await spray(36);
-  const fountain = difference(first, later, { x: 350, y: 252, w: 403, h: 235 });
+  const motion = async (name, region) => difference(await spray(name, 1), await spray(name, 36), region);
+  const fountain = await motion('fountain', { x: 350, y: 252, w: 403, h: 235 });
   assert.ok(fountain > 2, `Static fountain: ${fountain}`);
+  const trevi = await motion('trevi', { x: 451, y: 496, w: 365, h: 116 });
+  const current = await motion('tevere', { x: 410, y: 295, w: 360, h: 66 });
+  assert.ok(trevi > 1 && current > 1, `Static water: Trevi ${trevi}, Tiber ${current}`);
+  const crossing = await page.evaluate(async () => {
+    const forward = [177, 0, 1, 0, 0, 32];
+    const travel = inputs => window.vatican.playReplay({ version: 1, zone: 'vatican', start: 'rome', inputs });
+    const out = await travel([forward]);
+    const back = await travel([forward, [1, 0, 0, Math.PI, 0, 0], forward]);
+    return { out, back };
+  });
+  assert.ok(crossing.out.area === 'via' && crossing.out.z > 280 && crossing.out.grounded &&
+    crossing.back.area === 'square' && Math.abs(crossing.back.z - 269) < .001 && crossing.back.grounded,
+    `Via della Conciliazione is not open both ways: ${JSON.stringify(crossing)}`);
   const obelisk = await page.evaluate(() => window.vatican.playReplay({
     version: 1, zone: 'vatican', start: 'obelisk', inputs: [[530, 0, 1, 0, 0, 32]],
   }));
@@ -262,7 +327,7 @@ async function inspect(page, dir) {
       `Caught on the side rail at ${start}: ${JSON.stringify(escape)}`);
     landings.push(escape);
   }
-  return { fountain, obelisk, wall, aisle, descent, landings };
+  return { fountain, trevi, current, crossing, obelisk, wall, aisle, descent, landings };
 }
 
 async function photographs(page, dir, resources) {
@@ -285,6 +350,12 @@ async function photographs(page, dir, resources) {
   await page.mouse.up();
   const turned = PNG.sync.read(await page.screenshot());
   assert.ok(difference(panorama, turned, { x: 520, y: 295, w: 240, h: 125 }) > 10, 'The panorama did not turn');
+  for (const name of ['El fosilmaníaco', 'Danbu14', 'Myrabella', 'Livioandronico2013', 'Wilfredo Rodríguez',
+    'Paolo Costa Baldi', 'Nhartmannphotos', 'Wilfredo Rodríguez', 'Dietmar Rabich']) {
+    await page.locator('#photo-next').click();
+    await frame.locator('img').waitFor();
+    assert.equal(await credit.textContent(), name);
+  }
   await page.keyboard.press('Escape');
   await page.locator('#menu[open]').waitFor();
   assert.deepEqual(filesIn(resources), assets.map(file => basename(file)).sort());
@@ -339,6 +410,22 @@ async function guide(browser, url, dir) {
     await menu.waitFor();
     await menu.locator('#level').filter({ hasText: 'Library Galleries' }).waitFor();
     assert.equal(await menu.locator('#stops [aria-current] kbd').textContent(), '8');
+    await page.locator('#rome-tab').click();
+    await page.getByRole('button', { name: /Colosseum/ }).click();
+    await page.locator('#locator').waitFor();
+    await page.locator('#location').filter({ hasText: 'Colosseum' }).waitFor();
+    await page.keyboard.press('Escape');
+    await menu.locator('#rome-stops [aria-current]').filter({ hasText: 'Colosseum' }).waitFor();
+    await page.screenshot({ path: join(dir, 'rome-guide.png') });
+    await page.locator('#zoom-map').click();
+    await page.screenshot({ path: join(dir, 'rome-nearby.png') });
+    await page.keyboard.press('Escape');
+    for (const [i, { name }] of city.stops.entries()) {
+      await page.keyboard.press(`Shift+Digit${i + 1}`);
+      await page.locator('#location').filter({ hasText: name }).waitFor();
+    }
+    await page.keyboard.press('Escape');
+    await menu.waitFor();
     await page.keyboard.press('Escape');
     await menu.waitFor({ state: 'hidden' });
     await page.keyboard.press('KeyR');
@@ -347,7 +434,7 @@ async function guide(browser, url, dir) {
   } finally { await context.close(); }
 }
 
-async function review(url, record) {
+async function review(url, record, rome) {
   const dir = join(root, 'vatican', runId());
   await mkdir(dir, { recursive: true });
   console.log(`Vatican evidence: ${dir}`);
@@ -355,7 +442,7 @@ async function review(url, record) {
   try {
     const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
     const { page, files, bootMs, renderer, errors } = await open(context, url, true, false);
-    const route = itinerary();
+    const route = rome ? romeItinerary() : itinerary();
     const samples = await inspect(page, dir);
     const walk = await play(page, route);
     assert.deepEqual(errors, []);
@@ -383,6 +470,7 @@ Frames: median ${walk.median.toFixed(1)} ms, p95 ${walk.p95.toFixed(1)} ms, wors
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [url, ...flags] = process.argv.slice(2);
-  assert.ok(url && flags.every(f => f === '--record'), 'Usage: npm run review:vatican -- <loopback-vatican-URL> [--record]');
-  await review(url, flags.includes('--record'));
+  assert.ok(url && flags.every(f => ['--record', '--rome'].includes(f)),
+    'Usage: npm run review:vatican -- <loopback-vatican-URL> [--rome] [--record]');
+  await review(url, flags.includes('--record'), flags.includes('--rome'));
 }

@@ -5,7 +5,7 @@ Two first-person walks share a .NET WebAssembly simulation, a Three.js renderer 
 | Title | Path relative to `BASE_URL` | Experience |
 |---|---|---|
 | Lock Nine: Last Shift | `lock-nine/` or the root | Restore a pumping station, wade in the civic baths and cross the canal to Starfall Vale. |
-| Vatican City: A Walk in Rome | `vatican/` | Walk from St. Peter's Square and the basilica around the Vatican walls to two floors of the museums and the Sistine Chapel. |
+| Vatican City: A Walk in Rome | `vatican/` | Explore St. Peter’s, the museums and the Sistine Chapel, or cross the Tiber and walk through central Rome to the Colosseum and Palatine Hill. |
 
 ## Play locally
 
@@ -26,7 +26,7 @@ Cross the glass-roofed court and turn right at the **Four Gates**. Beyond the sc
 
 Use **WASD** and the mouse or arrow keys. Hold **Shift** to run or **Z** to magnify and identify artwork. **H** hides the interface and **R** returns to the square. On touchscreens, drag on the left to move, farther forward to run and on the right to look. Tap the lens to magnify. Touch-first devices start on Low; use `?preset=High` for more detail or `?preset=Low` for lighter rendering on desktop.
 
-**Esc** or **Guide** opens a north-up map, destinations in walking order, sound and motion controls, and art credits. Jump to any stop by key or URL, for example `vatican/#entrance`:
+**Esc** or **Guide** opens the two north-up maps, destinations, sound and motion controls, and art credits. Jump to any Vatican stop by key or URL, for example `vatican/#entrance`:
 
 | Key | Start | Key | Start | Key | Start |
 |---|---|---|---|---|---|
@@ -34,9 +34,25 @@ Use **WASD** and the mouse or arrow keys. Hold **Shift** to run or **Z** to magn
 | 2 | `#basilica` | 5 | `#entrance` | 8 | `#library` |
 | 3 | `#museums` (Maps) | 6 | `#candelabra` | 9 | `#borgo` (walls) |
 
-Press **P** or choose **Guide → Real views** to compare the walk with six photographs and a 360° night panorama of the square. Drag or use the arrow keys to pan, scroll or use **+** / **−** to zoom and use **Page Up** / **Page Down** to change photographs. **P** or **Esc** closes the viewer without moving you. The photographs load only on request.
+Press **P** or choose **Guide → Real views** to compare the walk with fifteen photographs and a 360° night panorama of the square. Drag or use the arrow keys to pan, scroll or use **+** / **−** to zoom and use **Page Up** / **Page Down** to change photographs. **P** or **Esc** closes the viewer without moving you. The photographs load only on request.
 
 This is a walkable interpretation of the [museum plan’s short itinerary](https://m.museivaticani.va/content/dam/museivaticani/pdf/visita_musei/servizi_visitatori/mappa_musei_vaticani.pdf), not a survey or live visitor directions. It skips the Raphael Rooms, condenses the approaches and transfers, uses the historic chapel doorway and allows retracing. Historic originals and photographed details inform the architecture, mosaics and paintings, including classical painted nudity. Some sculptural reliefs and wall details repeat. See `ASSETS.md` for sources and adaptations.
+
+### Walk into Rome
+
+From St. Peter’s Square, **turn away from the basilica** and walk through the gap in the bollards. Follow Via della Conciliazione toward Castel Sant’Angelo. Two bridges cross the Tiber. Take the one lined with angels for Via di Panico and Via dei Coronari. Leave Piazza Navona on the east side, cross to the Pantheon and head through Via dei Pastini to the Trevi Fountain. Turn south along Via del Corso for the steps of the Vittoriano, the Imperial Fora and the ruins along the Via Sacra.
+
+At the Colosseum, **walk through the western opening** and climb to the view over the underground chambers. Outside, pass the Arch of Constantine and turn west off Via di San Gregorio for Palatine Hill. The garden stairs lead up to the stadium and the overlooks. There’s no loading screen at the old barrier and no need to jump between landmarks.
+
+**Guide → Rome** shows the whole route or the streets around you. The gold and teal lines are suggestions; you can leave them to explore side streets and return by the other bridge. **Guide → Sound** enables bells, passing traffic, birds, cafés, fountains and the river. On desktop, hold **Shift** with a number to visit one of the Rome stops, or open a link like `vatican/#colosseum`.
+
+| Shift + | Start | Shift + | Start | Shift + | Start |
+|---|---|---|---|---|---|
+| 1 | `#via` | 4 | `#pantheon` | 7 | `#forum` |
+| 2 | `#castel` | 5 | `#trevi` | 8 | `#colosseum` |
+| 3 | `#navona` | 6 | `#venezia` | 9 | `#palatine` |
+
+The walk covers a bounded part of central Rome, not all of Italy. Street alignments and building outlines use [OpenStreetMap contributors’ data](https://www.openstreetmap.org/copyright) (ODbL). Terrain is smoothed and landmarks have level approaches. Most buildings are exterior scenery; selected interiors and terraces are accessible. The map and artwork are packaged locally.
 
 ### Lock Nine: Last Shift
 
@@ -136,5 +152,7 @@ docker run --rm -p 127.0.0.1:8081:8080 -e BASE_URL=/game-engine \
 ```
 
 A reverse proxy must preserve the configured prefix. `-p` can choose any available host port; the container listens on 8080. A build of this revision also serves **`/game-engine/vatican/`** with the prefix above. A previously published image does not pick up new titles from the repository.
+
+**Which image is running?** Open **Pause** in Lock Nine or **Guide** in Vatican City / Rome. **Build** shows the first 12 characters of the Git revision embedded in the page. Hover for the full revision. To check the host independently of the game or GPU, open `BASE_URL/version.json` (for example `/game-engine/version.json`). The `revision` matches the image’s `org.opencontainers.image.revision` label and the `:sha-<full-commit>` tag. A different page and host revision means you’re viewing an older page or different backend. Development and unversioned local builds show `local`; pass `--build-arg BUILD_REVISION="$(git rev-parse HEAD)"` to `docker build` to stamp a clean checkout.
 
 GitHub Actions runs the build and headless WASM smoke tests for both titles and the legacy alias, with and without a prefix, for pull requests and pushes to `main`. Dispatch **Container** from `main` (`gh workflow run container.yml --ref main`) to publish the tested Linux AMD64 image as `:latest` and `:sha-<full-commit>`. Only that job can write packages. It checks both tags against the same registry digest and reports the digest in its run summary. Pull `ghcr.io/long2know/game-engine@sha256:<digest>` to pin deployments. Publishing the image is not W1 art or performance approval.

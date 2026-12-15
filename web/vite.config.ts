@@ -10,6 +10,28 @@ const mounts = Object.entries(catalog.titles).map(([slug, directory]) => ({
 const framework = '/_framework/';
 const health = /^\/healthz\/?(?:\?|$)/;
 
+function imageVersion(revision = 'local'): Plugin {
+  if (revision !== 'local' && !/^[a-f0-9]{40}$/.test(revision))
+    throw new Error('BUILD_REVISION must be a full Git SHA or local');
+  const source = `${JSON.stringify({ revision })}\n`;
+  return {
+    name: 'image-version',
+    transformIndexHtml(html) {
+      return html.replaceAll('%BUILD_REVISION%', revision).replaceAll('%BUILD_ID%', revision.slice(0, 12));
+    },
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'version.json', source });
+    },
+    configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        if ((request.method !== 'GET' && request.method !== 'HEAD') || request.url?.split('?', 1)[0] !== '/version.json')
+          return next();
+        response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(source);
+      });
+    },
+  };
+}
+
 function titleMounts(): Plugin {
   return {
     name: 'title-mounts',
@@ -44,10 +66,10 @@ function titleMounts(): Plugin {
 
 const hostProxy = 'http://127.0.0.1:5080';
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   base: './',
   appType: 'mpa',
-  plugins: [titleMounts()],
+  plugins: [titleMounts(), imageVersion(command === 'build' ? process.env.BUILD_REVISION : undefined)],
   experimental: {
     // Each named entry mounts the shared Vite chunks below its own URL.
     renderBuiltUrl(filename, { hostType, type }) {
@@ -69,4 +91,4 @@ export default defineConfig({
     chunkSizeWarningLimit: 700,
     rollupOptions: { input: mounts.map(({ input }) => input) },
   },
-});
+}));

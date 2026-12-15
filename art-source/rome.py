@@ -1,0 +1,236 @@
+"""Rebuild the offline Rome map. See ASSETS.md for the source files and licenses."""
+import gzip
+import json
+import math
+import random
+import sys
+from pathlib import Path
+
+import numpy as np
+import osmium as osm
+from PIL import Image, ImageDraw, ImageFilter
+from scipy.ndimage import gaussian_filter, percentile_filter
+from shapely import LineString, Point, Polygon, STRtree, box, get_parts, orient_polygons, union_all
+from shapely.affinity import rotate, translate
+
+out = Path(__file__).resolve().parents[1] / 'web/src/games/vatican/rome'
+min_x, min_z, step = -2076, 288, 12
+columns, rows = 234, 281
+max_x, max_z = min_x + step * (columns - 1), min_z + step * (rows - 1)
+
+
+def xy(lat, lon):
+    return ((lat - 41.90223) * 111080, (lon - 12.45727) * 83000 + 179)
+
+
+def records(source):
+    keys = ['building', 'highway', 'landuse', 'leisure', 'natural', 'amenity']
+    kinds = osm.osm.AREA | osm.osm.WAY | osm.osm.NODE
+    areas = osm.FileProcessor(source).with_areas(osm.filter.KeyFilter(*keys)).with_filter(
+        osm.filter.EntityFilter(kinds)).with_filter(osm.filter.KeyFilter(*keys))
+    for item in areas:
+        if item.is_node() and item.tags.get('natural') != 'tree':
+            continue
+        if item.is_area() and item.from_way():
+            continue
+        rings = item.outer_rings() if item.is_area() else [[item] if item.is_node() else item.nodes]
+        for ring in rings:
+            if not len(ring) or not ring[0].location.valid():
+                continue
+            p = ring[0]
+            if 41.881 < p.lat < 41.913 and 12.455 < p.lon < 12.504:
+                yield dict(item.tags), [xy(q.lat, q.lon) for q in ring if q.location.valid()]
+
+
+def rect(x, z, a, b, w, d, turn):
+    return translate(rotate(box(a, b, a + w, b + d), -turn, (0, 0), use_radians=True), x, z)
+
+
+def compact(points):
+    return [[round(x, 1), round(z, 1)] for x, z in points]
+
+
+def flat(points):
+    return [v for p in compact(points) for v in p]
+
+
+# The two masonry quays follow the OSM embankments. Endpoints at each
+# crossing are shared with the bridge decks, not rounded independently.
+def portal(x, z):
+    return [113 + x * math.cos(.063) + z * math.sin(.063), 932 - x * math.sin(.063) + z * math.cos(.063)]
+
+
+banks = [
+    [[590, 1645], [280, 1526], [204, 1480], [101, 1335], [52, 1178], [34, 1040],
+     portal(-91, 16), portal(-91, -16), [10, 852], [-21, 799], [-48, 761], [-82, 726],
+     [-119, 692], [-176, 657], [-240, 640], [-295, 636], [-346, 646], [-389, 660],
+     [-498, 720], [-657, 813], [-720, 863], [-783, 926], [-1117, 1242], [-1213, 1343],
+     [-1256, 1412], [-1285, 1496], [-1301, 1594], [-1315, 1715], [-1343, 1843], [-1462, 1939],
+     [-1539, 1973], [-1652, 1968], [-1756, 1915], [-1917, 1779], [-2060, 1650]],
+    [[590, 1783], [273, 1632], [179, 1594], [130, 1562], [69, 1497], [4, 1384],
+     [-46, 1259], [-74, 1156], [-92, 1061], portal(-226, 16), portal(-226, -16),
+     [-119, 883], [-138, 837], [-160, 805], [-205, 765], [-263, 748], [-328, 755],
+     [-452, 815], [-593, 891], [-656, 948], [-874, 1150], [-1056, 1332], [-1132, 1412],
+     [-1163, 1469], [-1177, 1523], [-1177, 1604], [-1161, 1822], [-1177, 1879], [-1216, 1944],
+     [-1327, 2033], [-1441, 2080], [-1610, 2082], [-1729, 2045], [-1887, 1942], [-2060, 1785]],
+]
+river = Polygon(banks[0] + banks[1][::-1])
+border = [[34, 288], [34, 300], [92, 307], [96, 349], [221, 351], [217, 609],
+          [205, 720], [320, 913], [236, 1111], [126, 1174], [34, 1282], [112, 1503],
+          [139, 1764], [115, 2250], [42, 2555], [-394, 2698], [-496, 2826], [-666, 2964],
+          [-875, 3124], [-1100, 3397], [-1462, 3425], [-1689, 3303], [-1819, 2935],
+          [-1792, 2584], [-1589, 2277], [-1377, 2067], [-1090, 1697], [-1122, 1394],
+          [-921, 1071], [-619, 805], [-304, 657], [-239, 451], [-118, 362], [-87, 309],
+          [-34, 300], [-34, 288]]
+district = Polygon(border)
+
+# Clear the footprints replaced by measured, hand-built monuments and the
+# approaches retained from the original St. Peter's Square reconstruction.
+reserved = [
+    box(-84, 205, 84, 367), rect(113, 932, -89, -106, 194, 214, .063),
+    rect(-364, 1492, -124, -26, 249, 52, .062), rect(-364, 1492, -35, -70, 70, 47, .062),
+    rect(-407, 1802, -35, -29, 89, 58, .075), rect(-407, 1802, 47, -20, 54, 40, .075),
+    rect(-130, 2336, -25, -10, 50, 39, -1.22), rect(-835, 2315, -71, -80, 167, 165, .267),
+    Polygon([(-929, 2320), (-820, 2459), (-1188, 2962), (-1413, 2978), (-1413, 2448), (-1085, 2294)]),
+    box(-1688, 2490, -1398, 2866), box(-1500, 2850, -1240, 3013),
+    rect(-1331, 3092, -91, -112, 182, 224, -.243),
+]
+
+
+def relief(path):
+    with gzip.open(path) as stream:
+        tile = np.frombuffer(stream.read(), dtype='>i2').reshape((3601, 3601))
+    x = min_x + step * np.arange(columns)
+    z = min_z + step * np.arange(rows)[:, None]
+    heights = tile[np.rint((42 - 41.90223 - x / 111080) * 3600).astype(int),
+                   np.rint((.45727 + (z - 179) / 83000) * 3600).astype(int)].astype(float)
+    # A surface model includes roofs and trees. Suppress individual roof
+    # spikes, retaining the wider slopes of the Quirinal and Oppian hills.
+    heights = np.clip((gaussian_filter(percentile_filter(heights, 14, size=11), 5) - 16) * .69, -1, 32)
+    for a, b, c, d, h, feather in [(-900, 270, 500, 1122, 0, 180),
+                                   (-518, 1340, -204, 1902, 2, 140),
+                                   (-198, 2280, -77, 2402, 5, 116),
+                                   (-1700, 2270, -885, 2947, 4, 159),
+                                   (-1491, 2830, -1206, 3240, 4, 130),
+                                   (-944, 2180, -690, 2436, 4, 134)]:
+        dx = np.maximum(0, np.maximum(a - x, x - c))
+        dz = np.maximum(0, np.maximum(b - z, z - d))
+        f = np.minimum(1, np.hypot(dx, dz) / feather)
+        heights = h + (heights - h) * f * f * (3 - 2 * f)
+    riverbed = Image.new('L', (columns, rows))
+    ImageDraw.Draw(riverbed).polygon([((u - min_x) / step, (v - min_z) / step)
+                                     for u, v in river.buffer(38).exterior.coords], 255)
+    quays = np.array(riverbed.filter(ImageFilter.GaussianBlur(3))) / 255
+    heights *= np.minimum(1, (1 - quays) * 1.5) * np.clip((z - 1130) / 174, 0, 1)
+    return dict(minX=min_x, minZ=min_z, spacing=step, columns=columns,
+                heights=np.round(heights, 2).ravel().tolist())
+
+
+def generate(items, height_source):
+    rng = random.Random(753)
+    w, h = 4096, 3392
+    sx, sz = w / (max_z - min_z), h / (max_x - min_x)
+
+    def path(points):
+        return [(round((z - min_z) * sx), round((x - min_x) * sz)) for x, z in points]
+
+    grass = Image.new('L', (w, h))
+    roads = Image.new('L', (w, h))
+    shade = Image.new('L', (w, h), 246)
+    garden, asphalt, ao = (ImageDraw.Draw(im) for im in [grass, roads, shade])
+    buffered = district.buffer(320)
+    widths = {'primary': 11, 'primary_link': 7, 'secondary': 9, 'tertiary': 7,
+              'unclassified': 6, 'residential': 4.7, 'living_street': 3, 'service': 3.5, 'pedestrian': 4.6}
+    blocks, named, lanes, trees, roadlines = [], [], [], [], []
+    for t, ps in items:
+        if len(ps) == 1:
+            if t.get('natural') == 'tree' and buffered.contains(Point(ps[0])):
+                trees.append(ps[0])
+            continue
+        if len(ps) < 2 or not buffered.intersects(LineString(ps)):
+            continue
+        if len(ps) >= 4 and ps[0] == ps[-1]:
+            if t.get('leisure') in ('park', 'garden') or t.get('landuse') in ('grass', 'forest', 'meadow'):
+                garden.polygon(path(ps), 228)
+            if t.get('building') and t['building'] not in ['roof', 'ruins', 'bridge', 'no', 'construction']:
+                p = Polygon(ps).buffer(0)
+                if 22 < p.area < 82000:
+                    try:
+                        height = float(t.get('height', '0').split(' ')[0]) or float(t.get('building:levels', 0)) * 3.71
+                    except ValueError:
+                        height = 0
+                    if not height:
+                        height = (26 if t['building'] == 'church' else 18) + rng.uniform(-3.2, 3.8)
+                    blocks.append((p, height))
+        kind, name = t.get('highway'), t.get('name')
+        if not name or kind not in widths or t.get('tunnel') == 'yes' or t.get('area') == 'yes' or t.get('access') == 'private':
+            continue
+        line = LineString(ps).simplify(.45)
+        if line.length < 2:
+            continue
+        width = widths[kind]
+        roadlines.append((line, width, kind, name))
+        if district.intersects(line):
+            if line.length > 6:
+                named.append([name, *flat(line.coords)])
+            lanes.append(line.buffer(min(width * .39, 3.25), quad_segs=2))
+
+    # Keep the actual street network open even where mapped overhangs and
+    # covered walkways would otherwise seal a passage at ground level.
+    clearance = union_all([*reserved, river, *lanes])
+    outlines = union_all([p for p, height in blocks]).buffer(.49, join_style='mitre').buffer(-.49, join_style='mitre')
+    polygons = [Polygon(p.exterior) for p in get_parts(outlines) if p.geom_type == 'Polygon']
+    buildings = union_all(polygons).difference(clearance).intersection(box(min_x, min_z, max_x, max_z))
+    index = STRtree([p for p, h in blocks])
+    packed = []
+    for p in get_parts(buildings):
+        if p.geom_type != 'Polygon' or p.area < 31:
+            continue
+        p = orient_polygons(p.simplify(.63 if p.intersects(district) else 2.9))
+        sample = p.representative_point()
+        height = max(4, min(38, blocks[index.nearest(sample)][1]))
+        ring = list(p.exterior.coords)[:-1]
+        packed.append([round(height, 1), *flat(ring)])
+        ao.polygon(path(ring), 83)
+    packed.sort(key=lambda entry: (entry[1], entry[2]))
+    garden.polygon(path([(-1281, 2351), (-1081, 2267), (-921, 2346), (-954, 2522), (-1260, 2944),
+                         (-1633, 2772), (-1691, 2532)]), 214)
+    garden.polygon(path([(-1564, 3064), (-1472, 3205), (-1536, 3325), (-1752, 3104)]), 248)
+    garden.polygon(path([(-742, 2513), (-681, 2455), (-810, 2395), (-1100, 2762), (-1011, 2769)]), 171)
+    for line, width, kind, name in roadlines:
+        pts = path(line.coords)
+        if name == 'Via dei Fori Imperiali':
+            asphalt.line(pts, 197, width=round(14 * sx), joint='curve')
+            garden.line(pts, 0, width=round(26 * sx), joint='curve')
+        elif kind not in ('pedestrian', 'service', 'living_street') and name not in ('Piazza Navona', 'Piazza della Rotonda'):
+            asphalt.line(pts, 211 if width >= 6 else 97, width=round(width * sx), joint='curve')
+        garden.line(pts, 0, width=round((width + 3) * sx), joint='curve')
+    for bank in banks:
+        garden.line(path(bank), 0, width=round(31 * sx))
+    garden.line(path([(-1300, 2970), (-1385, 2951), (-1459, 2934), (-1461, 2850)]), 0, width=round(24 * sx))
+    garden.polygon(path(rect(-1331, 3092, -101, -169, 189, 280, -.243).exterior.coords), 0)
+    garden.polygon(path([(-1355, 2980), (-1371, 2817), (-1448, 2871), (-1423, 3030)]), 0)
+    ao.polygon(path(river.exterior.coords), 0)
+    occlusion = shade.filter(ImageFilter.GaussianBlur(2.6))
+    ImageDraw.Draw(occlusion).polygon(path(river.buffer(-.8).exterior.coords), 0)
+    mask = Image.merge('RGB', [occlusion, grass, roads])
+    mask.save(out / 'ground.webp', lossless=True, method=6)
+    terrain = relief(height_source)
+    grove = []
+    for x, z in trees:
+        p = Point(x, z)
+        if not district.contains(p) or clearance.contains(p) or buildings.contains(p):
+            continue
+        if any((x - a) ** 2 + (z - b) ** 2 < 34 for a, b in grove):
+            continue
+        grove.append([x, z])
+    town = dict(credit='© OpenStreetMap contributors, ODbL 1.0 https://www.openstreetmap.org/copyright',
+                terrain=terrain, blocks=packed, roads=sorted(named), trees=compact(grove),
+                banks=[compact(b) for b in banks],
+                border=[compact(p.coords) for p in get_parts(LineString(border).difference(river))])
+    (out / 'streets.json').write_text(json.dumps(town, separators=(',', ':'), ensure_ascii=False) + '\n')
+    print(len(packed), 'blocks,', sum((len(p)-1)//2 for p in packed), 'edges,', len(named), 'streets,', len(grove), 'trees')
+
+
+if __name__ == '__main__':
+    generate(records(sys.argv[1]), sys.argv[2])

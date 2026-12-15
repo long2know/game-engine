@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import type { Vec3 } from '../../scene';
 import { inset } from './basilica-masonry';
+import { transfers } from './borgo-walls';
 import { arms, plaque, point, sides, stem, up, type Yard } from './piazza-stone';
 import { centre, focus, northWalk, squareScale, street } from './route';
 
-function shutters() {
+export function shutters() {
   return plaque('Borgo / shutters and fanlights', 1024, 768, c => {
     for (let i = 0; i < 8; i++) {
       c.save();
@@ -129,13 +130,16 @@ function palazzi({ b, m, s }: Yard) {
 
 function conciliazione({ b, m, s }: Yard, street: THREE.Texture) {
   const fronts = new THREE.MeshStandardMaterial({ name: 'Borgo / Via della Conciliazione', map: street, roughness: .77 });
-  const skyline = new THREE.MeshBasicMaterial({ map: street, alphaTest: .48, name: 'Rome / beyond the Tiber' });
+  const shops = transfers(s.high);
+  const tablet = plaque('Roma / toponomastica', 768, 288, g => {
+    g.fillStyle = '#cbb593'; g.fillRect(0, 0, 768, 288);
+    g.fillStyle = '#e3d4ba'; g.fillRect(13, 13, 742, 262);
+    g.strokeStyle = '#947e61'; g.lineWidth = 5; g.strokeRect(31, 31, 706, 226);
+    g.font = '48px Georgia,serif'; g.textAlign = 'center'; g.fillStyle = '#624733';
+    g.fillText('VIA DELLA', 384, 98);
+    g.font = 'bold 68px Georgia,serif'; g.fillText('CONCILIAZIONE', 384, 190, 643);
+  });
   const pale = s.finish('stone', '#e4d8c0'), roof = s.finish('roof', '#aa7655');
-  const glass = s.finish('glass', '#7896aa');
-  b.add(skyline, inset(new THREE.PlaneGeometry(126, 34), 518, 546, 1012, 400, [1536, 960])
-    .rotateY(Math.PI), [-30, 15.7, 443]);
-  const surface = s.finish('stone', '#77736f');
-  b.box(surface, [0, .036, 365], [31.5, .059, 162]);
   for (const side of sides) {
     const front = point([side * 21.3, 0, 294], Math.PI);
     for (let i = 0; i < 3; i++) {
@@ -149,22 +153,26 @@ function conciliazione({ b, m, s }: Yard, street: THREE.Texture) {
       b.box(pale, front(-side * i * 16, 10.13, .014), [.652, 20.27, .79]);
     }
     b.box(m.sand, front(-side * 24, 10.23, -8.1), [48, 20.46, 16]);
+    s.solid(`Piazza Pio XII ${side}`, front(-side * 24, 10.23, -8.1), [48, 20.46, 16.3]);
     b.box(pale, front(-side * 24, .48, 0), [48, .96, .67]);
     b.box(m.white, front(-side * 24, 18.224, .082), [48.5, .464, .96]);
+    b.box(m.pale, front(-side * 2.87, 4.66, .523), [3.615, 1.451, .185]);
+    b.plane(tablet, front(-side * 2.87, 4.66, .625), [3.51, 1.351], Math.PI);
     b.box(pale, front(-side * 24, 20.492, .082), [48.5, .281, .955]);
     b.box(m.limestone, front(-side * 24, 21.61, -9.76), [43.12, 4.64, 12.52]);
     b.box(roof, front(-side * 24, 24.29, -9.76), [43.33, .86, 13.29]);
     for (let j = 0; j < 10; j++) b.box(m.shade, front(-side * (4.63 + 4.26 * j), 22.37, -3.477), [1.72, 2.02, .071]);
     let near = 294.22;
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 2; i++) {
       const style = (i + (side < 0 ? 0 : 1)) % 3;
       const span = [15.71, 10.03, 20.11][style], height = [20.3, 22.1, 17.75][style];
       const n = style === 1 ? 3 : 2, width = n * span;
-      const yaw = -side * Math.PI / 2, offset = i === 0 ? 0 : style === 2 ? 2.45 : style === 0 ? 1 : 0;
-      const p = point([side * (21.27 + offset), 0, near + width / 2], yaw);
+      const yaw = -side * Math.PI / 2;
+      const p = point([side * 21.27, 0, near + width / 2], yaw);
       const box = (mat: THREE.Material, u: number, y: number, d: number, w: number, h: number, depth: number) =>
         b.box(mat, p(u, y, d), [w, h, depth], 0, yaw);
       box(m.limestone, 0, height / 2, -4.045, width, height, 8);
+      s.solid(`Conciliazione ${side}/${i}`, p(0, height / 2, -4.045), [width + .04, height, 8.24], yaw);
       box(m.white, 0, height, .022, width + .49, .528, 1.29);
       box(roof, 0, height + .091, -3.999, width + .32, .472, 8.24);
       for (let j = 0; j < n; j++) {
@@ -173,35 +181,29 @@ function conciliazione({ b, m, s }: Yard, street: THREE.Texture) {
           style * 512 + 6, 6, 500, 522, [1536, 960]);
         b.add(fronts, face.rotateY(yaw), p(u, height / 2 + 2.12, .014));
         box(pale, u - span / 2, height / 2, .061, .35, height, .315);
-        const shops = style === 1 ? 2 : 4;
-        for (let k = 0; k < shops; k++) {
-          const w = span / shops, x = u + w * (k - (shops - 1) / 2);
+        const bays = style === 1 ? 2 : 4;
+        for (let k = 0; k < bays; k++) {
+          const w = span / bays, x = u + w * (k - (bays - 1) / 2);
           box(m.dusk, x, 2.04, .067, w - .922, 3.83, .174);
           box(m.shade, x, 1.614, .176, w - 1.19, 2.951, .115);
-          box(m.iron, x, 1.5, .241, .089, 2.983, .128);
+          const slot = (i + j * 2 + k + (side < 0 ? 3 : 0)) % 8;
+          const panel = new THREE.PlaneGeometry(w - 1.136, 3.71).rotateY(yaw);
+          b.add(shops, inset(panel, slot % 4 * 512, Math.floor(slot / 4) * 512, 512, 512, [2048, 2048]), p(x, 1.918, .242));
+          box(m.iron, x, 1.502, .266, .057, 2.914, .082);
           if ((i + j + k) % 3 !== 0) {
-            b.add((k + i) % 2 ? pale : m.sand, new THREE.BoxGeometry(w - .49, .16, 1.83)
+            b.add((k + i) % 2 ? m.red : m.iron, new THREE.BoxGeometry(w - .49, .16, 1.83)
               .rotateX(.27).rotateY(yaw), p(x, 3.18, .925));
-            box(pale, x, 2.842, 1.779, w - .485, .283, .102);
+            box((k + i) % 2 ? m.red : m.iron, x, 2.842, 1.779, w - .485, .283, .102);
+            for (let l = 0; l < 7; l++) {
+              const du = (w - .49) * (l - 3) / 7;
+              b.add(pale, new THREE.BoxGeometry(.134, .016, 1.838)
+                .rotateX(.27).rotateY(yaw), p(x + du, 3.266, .945));
+            }
           }
         }
       }
       box(pale, 0, 4.223, .162, width, .254, .641);
-      near += width + (i === 1 || i === 3 ? 2.42 : 0);
-    }
-    b.box(m.limestone, [side * 19.16, .091, 369], [7.11, .207, 154]);
-    b.box(m.pale, [side * 15.62, .093, 369], [.3, .224, 154]);
-    b.box(m.pale, [side * 14.95, .076, 369], [.128, .023, 154]);
-    for (let j = 0; j < 9; j++) {
-      const foot: Vec3 = [side * 16.25, .173, 294 + j * 17.61];
-      b.turned(pale, foot, up, [[.676, 0], [.676, .78], [.559, .94], [.382, 9.29], [.491, 9.45]], 4);
-      b.turned(m.iron, foot, up, [[.48, 9.45], [.48, 9.63], [.109, 9.75], [.104, 10.17]], 6);
-      b.turned(glass, foot, up, [[.232, 10.16], [.472, 10.936]], 6);
-      b.turned(m.iron, foot, up, [[.53, 10.929], [.53, 11.015], [.157, 11.288], [0, 11.379]], 6);
-      for (let k = 0; k < 6; k++) {
-        const q = point(foot, k * Math.PI / 3);
-        stem(b, m.iron, q(0, 10.112, .23), q(0, 10.956, .483), .039);
-      }
+      near += width;
     }
   }
 }
@@ -272,9 +274,6 @@ function planting({ b, s }: Yard) {
     }
   };
   for (const side of sides) {
-    pine(side * 12.13, 412, 13.4 + rand() * 3);
-    pine(side * 13.21, 426, 15.8 + rand() * 4);
-    for (let j = 0; j < 6; j++) pine(side * 18.96, 316.2 + j * 20.29, 4.9 + rand() * 1.6);
     pine(side * 52.49, -12, 12.4);
     for (let j = 0; j < 14; j++) {
       const a = -.767 + j * .146, r = 101.86 + rand() * 2.376;

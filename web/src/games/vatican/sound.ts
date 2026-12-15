@@ -1,5 +1,6 @@
 import { createFootfalls } from '../../body-motion';
-import { centre, fontana, place, wing } from './route';
+import { createRomeSound } from './rome/sound';
+import { centre, fontana, inRome, place, wing } from './route';
 
 function mix(ctx: AudioContext) {
   const noise = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate);
@@ -34,6 +35,7 @@ function mix(ctx: AudioContext) {
   const water = [voice(985), voice(1310)];
   source.start();
   const feet = createFootfalls();
+  const rome = createRomeSound(ctx);
   function strike(v: typeof heel, strength: number, decay: number) {
     const t = ctx.currentTime;
     v.level.cancelScheduledValues(t);
@@ -48,6 +50,7 @@ function mix(ctx: AudioContext) {
       lastTick = -1;
       lastSpatial = -4;
       feet.reset();
+      rome.reset();
       for (const { level } of [heel, stone, ...water]) {
         level.cancelScheduledValues(ctx.currentTime);
         level.setValueAtTime(0, ctx.currentTime);
@@ -57,7 +60,7 @@ function mix(ctx: AudioContext) {
       if (tick === lastTick) return;
       lastTick = tick;
       const { id } = place(x, y, z);
-      const outside = id === 'square' || id === 'borgo' || x >= wing.gate;
+      const outside = id === 'square' || id === 'borgo' || x >= wing.gate || inRome(z);
       const step = feet.track(tick / 60, x, z, yaw, grounded, crouched, running);
       if (step) {
         const weight = (crouched ? .4 : running ? 1.24 : 1) * (.9 + .18 * Math.random());
@@ -68,6 +71,7 @@ function mix(ctx: AudioContext) {
       }
       if (tick - lastSpatial < 4) return;
       lastSpatial = tick;
+      rome.update(tick, x, y, z, yaw);
       for (const [i, spring] of water.entries()) {
         const dx = (i ? fontana : -fontana) - x, dz = centre - z;
         const distance = Math.hypot(dx, dz);

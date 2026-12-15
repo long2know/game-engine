@@ -1,4 +1,6 @@
 import type { Pose, Vec2 } from '../../scene';
+import { cityGuide, romanForum } from './rome/route.ts';
+import { colosseum, constantine, palatine, pantheon } from './rome/sites.ts';
 
 // Ground plan in metres. Looking at the basilica, +X is north and +Z points back to Rome.
 export const portico = 14;
@@ -37,7 +39,7 @@ export const stops = [
   {
     id: 'square', name: "St. Peter's Square", italian: 'Piazza San Pietro', photo: 0,
     eye: [entrance.x, squareEye, entrance.z], yaw: -Math.atan2(entrance.x, entrance.z - portico / 2), pitch: .153,
-    note: 'Face the basilica. Cross the oval for the central portal, or leave through the right colonnade for Via di Porta Angelica and the museums.',
+    note: 'Face the basilica. Cross the oval for St. Peter’s or leave by the right colonnade for the museums. Turn around and walk between the bollards for Rome.',
   },
   {
     id: 'basilica', name: "St. Peter's Basilica", italian: 'Basilica di San Pietro', photo: 2,
@@ -84,8 +86,16 @@ export const stops = [
 const [square, basilica, maps, sistine, entry, candelabra, tapestries, library, borgo] = stops;
 export const routeOrder = [square, basilica, borgo, entry, candelabra, tapestries, maps, sistine, library];
 
+export const city = cityGuide(level.street);
+export const destinations = [...stops, ...city.stops];
+const forum = city.stops.find(stop => stop.id === 'forum')!;
+const hill = city.stops.find(stop => stop.id === 'palatine')!;
+const piazzaExit = centre + 44.15 * squareScale * Math.sin(arc.end);
+export const inRome = (z: number) => z >= piazzaExit;
+
 export const views: Pose[] = [
-  ...stops.map(({ id, eye, yaw, pitch }) => ({ id, eye, yaw, pitch })),
+  ...destinations.map(({ id, eye, yaw, pitch }) => ({ id, eye, yaw, pitch })),
+  ...city.views,
   { id: 'colonnade', eye: [focus, squareEye, centre], yaw: 1.94, pitch: .09 },
   { id: 'fountain', eye: [-fontana + 12.6, squareEye, centre + 9.35], yaw: -.87, pitch: .221 },
   { id: 'obelisk', eye: [.13, squareEye, centre - 37], yaw: Math.PI, pitch: .355 },
@@ -138,6 +148,16 @@ export const views: Pose[] = [
 ];
 
 export function place(x: number, y: number, z: number) {
+  if (inRome(z)) {
+    if (x < palatine.x + 113 && x > palatine.x - 161 && z > palatine.z - 204 && z < palatine.z + 161) return hill;
+    if (romanForum(x, z)) return forum;
+    let nearest = city.stops[0], distance = Infinity;
+    for (const stop of city.stops) {
+      const d = (stop.eye[0] - x) ** 2 + (stop.eye[2] - z) ** 2;
+      if (d < distance) { nearest = stop; distance = d; }
+    }
+    return nearest;
+  }
   if (x >= wing.gate) return z < -31 ? entry : borgo;
   if (x > 122 && z >= portico) return borgo;
   if (x < 60 || z >= portico) return z >= portico ? square : basilica;
@@ -186,13 +206,39 @@ export function directions(area: Stop, x: number, y: number, z: number, yaw: num
   const towardRome = Math.cos(heading) < -.52;
   const towardsNorth = Math.sin(heading) > .4;
   const towardsSouth = Math.sin(heading) < -.52;
+  if (inRome(z)) {
+    if (z < 345 && towardRome) return 'Follow the obelisk lamps to Rome. Turn on Sound in Guide for the street ambience.';
+    if (z < 757 && Math.abs(x) < 45) return towardRome ? 'Follow the obelisk lamps to Piazza Pia and the Tiber.'
+      : 'The avenue leads back to St. Peter’s Square.';
+    if (z < 985 && x > -152) return x > 20 ? 'Cross the bridge of angels for the old city. The castle is on the north bank.'
+      : 'North for Castel Sant’Angelo. South for Via di Panico and Via dei Coronari.';
+    if (Math.hypot(x - constantine.x, z - constantine.z) < 53)
+      return 'The Arch of Constantine stands between the Colosseum and the Palatine entrance.';
+    if (Math.hypot(x - pantheon.x, z - pantheon.z) < 24)
+      return 'Look up through the oculus. The bronze doorway leads north to Piazza della Rotonda.';
+    if (Math.hypot(x - colosseum.x, z - colosseum.z) < 87)
+      return 'The arena overlook faces the hypogeum. Retrace the steps to the western arch.';
+    if (area.id === 'palatine' && y > level.street + 19)
+      return 'The palace terraces overlook the stadium. Follow the northern edge for views of the Forum.';
+    switch (area.id) {
+      case 'via':
+      case 'castel': return 'Via dei Coronari runs east from the bridge district to Piazza Navona.';
+      case 'navona': return 'Take Corsia Agonale on the east side of the square towards the Pantheon.';
+      case 'pantheon': return 'Enter the Pantheon from the north, or head east on Via dei Pastini towards Trevi.';
+      case 'trevi': return 'Via delle Muratte leads west to Via del Corso. Turn south there for Piazza Venezia.';
+      case 'venezia': return 'Climb the Vittoriano or follow Via dei Fori Imperiali southeast towards the Colosseum.';
+      case 'forum': return 'Follow the Via Sacra east from the Forum through the Arch of Titus.';
+      case 'colosseum': return 'Enter the Colosseum on the west side and climb to the arena overlook.';
+      case 'palatine': return 'Climb from Via di San Gregorio. Take the high path north for the Forum overlook.';
+    }
+  }
   switch (area.id) {
     case 'square':
       if (x > 65 && z > 190) return towardsNorth ? 'Pass between the columns at the museum sign for Via di Porta Angelica.'
         : 'Return across the oval for the basilica. The museum route leaves through the north colonnade.';
       if (Math.hypot(x, z - centre) < 20) return 'Stand on a stone disc between the obelisk and a fountain to line up the columns.';
       if (Math.hypot(Math.abs(x) - focus, z - centre) < 1.5) return 'Centro del Colonnato. Look along the curved arm: four rows become one.';
-      if (towardRome) return z > centre ? 'Via della Conciliazione runs toward the Tiber beyond the railing.'
+      if (towardRome) return z > centre ? 'Pass through the opening between the bollards and follow the avenue to Rome.'
         : 'The obelisk stands between the two fountains in the center of the square.';
       return 'Cross the square for the basilica. Leave by the right colonnade for the museums.';
     case 'basilica':

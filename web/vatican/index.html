@@ -2,9 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8">
+    <meta name="build-revision" content="%BUILD_REVISION%">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#171d1b">
-    <meta name="description" content="Walk from St. Peter's Square to the Sistine Chapel in 3D. Study the historic paintings and maps, then compare each landmark with photographs.">
+    <meta name="description" content="Walk through Vatican City and central Rome in 3D, from the Sistine Chapel across the Tiber to the Pantheon, Colosseum and Palatine Hill.">
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23171d1b'/%3E%3Cpath d='M5 6h6l6 16 6-16h4l-10 21h-3z' fill='%23e7c381'/%3E%3C/svg%3E">
     <title>Vatican City | A Walk in Rome</title>
   </head>
@@ -26,7 +27,7 @@
       <div id="hud" hidden>
         <header>
           <svg aria-hidden="true"><use href="#dome"/></svg>
-          <div><span class="small">Vatican City</span><h1 id="location" aria-live="polite"></h1></div>
+          <div><span id="district" class="small">Vatican City</span><h1 id="location" aria-live="polite"></h1></div>
         </header>
         <button id="guide" type="button" aria-haspopup="dialog">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.4" aria-hidden="true">
@@ -41,6 +42,10 @@
         <div id="sight" aria-hidden="true"></div>
         <div id="stick" hidden><span></span></div>
         <div id="directions"></div>
+        <div id="locator" hidden>
+          <canvas id="compass" width="320" height="320" aria-label="Nearby streets and suggested walk, north up"></canvas>
+          <span>© OpenStreetMap</span>
+        </div>
         <div id="controls">
           <span id="look">Click to look</span><span><kbd>WASD</kbd> Walk</span><span><kbd>Shift</kbd> Run</span>
           <span><kbd>Z</kbd> Magnify</span><span><kbd>P</kbd> Real views</span><span><kbd>H</kbd> Hide</span>
@@ -49,10 +54,14 @@
       </div>
       <dialog id="menu" aria-labelledby="guide-title">
         <div class="panel">
-          <div class="small">Visitor guide &nbsp; / &nbsp; A walk in Rome</div>
+          <div class="guide-heading"><span class="small">A walk in Rome</span><small class="build-id" title="%BUILD_REVISION%">Build %BUILD_ID%</small></div>
+          <div class="region" role="group" aria-label="Choose a map">
+            <button id="vatican-tab" type="button" aria-pressed="true">Vatican City</button>
+            <button id="rome-tab" type="button" aria-pressed="false">Rome</button>
+          </div>
           <h2 id="guide-title">Vatican City</h2>
           <p id="note"></p>
-          <div class="map">
+          <div class="map" id="vatican-map">
             <svg viewBox="-214 -569 514 728" aria-label="North-up site plan. The basilica opens onto the square. Walk round the walls to the separate museum entrance. The chapel is by the palace, south of the galleries." role="img">
               <g transform="rotate(-90)">
                 <g class="buildings">
@@ -87,18 +96,29 @@
             <div class="map-key"><span>Outside</span><span>2 &middot; Galleries</span><span>1 &middot; Return</span></div>
             <span id="level"></span>
           </div>
+          <div class="map" id="rome-map" hidden>
+            <canvas id="plan" width="720" height="545" role="img" aria-label="Street map, from St. Peter’s Square across the Tiber to ancient Rome"></canvas>
+            <div class="small">Rome &middot; North up</div>
+            <div class="map-key"><span>Suggested walk</span><span>Via Sacra</span></div>
+            <button type="button" id="zoom-map">Nearby streets</button>
+            <div class="source">© <a target="_blank" rel="noopener" href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> &middot; <a id="map-data" download="rome-streets.json">ODbL data</a></div>
+          </div>
           <nav id="stops" aria-label="Go to a landmark"></nav>
+          <nav id="rome-stops" aria-label="Go to a Rome landmark" hidden></nav>
           <div class="options">
             <button type="button" id="photo-open" aria-haspopup="dialog">Real views &middot; photos &amp; 360&deg;</button>
             <button type="button" id="sound" aria-pressed="false">Sound: Off</button>
             <button type="button" id="motion" aria-pressed="false">Reduced motion</button>
           </div>
-          <p class="keys">Mouse or arrows to look. WASD to walk. Hold Shift to run or Z to identify artwork. 1&ndash;9 to visit. P compares photographs. H hides the guide. R restarts.</p>
+          <p class="keys">Mouse or arrows to look. WASD to walk. Shift to run. Z to magnify. 1&ndash;9 Vatican &middot; Shift+1&ndash;9 Rome. P for photos. H hides the guide. R restarts.</p>
           <p class="keys mobile">Drag on the left to walk, farther to run. Drag on the right to look. Tap the lens to study maps and frescoes.</p>
-          <p class="credit">Selected rooms and condensed stairs. Not a visitor guide for the real site.
+          <p class="credit">Selected streets and interiors. Not live visitor directions.
             <a id="credits" target="_blank" rel="noopener">Art &amp; photos</a> &middot;
             <a id="basilica-credits" target="_blank" rel="noopener">Basilica</a> &middot;
             <a id="map-credits" target="_blank" rel="noopener">Museums</a>
+            &middot; <a id="rome-credits" target="_blank" rel="noopener">Rome</a>
+            &middot; <a id="pantheon-credits" target="_blank" rel="noopener">Pantheon</a>
+            &middot; <a id="forum-credits" target="_blank" rel="noopener">Forum</a>
           </p>
           <button type="button" id="resume">Return to the walk <span aria-hidden="true">&rarr;</span></button>
         </div>
