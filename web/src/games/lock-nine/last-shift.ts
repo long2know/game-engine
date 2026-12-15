@@ -8,6 +8,7 @@ import { poseFields, readActivity } from '../../world-snapshot';
 import { bindMotionSettings, createBodyMotion, createFootfalls } from '../../body-motion';
 import { createPumpAmbience } from '../../pump-ambience';
 import { createWebGL, fitViewport, startManaged, warmViewports, webGLContextLost } from '../../engine/browser-host';
+import { bindWalkGestures } from '../../engine/walk-gestures';
 import { titleAssetBase } from '../../hosting/title-entry';
 import type { HeritageLight } from './heritage';
 import { bowl, bridgeDoor, bridgeLocal, crossing, fountain } from './heritage-gardens';
@@ -158,7 +159,9 @@ function addExteriorLight(world: THREE.Scene) {
 
 async function start() {
   const stage = getStage();
-  const preset: Preset = params.get('preset') === 'Low' ? 'Low' : 'High';
+  let touch = !review && matchMedia('(pointer: coarse)').matches;
+  const preset: Preset = params.get('preset') === 'Low' || (touch && !params.has('preset')) ? 'Low' : 'High';
+  document.body.toggleAttribute('data-touch', touch);
   if (review) document.body.dataset.review = '';
   const canvas = byId<HTMLCanvasElement>('view');
   const renderer = createWebGL(canvas, preset === 'High', preset === 'High' ? 1 : .72, exposure);
@@ -267,6 +270,7 @@ async function start() {
     await warmViewports(renderer, world, camera, galleryViews);
   }
   const keys = new Set<string>();
+  const hud = byId('hud');
   const pauseMenu = byId('pause');
   const resumeButton = byId<HTMLButtonElement>('resume');
   const motion = bindMotionSettings(byId<HTMLButtonElement>('motion'));
@@ -278,7 +282,11 @@ async function start() {
   const sound = byId<HTMLButtonElement>('sound');
   const ambience = review || !scene.hydraulics ? null : createPumpAmbience(walk, fountain, falls);
   sound.hidden = !ambience;
-  const action = byId('action');
+  const action = byId<HTMLButtonElement>('action');
+  const lightButton = byId('touch-light');
+  const crouchButton = byId('touch-crouch');
+  const castButton = byId('touch-cast');
+  const bounceButton = byId('bounce');
   const controls = byId('controls');
   const controlKeys = `WASD walk · Left Shift sprint · Space jump · C crouch · E doors / gate / relay · ${activity ? 'Q cast · ' : ''}F light · Esc settings`;
   controls.textContent = `Click to look · ${controlKeys}`;
@@ -287,6 +295,7 @@ async function start() {
   let yawDelta = 0;
   let pitchDelta = 0;
   let queued = 0;
+  let touchCrouch = false;
   let activeReplay: ((state: GameState) => void) | null = null;
   let state = bridge.Frame(0, 0, 0, 0, 0, 0);
   let presented = false;
@@ -303,6 +312,17 @@ async function start() {
   const doorTravel = walk.doors.map(() => 0);
   let previousRailLift = d.railLift;
 
+  const liveInput = () => !activeReplay && !inspectionPose && !state[12];
+  canvas.addEventListener('pointerdown', event => {
+    if (review || !liveInput() || touch === (event.pointerType === 'touch')) return;
+    touch = event.pointerType === 'touch';
+    document.body.toggleAttribute('data-touch', touch);
+    previousArea = null;
+    clearInput();
+  });
+  const gestures = bindWalkGestures(canvas, byId('stick'), event => event.pointerType === 'touch' && liveInput(),
+    (dx, dy) => { yawDelta += dx; pitchDelta += dy; });
+
   function snapshot(): GameState {
     return {
       tick: state[0], x: state[6], y: state[7], z: state[8], yaw: state[9], pitch: state[10],
@@ -316,6 +336,10 @@ async function start() {
 
   function clearInput() {
     keys.clear();
+    gestures.clear();
+    touchCrouch = false;
+    crouchButton.setAttribute('aria-pressed', 'false');
+    hud.inert = Boolean(state[12]);
     yawDelta = pitchDelta = queued = 0;
     lastTime = null;
     bodyMotion.reset();
@@ -348,7 +372,7 @@ async function start() {
 
   function requestLook() {
     canvas.focus({ preventScroll: true });
-    if (inspectionPose || activeReplay || document.pointerLockElement === canvas || !canvas.requestPointerLock)
+    if (touch || inspectionPose || activeReplay || document.pointerLockElement === canvas || !canvas.requestPointerLock)
       return;
     try {
       Promise.resolve(canvas.requestPointerLock()).catch(() => {
@@ -370,7 +394,38 @@ async function start() {
     }
   }
 
-  function launchProbe() { if (activity && !activeReplay && !state[12] && !inspectionPose) queued |= buttons.survey; }
+  function launchProbe() { if (activity && liveInput()) queued |= buttons.survey; }
+
+  function toggleBounce() {
+    d = { ...d, gi: !d.gi };
+    bounceButton.textContent = `Bounced light: ${d.gi ? 'On' : 'Off'}`;
+    bounceButton.setAttribute('aria-pressed', String(d.gi));
+  }
+  bounceButton.addEventListener('click', toggleBounce);
+
+  function bindPress(button: HTMLElement, press: () => void) {
+    function activate() {
+      if (!liveInput()) return;
+      canvas.focus({ preventScroll: true });
+      press();
+    }
+    // A second finger can press while the first holds the stick. Do not rely on a synthesized click.
+    button.addEventListener('pointerdown', event => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      activate();
+    });
+    button.addEventListener('click', event => { if (event.detail === 0) activate(); });
+  }
+  bindPress(action, () => { queued |= buttons.use; });
+  bindPress(lightButton, () => { queued |= buttons.light; });
+  bindPress(byId('touch-jump'), () => { queued |= buttons.jump; });
+  bindPress(crouchButton, () => {
+    touchCrouch = !touchCrouch;
+    crouchButton.setAttribute('aria-pressed', String(touchCrouch));
+  });
+  bindPress(castButton, launchProbe);
+  bindPress(byId('touch-pause'), () => pause(true));
 
   const shortcuts = new Set(['Escape', 'KeyR', 'KeyM', 'KeyG']);
   const handled = new Set([...shortcuts, 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyF', 'KeyQ', 'KeyC', 'Space',
@@ -389,7 +444,7 @@ async function start() {
         return;
       case 'KeyR': reset(); return;
       case 'KeyM': motion.toggleReduced(); return;
-      case 'KeyG': d = { ...d, gi: !d.gi }; return;
+      case 'KeyG': toggleBounce(); return;
     }
     if (code === 'KeyE') queued |= buttons.use;
     else if (code === 'KeyF') queued |= buttons.light;
@@ -417,8 +472,8 @@ async function start() {
     if (activeReplay) clearInput();
     else pause(true);
   });
-  canvas.addEventListener('click', () => {
-    if (state[12]) return;
+  canvas.addEventListener('click', event => {
+    if (touch || event.pointerType === 'touch' || state[12]) return;
     if (locked) launchProbe();
     else requestLook();
   });
@@ -465,18 +520,18 @@ async function start() {
     const dt = lastTime === null ? 0 : (now - lastTime) * .001;
     lastTime = now;
     const axis = (plus: string, minus: string) => Number(keys.has(plus)) - Number(keys.has(minus));
-    const liveInput = !activeReplay && !inspectionPose && !state[12];
-    const held = (keys.has('KeyC') ? buttons.crouch : 0) | (keys.has('ShiftLeft') ? buttons.sprint : 0);
-    state = liveInput
-      ? bridge.Frame(dt, axis('KeyD', 'KeyA'), axis('KeyW', 'KeyS'), yawDelta + axis('ArrowRight', 'ArrowLeft') * dt * 1.25,
-        pitchDelta + axis('ArrowUp', 'ArrowDown') * dt * 1.1, queued | held)
+    const held = (touchCrouch || keys.has('KeyC') ? buttons.crouch : 0) |
+      (gestures.sprint || keys.has('ShiftLeft') ? buttons.sprint : 0);
+    state = liveInput()
+      ? bridge.Frame(dt, gestures.strafe ?? axis('KeyD', 'KeyA'), gestures.forward ?? axis('KeyW', 'KeyS'),
+        yawDelta + axis('ArrowRight', 'ArrowLeft') * dt * 1.25, pitchDelta + axis('ArrowUp', 'ArrowDown') * dt * 1.1, queued | held)
       : bridge.Frame(dt, 0, 0, 0, 0, 0);
     yawDelta = pitchDelta = queued = 0;
     const alpha = state[11];
     actors = readActivity(state);
     const crouched = state[poseFields.crouched] !== 0;
     const reduced = motion.reduced;
-    const gait = reduced || !motion.body || review || inspectionPose || state[12] || state[18] ? 'off' :
+    const gait = !motion.body || review || inspectionPose || state[12] || state[18] ? 'off' :
       !state[poseFields.grounded] ? 'air' : crouched ? 'crouch' : state[poseFields.sprinting] ? 'run' : 'walk';
     const speed = Math.hypot(state[6] - state[1], state[8] - state[3]) * tickRate;
     const body = bodyMotion.update(dt, speed, gait);
@@ -493,7 +548,10 @@ async function start() {
     }
     if (heritage) frameVista();
     camera.updateMatrixWorld();
-    flashlight.visible = state[17] === 1;
+    if (flashlight.visible !== (state[17] === 1)) {
+      flashlight.visible = state[17] === 1;
+      lightButton.setAttribute('aria-pressed', String(flashlight.visible));
+    }
     if (flashlight.visible) {
       flashlight.position.copy(camera.position);
       camera.getWorldDirection(front);
@@ -530,10 +588,11 @@ async function start() {
       relaySwitch!.material.emissiveIntensity = .75;
     }
     if (area !== previousArea || pumpOn !== previousPump || contacts !== previousContacts) {
+      castButton.hidden = area !== 'works' || !pumpOn || !activity;
       objective.textContent = area !== 'works' ? areas[area].guide : !pumpOn ? 'Find the pump relay.' :
         !activity ? 'Relay restored. Check the inspection basin.' :
           contacts ? `Survey confirmed · ${contacts} ${contacts === 1 ? 'contact' : 'contacts'} recorded.` :
-            'Survey online. Aim at a calibration float and press Q.';
+            `Survey online. Aim at a calibration float and ${touch ? 'tap Cast' : 'press Q'}.`;
       previousArea = area;
       previousPump = pumpOn;
       previousContacts = contacts;
@@ -544,9 +603,10 @@ async function start() {
     }
     const door = actors.doors[actors.doorTarget];
     const target = walk.doors[actors.doorTarget]?.id === bridgeDoor.id ? 'bridge gate' : 'garden doors';
-    const prompt = door ? `E  /  ${door.open ? 'Close' : 'Open'} ${target}` :
-      state[13] === 1 ? 'E  /  Restore relay' : '';
+    const label = door ? `${door.open ? 'Close' : 'Open'} ${target}` : state[13] === 1 ? 'Restore relay' : '';
+    const prompt = label && !touch ? `E  /  ${label}` : label;
     if (prompt !== previousAction) {
+      action.hidden = !prompt;
       action.textContent = prompt;
       previousAction = prompt;
     }
@@ -589,7 +649,7 @@ async function start() {
     if (!presented && state[0] > 0) {
       canvas.removeAttribute('data-loading');
       status.hidden = true;
-      byId('hud').hidden = false;
+      hud.hidden = false;
       presented = true;
     }
     if (state[18] === 1 && activeReplay) {

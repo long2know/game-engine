@@ -105,6 +105,7 @@ export function bindMotionSettings(reducedButton: HTMLButtonElement, title = 'lo
   let playerReduced = savedMotion === 'reduced' ? true : savedMotion === 'full' ? false : null;
   let playerBody = readPreference(bodyKey) !== 'off';
   const isReduced = () => playerReduced ?? systemMotion.matches;
+  const bodyEnabled = () => playerBody && !isReduced();
   function updateButtons() {
     const reduced = isReduced();
     const source = playerReduced === null && reduced ? ' (system)' : '';
@@ -112,7 +113,7 @@ export function bindMotionSettings(reducedButton: HTMLButtonElement, title = 'lo
     reducedButton.setAttribute('aria-pressed', String(reduced));
     bodyButton.disabled = reduced;
     bodyButton.textContent = reduced ? 'Body movement: Off (reduced motion)' : `Body movement: ${playerBody ? 'On' : 'Off'}`;
-    bodyButton.setAttribute('aria-pressed', String(playerBody && !reduced));
+    bodyButton.setAttribute('aria-pressed', String(bodyEnabled()));
   }
   function toggleReduced() {
     playerReduced = !isReduced();
@@ -128,5 +129,5 @@ export function bindMotionSettings(reducedButton: HTMLButtonElement, title = 'lo
   });
   systemMotion.addEventListener('change', updateButtons);
   updateButtons();
-  return { get reduced() { return isReduced(); }, get body() { return playerBody; }, toggleReduced };
+  return { get reduced() { return isReduced(); }, get body() { return bodyEnabled(); }, toggleReduced };
 }

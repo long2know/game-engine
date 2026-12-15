@@ -9,7 +9,7 @@
 [hidden] { display: none !important; }
 body { margin: 0; }
 main, #view { width: 100%; height: 100dvh; }
-#view { display: block; outline: none; }
+#view { display: block; outline: none; touch-action: none; }
 #view[data-loading] { visibility: hidden; }
 #view:focus-visible { outline: 1px solid #e8be80; outline-offset: -2px; }
 #status {
@@ -28,7 +28,7 @@ main, #view { width: 100%; height: 100dvh; }
   padding-left: .72rem;
   border-left: 2px solid #d5ac71;
 }
-.station > span, #pause > p { letter-spacing: .2em; font-size: .65rem; }
+.station > span, #pause > p:first-child { letter-spacing: .2em; font-size: .65rem; }
 .station strong { display: block; font-size: clamp(1.05rem, 3vw, 1.6rem); font-weight: 580; }
 .station strong span { margin-left: .55rem; font-size: .62em; color: #dcc69e; font-weight: 450; }
 #objective { position: absolute; top: clamp(3.2rem, 7vw, 5.2rem); left: clamp(1rem, 3vw, 2.4rem); font-size: .78rem; }
@@ -45,14 +45,17 @@ main, #view { width: 100%; height: 100dvh; }
   width: 4px; height: 4px; margin: -2px;
   border-radius: 50%; background: #eee5ce; box-shadow: 0 0 4px #1d2723;
 }
-#action { position: absolute; inset: 53% 0 auto; text-align: center; color: #ffe3a2; }
+#action {
+  position: absolute; inset: 53% 0 auto; margin: 1em auto; width: fit-content;
+  font: inherit; color: #ffe3a2; text-shadow: inherit; border: 0; padding: 0; background: none;
+}
 #controls {
   position: absolute; bottom: .8rem; left: 1.2rem; right: 1.2rem;
   font-size: .73rem; letter-spacing: .035em; color: #eee9d9;
 }
 #pause {
-  position: absolute; inset: 0; display: grid; align-content: center; justify-items: center;
-  gap: .7rem; background: #081112bd;
+  position: absolute; inset: 0; display: grid; align-content: safe center; justify-items: center;
+  gap: .7rem; background: #081112bd; overflow-y: auto; overscroll-behavior: contain;
 }
 #pause h1 { margin: 0 0 .85rem; font-size: clamp(1.7rem, 5vw, 3.2rem); font-weight: 470; }
 #pause button {
@@ -61,3 +64,84 @@ main, #view { width: 100%; height: 100dvh; }
 }
 #pause button:hover, #pause button:focus-visible, #pause button[aria-pressed="true"] { border-color: #e8be80; }
 body[data-review] #hud, body[data-review] #pause { display: none !important; }
+
+#touch, #touch-help, #bounce { display: none; }
+body[data-touch] {
+  --left: max(16px, env(safe-area-inset-left));
+  --right: max(16px, env(safe-area-inset-right));
+  --top: max(14px, env(safe-area-inset-top));
+  --bottom: max(18px, env(safe-area-inset-bottom));
+  overflow: hidden; overscroll-behavior: none;
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+[data-touch] #hud {
+  position: absolute; inset: 0; height: 100dvh; overflow: hidden;
+  background: linear-gradient(#0712109e, transparent min(30vh, 145px)),
+    linear-gradient(0deg, #07121085, transparent min(32vh, 160px));
+}
+[data-touch] #hud[inert], [data-touch] #controls, [data-touch] .station strong { display: none; }
+[data-touch] #touch, [data-touch] #touch-help, [data-touch] #bounce { display: block; }
+[data-touch] .readout {
+  position: absolute; inset: var(--top) calc(var(--right) + 115px) auto var(--left);
+  max-width: 28rem; border-left: 2px solid #d5ac71; padding-left: .65rem;
+}
+[data-touch] .station { position: static; padding: 0; border: 0; line-height: 1; }
+[data-touch] .station > span { font-size: .69rem; letter-spacing: .13em; font-weight: 650; color: #ffe3a2; }
+[data-touch] .readout :is(#objective, #pump-status) { position: static; margin: .32rem 0 0; line-height: 1.32; }
+[data-touch] #objective { font-size: .76rem; }
+#touch button, [data-touch] #action {
+  display: grid; place-content: center; justify-items: center; gap: 2px;
+  pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent;
+  background: #0c211ed1; border: 1px solid #f4e4bc99; border-radius: 50%;
+  box-shadow: 0 2px 8px #06181655; color: #fff7dc; font: 600 .7rem system-ui, sans-serif;
+}
+#touch svg {
+  width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8;
+  stroke-linejoin: round; stroke-linecap: round; pointer-events: none;
+}
+.touch-options, .touch-moves { position: absolute; right: var(--right); display: flex; gap: 10px; }
+.touch-options { top: var(--top); }
+.touch-options button { width: 46px; height: 46px; }
+.touch-moves { bottom: var(--bottom); align-items: end; }
+.touch-moves button { width: 62px; height: 62px; }
+#touch-jump { width: 72px; height: 72px; margin-bottom: 10px; }
+#touch-cast { position: absolute; bottom: calc(100% + 10px); right: 0; }
+[data-touch] #action {
+  top: calc(50% + 22px); margin-block: 0; min-height: 46px; border-radius: 24px;
+  font-size: .9rem; text-shadow: none; padding: .6rem 1.2rem;
+  background: #173a32f2; border-color: #ffdc91; color: #ffe3a2;
+}
+#touch button:is(:active, [aria-pressed="true"]), [data-touch] #action:active {
+  color: #10231f; background: #ffe3a2; border-color: #ffe3a2;
+}
+.touch-guide {
+  position: absolute; left: var(--left); bottom: var(--bottom);
+  font-size: .7rem; text-align: center; line-height: 1.35; color: #fff8e7;
+}
+#touch .touch-guide svg {
+  display: block; width: 76px; height: 76px; margin: 0 auto 6px;
+  background: #0d252059; color: #fff5d7cc; border-radius: 50%; stroke-width: 1.2;
+}
+#stick:not([hidden]) + .touch-guide { display: none; }
+#stick {
+  position: absolute; width: 96px; height: 96px; margin: -48px;
+  border: 1px solid #fff5d7cc; border-radius: 50%; background: #0d25208c;
+}
+#stick span {
+  position: absolute; left: 30px; top: 30px; width: 34px; height: 34px;
+  border-radius: 50%; background: #ffe3a2e6; box-shadow: 0 1px 4px #08111288;
+}
+[data-touch] #pause { padding: var(--top) var(--right) var(--bottom) var(--left); }
+[data-touch] #pause button { min-height: 46px; touch-action: manipulation; }
+#touch-help { width: min(18rem, 80vw); font-size: .82rem; line-height: 1.5; }
+@media (max-height: 560px) {
+  [data-touch] #pause { gap: 8px; }
+  [data-touch] #pause > p:first-child { display: none; }
+  [data-touch] #pause h1, [data-touch] #touch-help { margin: 0; }
+  [data-touch] #pause button { font-size: .84rem; padding: .45rem .75rem; }
+}
+@media (max-height: 560px) and (min-width: 500px) {
+  [data-touch] #pause { grid-template-columns: repeat(2, minmax(0, 16rem)); justify-content: center; }
+  [data-touch] #pause h1, [data-touch] #touch-help { grid-column: 1 / -1; width: 100%; text-align: center; }
+  [data-touch] #pause button { width: 100%; }
+}

@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="description" content="Lock Nine: Last Shift. Explore a canal pumping station, public baths and waterside gardens. Open the bridge gate and cross to Starfall Vale.">
     <meta name="theme-color" content="#101818">
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23101818'/%3E%3Ctext x='8' y='24' fill='%23d5ac71' font-size='24'%3E9%3C/text%3E%3C/svg%3E">
@@ -13,12 +13,43 @@
       <canvas id="view" aria-label="Lock Nine first-person view" tabindex="0" data-loading></canvas>
       <div id="status" role="status">Opening Lock Nine…</div>
       <div id="hud" hidden>
-        <div class="station"><span id="station-label">CANAL WORKS / 09</span><strong>Lock Nine<span>Last Shift</span></strong></div>
-        <p id="objective" aria-live="polite">Find the pump relay.</p>
-        <p id="pump-status">Intake off · Basin on standby</p>
+        <div class="readout">
+          <div class="station"><span id="station-label">CANAL WORKS / 09</span><strong>Lock Nine<span>Last Shift</span></strong></div>
+          <p id="objective" aria-live="polite">Find the pump relay.</p>
+          <p id="pump-status">Intake off · Basin on standby</p>
+        </div>
         <span class="reticle" aria-hidden="true"></span>
-        <p id="action" aria-live="polite"></p>
+        <button id="action" type="button" aria-live="polite" hidden></button>
         <p id="controls">Click to look · WASD to walk · E doors / gate / relay · F light · Esc pause</p>
+        <div id="touch" role="group" aria-label="Touch controls">
+          <div class="touch-options">
+            <button id="touch-light" type="button" aria-label="Flashlight" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9h12l-3 5v7H9v-7zM4 3l2 2m6-4v4m8-2-2 2M9 14h6"/></svg>
+            </button>
+            <button id="touch-pause" type="button" aria-label="Pause" aria-controls="pause">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14m8-14v14" stroke-width="3.5"/></svg>
+            </button>
+          </div>
+          <div id="stick" hidden aria-hidden="true"><span></span></div>
+          <div class="touch-guide">
+            <svg viewBox="0 0 64 64" aria-hidden="true">
+              <circle cx="32" cy="32" r="29"/><circle cx="32" cy="32" r="10" fill="currentColor"/>
+              <path d="m27 14 5-5 5 5m-10 36 5 5 5-5M14 27l-5 5 5 5m36-10 5 5-5 5"/>
+            </svg>
+            Drag left side to move<br>Drag right side to look
+          </div>
+          <div class="touch-moves">
+            <button id="touch-crouch" type="button" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8l7 7 7-7M4 20h16"/></svg>Crouch
+            </button>
+            <button id="touch-jump" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10l7-7 7 7m-7-7v14M4 21h16"/></svg>Jump
+            </button>
+            <button id="touch-cast" type="button" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/></svg>Cast
+            </button>
+          </div>
+        </div>
       </div>
       <section id="pause" aria-label="Game paused" hidden>
         <p>LOCK NINE / LAST SHIFT</p>
@@ -27,6 +58,8 @@
         <button id="reset">Restart walk</button>
         <button id="motion" aria-pressed="false">Reduced motion</button>
         <button id="sound" aria-pressed="false" hidden>Enable sound</button>
+        <button id="bounce" aria-pressed="true">Bounced light: On</button>
+        <p id="touch-help">Drag on the left to move, farther forward to run. Swipe on the right to look. Tap an action when it appears. Tap Crouch again to stand.</p>
       </section>
     </main>
     <script type="module" src="/src/games/lock-nine/last-shift.ts"></script>

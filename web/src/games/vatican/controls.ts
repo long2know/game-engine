@@ -1,4 +1,5 @@
 import { bindMotionSettings } from '../../body-motion';
+import { bindWalkGestures } from '../../engine/walk-gestures';
 import type { photographViewer } from './photographs';
 import { directions, place, stops } from './route';
 import credits from './credits.txt?url';
@@ -17,15 +18,14 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
   const hud = byId('hud'), guide = byId('guide'), resume = byId('resume'), loading = byId('loading');
   const title = byId('location'), hint = byId('directions'), note = byId('note');
   const magnify = byId('magnify');
-  const stick = byId('stick'), handle = stick.querySelector('span')!;
   const marker = document.querySelector<SVGGElement>('#you')!;
   const motion = bindMotionSettings(byId<HTMLButtonElement>('motion'), 'vatican');
   const keys = new Set<string>();
   const movement = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyZ', 'ShiftLeft', 'ShiftRight',
     'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyC', 'Space']);
   let yaw = 0, pitch = 0, jump = false, locked = false, area = -1;
-  let walk: { id: number; x: number; y: number; dx: number; dy: number } | undefined;
-  let pan: { id: number; x: number; y: number } | undefined;
+  const gestures = bindWalkGestures(view, byId('stick'), () => !menu.open && !photos.open && loading.hidden,
+    (dx, dy) => { yaw += dx; pitch += dy; });
   let hide = false, magnified = false;
   function zoomActive() { return magnified || keys.has('KeyZ'); }
   function toggleLens() {
@@ -38,8 +38,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     keys.clear();
     jump = false;
     yaw = pitch = 0;
-    walk = pan = undefined;
-    stick.hidden = true;
+    gestures.clear();
   }
 
   function showGuide() {
@@ -148,40 +147,8 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     }
   });
   window.addEventListener('keyup', event => keys.delete(event.code));
-  view.addEventListener('pointerdown', event => {
-    if (event.button !== 0 || locked) return;
-    view.focus({ preventScroll: true });
-    const { pointerId: id, clientX: x, clientY: y } = event;
-    if (event.pointerType === 'touch' && x < innerWidth / 2 && !walk) {
-      walk = { id, x, y, dx: 0, dy: 0 };
-      stick.style.left = `${x}px`;
-      stick.style.top = `${y}px`;
-      handle.style.transform = '';
-      stick.hidden = false;
-    } else if (!pan) pan = { id, x, y };
-    view.setPointerCapture(id);
-  });
-  view.addEventListener('pointermove', event => {
-    if (menu.open || locked) return;
-    const { pointerId: id, clientX: x, clientY: y } = event;
-    if (id === walk?.id) {
-      const d = Math.max(48, Math.hypot(x - walk.x, y - walk.y));
-      walk.dx = (x - walk.x) / d;
-      walk.dy = (walk.y - y) / d;
-      handle.style.transform = `translate(${walk.dx * 36}px,${-walk.dy * 36}px)`;
-    } else if (id === pan?.id) {
-      yaw += (x - pan.x) * .004;
-      pitch -= (y - pan.y) * .004;
-      pan.x = x;
-      pan.y = y;
-    }
-  });
   view.addEventListener('click', event => {
     if (!menu.open && !locked && event.pointerType === 'mouse') capture();
-  });
-  view.addEventListener('lostpointercapture', ({ pointerId }) => {
-    if (pointerId === walk?.id) { walk = undefined; stick.hidden = true; }
-    if (pointerId === pan?.id) pan = undefined;
   });
   window.addEventListener('mousemove', event => {
     if (!locked || menu.open) return;
@@ -194,10 +161,10 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     get zoom() { return zoomActive(); },
     input(dt: number) {
       const speed = zoomActive() ? .42 : 1;
-      const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || (walk?.dy ?? 0) > .93;
+      const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || gestures.sprint;
       const buttons = (run ? 32 : 0) | (keys.has('KeyC') ? 16 : 0) | (jump ? 8 : 0);
       const input = [
-        walk?.dx ?? axis('KeyD', 'KeyA'), walk?.dy ?? axis('KeyW', 'KeyS'),
+        gestures.strafe ?? axis('KeyD', 'KeyA'), gestures.forward ?? axis('KeyW', 'KeyS'),
         speed * (yaw + axis('ArrowRight', 'ArrowLeft') * dt * 1.35),
         speed * (pitch + axis('ArrowUp', 'ArrowDown') * dt * 1.12), buttons,
       ] as const;
@@ -215,7 +182,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
           else button.removeAttribute('aria-current');
         });
       }
-      const forward = walk?.dy ?? axis('KeyW', 'KeyS');
+      const forward = gestures.forward ?? axis('KeyW', 'KeyS');
       const text = detail || (zoomActive() ? '' : directions(x, z, yaw, forward < -.15));
       if (hint.textContent !== text) {
         hint.textContent = text;

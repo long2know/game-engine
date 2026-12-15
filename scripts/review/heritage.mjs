@@ -59,7 +59,7 @@ function observeView() {
     return location;
   };
   gl.uniformMatrix4fv = function (location, transpose, matrix, ...range) {
-    if (locations.has(location)) {
+    if (locations.has(location) && !this.getParameter(this.DRAW_FRAMEBUFFER_BINDING)) {
       const eye = i => -(matrix[i] * matrix[12] + matrix[i + 1] * matrix[13] + matrix[i + 2] * matrix[14]);
       window.testView = { x: eye(0), y: eye(4), z: eye(8), tilt: matrix[4], yaw: Math.atan2(-matrix[2], matrix[10]) };
     }
@@ -132,6 +132,70 @@ async function bodySettings(browser, base) {
     await page.keyboard.press('Escape');
     assert.equal(await setting.getAttribute('aria-pressed'), 'true', 'the reduced-motion override did not persist');
     return { walk, sprint, stillSprint, gardenEntry };
+  } finally { await context.close(); }
+}
+
+async function phoneControls(browser, base, dir) {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 730 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, reducedMotion: 'reduce',
+  });
+  try {
+    await context.addInitScript(observeView);
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+    await page.goto(base.href);
+    const pause = page.getByRole('button', { name: 'Pause', exact: true });
+    await pause.waitFor();
+    assert.ok(await page.locator('#controls').isHidden(), 'Keyboard hints covered the touch controls');
+    const shot = name => page.screenshot({ path: join(dir, `phone-${name}.png`), scale: 'css' });
+    await shot('portrait');
+    await page.locator('#touch-crouch').tap();
+    await page.waitForFunction(() => window.testView.y < 1.15);
+    await page.locator('#touch-crouch').tap();
+    await page.waitForFunction(() => window.testView.y > 1.6);
+    await page.locator('#touch-light').tap();
+    await page.locator('#touch-light[aria-pressed=true]').waitFor();
+    await pause.tap();
+    await page.setViewportSize({ width: 844, height: 390 });
+    await shot('pause');
+    await page.locator('#resume').tap();
+
+    // Turn towards the garden doors with the right thumb while the left keeps moving.
+    const session = await context.newCDPSession(page);
+    const touch = (type, ...touchPoints) => session.send('Input.dispatchTouchEvent', { type, touchPoints });
+    const left = { id: 1, x: 85, y: 290 }, run = { ...left, y: 215 }, right = { id: 2, x: 665, y: 150 };
+    await touch('touchStart', left);
+    await touch('touchMove', run);
+    await page.waitForFunction(() => window.testView.z > 18.2);
+    assert.ok(await page.evaluate(() => Math.abs(window.testView.y - 1.65) < .001),
+      'Reduced motion did not steady a touch sprint');
+    await touch('touchStart', run, right);
+    await touch('touchMove', run, { ...right, x: 294, y: 164 });
+    await page.waitForFunction(() => window.testView.x > 2.3);
+    await touch('touchCancel');
+    await page.locator('#stick').waitFor({ state: 'hidden' });
+    const door = page.getByRole('button', { name: 'Open garden doors', exact: true });
+    await door.waitFor();
+    await shot('door');
+    await door.tap();
+    await page.getByRole('button', { name: 'Close garden doors', exact: true }).waitFor();
+    const jump = await page.locator('#touch-jump').boundingBox();
+    assert.ok(jump, 'The jump button disappeared after opening the garden doors');
+    await touch('touchStart', left);
+    await touch('touchMove', run);
+    await page.locator('#station-label').filter({ hasText: 'CANAL GARDENS' }).waitFor();
+    await touch('touchStart', run, { id: 2, x: jump.x + jump.width / 2, y: jump.y + jump.height / 2 });
+    await page.waitForFunction(() => window.testView.y > 1.83);
+    await touch('touchEnd');
+    const arrival = await page.evaluate(() => ({ ...window.testView, locked: !!document.pointerLockElement }));
+    assert.ok(arrival.x > 3.9 && !arrival.locked, 'Touch controls did not cross the threshold without pointer lock');
+    await pause.tap();
+    await page.locator('#reset').tap();
+    await page.locator('#station-label').filter({ hasText: 'THE WATER GALLERY' }).waitFor();
+    assert.deepEqual(errors, []);
+    return arrival;
   } finally { await context.close(); }
 }
 
@@ -329,15 +393,16 @@ try {
   requireThat(game.errors.length === 0, `Heritage browser errors: ${game.errors.join('; ')}`);
   await game.context.close();
   const gait = await bodySettings(browser, game.base);
+  const touch = await phoneControls(browser, game.base, dir);
   await checkGraphicsFailure(browser, game.base, 'shader', /could not compile a game shader/);
   await checkGraphicsFailure(browser, game.base, 'context', /lost its WebGL context/);
   const { browser: product, renderer, preset } = game.info;
   await writeJson(join(dir, 'heritage.json'), {
     url, product, renderer, preset, launchMode, reached, barrier, motionSettings: 'PASS', keyboardSprint: 'PASS',
-    graphicsStartupErrors: 'PASS',
+    graphicsStartupErrors: 'PASS', touch,
     route: replay, frames: observed.frames, frameMs, stills, showerPixels, gait, wake, bounce, gauge, garden,
   });
-  console.log(`PASS: both garden doors, two-way bridge gate, Starfall Vale loop, gallery bounce, player wakes, wading/exit, window collision, visible shower flow, and walk/run motion.
+  console.log(`PASS: phone controls, both garden doors, two-way bridge gate, Starfall Vale loop, gallery bounce, player wakes, wading/exit, window collision, visible shower flow, and walk/run motion.
 Heritage route: ${frameMs.median.toFixed(1)} ms median / ${frameMs.p95.toFixed(1)} ms p95 / ${frameMs.worst.toFixed(1)} ms worst (${frameMs.count} frames).
 Gardens: ${garden.frameMs.median.toFixed(1)} ms median / ${garden.frameMs.p95.toFixed(1)} ms p95 / ${garden.frameMs.worst.toFixed(1)} ms worst (${garden.frameMs.count} frames).
 Evidence: ${dir}/heritage.json`);

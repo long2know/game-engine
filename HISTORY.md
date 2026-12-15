@@ -180,6 +180,18 @@ The corrected local build is `artifacts/review/218b0aae2e95211f1770d46194dc0f4b1
 
 The uncut 143.84 s `walk.webm`, decoded `sequence.jpg`, input and measurements are in `artifacts/review/heritage/2026-12-15T03-19-48-588Z-eca8df66/`. All 42 recorded resource responses matched the frozen host. In a separate High run without recording, headed Chrome 158 on the RTX 3070 at 1280×720 measured 16.7 ms median, 16.7 ms p95 and 16.8 ms worst on the outdoor walk. The six locked Pump Works images remained pixel-identical and the Vatican walk reached its previous endpoint on tick 10,782. This is a source update, not a GHCR publication or W1 approval.
 
+### 2026-12-14 — Phone controls
+
+> Publish a new image
+>
+> Also, can someone play this on their phone with touch controls? If not, we need that..
+
+Vatican City already had touch movement. Lock Nine needed a keyboard even to open the first garden door. Both titles now use the same left-thumb movement and right-thumb look gestures. The fingers can move at the same time and keep their roles when they cross the center. Lock Nine adds tap targets for the current interaction, jump, crouch, flashlight, survey and pause menu. It uses Low by default on touch-first devices unless the player chooses `?preset=High`. Desktop keyboard, mouse and review defaults stay the same.
+
+In Chrome phone emulation, the normal Lock Nine entry reached Starfall Vale in portrait and landscape. The longer walk closed the gate behind the player, visited the falls and hall, reopened the gate on the way back, then restarted, restored the relay and recorded a survey contact using touch alone. These runs used a desktop GPU, not a physical phone.
+
+Testing both titles exposed residual camera sway while sprinting across St. Peter's Square despite reduced motion being on. The shared setting now returns the same effective state that the menu displays. On the corrected build `2ff2551e`, lifting or cancelling both fingers stopped movement, turning the phone cleared an active walk, and the Vatican guide, magnifier and photographs worked without a mouse. Desktop mouse capture and keyboard input still worked. Captures and input traces are under `artifacts/review/touch/`.
+
 ### Local review packets
 
 Each path is relative to `artifacts/review/` and contains `manifest.json`. The first component is the exact build ID (`B`); `P` identifies the independently reviewed packet. These generated artifacts are not tracked in Git.

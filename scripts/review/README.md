@@ -91,7 +91,11 @@ The showers and waterfall must keep flowing with reduced motion, while the
 suspended armillary must stop turning. A locked phase must hold all three still.
 During actual keyboard play, camera samples distinguish the walk from the
 sprint and verify that turning body movement off steadies the view without
-slowing sprint. Separate startup probes force a shader failure and a lost
+slowing sprint. A separate phone-sized Chrome session checks crouch and the
+flashlight in portrait, rotates the pause menu, walks and turns simultaneously,
+cancels both touches, taps the door prompt, then jumps while moving outdoors.
+It uses normal play, not the replay interface or a physical phone.
+Separate startup probes force a shader failure and a lost
 WebGL context to verify the game reports the actual problem. The route trace
 and stills are in `artifacts/review/heritage/<run>/`. Its frame timings do not
 replace the original W1 timing gate.
