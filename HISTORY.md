@@ -192,6 +192,8 @@ In Chrome phone emulation, the normal Lock Nine entry reached Starfall Vale in p
 
 Testing both titles exposed residual camera sway while sprinting across St. Peter's Square despite reduced motion being on. The shared setting now returns the same effective state that the menu displays. On the corrected build `2ff2551e`, lifting or cancelling both fingers stopped movement, turning the phone cleared an active walk, and the Vatican guide, magnifier and photographs worked without a mouse. Desktop mouse capture and keyboard input still worked. Captures and input traces are under `artifacts/review/touch/`.
 
+The final touch, keyboard and 8,359-tick outdoor runs are in `artifacts/review/heritage/2026-12-15T04-29-38-530Z-69e619dc/`. [Container run 49463483607](https://github.com/long2know/game-engine/actions/runs/49463483607) published the bridge and phone controls together from `a430557420b359f4f1311feb1c28dbb1bac33bbc`. The Linux AMD64 image ran as UID 1654 at `/` and `/games/lock-nine/`, including the gate and all four Vatican destinations. The public `ghcr.io/long2know/game-engine:latest` and `:sha-a430557420b359f4f1311feb1c28dbb1bac33bbc` tags both resolved anonymously to `sha256:f8814259989d4d6ba21496c1a80bf52610f00ad457828f8a71be1cad5c7b444b`. Publishing did not update the running Compose service.
+
 ### Local review packets
 
 Each path is relative to `artifacts/review/` and contains `manifest.json`. The first component is the exact build ID (`B`); `P` identifies the independently reviewed packet. These generated artifacts are not tracked in Git.
