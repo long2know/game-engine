@@ -1,5 +1,5 @@
 import { createFootfalls } from '../../body-motion';
-import { fountains } from './piazza-stone';
+import { centre, fontana, museumStart, portico } from './route';
 
 function mix(ctx: AudioContext) {
   const noise = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate);
@@ -62,18 +62,18 @@ function mix(ctx: AudioContext) {
         heel.hz.value = 166 + Math.random() * 30;
         heel.pan.value = stone.pan.value = step.side * .11;
         strike(heel, .39 * weight, .045);
-        strike(stone, (z < 0 ? .037 : .063) * weight, .026);
+        strike(stone, (z < portico ? .037 : .063) * weight, .026);
       }
       if (tick - lastSpatial < 4) return;
       lastSpatial = tick;
       for (const [i, spring] of water.entries()) {
-        const dx = (i ? fountains.x : -fountains.x) - x, dz = fountains.z - z;
+        const dx = (i ? fontana : -fontana) - x, dz = centre - z;
         const distance = Math.hypot(dx, dz);
         const right = Math.cos(yaw) * dx + Math.sin(yaw) * dz;
         spring.pan.setTargetAtTime(.78 * right / Math.max(distance, 1), ctx.currentTime, .14);
-        spring.level.setTargetAtTime(.095 * Math.max(0, 1 - distance / 43) / (1 + distance * distance / 72), ctx.currentTime, .25);
+        spring.level.setTargetAtTime(.095 * Math.max(0, 1 - distance / 90) / (1 + distance * distance / 278), ctx.currentTime, .25);
       }
-      send.gain.setTargetAtTime(z < 0 ? x < 22 ? .79 : .52 : .06, ctx.currentTime, .12);
+      send.gain.setTargetAtTime(z < portico ? x < museumStart ? .79 : .52 : .06, ctx.currentTime, .12);
     },
   };
 }

@@ -101,12 +101,17 @@ npm run review:vatican -- http://127.0.0.1:5080/game-engine/vatican/ --record
 ```
 
 The independent tour uses the shared managed simulation. One continuous
-input log walks from the square to the canopy, turns back into the museums
-and passes the marble screen in the chapel. The script captures the four
-landmarks and close-ups, checks the solid obelisk and gallery glazing,
-measures fountain motion and records foreground frame intervals. A normal
-page checks the guide, destinations, artwork identification, motion and
-sound controls. `--record` adds a separate uncut WebM run with the same
+input log walks from the square past the optical center, up the steps,
+through the narthex and down the nave to the canopy. It turns back into
+the museums and passes the marble screen in the chapel. The script checks
+the ground level at each stop and the return down the stairs. It captures
+the four landmarks and close-ups, checks the obelisk and gallery glazing,
+reads the map, portico, ceiling and altar labels, checks for black material
+artifacts, measures fountain motion and records foreground frame intervals.
+A normal page checks the guide, destinations, motion, sound and all seven
+photographs, including a turn of the 360-degree panorama. The WebP list must
+match the local scene assets at boot with the optional photos fetched only
+when opened. `--record` adds a separate uncut WebM run with the same
 inputs and endpoint; omit it for a quicker check. Results live under
 `artifacts/review/vatican/<run>/`, not in a W1 packet. `smoke:container`
 also loads the Low tour and moves at every landmark on both mounts.

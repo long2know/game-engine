@@ -1,48 +1,10 @@
 import * as THREE from 'three';
 import { brush } from './art';
 import { arms, fountains, obeliskZ, plaque, sides, type Yard } from './piazza-stone';
+import { squareScale } from './route';
+import type { Surfaces } from './surfaces';
 
-const width = 180, depth = 150;
-
-// One repeat of fan-laid basalt. The irregularity belongs to each sett,
-// not to the screen: the rounded shoulders and the chipped joints mip together.
-function sampietrini(high: boolean) {
-  const n = high ? 1024 : 512, texels = new Uint8Array(n * n * 4);
-  let seed = 1656;
-  const rand = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
-  const stones = Array.from({ length: 32 * 36 }, () => ({
-    value: 111 + 32 * rand() + 15 * rand(), tint: 17 * rand() - 7, chip: rand() * .096,
-  }));
-  for (let x = 0; x < n; x++) {
-    const u = 32 * x / n, arc = (u % 8) / 4 - 1;
-    const bow = 2.02 * Math.sqrt(1.19 - arc * arc);
-    for (let y = 0; y < n; y++) {
-      const v = 36 * y / n + bow, row = Math.floor(v);
-      const across = u + .5 * (row & 1) + .056 * Math.cos(Math.PI * v / 2 + Math.PI * u / 8) + .159;
-      const col = Math.floor(across), stone = stones[(row % 36) * 32 + col % 32];
-      const a = Math.abs(across - col - .5), b = Math.abs(v - row - .5);
-      const d = .491 - Math.max(a, b, (a + b + stone.chip) * .56) - .025 * rand();
-      const ridge = Math.min(1, Math.max(0, d * 17));
-      const l = 62 + (stone.value - 62) * ridge + 34 * (rand() - .5) + (rand() < .018 ? -35 : 0);
-      const i = 4 * (y * n + x);
-      texels[i] = l + stone.tint;
-      texels[i + 1] = l;
-      texels[i + 2] = l - stone.tint - 3;
-      texels[i + 3] = 255;
-    }
-  }
-  const map = new THREE.DataTexture(texels, n, n);
-  map.name = 'Sampietrini / rounded basalt';
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(width / 5.76, depth / 5.76);
-  map.generateMipmaps = true;
-  map.magFilter = THREE.LinearFilter;
-  map.minFilter = THREE.LinearMipmapLinearFilter;
-  map.anisotropy = 8;
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.needsUpdate = true;
-  return map;
-}
+const width = 180, depth = 199;
 
 function occlusion() {
   const canvas = document.createElement('canvas');
@@ -60,11 +22,10 @@ function occlusion() {
     c.fillStyle = g;
     c.fillRect(x - outer, z - outer, outer * 2, outer * 2);
   };
-  shade(0, obeliskZ, 2.04, 4.482, '#212121');
+  shade(0, obeliskZ, 1.84, 3.75, '#212121');
   for (const side of sides) {
     shade(side * fountains.x, fountains.z, fountains.r - .05, fountains.r + 1.51, '#252525');
-    shade(side * 13.82, 8.87, 1.44, 3, '#252525');
-    for (const x of [4.49, 11.36, 15.48, 22.35]) shade(side * x, 1, 1.13, 2.67, '#323232');
+    for (const dz of [-1, 1]) shade(side * 5.122, obeliskZ + dz * 5.122, .41, 1.15, '#393939');
     for (let j = 0; j <= arms.bays; j++) {
       const a = THREE.MathUtils.lerp(arms.start, arms.end, j / arms.bays);
       const x = (r: number) => side * (arms.focus + Math.cos(a) * r);
@@ -86,49 +47,24 @@ const stonework = /* glsl */`
   }
   vec3 piazzaStone(vec3 basalt) {
     vec2 p = vSquare;
-    float grain = .86 + .53 * basalt.r;
-    vec3 cream = vec3(.692,.577,.431) * grain;
-    vec3 porphyry = vec3(.383,.152,.108) * grain;
-    vec3 slate = vec3(.102,.095,.087) * grain;
-    vec2 q = vec2(.755 * p.x, p.y - ${arms.z.toFixed(1)});
-    float a = atan(q.y, q.x), r = length(q);
-    float ring = min(abs(r - 31.21), abs(r - 28.86));
-    float spoke = sin(a * 8.) * .125 * r;
-    float vault = min(fillet(spoke, .115), step(3.41, r) * step(r,31.19) * step(.32,abs(q.x)));
-    float lane = abs(p.x) - (2.799 + .012 * p.y);
-    float border = abs(lane) - .217;
-    float bands = max(vault, max(fillet(ring, .213), fillet(r - 3.382, .228)));
-    bands = max(bands, fillet(lane, .155) * step(p.y, 79.1));
-    vec3 c = mix(basalt, cream, bands);
-    c = mix(c, porphyry, max(fillet(border,.053) * step(p.y,79.1), fillet(r - 30.65,.084)));
-    float rosette = r - 1.54 - 1.114 * cos(8. * a);
-    c = mix(c, porphyry, fillet(rosette,.136));
-    c = mix(c, cream, max(fillet(rosette,.055), fillet(r - 2.918, .06)));
-
-    float apron = p.y + .009 * p.x*p.x;
-    vec2 slab = vec2((p.x + .57 * mod(floor(apron / .694), 2.)) / 1.28, apron / .694);
-    vec2 joint = min(fract(slab), 1. - fract(slab));
-    float seam = smoothstep(.0,.021,min(joint.x, joint.y));
-    vec3 flag = cream * (.625 + .177 * seam + .101 * sin(dot(floor(slab),vec2(3.42,7.64))));
-    c = mix(c, flag, step(apron,12.492));
-    c = mix(c, cream, max(fillet(apron - 12.54,.245), fillet(apron - 13.114,.082)));
-
-    float font = length(vec2(abs(p.x) - ${fountains.x.toFixed(2)}, p.y - ${fountains.z.toFixed(2)}));
-    c = mix(c, slate, fillet(font - 4.787,.45));
-    c = mix(c, cream, fillet(abs(font - 4.78) - .24,.12));
-    c = mix(c, porphyry, fillet(font - 4.78,.119));
-
-    vec2 v = p - vec2(0.,${obeliskZ.toFixed(1)});
-    float rad = length(v), turn = atan(v.x, v.y);
-    float blade = mod(turn + .19634954, .39269908) - .19634954;
-    float tip = 6.321 + cos(8. * (turn - blade));
-    float crosscut = abs(sin(blade)) * rad - (tip - rad) * .172;
-    vec3 rose = mix(slate, cream, .183);
-    rose = mix(rose, mix(cream, porphyry, step(.0,blade)), 1. - smoothstep(-.016,.016,crosscut));
-    rose = mix(rose, cream, max(fillet(crosscut,.032), fillet(rad - 7.66,.124)));
-    rose = mix(rose, porphyry, fillet(rad - 9.495,.309));
-    rose = mix(rose, cream, fillet(abs(rad - 9.496) - .396,.097));
-    return mix(c, rose, 1. - smoothstep(9.96,10.,rad));
+    vec2 v = p - vec2(0., ${obeliskZ.toFixed(5)});
+    float r = length(v);
+    float mottling = texture2D(strata, p * .136).g;
+    vec3 cream = vec3(.53,.486,.41) * (.82 + .31 * mottling + .14 * basalt.r);
+    float border = length(vec2(max(.0, abs(v.x) - ${arms.focus.toFixed(5)}), v.y));
+    float spoke = abs(dot(abs(v), vec2(.63, -.776)));
+    float lanes = max(fillet(abs(v.x) - 4.12, .151), fillet(abs(v.y) - 3.22, .152));
+    float crosswalk = max(fillet(spoke, .127) * step(5.6, r), lanes);
+    float frame = max(fillet(border - 32.81,.16), fillet(border - 31.53,.115));
+    float lengthwise = fillet(abs(v.x) - 4.12, .151) * step(v.y, -27.0);
+    float bands = max(frame, max(lengthwise, crosswalk * step(border, 32.81)));
+    float fountain = length(vec2(abs(v.x) - ${fountains.x.toFixed(4)}, v.y));
+    bands = max(bands, fillet(fountain - 4.1,.165));
+    bands = max(bands, max(fillet(r - 6.61,.23), fillet(r - 6.03,.065)));
+    // Meridian and shadow marks on the north arm of the transverse axis.
+    bands = max(bands, fillet(v.y,.043) * step(7.1,v.x) * step(v.x,32.0));
+    vec3 pavers = basalt * (.58 + .37 * mottling + .16 * texture2D(strata, p * .053).b);
+    return mix(pavers, cream, bands);
   }
 `;
 
@@ -159,12 +95,12 @@ function markers({ b }: Yard) {
     }
   });
   for (let i = 0; i < winds.length; i++) {
-    const yaw = Math.PI - i * Math.PI / 8;
-    const disc = new THREE.CircleGeometry(1, 32).scale(.935, .539, 1).rotateX(-Math.PI / 2).rotateY(yaw);
+    const yaw = Math.PI / 2 - i * Math.PI / 8;
+    const disc = new THREE.CircleGeometry(1, 32).scale(.374, .282, 1).rotateX(-Math.PI / 2).rotateY(yaw);
     const uv = disc.getAttribute('uv');
     for (let j = 0; j < uv.count; j++)
       uv.setXY(j, (i % 4 + uv.getX(j)) / 4, (3 - Math.floor(i / 4) + uv.getY(j)) / 4);
-    b.add(plate, disc, [8.46 * Math.sin(yaw), .005, obeliskZ + 8.46 * Math.cos(yaw)]);
+    b.add(plate, disc, [6.61 * Math.sin(yaw), .008, obeliskZ + 6.61 * Math.cos(yaw)]);
   }
   const centre = plaque('Centro del colonnato', 256, 256, c => {
     c.fillStyle = '#e7d7b9';
@@ -184,21 +120,22 @@ function markers({ b }: Yard) {
     c.fillText('COLONNATO', 128, 164);
   });
   for (const side of sides)
-    b.add(centre, new THREE.CircleGeometry(.823, 36).rotateX(-Math.PI / 2), [arms.focus * side, .005, arms.z]);
+    b.add(centre, new THREE.CircleGeometry(.372, 36).rotateX(-Math.PI / 2), [arms.focus * side, .008, arms.z]);
 }
 
-export function paving(w: Yard) {
-  const map = sampietrini(w.s.high);
+export function paving(w: Yard, { paving: map, depth: relief }: Surfaces) {
+  map.repeat.set(width * squareScale / 2.4, depth * squareScale / 2.4);
+  relief.repeat.copy(map.repeat);
   const stone = new THREE.MeshStandardMaterial({
-    name: 'Piazza / basalt and travertine', map, bumpMap: map, bumpScale: .893, roughness: .781,
+    name: 'Piazza / basalt and travertine', map, bumpMap: relief, bumpScale: .016, roughness: .585,
     aoMap: occlusion(),
   });
   stone.userData.noShadow = true;
   stone.onBeforeCompile = shader => {
     shader.vertexShader = 'varying vec2 vSquare;\n' + shader.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\n vSquare = position.xz;');
-    shader.fragmentShader = stonework + shader.fragmentShader.replace('#include <map_fragment>',
-      '#include <map_fragment>\n diffuseColor.rgb = piazzaStone(diffuseColor.rgb);');
+    shader.fragmentShader = shader.fragmentShader.replace('void main() {', `${stonework}\nvoid main() {`)
+      .replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb = piazzaStone(diffuseColor.rgb);');
   };
   w.b.add(stone, new THREE.PlaneGeometry(width, depth).rotateX(-Math.PI / 2), [0, 0, depth / 2]);
   markers(w);

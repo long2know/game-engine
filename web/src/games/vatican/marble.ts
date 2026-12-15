@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
+import { chapelDoor, galleryAxis, junction, museumStart, portico } from './route';
 
 // The three interiors share a datum. A single oblique render catches the real
 // windows, bronze canopy and painted walls, without mirroring the piazza.
 export function polishedFloor(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
-  const sheen = new Reflector(new THREE.PlaneGeometry(78, 137), {
+  const sheen = new Reflector(new THREE.PlaneGeometry(122, 216), {
     textureWidth: 640, textureHeight: 360, clipBias: .0003, multisample: 0,
     shader: {
       name: 'Polished marble / grazing reflections',
@@ -29,10 +30,12 @@ export function polishedFloor(scene: THREE.Scene, camera: THREE.PerspectiveCamer
         uniform float weight;
         void main() {
           vec2 p = floorPoint.xz;
-          bool nave = p.x < 22.0 && p.y > -91.6;
-          bool gallery = p.x > 42.0 && p.y < -12.0 && p.y > -136.8;
-          bool passage = p.x >= 22.0 && p.x <= 42.0 && abs(p.y + 24.0) < 4.0;
-          if (!nave && !gallery && !passage) discard;
+          bool nave = p.x < ${museumStart}.0 && p.y > -183.2 && p.y < .0;
+          bool atrium = abs(p.x) < 35.5 && p.y >= .0 && p.y < ${portico}.0;
+          bool chapel = p.y < ${chapelDoor} && abs(p.x - ${galleryAxis}.0) < 6.44;
+          bool gallery = abs(p.x - ${galleryAxis}.0) < 3.0 && p.y < ${chapelDoor + 120} && p.y >= ${chapelDoor};
+          bool passage = p.x >= ${museumStart}.0 && p.x <= ${galleryAxis - 3}.0 && abs(p.y + ${-junction}.0) < 4.0;
+          if (!nave && !atrium && !gallery && !passage && !chapel) discard;
           vec3 view = cameraPosition - floorPoint;
           float distanceToEye = length(view);
           vec2 uv = imagePoint.xy / max(.001, imagePoint.w);
@@ -45,7 +48,7 @@ export function polishedFloor(scene: THREE.Scene, camera: THREE.PerspectiveCamer
           vec3 gloss = textureLod(tDiffuse, uv, blur).rgb * .4;
           gloss += textureLod(tDiffuse, uv + stretch, blur).rgb * .3;
           gloss += textureLod(tDiffuse, uv - stretch, blur).rgb * .3;
-          float polish = (p.y < -96.0 ? .63 : 1.0) * (.88 + .12 * scuff);
+          float polish = (chapel ? .63 : 1.0) * (.88 + .12 * scuff);
           float opacity = (.04 + .323 * fresnel) * weight * polish * edge;
           gl_FragColor = vec4(gloss, opacity * (1.0 - smoothstep(47.0, 70.0, distanceToEye)));
           #include <tonemapping_fragment>
@@ -55,7 +58,7 @@ export function polishedFloor(scene: THREE.Scene, camera: THREE.PerspectiveCamer
     },
   });
   sheen.name = 'Floor / reflected architecture';
-  sheen.position.set(17, .016, -68.5);
+  sheen.position.set(17, .016, portico - 108);
   sheen.rotation.x = -Math.PI / 2;
   const material = sheen.material as THREE.ShaderMaterial;
   material.transparent = true;
@@ -66,7 +69,7 @@ export function polishedFloor(scene: THREE.Scene, camera: THREE.PerspectiveCamer
   image.minFilter = THREE.LinearMipmapLinearFilter;
   scene.add(sheen);
   return () => {
-    const falloff = 1 - THREE.MathUtils.smoothstep(camera.position.z, 0, 9);
+    const falloff = 1 - THREE.MathUtils.smoothstep(camera.position.z, portico, portico + 7);
     const tilt = 1 - THREE.MathUtils.smoothstep(camera.rotation.x, .36, .59);
     material.uniforms.weight.value = tilt * falloff;
     sheen.visible = tilt * falloff > .001;

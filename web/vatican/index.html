@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#171d1b">
-    <meta name="description" content="Walk from St. Peter's Square through the basilica, the Vatican Museums and the Sistine Chapel. An independent architectural interpretation.">
+    <meta name="description" content="Walk from St. Peter's Square to the Sistine Chapel in 3D. Study the historic paintings and maps, then compare each landmark with photographs.">
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23171d1b'/%3E%3Cpath d='M5 6h6l6 16 6-16h4l-10 21h-3z' fill='%23e7c381'/%3E%3C/svg%3E">
     <title>Vatican City | A Walk in Rome</title>
   </head>
@@ -43,7 +43,7 @@
         <div id="directions"></div>
         <div id="controls">
           <span id="look">Click to look</span><span><kbd>WASD</kbd> Walk</span><span><kbd>Shift</kbd> Run</span>
-          <span><kbd>Z</kbd> Magnify</span><span><kbd>H</kbd> Hide</span>
+          <span><kbd>Z</kbd> Magnify</span><span><kbd>P</kbd> Real views</span><span><kbd>H</kbd> Hide</span>
         </div>
         <div id="touch">Drag left to walk &middot; Drag right to look</div>
       </div>
@@ -53,28 +53,58 @@
           <h2 id="guide-title">Vatican City</h2>
           <p id="note"></p>
           <div class="map">
-            <svg viewBox="-64 -145 128 252" aria-label="Schematic route, not to scale" role="img">
+            <svg viewBox="-132 -221 264 525" aria-label="Schematic walking route and current position" role="img">
               <g class="buildings">
-                <path d="M-22 0v-84h12q10-17 20 0h12V0zM22-20v-8h20v-68h14v84H42v-8zM42-96v-41h14v41z"/>
-                <path d="M-28 0h56L32 18C64 27 69 83 19 99v-8c39-16 36-52 8-67L23 5h-46l-4 19c-28 15-31 51 8 67v8C-69 83-64 27-32 18z"/>
-                <circle cx="0" cy="-60" r="11"/><circle cx="-21" cy="50" r="4"/><circle cx="21" cy="50" r="4"/>
-                <path d="M-9 0v-50M9 0v-50M45-96v72M53-96v84" />
+                <path d="M-44 0v-164h24q20-36 40 0h24V0zM-58 0H58v14H-58zM-44 14h88v21h-88z"/>
+                <path d="M44-44v-8h24v-109h6v121h-6v-4zM64.56-161v-40h12.88v40z"/>
+                <path d="M57 14 59 92a94 94 0 0 1-19 180l-3-20a74.5 74.5 0 0 0 14-142zM-57 14-59 92a94 94 0 0 0 19 180l3-20a74.5 74.5 0 0 1-14-142z"/>
+                <circle cx="0" cy="-120" r="21"/><circle cx="0" cy="179" r="17"/>
+                <circle cx="-50.5" cy="179" r="8"/><circle cx="50.5" cy="179" r="8"/>
+                <path d="M-18 0v-98M18 0v-98M-44-98h88M-44-142h88"/>
               </g>
-              <path class="trail" d="M0 77V-60v36h49v-99"/>
+              <path class="trail" d="M27.5 250 23.5 179 0 125V-104v56h71v-142"/>
               <g id="pins"></g>
-              <g id="you"><circle r="4.3"/><path d="M-2.7-4 0-10l2.7 6z"/></g>
+              <g id="you"><circle r="7.6"/><path d="M-5-7 0-18l5 11z"/></g>
             </svg>
             <span class="small">Schematic walk</span>
           </div>
           <nav id="stops" aria-label="Go to a landmark"></nav>
           <div class="options">
+            <button type="button" id="photo-open" aria-haspopup="dialog">Real views &middot; photos &amp; 360&deg;</button>
             <button type="button" id="sound" aria-pressed="false">Sound: Off</button>
             <button type="button" id="motion" aria-pressed="false">Reduced motion</button>
           </div>
-          <p class="keys">Mouse or arrows to look. WASD to walk. Hold Shift to run or Z to read maps and fresco labels. 1&ndash;4 to visit. H hides the guide. R restarts.</p>
+          <p class="keys">Mouse or arrows to look. WASD to walk. Hold Shift to run or Z to identify artwork. 1&ndash;4 to visit. P compares photographs. H hides the guide. R restarts.</p>
           <p class="keys mobile">Drag on the left to walk, farther to run. Drag on the right to look. Tap the lens to study maps and frescoes.</p>
-          <p class="credit">Independent interpretation. The route and scale are adapted for exploration.</p>
+          <p class="credit">The museum shortcut is not a visitor route. Credits:
+            <a id="credits" target="_blank" rel="noopener">Art &amp; photos</a> &middot;
+            <a id="basilica-credits" target="_blank" rel="noopener">Basilica</a> &middot;
+            <a id="map-credits" target="_blank" rel="noopener">Gallery</a>
+          </p>
           <button type="button" id="resume">Return to the walk <span aria-hidden="true">&rarr;</span></button>
+        </div>
+      </dialog>
+      <dialog id="photographs" aria-labelledby="photo-title">
+        <div id="photo-frame"></div>
+        <p id="photo-status" role="status"></p>
+        <div class="photo-heading">
+          <div aria-live="polite">
+            <div id="photo-number" class="small"></div>
+            <h2 id="photo-title"></h2>
+          </div>
+          <button id="photo-close" type="button" aria-label="Close photographs">&times;</button>
+        </div>
+        <div class="photo-caption">
+          <div>
+            <p><a id="photo-source" target="_blank" rel="noreferrer"></a> &middot; <a id="photo-license" target="_blank" rel="noreferrer"></a> &middot; Resized, WebP</p>
+            <p class="photo-tip">Drag or use arrows to pan. Scroll or use &minus; / + to zoom.</p>
+          </div>
+          <div class="photo-tools">
+            <button type="button" id="photo-prev" aria-label="Previous photograph">&larr;</button>
+            <button type="button" id="photo-minus" aria-label="Zoom out">&minus;</button>
+            <button type="button" id="photo-plus" aria-label="Zoom in">+</button>
+            <button type="button" id="photo-next" aria-label="Next photograph">&rarr;</button>
+          </div>
         </div>
       </dialog>
     </main>

@@ -4,7 +4,9 @@ import type { Vec3 } from '../../scene';
 import { brush, type Studio } from './art';
 import { buildSanctuary } from './basilica-altar';
 import { buildCupola } from './basilica-cupola';
-import { archway, barrel, Bay, effigy, half, marbleColumn, oval, pilaster, sheet, strand, type Works } from './basilica-masonry';
+import {
+  archway, barrel, Bay, effigy, half, inset, marbleColumn, oval, pilaster, revet, sculpture, sheet, strand, type Works,
+} from './basilica-masonry';
 import { tesserae } from './basilica-mosaic';
 import { lightDirection } from './daylight';
 
@@ -43,17 +45,17 @@ function floorPlan(s: Studio) {
 }
 
 function pavement({ b, m }: Works, contact: THREE.Texture) {
-  m.compass.aoMap = m.sectile.aoMap = contact;
-  for (const [z, length, width, count] of [[0, 49, 9.2, 5], [-49, 22, 22, 1], [-71, 21, 9.2, 2]]) {
+  m.nave.aoMap = m.sectile.aoMap = contact;
+  for (const [z, length, width, count] of [[0, 49, 6.125, 1], [-49, 22, 15, 1], [-71, 21, 9.2, 2]]) {
     const aisle = 22 - width / 2;
     for (const [left, breadth] of [[-22, aisle], [-width / 2, width], [width / 2, aisle]]) {
       const centre = breadth === width;
       const flag = sheet(1, 1, (u, v) => [left + breadth * u, 0, z - length * v],
-        centre ? [1, count] : [Math.round(breadth / 2.42), Math.round(length / 2.42)]);
+        centre ? [1, count] : [Math.round(breadth / 5.5), Math.round(length / 5.5)]);
       const pos = flag.getAttribute('position'), uv = flag.getAttribute('uv').clone();
       for (let i = 0; i < 4; i++) uv.setXY(i, .5 + pos.getX(i) / 44, -pos.getZ(i) / 92);
       flag.setAttribute('uv1', uv);
-      b.add(centre ? m.compass : m.sectile, flag);
+      b.add(centre && !z ? m.nave : m.sectile, flag);
     }
   }
 }
@@ -92,15 +94,17 @@ function lowSunbeams({ b }: Works) {
         .addScaledVector(across, breadth * Math.cos(a)).addScaledVector(rise, breadth * Math.sin(a)).toArray();
     }));
   }
-  for (const z of [...nave, -76]) shaft([9.3, 16.55, z], 1.66, 19.8);
+  const side = Math.sign(lightDirection.x);
+  for (const z of [...nave, -76]) shaft([side * 9.3, 16.55, z], 1.66, 19.8);
   for (const i of [1.5, 2.5, 3.5]) {
     const a = i * Math.PI / 8;
-    shaft([10.89 * Math.sin(a), 36, -60 + 10.89 * Math.cos(a)], 1.32, 26);
+    shaft([side * 10.89 * Math.sin(a), 36, -60 + 10.89 * Math.cos(a)], 1.32, 26);
   }
 }
 
 function entrance(w: Works) {
   const { m } = w;
+  // Leave the full 6 × 8 central portal clear through the narthex wall.
   const f = new Bay(w, [0, 0, -.4], Math.PI);
   for (const side of [-1, 1]) {
     f.box(m.stone, [side * 12.5, 7.125, -.2], [19, 14.25, .4], `south-${side}`);
@@ -115,18 +119,17 @@ function entrance(w: Works) {
       f.box(m.ebony, [x, .62 + j, .35], [.77, .77, .06]);
     }
     f.arch(m.cream, [side * 6.05, 4.36, .32], 1.05, .24, .34);
-    f.add(m.portraits, oval(2, 3.5, side + 1), [side * 6.05, 8.3, .04]);
-    f.add(m.gold, new THREE.TorusGeometry(1.06, .105, 6, 24).scale(1, 1.72, 1), [side * 6.05, 8.3, .1]);
-    retable(new Bay(w, [side * 17, 0, -.4], Math.PI), `south-chapel-${side}`, 2 + side);
+    revet(f, side + 1, .91, 5.35, [side * 6.05, 8.76, .04]);
+    retable(new Bay(w, [side * 17, 0, -.4], Math.PI), `south-chapel-${side}`, 'screen');
   }
   f.box(m.stone, [0, 11.125, -.2], [6, 6.25, .4]);
   f.box(m.cream, [0, 8.23, .26], [7.16, .45, .68]);
   f.box(m.gold, [0, 8.5, .21], [7.45, .11, .68]);
   f.arch(m.marble, [0, 8.58, .25], 3.13, .48, .25);
   f.arch(m.gold, [0, 8.58, .3], 3.21, .11);
-  f.add(m.glory, oval(4.03, 2.31), [0, 9.88, .05]);
+  f.add(m.panels, inset(oval(2.23, 2.36), 774, 8, 182, 210), [0, 9.88, .05]);
   f.box(m.stone, [0, 19, -.2], [20, 9.5, .4]);
-  f.plane(m.frieze, [0, 12.83, .02], [18.35, .79]);
+  f.letters('right', [0, 12.83, .02], [18.35, .79]);
   f.box(m.marble, [0, 13.9, .19], [18.8, .42, .64]);
   f.arch(m.gold, [0, 14.25, .21], 7.87, .38, .22, 32);
   f.add(m.glass, oval(6.33, 6.33), [0, 17.83, .03]);
@@ -152,7 +155,7 @@ function shell(w: Works) {
     }
     b.box(m.stone, [side * 15.6, 7, -81.85], [12.8, 14, .5]);
     w.solid(`basilica-choir-wall-${side}`, [side * 15.6, 7, -81.85], [12.8, 14, .5]);
-    retable(new Bay(w, [17 * side, 0, -81.59]), `choir-chapel-${side}`, side + 1);
+    retable(new Bay(w, [17 * side, 0, -81.59]), `choir-chapel-${side}`, 'monument');
     b.box(m.stone, [side * 9.54, 18.88, -86.5], [.68, 9.76, 11]);
     for (const z of [-49, -71]) {
       b.box(m.stone, [side * 16.5, 19, z], [11, 9.75, .52]);
@@ -173,35 +176,74 @@ function shell(w: Works) {
   }
 }
 
-function retable(f: Bay, id: string, index: number, museum = false) {
+type Chapel = number | 'museum' | 'screen' | 'monument';
+
+function retable(f: Bay, id: string, subject: Chapel) {
   const { m } = f.works;
+  const screen = subject === 'screen', monument = subject === 'monument';
   for (const side of [-1, 1]) {
     const x = side * 3.05;
     marbleColumn(f, x, .69, 0, 6.7, .36);
     f.solid(`${id}-column-${side}`, [x, .71, .63], [.94, 1.42, 1.02]);
     f.box(m.marble, [side * 2.68, 3, .17], [.36, 6, .35]);
-    f.box(m.gold, [side * 2.56, 3, .35], [.079, 6, .076]);
-    f.add(m.marble, new THREE.BoxGeometry(3.87, .3, .89).rotateZ(-side * .37),
-      [side * 1.8, 7.61, .57]);
+    f.box(m.jasper, [side * 2.56, 3, .35], [.13, 6, .076]);
+    if (screen || monument || subject === 'museum') {
+      f.add(m.marble, new THREE.BoxGeometry(3.87, .3, .89).rotateZ(-side * .37), [side * 1.8, 7.61, .57]);
+    }
   }
   f.box(m.marble, [0, 6.54, .48], [7.53, .99, 1.09]);
   f.box(m.jasper, [0, 6.54, 1.05], [7.37, .56, .11]);
   f.box(m.gold, [0, 6.91, 1.08], [7.72, .15, .16]);
-  f.add(m.glory, oval(1.01, 1.01), [0, 7.53, .61]);
-  if (museum) {
-    f.plane(m.museums, [0, 6.53, 1.14], [5.58, .55]);
+  if (subject === 'museum') {
+    f.letters('museums', [0, 6.53, 1.14], [5.58, .55]);
     return;
   }
   f.box(m.shade, [0, 3.35, .13], [4.86, 5.71, .28]);
-  f.box(m.gold, [0, 3.43, .28], [3.37, 5.21, .18]);
-  f.add(m.portraits, sheet(1, 1, (u, v) => [3.1 * (u - .5), 1.03 + 4.89 * v, .39],
-    [.25, 1], [index % 4 / 4, 0]));
+  if (screen) {
+    f.box(m.ebony, [0, 3.5, .28], [4.27, 5.14, .19]);
+    for (let i = -9; i <= 9; i++) f.box(m.bronze, [i * .21, 3.57, .432], [.055, 4.85, .115]);
+    for (let i = 0; i < 6; i++) f.box(m.gold, [0, 1.46 + i * .86, .44], [4.2, .044, .11]);
+  } else if (monument) {
+    f.box(m.marble, [0, 1.79, .64], [3.18, .94, 1.28]);
+    f.box(m.cream, [0, 2.26, .64], [3.43, .18, 1.35]);
+    f.arch(m.cream, [0, 4.24, .43], 1.75, .19, .19);
+    effigy(f, [0, 2.35, .77], 2.97, 1, 'doctor');
+  } else {
+    const pieta = subject === 5, arch = !pieta && subject !== 3 && subject !== 7 && subject !== 8;
+    const width = pieta ? 3.98 : 2.87, height = pieta ? 3.35 : 4.51, r = width / 2;
+    const y = pieta ? 1.42 : 1.29, sill = y + height - r;
+    if (arch) {
+      f.arch(m.marble, [0, sill, .54], r + .08, .27, .28);
+      f.arch(m.gold, [0, sill, .59], r, .085, .34);
+      for (const sign of [-1, 1]) f.box(m.gold, [sign * (r + .04), (sill + y) / 2, .43], [.08, sill - y, .32]);
+    } else {
+      f.box(pieta ? m.ochre : m.gold, [0, y + height / 2, .36], [width + .2, height + .17, .14]);
+      if (pieta) {
+        f.box(m.bronze, [0, 5.36, .43], [.058, 1.1, .1]);
+        f.box(m.bronze, [0, 5.56, .43], [.71, .055, .1]);
+      }
+    }
+    const panel = sheet(arch ? 24 : 8, 5, (u, v) => {
+      const x = (u - .5) * width;
+      const crop = arch ? r - Math.sqrt(Math.max(0, r * r - x * x)) : 0;
+      return [x, y + (height - crop) * v, .455 + (pieta ? .24 * Math.sin(Math.PI * u) * Math.sin(Math.PI * v) : 0)];
+    });
+    const uv = panel.getAttribute('uv'), pos = panel.getAttribute('position');
+    for (let i = 0; i < uv.count; i++) uv.setY(i, (pos.getY(i) - y) / height);
+    f.add(m.altarpieces, inset(panel, 384 * (subject % 5), subject < 5 ? 0 : 640, 384, 640, [1920, 1280]));
+    f.arch(m.cream, [0, 4.05, .69], 2.15, .28, .31);
+    f.arch(m.marble, [0, 4.05, .71], 2.46, .15, .37);
+  }
   f.box(m.marble, [0, .63, .9], [4.19, 1.26, 1.5], id);
   f.box(m.verde, [0, .61, 1.69], [3.93, 1, .1]);
-  f.box(m.jasper, [0, .61, 1.75], [3.36, .78, .064]);
-  f.box(m.gold, [0, .61, 1.79], [.081, .62, .082]);
-  f.box(m.gold, [0, .7, 1.79], [.46, .079, .084]);
+  f.add(m.panels, inset(new THREE.PlaneGeometry(3.52, .8), 1152, 768, 256, 256), [0, .61, 1.75]);
   f.box(m.cream, [0, 1.33, .96], [4.61, .15, 1.84]);
+  if (subject === 0) {
+    f.boss(m.jasper, [0, 1.49, 1.18], [1.03, .33, .57], 16);
+    f.add(m.gold, new THREE.SphereGeometry(1, 16, 7, 0, Math.PI * 2, 0, half).scale(.99, .24, .58), [0, 1.61, 1.18]);
+    f.box(m.gold, [0, 2, 1.18], [.045, .36, .06]);
+    f.box(m.gold, [0, 2.06, 1.18], [.24, .041, .05]);
+  }
 }
 
 function pier(w: Works, side: number, south: number, north: number, index: number) {
@@ -214,28 +256,70 @@ function pier(w: Works, side: number, south: number, north: number, index: numbe
     pilaster(f, 0, 12.08, .79);
     return;
   }
-  for (const sign of [-1, 1]) pilaster(f, sign * (width / 2 - .48), 12.08, .87);
+  const order = Math.min(1.07, width * .28);
+  for (const sign of [-1, 1]) pilaster(f, sign * (width - order) / 2, 12.08, order);
   const aisle = new Bay(w, [side * 12.56, 0, z], side * half);
   pilaster(aisle, 0, 8.93, 1.14);
   aisle.solid(`aisle-${side}-${index}`, [0, 1, .39], [1.42, 2, .78]);
   // At the crossing the diagonal statue niche occupies this face.
   if (Math.abs(z + 60) < 12) return;
-  const r = Math.min(.77, width * .5 - .93);
-  f.plane(m.shade, [0, 2.89, .02], [2 * r, 3.17]);
-  f.add(m.ochre, sheet(24, 1, (u, v) => [
-    -r * v * Math.cos(u * Math.PI), 4.47 + r * v * Math.sin(u * Math.PI),
-    .049 + v * (.067 + .051 * Math.cos(u * Math.PI * 24)),
-  ]));
-  f.arch(m.cream, [0, 4.47, .17], r, .14, .18);
-  f.arch(m.gold, [0, 4.47, .2], r + .025, .037);
-  f.box(m.verde, [0, .67, .18], [2 * r, 1.34, .57]);
-  f.box(m.marble, [0, 1.35, .36], [2 * r + .18, .17, .75]);
-  effigy(f, [0, 1.43, .34], 2.66 + r * .58, index + side);
-  f.box(m.jasper, [0, 6.76, .067], [2 * r - .097, 2.02, .13]);
-  f.box(m.ochre, [0, 6.76, .13], [2 * r - .24, 1.9, .07]);
-  f.plane(m.insignia, [0, 6.76, .171], [2 * r - .32, 1.76]);
-  f.add(m.portraits, oval(r * 1.72, 2.47, index % 4), [0, 9.58, .088]);
-  f.add(m.gold, new THREE.TorusGeometry(1, .081, 5, 24).scale(r * .88, 1.27, 1), [0, 9.58, .12]);
+  const r = width / 2 - order - .04;
+  f.box(m.marble, [0, .74, .21], [2 * r + .1, 1.48, .51]);
+  f.box(m.shade, [0, .14, .24], [2 * r + .1, .28, .66]);
+  if (index === 1) {
+    f.boss(m.ochre, [0, .65, .49], [.52, .17, .281], 12);
+    f.add(m.gold, new THREE.TorusGeometry(.509, .039, 5, 18).scale(1, .51, 1).rotateX(half), [0, .698, .49]);
+    for (const hand of [-1, 1]) effigy(f, [hand * .409, .12, .51], .89, hand + 1);
+  }
+  for (const base of [1.52, 6.84]) {
+    const h = base < 2 ? 3.26 : 3.34;
+    f.add(m.shade, sheet(10, 1, (u, v) => {
+      const a = Math.PI * u;
+      return [-r * Math.cos(a), base + h * v, .035 + .32 * (1 - Math.sin(a))];
+    }));
+    f.add(m.shade, sheet(12, 4, (u, v) => {
+      const a = Math.PI * u, t = half * v;
+      return [-r * Math.cos(a) * Math.cos(t), base + h + r * Math.sin(t), .354 - .321 * Math.sin(a) * Math.cos(t)];
+    }));
+    f.arch(m.marble, [0, base + h, .42], r, .118, .16);
+    f.box(m.marble, [0, base, .31], [2 * r + .18, .17, .77]);
+    f.box(m.cream, [0, base - .15, .22], [2 * r + .07, .13, .55]);
+    if (index <= 4 && base < 2) {
+      const slot = index + (side < 0 ? 3 : 7), peter = slot === 11;
+      const height = peter ? 2.47 : 3.37;
+      const offset = [0, .29, .31, .39, 0, 0, .22, 0][slot - 4];
+      f.box(peter ? m.jasper : m.shade, [0, base + .192, .337], [1.49 * r, .304, .551]);
+      sculpture(f, [0, base + .323 - offset, .437], (peter ? 1.49 : 2.03) * r, height, slot);
+    } else if (index === 7 && base < 2) {
+      sculpture(f, [0, base + .09, .346], r * 2.09, 3.06, side < 0 ? 12 : 13);
+    } else {
+      effigy(f, [0, base + .078, .355], h - .17, index + (side > 0 ? 3 : 0) + 5, index === 1 ? 'veil' : 'founder');
+    }
+  }
+  f.box(m.marble, [0, 6.06, .18], [r * 2 + .18, 1.17, .35]);
+  f.box(m.cream, [0, 5.85, .295], [r * 2 + .22, .15, .57]);
+  f.box(m.shade, [0, 6.3, .36], [r * 1.43, .51, .04]);
+  f.box(m.marble, [0, 6.3, .38], [r * 1.37, .45, .05]);
+}
+
+// Reclining allegories above the archivolts, not the evangelist medallions
+// which belong exclusively on the four pendentives of the crossing.
+function virtue(f: Bay, sign: number, pose: number) {
+  const { m } = f.works;
+  const reach = pose % 2 ? .22 : -.16;
+  const p = (x: number, y: number, z: number): Vec3 => [sign * (2.14 + x), 10.55 + y, z];
+  f.add(m.cream, sheet(9, 7, (u, v) => {
+    const a = u * Math.PI * 2, folds = .067 * Math.sin(5 * a + 16 * v);
+    const r = Math.sin(v * Math.PI) ** .6 * (.31 + folds);
+    return p(1.37 - 2.19 * v + sign * r * Math.sin(a), -.72 + .83 * v + .11 * Math.sin(8 * v),
+      .253 + r * Math.cos(a));
+  }));
+  f.add(m.marble, strand([p(.3, -.31, .28), p(.34, .19, .27), p(.09, .536, .34)], .24, 6, 7));
+  f.add(m.marble, strand([p(.17, .47, .34), p(-.15, .23, .48), p(-.54, .36 + reach, .49)], .088, 5, 6));
+  f.add(m.marble, strand([p(.21, .42, .34), p(.58, .16, .26), p(.76, -.1, .47)], .092, 5, 6));
+  f.boss(m.marble, p(.03, .776, .351), [.172, .212, .178], 7);
+  f.boss(m.cream, p(.09, .85, .282), [.188, .191, .154], 6);
+  f.boss(m.marble, p(-.03, .762, .512), [.041, .06, .04], 5);
 }
 
 function arcade(w: Works, side: number, z: number, index: number) {
@@ -243,15 +327,26 @@ function arcade(w: Works, side: number, z: number, index: number) {
   const f = new Bay(w, [side * radius, 0, z], -side * half);
   archway(f, 6.92, 3.1, 12.06, 3.36);
   for (const sign of [-1, 1]) {
-    f.box(m.marble, [sign * 3.09, 3.46, -1.68], [.16, 6.92, 3.36]);
-    f.box(m.ochre, [sign * 3, 3.49, -1.68], [.04, 5.81, 2.66]);
-    f.box(m.jasper, [sign * 2.97, 3.49, -1.68], [.066, 5.39, 2.17]);
-    f.box(m.cream, [sign * 3.08, 6.74, -1.69], [.45, .28, 3.72]);
-    f.add(m.gold, oval(1.46, 1.46), [sign * 2.19, 10.71, .046]);
-    f.add(m.portraits, oval(1.26, 1.26, (index + sign + 1) % 4), [sign * 2.19, 10.71, .059]);
+    const jamb = new Bay(w, f.world([sign * 3.01, 0, -1.68]), f.yaw - sign * half);
+    jamb.box(m.marble, [0, 3.46, -.08], [3.36, 6.92, .16]);
+    const slot = index < 4 ? 2 * (index % 2) + (sign > 0 ? 1 : 0) : 4 + (sign > 0 ? 1 : 0);
+    for (const depth of [-1, 1]) {
+      const x = sign * depth * .773;
+      jamb.box(m.shade, [x, 3.47, .01], [1.24, 5.91, .038]);
+      jamb.box(m.cream, [x, 3.47, .038], [1.17, 5.85, .066]);
+      revet(jamb, depth > 0 ? slot : 4 + (index + side + 1 + (sign > 0 ? 1 : 0)) % 2,
+        1.035, 5.67, [x, 3.47, .075]);
+    }
+    jamb.box(m.shade, [0, .19, .055], [3.47, .38, .21]);
+    jamb.box(m.marble, [0, .42, .056], [3.51, .11, .257]);
+    for (const [y, h, w] of [[6.52, .1, 3.58], [6.67, .2, 3.74], [6.86, .18, 3.91]]) {
+      jamb.box(m.cream, [0, y, .016], [w, h, w - 3.23]);
+    }
+    virtue(f, sign, index + sign * side);
   }
   const chapel = new Bay(w, [side * 21.5, 0, z], -side * half);
-  retable(chapel, `chapel-${side}-${index}`, index + side + 1, side === 1 && z === -24);
+  const subjects: Chapel[] = side < 0 ? [0, 1, 2, 'monument', 3, 'screen'] : [5, 6, 'museum', 7, 'monument', 9];
+  retable(chapel, `chapel-${side}-${index}`, subjects[index]);
 }
 
 function clerestory(w: Works, side: number, z: number) {
@@ -284,21 +379,17 @@ function vault(w: Works, south: number, north: number, centres: number[]) {
   b.add(m.vault, sheet(36, 1, (u, v) => {
     const t = (.18 + .64 * u) * Math.PI;
     return [-radius * Math.cos(t), spring + radius * Math.sin(t), north + length * v];
-  }, [9, centres.length * 5]));
-  for (let j = 0; j <= 9; j++) {
-    const t = (.18 + .64 * j / 9) * Math.PI;
-    b.box(m.gold, [-9.15 * Math.cos(t), spring + 9.15 * Math.sin(t), z], [.116, .13, length]);
+  }, [5, centres.length * 3], [-.15625, 0]));
+  for (let j = 0; j < 5; j++) {
+    const t = (.18 + .64 * (j + .15625) / 5) * Math.PI;
+    b.box(m.gold, [-9.16 * Math.cos(t), spring + 9.16 * Math.sin(t), z], [.085, .084, length]);
   }
-  const rows = centres.length * 5;
+  const rows = centres.length * 3;
   for (let j = 1; j < rows; j++) {
     b.add(m.gold, sheet(36, 1, (u, v) => {
       const t = (.18 + .64 * u) * Math.PI;
       return [-9.166 * Math.cos(t), spring + 9.166 * Math.sin(t), south - j * length / rows + .072 * v];
     }));
-  }
-  for (const centre of centres) {
-    b.add(m.insignia, oval(2.38, 3.04).rotateX(half), [0, 23.27, centre]);
-    b.add(m.gold, new THREE.TorusGeometry(1.21, .082, 5, 28).scale(1, 1.27, 1).rotateX(half), [0, 23.27, centre]);
   }
   for (const side of [-1, 1]) {
     const f = new Bay(w, [side * radius, 0, z], -side * half);
@@ -308,7 +399,7 @@ function vault(w: Works, south: number, north: number, centres: number[]) {
       [12.06, .22, .59, m.marble], [12.24, .14, .41, m.gold], [13.48, .13, .51, m.gold],
       [13.67, .28, .79, m.cream], [13.91, .23, .56, m.ochre], [14.14, .23, .92, m.marble],
     ] as const) f.box(mat, [0, y, d * .37], [length, h, d]);
-    f.plane(m.frieze, [0, 12.88, .12], [length, 1.17]);
+    f.letters(centres.length > 1 ? side < 0 ? 'south' : 'north' : side < 0 ? 'left' : 'right', [0, 12.88, .12], [length, 1.17]);
     for (let x = -length / 2 + .25; x < length / 2; x += .53) f.box(m.cream, [x, 13.92, .55], [.23, .24, .23]);
     for (const c of centres) clerestory(w, side, c);
     for (let i = 0; i <= centres.length; i++) {
@@ -319,10 +410,10 @@ function vault(w: Works, south: number, north: number, centres: number[]) {
         const t = .18 * Math.PI * u;
         return [side * ((start + end) / 2 - z) + (.5 - v) * (end - start),
           spring + radius * Math.sin(t), radius * (1 - Math.cos(t))];
-      }, [3, 2]));
+      }, [1.6, 1.32]));
     }
     const aisle = new Bay(w, [side * 17.02, 8.94, south]);
-    aisle.add(m.vault, barrel(4.49, length, 24, [8, centres.length * 5]));
+    aisle.add(m.vault, barrel(4.49, length, 24, [5, centres.length * 3]));
     for (const x of [-4.46, 4.46]) aisle.box(m.cream, [x, 2.34, -length / 2], [.19, 4.74, length]);
   }
   for (const location of [south - .18, ...centres.slice(1).map(c => c + 5), north + .18]) {
@@ -338,7 +429,7 @@ function vault(w: Works, south: number, north: number, centres: number[]) {
 function transept(w: Works, side: number) {
   const { m } = w;
   const f = new Bay(w, [side * 21.5, 0, -60], -side * half);
-  f.add(m.vault, barrel(radius, 10.58, 40, [15, 5]), [0, spring, 10.55]);
+  f.add(m.vault, barrel(radius, 10.58, 40, [8, 3]), [0, spring, 10.55]);
   for (const sign of [-1, 1]) {
     f.box(m.stone, [sign * 7, 19.04, -.25], [8, 9.69, .5]);
     f.box(m.stone, [sign * 10.1, 19, 5.25], [1.8, 9.62, 10.5]);
@@ -351,9 +442,9 @@ function transept(w: Works, side: number) {
   f.plane(m.glass, [0, 17.51, -.26], [6, 6.55]);
   archway(f, 17.57, 3, 20.78, .5, false);
   f.box(m.marble, [0, 13.12, .19], [20, 2.21, .43]);
-  f.plane(m.frieze, [0, 12.99, .42], [19.34, .91]);
+  f.letters(side < 0 ? 'left' : 'right', [0, 12.99, .42], [19.34, .91]);
   f.arch(m.gold, [0, spring, .31], 8.93, .33, .32, 36);
-  retable(f, `transept-${side}`, side + 2);
+  retable(f, `transept-${side}`, side < 0 ? 4 : 8);
   f.add(m.glass, oval(2.72, 2.72), [0, 10.04, .05]);
   f.add(m.gold, new THREE.TorusGeometry(1.38, .092, 6, 28), [0, 10.04, .1]);
 }
@@ -376,4 +467,5 @@ export function buildBasilica(s: Studio) {
   pavement(w, plan.map);
   if (!s.high) lowSunbeams(w);
   w.b.finish(s.root, 'San Pietro');
+  return w.m.ready;
 }

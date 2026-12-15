@@ -1,5 +1,9 @@
 import { bindMotionSettings } from '../../body-motion';
+import type { photographViewer } from './photographs';
 import { directions, place, stops } from './route';
+import credits from './credits.txt?url';
+import basilicaCredits from './basilica/CREDITS.txt?url';
+import mapCredits from './gallery/CREDITS.txt?url';
 
 export const byId = <T extends HTMLElement = HTMLElement>(id: string) => {
   const element = document.getElementById(id);
@@ -7,7 +11,8 @@ export const byId = <T extends HTMLElement = HTMLElement>(id: string) => {
   return element as T;
 };
 
-export function controls(view: HTMLCanvasElement, visit: (id: string) => void, pause: (value: boolean) => void) {
+export function controls(view: HTMLCanvasElement, visit: (id: string) => void, pause: (value: boolean) => void,
+  photos: ReturnType<typeof photographViewer>) {
   const menu = byId<HTMLDialogElement>('menu');
   const hud = byId('hud'), guide = byId('guide'), resume = byId('resume'), loading = byId('loading');
   const title = byId('location'), hint = byId('directions'), note = byId('note');
@@ -38,7 +43,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
   }
 
   function showGuide() {
-    if (menu.open || !loading.hidden) return;
+    if (menu.open || photos.open || !loading.hidden) return;
     clear();
     pause(true);
     hud.hidden = true;
@@ -52,6 +57,17 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     hud.hidden = hide;
     view.focus({ preventScroll: true });
     pause(false);
+  }
+  function showPhotos() {
+    if (photos.open || !loading.hidden) return;
+    const fromGuide = menu.open;
+    if (fromGuide) menu.close();
+    else {
+      pause(true);
+      hud.hidden = true;
+    }
+    photos.show(area, fromGuide ? showGuide : closeGuide);
+    if (document.pointerLockElement === view) document.exitPointerLock();
   }
   function go(id: string) {
     clear();
@@ -72,12 +88,15 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     const pin = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
     pin.setAttribute('cx', `${stop.eye[0]}`);
     pin.setAttribute('cy', `${stop.eye[2]}`);
-    pin.setAttribute('r', '2.35');
+    pin.setAttribute('r', '4.6');
     document.querySelector('#pins')!.append(pin);
     return button;
   });
 
   const look = byId('look');
+  byId<HTMLAnchorElement>('credits').href = credits;
+  byId<HTMLAnchorElement>('basilica-credits').href = basilicaCredits;
+  byId<HTMLAnchorElement>('map-credits').href = mapCredits;
   function capture() {
     if (!view.requestPointerLock) return;
     const failed = () => { look.textContent = 'Drag or use arrows to look'; };
@@ -85,6 +104,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     catch (error) { console.warn('Pointer lock is unavailable.', error); failed(); }
   }
   guide.addEventListener('click', showGuide);
+  byId('photo-open').addEventListener('click', showPhotos);
   magnify.addEventListener('click', toggleLens);
   resume.addEventListener('click', closeGuide);
   menu.addEventListener('cancel', event => { event.preventDefault(); closeGuide(); });
@@ -98,7 +118,12 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
   document.addEventListener('visibilitychange', () => { if (document.hidden) showGuide(); });
   window.addEventListener('keydown', event => {
     const { code } = event;
-    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || photos.open) return;
+    if (code === 'KeyP' && !event.repeat) {
+      event.preventDefault();
+      showPhotos();
+      return;
+    }
     if (code === 'Escape') {
       if (event.repeat) return;
       if (locked) return;
@@ -190,7 +215,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
           else button.removeAttribute('aria-current');
         });
       }
-      const text = detail || (zoomActive() && x > 42 ? '' : directions(x, z));
+      const text = detail || (zoomActive() ? '' : directions(x, z));
       if (hint.textContent !== text) {
         hint.textContent = text;
         hint.toggleAttribute('data-detail', Boolean(detail));

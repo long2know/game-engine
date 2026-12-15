@@ -18,11 +18,15 @@ npm run dev
 
 ### Vatican City
 
-Open **http://127.0.0.1:5173/vatican/**. Look back at the obelisk or walk between the two running fountains and through the basilica's central entrance. Visit the bronze canopy and look up into the cupola. To reach the museums, take the third arch on the right as you enter the nave, marked **MVSEI VATICANI**. Cross the sculpture court, turn left and follow the Gallery of Maps through to the chapel. The full route works in both directions.
+Open **http://127.0.0.1:5173/vatican/**. Walk past the obelisk between the two fountains. The two stone discs marked **Centro del Colonnato** are the spots where Bernini’s four rows of columns line up. Climb the 21 steps and pass through the central gate. Look along the vaulted portico, then enter St. Peter’s and walk towards the bronze canopy. Look up into the cupola.
 
-Use **WASD** and the mouse or arrow keys. Hold **Shift** to run or **Z** to magnify a map or fresco and see its label. **H** hides the interface and **R** returns to the square. On touchscreens, drag on the left to move, drag on the right to look, and tap the lens to magnify. **Esc** or **Guide** opens the destination list, sound and motion controls, and a route map on larger screens. Use **1–4** to go directly to a landmark. A link ending in `vatican/#chapel` starts in the chapel; `#square`, `#basilica` and `#museums` work too.
+The third arch on the right **as you enter the nave** leads to **MVSEI VATICANI**. Cross the sculpture vestibule and turn left into the 120 m Gallery of Maps. Walk through to the Sistine Chapel, pass the marble screen and look up for the *Creation of Adam*. You can retrace the entire route. The museum shortcut and the direct connection to the chapel are for the walk, not directions for visiting Rome.
 
-This is an independent architectural interpretation, not an official or survey-accurate reconstruction. The site plan, distances and connections are adapted for continuous walking. The maps are original illustrations; the chapel uses 32 local public-domain painting reproductions, including classical painted nudity. See `ASSETS.md` for the collection records. Use `?preset=Low` for lighter rendering.
+Use **WASD** and the mouse or arrow keys. Hold **Shift** to run or **Z** to magnify and identify artwork. **H** hides the interface and **R** returns to the square. On touchscreens, drag on the left to move, drag on the right to look, and tap the lens to magnify. **Esc** or **Guide** opens destinations, sound and motion controls, art credits and a route map on larger screens. Use **1–4** to go directly to a landmark. A link ending in `vatican/#chapel` starts in the chapel; `#square`, `#basilica` and `#museums` work too. Use `?preset=Low` for lighter rendering.
+
+Press **P** or choose **Guide → Real views** to compare the walk with six photographs and a 360° night panorama of the square. Drag or use the arrow keys to pan, scroll or use **+** / **−** to zoom and use **Page Up** / **Page Down** to change photographs. **P** or **Esc** closes the viewer without moving you. The photographs load only on request.
+
+This is an independent reconstruction of selected spaces, not a survey or the entire city. Historic originals and photographed details inform the architecture, maps, mosaics and paintings, including classical painted nudity. Some sculptural reliefs and wall details repeat. See `ASSETS.md` for sources and adaptations.
 
 ### Lock Nine: Last Shift
 

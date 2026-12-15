@@ -3,15 +3,13 @@ import { DressingBatch } from '../../dressing-geometry';
 import type { Vec3 } from '../../scene';
 import type { Studio } from './art';
 import type { Frescoes } from './fresco';
-import { niches, returnWalls } from './chapel-figures';
 import { furnish } from './chapel-furnishings';
-import { arras, leading, pavement, pierRelief, scrolls } from './chapel-ornament';
+import { type Detail, register } from './chapel-art';
+import { leading, pavement, pierRelief, tituli } from './chapel-ornament';
 import { bay, centre, half, north, painting, south, spring, surface } from './chapel-surfaces';
-import { paintedVault } from './chapel-vault';
+import { judgment, lunette, paintedVault } from './chapel-vault';
 
-// North to south (west first): six 1.6:1 histories and five square prophet
-// portraits per long wall. The paired lunettes crown the altar wall.
-const sill = 10.58, impost = 13.81, radius = 1.05;
+const sill = 10.58, radius = 1.05;
 const eaves = 21.03, ridge = 23.35;
 const depth = .52, returnDepth = .24, width = 2 * (half + depth), span = south - north;
 const mid = (north + south) / 2;
@@ -51,7 +49,9 @@ function masonry(s: Studio, b: DressingBatch) {
     for (const [y, h, w] of [[.56, 1.12, .25], [10.34, .28, .28], [18.32, .38, .24], [20.75, .43, .49]])
       b.box(stone, [ext, y, z], [w, h, length]);
     for (let i = 0; i <= 6; ++i) {
-      b.box(shell, [ext, 9.1, north + bay * i], [.38, 18.2, .63]);
+      // Split at the string course to avoid long, grazing triangles clipping through the vault on Low.
+      b.box(shell, [ext, sill / 2, north + bay * i], [.38, sill, .63]);
+      b.box(shell, [ext, (18.2 + sill) / 2, north + bay * i], [.38, 18.2 - sill, .63]);
       b.box(stone, [ext, 18.14, north + bay * i], [.52, .33, .79]);
     }
     for (let i = 0; i < 32; ++i) {
@@ -87,11 +87,12 @@ function archivolt(r: number, w: number, d: number) {
 }
 
 function elevations(s: Studio, b: DressingBatch, art: Frescoes) {
-  const shell = s.finish('stone', '#b58a64'), marble = s.finish('marble'), stone = s.finish('stone');
+  const shell = s.finish('plaster', '#c4bbaa'), marble = s.finish('marble'), stone = s.finish('stone');
   const gilt = s.finish('gold'), bronze = s.finish('bronze'), crimson = s.finish('granite');
   const ink = s.finish('paint', '#2e4149'), plinth = s.finish('granite', '#554035');
-  const pope = niches(s.high), glass = leading(s.high), weave = arras(s.high);
-  const fret = scrolls(s.high), returns = returnWalls(s.high);
+  const glass = leading(s.high), blind = glass.clone(), titles = tituli(s.high);
+  blind.emissiveIntensity = .09;
+  const walls = painting('Lunettes, entrance and painted wall details', art.registers, .17);
   const scenes = art.sides.map((map, i) => painting(`Moses and Christ ${i + 1}`, map, .155));
   for (let wall = 0; wall < 3; ++wall) {
     const entrance = wall === 2;
@@ -101,19 +102,8 @@ function elevations(s: Studio, b: DressingBatch, art: Frescoes) {
     const length = count * pitch, d = entrance ? returnDepth : depth;
     const course = (m: THREE.Material, y: number, h: number, front: number) =>
       face.box(m, 0, y, front * .5, length, h, front);
-    const curtain = (x: number, w: number) => {
-      const phase = Math.sin(3 * x + wall);
-      const drape = surface(48, 8, (u, v) => {
-        const folds = Math.sin(24 * Math.PI * u + (1 - v) * 2.4 * Math.cos(3 * Math.PI * u + phase));
-        const sag = (.12 + (.19 + .055 * phase) * v) * Math.sin(Math.PI * u);
-        return [(u - .5) * w, .53 + v * 4.58 - sag + .018 * folds, .113 + (.032 + v * .023) * folds];
-      });
-      face.add(weave, drape, x, 0, 0);
-      for (const sign of [-1, 1]) {
-        const boss = new THREE.CylinderGeometry(.069, .08, .08, 14).rotateX(Math.PI / 2);
-        face.add(gilt, boss, x + sign * (w / 2 - .074), 5.08, .164);
-      }
-    };
+    const detail = (i: number | Detail, x: number, y: number, relief: number, w: number, h: number, slot?: number) =>
+      face.add(walls, surface(1, 1, (p, q) => [(p - .5) * w, (q - .5) * h, 0], register(i, slot)), x, y, relief);
     for (let i = 0; i < count; ++i) {
       const x = (i + .5 - count / 2) * pitch;
       const index = wall * 6 + (wall === 0 ? 5 - i : i);
@@ -122,78 +112,78 @@ function elevations(s: Studio, b: DressingBatch, art: Frescoes) {
       const opening = new THREE.Shape();
       opening.moveTo(-pitch / 2, 0);
       opening.lineTo(-radius, 0);
-      opening.absarc(0, impost - sill, radius, Math.PI, 0, true);
+      opening.absarc(0, spring - sill, radius, Math.PI, 0, true);
       opening.lineTo(radius, 0);
       opening.lineTo(pitch / 2, 0);
       opening.lineTo(pitch / 2, eaves - sill);
       opening.lineTo(-pitch / 2, eaves - sill);
       opening.closePath();
       face.add(shell, new THREE.ExtrudeGeometry(opening, { depth: d, curveSegments: 10, bevelEnabled: false }), x, sill, -d);
+      face.add(walls, lunette(index, pitch, entrance ? 0 : radius + .074), x, 0, .041);
       for (const [r, w, f, size, mat] of [
         [1.035, .05, 0, .08, gilt], [1.085, .134, 0, .13, marble], [1.22, .054, 0, .096, bronze],
         [1.045, .16, -d - .086, .09, stone],
       ] as const) {
         if (entrance && f < 0) continue;
-        face.add(mat, archivolt(r, w, size), x, impost, f);
-        for (const sign of [-1, 1]) face.box(mat, x + sign * (r + w / 2), (impost + sill) / 2,
-          f + size / 2, w, impost - sill, size);
+        if (!entrance) face.add(mat, archivolt(r, w, size), x, spring, f);
+        for (const sign of [-1, 1]) face.box(mat, x + sign * (r + w / 2), (spring + sill) / 2,
+          f + size / 2, w, spring - sill, size);
       }
-      const glassHeight = impost + radius - sill;
-      face.plane(glass, x, sill + glassHeight / 2, -d * .57, 2 * radius + .015, glassHeight + .015);
-      for (let j = -2; j <= 2; ++j) {
-        const u = j * .349;
-        const h = impost - sill + Math.sqrt(radius ** 2 - u ** 2);
-        face.box(bronze, x + u, sill + h / 2, -d * .57 + .037, j ? .029 : .059, h, .067);
+      if (entrance) {
+        face.box(shell, x, (spring + sill) / 2, -d / 2, radius * 2, spring - sill, d);
+        face.plane(blind, x, (spring + sill) / 2, .035, radius * 2, spring - sill);
+      } else {
+        const glassHeight = spring + radius - sill;
+        face.plane(glass, x, sill + glassHeight / 2, -d * .57, 2 * radius + .015, glassHeight + .015);
+        face.box(bronze, x, (sill + spring) / 2, -d * .57 + .037, .046, spring - sill, .067);
+        for (let j = 1; j <= 4; ++j)
+          face.box(bronze, x, sill + j * (spring - sill) / 4, -d * .57 + .05, 2 * radius, .036, .078);
       }
-      for (let j = 1; j <= 4; ++j)
-        face.box(bronze, x, sill + j * (impost - sill) / 4, -d * .57 + .05, 2 * radius, .048, .078);
       face.box(marble, x, sill - .055, .108, 2.73, .12, .216);
-      face.box(marble, x, 15, .078, .27, .35, .18);
-      face.box(gilt, x, 15.02, .176, .108, .21, .029);
       for (const sign of [-1, 1]) {
-        const u = x + sign * (pitch / 4 + .55), n = index * 2 + (sign > 0 ? 1 : 0);
-        const portrait = surface(1, 1, (p, q) => [(p - .5) * 1.63, (q - .5) * 4.33, 0],
-          [(n % 7) / 7, .75 - Math.floor(n / 7) / 4, 1 / 7, .25]);
-        face.add(pope, portrait, u, 12.81, .023);
-        face.box(stone, u, 10.71, .059, 1.68, .155, .16);
-        face.box(gilt, u, 10.81, .066, 1.57, .036, .138);
+        const u = x + sign * (pitch / 4 + .54), n = index * 2 + (sign > 0 ? 1 : 0);
+        detail('pope', u, (spring + sill) / 2, .024, 1.69, spring - sill, n % 10);
+        face.box(stone, u, sill + .043, .059, 1.70, .092, .16);
+        face.box(marble, u, spring - .028, .059, 1.78, .093, .17);
+        face.box(bronze, u, sill + .354, .315, .019, .804, .019);
       }
 
       const w = pitch - .55;
       face.box(ink, x, 7.58, .018, w + .32, 4.15, .052);
-      if (entrance) {
-        face.add(returns, surface(1, 1, (p, q) => [(p - .5) * w, (q - .5) * 3.85, 0],
-          [0, i / 2, 1, .5]), x, 7.58, .076);
-      } else face.plane(scenes[index % scenes.length], x, 7.58, .076, w, 3.85);
+      if (entrance) detail(14 + i, x, 7.58, .076, w, 3.85);
+      else face.plane(scenes[index], x, 7.58, .076, w, 3.85);
       for (const sign of [-1, 1]) {
         face.box(gilt, x + sign * (w / 2 + .018), 7.58, .086, .045, 3.93, .05);
         face.box(gilt, x, 7.58 + sign * 1.943, .086, w + .03, .043, .05);
       }
-      const vine = new THREE.PlaneGeometry(.37, w + .17).rotateZ(-Math.PI / 2);
-      face.add(fret, vine, x, 9.978, .093);
+      face.add(titles, surface(1, 1, (u, v) => [(u - .5) * (w + .17), (v - .5) * .45, 0],
+        [0, (13 - index) / 14, 1, 1 / 14]), x, 9.978, .093);
       if (entrance) {
         const u = Math.sign(x) * 4.385;
         face.box(ink, u, 2.58, 0, 4.08, 5.1, .066);
         face.box(plinth, u, .19, .096, 4.08, .38, .193);
-        curtain(u, 3.89);
+        detail('drapery', u, 2.77, .085, 3.89, 4.71, 1);
       } else {
         face.box(ink, x, 2.59, 0, pitch, 5.16, .063);
-        for (const sign of [-1, 1]) curtain(x + sign * 1.588, 3.167);
+        detail('drapery', x, 2.77, .085, pitch - .32, 4.71, (index + wall) % 2);
       }
     }
     for (let j = 0; j <= count; ++j) {
       const u = (j - count * .5) * pitch;
-      face.box(stone, u, 10.17, .054, .4, 9.88, .108);
-      face.plane(fret, u, 7.58, .114, .335, 3.95);
-      face.plane(fret, u, 12.77, .114, .275, 4.26);
-      for (const sign of [-1, 1]) face.box(gilt, u + sign * .185, 10.15, .122, .03, 9.64, .054);
-      for (const y of [5.52, 9.68, 10.47, 14.98]) face.box(marble, u, y, .117, .56, .146, .171);
+      face.box(stone, u, 9.52, .054, .46, 8.61, .108);
+      detail('pilaster', u, 7.58, .114, .434, 3.95, 1);
+      detail('pilaster', u, (sill + spring) / 2, .114, .434, spring - sill, 0);
+      for (const sign of [-1, 1]) face.box(gilt, u + sign * .227, 9.52, .122, .026, 8.55, .054);
+      for (const y of [5.52, 9.68, 10.47, spring]) face.box(marble, u, y, .117, .56, .146, .171);
       if (!entrance || j !== 1) {
-        face.box(stone, u, 2.77, .064, .33, 4.7, .148);
-        face.plane(fret, u, 2.77, .154, .26, 4.64);
+        face.box(stone, u, 2.77, .064, .49, 4.7, .148);
+        detail('pilaster', u, 2.77, .154, .467, 4.64, 2);
       }
     }
-    if (!entrance) {
+    if (entrance) {
+      face.add(walls, surface(1, 1, (u, v) => [(u - .5) * (1.26 + 1.11 * v), 15.12 + v * 1.1, 0],
+        register('zechariah')), 0, 0, .078);
+    } else {
       course(plinth, .142, .284, .214);
       course(crimson, .318, .068, .184);
       course(stone, .402, .102, .223);
@@ -206,29 +196,19 @@ function elevations(s: Studio, b: DressingBatch, art: Frescoes) {
     course(marble, 10.228, .122, .188);
     course(plinth, 10.358, .133, .222);
     course(stone, 10.47, .101, .298);
-    course(ink, 15.184, .118, .129);
-    course(gilt, 15.263, .051, .165);
-    course(stone, 15.34, .106, .219);
+    face.box(bronze, 0, sill + .755, .315, length, .025, .025);
+    face.box(bronze, 0, sill + .312, .315, length, .012, .012);
   }
   const back = elevation(b, centre, north, 0);
-  // End the reproduction above its foreground candles and cross. The actual
-  // furnishings stand in front of this wall and must have their own parallax.
-  const h = spring - 2.53, y = spring - h * .5;
-  const altar = surface(1, 1, (u, v) => [(u - .5) * 12.46, (v - .5) * h, 0], [0, .15, 1, .85]);
-  back.box(ink, 0, y, .04, 12.82, h + .19, .081);
-  back.add(painting('Altar wall', art.altar, .21), altar, 0, y, .113);
-  for (const sign of [-1, 1]) {
-    back.plane(fret, sign * 6.32, y, .143, .176, h + .16);
-    back.box(gilt, sign * 6.246, y, .15, .047, h + .12, .061);
-    back.box(gilt, 0, y + sign * (h / 2 + .02), .15, 12.52, .052, .061);
-  }
+  judgment(b, art.altar, walls);
+  back.box(stone, 0, 2.504, .118, 12.84, .084, .142);
 }
 
 export function buildChapel(s: Studio, art: Frescoes) {
   const batch = new DressingBatch();
   masonry(s, batch);
   elevations(s, batch, art);
-  paintedVault(batch, s, art);
+  paintedVault(batch, art.vault, s.high);
   furnish(batch, s, pierRelief(s.high));
   batch.finish(s.root, 'Cappella Sistina');
 }

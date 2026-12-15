@@ -186,6 +186,7 @@ export function court(s: Studio) {
   loggia(46.77, 1.398, Math.PI, 33.66, 18.837, 9, 4);
   loggia(25.98, -.067, Math.PI, 7.94, 23.22, 2, 5);
   loggia(22.068, -9.99, Math.PI / 2, 19.49, 13.77, 5, 3);
+  loggia(22.068, -82.66, Math.PI / 2, 108, 19.36, 28, 5);
   b.box(cornice, [29.954, 9.402, .667], [.242, 18.875, 1.61]);
 
   function endWall(x: number, z: number) {
@@ -197,8 +198,8 @@ export function court(s: Studio) {
     }
   }
   endWall(66, -11);
-  endWall(66, -100);
-  endWall(32, -97);
+  endWall(66, -138);
+  endWall(32, -138);
   endWall(72, -.76);
   b.box(plaster[0], [76, 1.14, -5.9], [.484, 2.39, 10.55]);
   b.box(cornice, [76, 2.33, -5.9], [.717, .182, 10.55]);
@@ -300,7 +301,7 @@ export function court(s: Studio) {
   // Keep the sunward crowns well beyond the cone of light from the east windows.
   for (const side of [-1, 1]) {
     const east = side > 0, x = east ? 74.2 : 25.67;
-    const near = east ? -10 : -34, count = east ? 7 : 5;
+    const near = east ? -10 : -34, count = east ? 10 : 8;
     for (let i = 0; i < count; i++) {
       const z = near - 6.5 - 13 * i;
       palazzo(x + random(), z, 3.74 + 3.14 * random(), 13, i, -side);

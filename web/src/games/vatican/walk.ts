@@ -5,7 +5,7 @@ import { titleAssetBase } from '../../hosting/title-entry';
 import type { ReplayFile } from '../../scene';
 import { poseFields } from '../../world-snapshot';
 import { addSky, presentation } from './air';
-import { createStudio } from './art';
+import { createStudio, position } from './art';
 import { buildBasilica } from './basilica';
 import { buildChapel } from './chapel';
 import { byId, controls } from './controls';
@@ -13,9 +13,11 @@ import { illuminate } from './daylight';
 import { loadFrescoes, magnifier } from './fresco';
 import { polishedFloor } from './marble';
 import { buildMuseums } from './museums';
+import { photographViewer } from './photographs';
 import { buildPiazza } from './piazza';
-import { place, stops, views } from './route';
+import { chapelDoor, churchScale, elevation, galleryAxis, junction, museumStart, place, portico, stops, views } from './route';
 import { tourSound } from './sound';
+import { loadSurfaces } from './surfaces';
 import './walk.css';
 
 interface WalkBridge {
@@ -36,6 +38,7 @@ function snapshot(state: number[]) {
 
 interface TourReview {
   snapshot(): ReturnType<typeof snapshot>;
+  identify(): string;
   visit(pose: string): void;
   pause(value: boolean): void;
   playReplay(input: ReplayFile): Promise<ReturnType<typeof snapshot>>;
@@ -61,6 +64,7 @@ function showError(error: unknown) {
   loading.dataset.error = '';
   status.textContent = error instanceof Error ? error.message : 'Vatican City could not start. Reload to retry.';
   byId('hud').hidden = true;
+  byId<HTMLDialogElement>('photographs').close();
   byId<HTMLDialogElement>('menu').close();
   if (document.pointerLockElement) document.exitPointerLock();
 }
@@ -74,31 +78,36 @@ async function start() {
     sound.pause(true);
     showError(new Error(webGLContextLost));
   });
-  const camera = new THREE.PerspectiveCamera(fov, 1, .062, 305);
+  const camera = new THREE.PerspectiveCamera(fov, 1, .085, 685);
   camera.rotation.order = 'YXZ';
   fitViewport(view, renderer, camera);
   const scene = new THREE.Scene();
   const { studio, objects } = createStudio(high);
   scene.add(studio.root);
-  const sky = addSky(scene);
-  const [{ BrowserBridge: bridge }, murals] = await Promise.all([
-    startManaged<{ BrowserBridge: WalkBridge }>(titleAssetBase(), 'Browser.dll'), loadFrescoes(high),
+  const [{ BrowserBridge: bridge }, murals, surfaces] = await Promise.all([
+    startManaged<{ BrowserBridge: WalkBridge }>(titleAssetBase(), 'Browser.dll'), loadFrescoes(high), loadSurfaces(high),
   ]);
-  const fountains = buildPiazza(studio);
+  const sky = addSky(scene, surfaces.clouds);
+  studio.solid('Piazza pavement', [0, -elevation - .25, portico + 140], [260, .5, 280]);
+  studio.solid('Nave and portico floor', [0, -.25, (portico - 184) / 2], [88, .5, portico + 184]);
+  studio.solid('Museum passage floor', [museumStart + 12, -.25, junction], [24, .5, 8]);
+  studio.solid('Gallery floor', [galleryAxis, -.25, chapelDoor + 60], [6, .5, 120]);
+  studio.solid('Chapel floor', [galleryAxis, -.25, chapelDoor - 20.5], [13, .5, 41]);
+  const fountains = await buildPiazza(studio, surfaces);
   status.textContent = 'Raising the dome...';
   await nextFrame();
-  buildBasilica(studio);
+  await buildBasilica(position(studio, [0, 0, 0], churchScale, 133.3 / 78));
   status.textContent = 'Hanging the maps...';
   await nextFrame();
-  buildMuseums(studio);
+  await buildMuseums(position(studio, [museumStart - 22, 0, junction + 24]));
   status.textContent = 'Lighting the chapel...';
   await nextFrame();
-  buildChapel(studio, murals);
+  buildChapel(position(studio, [galleryAxis - 49, 0, chapelDoor + 96]), murals);
   bridge.Load(JSON.stringify({
     version: 1, zone: 'vatican', rules: 'exploration', units: 'meters', entrance: stops[0].id, poses: views, objects,
   }));
   const hdr = high && renderer.extensions.has('EXT_color_buffer_float');
-  const sun = illuminate(scene, high);
+  const sun = illuminate(scene, high, surfaces);
   const sheen = hdr ? polishedFloor(scene, camera) : null;
   const draw = presentation(renderer, scene, camera, sun, hdr);
   const identify = magnifier(studio.root);
@@ -131,9 +140,10 @@ async function start() {
     state = bridge.Frame(0, ...idle);
     resetInput();
   }
-  const input = review ? null : controls(view, visit, pause);
+  const photos = review ? null : photographViewer(renderer);
+  const input = photos && controls(view, visit, pause, photos);
   if (review) window.vatican = {
-    snapshot: () => snapshot(state), visit, pause,
+    snapshot: () => snapshot(state), identify: () => identify(camera), visit, pause,
     playReplay(file) {
       if (replay) throw new Error('A walk is already running.');
       bridge.LoadReplay(JSON.stringify(file));
@@ -147,6 +157,10 @@ async function start() {
   const mix = THREE.MathUtils.lerp;
   function render(now: number) {
     if (failed) return;
+    if (photos?.open) {
+      requestAnimationFrame(render);
+      return;
+    }
     const dt = last === undefined ? 0 : Math.min(.2, (now - last) / 1000);
     last = now;
     state = bridge.Frame(dt, ...(input && !state[12] ? input.input(dt) : idle));
@@ -167,7 +181,7 @@ async function start() {
         ? target : THREE.MathUtils.damp(camera.fov, target, 13, dt);
       camera.updateProjectionMatrix();
     }
-    const caption = input?.zoom && state[6] > 42 && state[8] < -12 ? identify(camera) : '';
+    const caption = input?.zoom && state[8] < portico + 2 ? identify(camera) : '';
     input?.update(state[6], state[8], state[9], caption);
     const seconds = (state[0] + a) / 60;
     sky(input?.motion.reduced ? 0 : seconds);

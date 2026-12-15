@@ -49,6 +49,19 @@ export function createStudio(high: boolean) {
       objects.push({ id, at, size, yaw, step, solid: true, material: 'stone' });
     },
   };
-  studio.solid('ground', [0, -.25, -18], [132, .5, 256]);
   return { studio, objects };
+}
+
+// Use the same placement for visible meshes and the managed oriented boxes.
+export function position(studio: Studio, [x, y, z]: Vec3, span = 1, height = span): Studio {
+  const root = new THREE.Group();
+  root.position.set(x, y, z);
+  root.scale.set(span, height, span);
+  studio.root.add(root);
+  return {
+    ...studio, root,
+    solid(id, [u, v, w], [a, b, c], yaw, step) {
+      studio.solid(id, [x + span * u, y + height * v, z + span * w], [span * a, height * b, span * c], yaw, step);
+    },
+  };
 }

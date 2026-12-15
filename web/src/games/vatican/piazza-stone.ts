@@ -2,15 +2,16 @@ import * as THREE from 'three';
 import { DressingBatch } from '../../dressing-geometry';
 import type { Vec2, Vec3 } from '../../scene';
 import { brush, type Studio } from './art';
+import { centre, focus, fontana, portico, squareScale } from './route';
 
 export const up: Vec3 = [0, 1, 0];
 export const sides = [-1, 1];
-export const obeliskZ = 87;
-export const fountains = { x: 21, z: 50, r: 3.76 };
+export const obeliskZ = (centre - portico) / squareScale;
+export const fountains = { x: fontana / squareScale, z: obeliskZ, r: 3.76 };
 // These are two *circles*, not an ellipse. All four files of columns line up
 // exactly when viewed from the corresponding stone disc in the pavement.
 export const arms = {
-  focus: 12.4, z: 55, radii: [34.2, 36.85, 40.1, 42.75], edge: 44.15,
+  focus: focus / squareScale, z: obeliskZ, radii: [34.2, 36.85, 40.1, 42.75], edge: 44.15,
   start: -1.19, end: 1.395, bays: 34,
 };
 

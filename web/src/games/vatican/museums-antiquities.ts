@@ -97,6 +97,31 @@ function portrait(index: number, high: boolean, add: (g: THREE.BufferGeometry, r
   }
 }
 
+// The herms at the reveals have square marble shafts, not freestanding
+// figures like the larger statues in the transverse gallery.
+export function herm(s: Studio, b: DressingBatch, art: Sheet, index: number, x: number, z: number, side: number) {
+  const marble = s.finish('marble'), stone = s.finish('stone');
+  s.solid(`musei-herm-${side}-${index}`, [x, .9, z], [.32, 1.8, .36]);
+  b.box(marble, [x, .703, z], [.302, 1.406, .338]);
+  b.box(stone, [x, .067, z], [.326, .134, .36]);
+  b.box(marble, [x, 1.455, z], [.303, .1, .339]);
+  b.add(marble, new THREE.CylinderGeometry(.151, .151, .337, 10, 1, false, 0, Math.PI)
+    .rotateX(Math.PI / 2).rotateZ(Math.PI / 2), [x, 1.504, z]);
+  const slot = (index + (side > 0 ? 3 : 0)) % 8;
+  const beard = slot < 4 ? .035 : 0;
+  const head = carving(s.high ? 22 : 16, s.high ? 17 : 12, (t, angle) => {
+    const a = angle - .45 * Math.sin(angle);
+    const radius = Math.sin(Math.PI * t) ** .43;
+    const jaw = ridge(t - .21, .18) * Math.max(0, Math.cos(a));
+    const nose = ridge(a, .23) * ridge(t - .45, .075);
+    return [.129 * Math.sin(a) * radius, (t - .5) * (.321 + beard),
+      .131 * Math.cos(a) * radius + .044 * nose + (.028 + beard) * jaw];
+  });
+  const facing = new THREE.Quaternion().setFromEuler(new THREE.Euler(.04, -side * Math.PI / 2
+    + .21 * Math.sin(index * 3.71), .044 * Math.cos(index), 'YXZ'));
+  b.add(art.material, art.cut(head, [4 + slot * 256, 1412, 248, 120]), [x, 1.786, z], facing);
+}
+
 function drapery(bust: boolean, lean: number) {
   const taper = section([
     [.028, .344, .257], [.146, .306, .242], [.617, .255, .196], [.963, .243, .171],

@@ -1,0 +1,168 @@
+Galleria delle Carte Geografiche — artwork and image credits
+
+The maps follow Egnazio (Ignazio) Danti's designs, c. 1580–83. The painted
+histories were made by artists working under Girolamo Muziano and Cesare
+Nebbia. The Vatican Museums describe the building, its orientation, the 32
+regional and general maps, the eight end panels and the 51 vault scenes:
+https://www.museivaticani.va/content/museivaticani/en/collezioni/musei/galleria-carte-geografiche.html
+
+Each link below opens the individual Wikimedia Commons file record, including
+the original title, author and source. License names were checked against
+Commons imageinfo; the four public-domain art reproductions also report
+Copyrighted: False. No endorsement by the museum or photographers is implied.
+
+License links
+CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
+CC BY 2.0: https://creativecommons.org/licenses/by/2.0/
+CC BY-SA 4.0: https://creativecommons.org/licenses/by-sa/4.0/
+
+adriatico.webp and tirreno.webp — both adaptations distributed under CC BY-SA 4.0
+
+The 16 panels on each wall were cropped, corrected for perspective and color,
+reframed, sharpened, downsampled, packed with edge bleed and encoded as WebP.
+Pilasters and replacement title surrounds use Garrisi's CC0 Etruria, Latium
+et Sabina and Pedemontium images; some Latin headings were reset for the
+new frames. Liguria is a detail of the cartouche and sea, not the full map.
+
+Adriatic and Alpine wall, in atlas order:
+Italia antiqua — public domain; Danti, reproduction by Jean-Pol GRANDMONT
+  https://commons.wikimedia.org/?curid=18231854
+Pedemontium et Monsferratus — Fabrizio Garrisi, CC0 1.0
+  https://commons.wikimedia.org/?curid=184504295
+Mediolanensis ducatus — Fabrizio Garrisi, CC0 1.0
+  https://commons.wikimedia.org/?curid=184504288
+Transpadana Venetorum ditio — Fabrizio Garrisi, CC0 1.0
+  https://commons.wikimedia.org/?curid=184504293
+Forum Iulii — Fabrizio Garrisi, CC0 1.0
+  https://commons.wikimedia.org/?curid=151459661
+Mantuae ducatus — Luca Giarelli, CC BY-SA 4.0
+  https://commons.wikimedia.org/?curid=68694329
+Placentiae et Parmae ducatus — PGS 1984, CC BY-SA 4.0
+  https://commons.wikimedia.org/?curid=161079947
+Ferrariae ducatus — public domain; Danti, source David Macchi
+  https://commons.wikimedia.org/?curid=64804977
+Bononiensis ditio — Fabrizio Garrisi, CC0 1.0
+  https://commons.wikimedia.org/?curid=151503518
+Flaminia — Fabrizio Garrisi, CC0 1.0
+  https://commons.wikimedia.org/?curid=151455600
+Urbini ducatus — Fabrizio Garrisi, CC0 1.0
+  https://commons.wikimedia.org/?curid=151455604
+Picenum — Fabrizio Garrisi, CC BY-SA 4.0
+  https://commons.wikimedia.org/?curid=131389415
+Anconitanus Ager — Fabrizio Garrisi, CC BY-SA 4.0
+  https://commons.wikimedia.org/?curid=127711349
+Aprutium — Fabrizio Garrisi, CC BY-SA 4.0
+  https://commons.wikimedia.org/?curid=127712853
+Apulia — Fabrizio Garrisi, CC BY-SA 4.0
+  https://commons.wikimedia.org/?curid=127671218
+Sallentina Hydrunti Terra — Fabrizio Garrisi, CC BY-SA 4.0
+  https://commons.wikimedia.org/?curid=127671320
+
+Ligurian and Tyrrhenian wall, in atlas order:
+Italia nova — Luca Giarelli, CC BY-SA 4.0
+  https://commons.wikimedia.org/?curid=68694325
+Gallery of Maps • Galleria delle carte geografiche, Vatican Museums •
+Musei Vaticani (46747326922), Liguria detail — Sonse, CC BY 2.0
+  https://commons.wikimedia.org/?curid=76176122
+  https://www.flickr.com/photos/34585612@N00/46747326922/
+Etruria — Fabrizio Garrisi, CC0 1.0
+  https://commons.wikimedia.org/?curid=184504294
+Perusinus ac Tifernas — Fabrizio Garrisi, CC0 1.0
+  https://commons.wikimedia.org/?curid=184504287
+Umbria — public domain; Danti, source Regione Umbria
+  https://commons.wikimedia.org/?curid=174380682
+Patrimonium Sancti Petri — Fabrizio Garrisi, CC0 1.0
+  https://commons.wikimedia.org/?curid=184504289
+Latium et Sabina — Fabrizio Garrisi, CC0 1.0
+  https://commons.wikimedia.org/?curid=151457525
+Campania — Fabrizio Garrisi, CC BY-SA 4.0
+  https://commons.wikimedia.org/?curid=131390548
+Principatus Salerni — Fabrizio Garrisi, CC0 1.0
+  https://commons.wikimedia.org/?curid=183915557
+Lucania — Fabrizio Garrisi, CC0 1.0
+  https://commons.wikimedia.org/?curid=151455601
+Calabria citerior — Luca Giarelli, CC BY-SA 4.0
+  https://commons.wikimedia.org/?curid=68694308
+Vatikanische Museen 59 (Calabria ulterior) — Burkhard Mücke, CC BY-SA 4.0
+  https://commons.wikimedia.org/?curid=64397102
+Corsica — Luca Giarelli, CC BY-SA 4.0
+  https://commons.wikimedia.org/?curid=68694321
+Sardinia — Fabrizio Garrisi, CC BY-SA 4.0
+  https://commons.wikimedia.org/?curid=131389116
+Sicilia — Luca Giarelli, CC BY-SA 4.0
+  https://commons.wikimedia.org/?curid=68694341
+Avignon and Comtat Venaissin — public domain; Danti, source Vatican Museums
+  https://commons.wikimedia.org/?curid=147872251
+
+volta.webp — 25 CC0 1.0 photographs by Fabrizio Garrisi
+
+Storie edificanti e miracolose sul soffitto della Galleria delle Carte
+Geografiche, 1581–83. The 25 fields alternate triptychs and single histories.
+The images were cropped and approximately unrolled to the arc of the barrel,
+exposure and color balanced, sharpened, packed and encoded as WebP. For FG28
+the detail replaces the central image in the similar surround from FG24.
+The geometry and spacing are estimates, not a surveyed conservation record.
+
+FG01a 01  https://commons.wikimedia.org/?curid=184336261
+FG04      https://commons.wikimedia.org/?curid=184336637
+FG05a     https://commons.wikimedia.org/?curid=184337412
+FG08      https://commons.wikimedia.org/?curid=184337997
+FG09a     https://commons.wikimedia.org/?curid=184339450
+FG12a     https://commons.wikimedia.org/?curid=184340839
+FG13a     https://commons.wikimedia.org/?curid=184342283
+FG16      https://commons.wikimedia.org/?curid=184357682
+FG17a     https://commons.wikimedia.org/?curid=184357684
+FG20      https://commons.wikimedia.org/?curid=184413803
+FG21      https://commons.wikimedia.org/?curid=184414688
+FG24a     https://commons.wikimedia.org/?curid=184420491
+FG25a     https://commons.wikimedia.org/?curid=184420504
+FG28m     https://commons.wikimedia.org/?curid=184424349
+FG29a     https://commons.wikimedia.org/?curid=184424350
+FG32a     https://commons.wikimedia.org/?curid=184424372
+FG33a     https://commons.wikimedia.org/?curid=184424377
+FG36a     https://commons.wikimedia.org/?curid=184431419
+FG37a     https://commons.wikimedia.org/?curid=184432669
+FG40      https://commons.wikimedia.org/?curid=184437313
+FG41a     https://commons.wikimedia.org/?curid=184439498
+FG44a     https://commons.wikimedia.org/?curid=184441001
+FG45a     https://commons.wikimedia.org/?curid=184472856
+FG48      https://commons.wikimedia.org/?curid=184473306
+FG49a     https://commons.wikimedia.org/?curid=184476496
+
+porti.webp — CC0 1.0 photographs
+
+Port and island panels by Fabrizio Garrisi; cropped, adjusted for exposure,
+reframed, sharpened, packed and encoded as WebP. Ilva is an adaptation using
+the original Portus inset and a detail of Elba from Garrisi's Etruria.
+
+Venetiae civitas    https://commons.wikimedia.org/?curid=151460700
+Genua               https://commons.wikimedia.org/?curid=151465958
+Civitas Vetus       https://commons.wikimedia.org/?curid=151471530
+Ancona              https://commons.wikimedia.org/?curid=184548398
+Tremitae insulae    https://commons.wikimedia.org/?curid=184548396
+Malta               https://commons.wikimedia.org/?curid=184548397
+Corfù and Lepanto   https://commons.wikimedia.org/?curid=151458606
+Ostia/Portus inset  https://commons.wikimedia.org/?curid=184548808
+
+Also by Garrisi, CC0 1.0: Etruria, Pedemontium, Latium et Sabina and
+Flaminia (links above), cropped for the lower border and the eight herms;
+the stone heads were converted to warm monochrome and reprojected. Vault
+details FG33a, FG36a and FG49a above were extracted, rotated and reused in
+the cornice, casements and the adjoining, interpretive sculpture vestibule.
+
+Papal coat of arms with dragon and allegorical figures at Vatican Museums —
+Wilfredo Rodríguez (Wilfredor), CC0 1.0. Cropped and fitted to both lunettes.
+  https://commons.wikimedia.org/?curid=146048941
+Relief CoA Pope Urbanus VIII Vatican 8 — Jebulon, CC0 1.0.
+Cropped, rotated and fitted over the central casement between the port views.
+  https://commons.wikimedia.org/?curid=28971265
+
+Architectural references only (not included as textures)
+Tim Sackton, The Gallery of Maps1, CC BY-SA 2.0
+  https://commons.wikimedia.org/?curid=155890421
+  https://creativecommons.org/licenses/by-sa/2.0/
+Robot8A, Vatican City, June 2021, CC BY-SA 4.0 — paving and window rhythm
+  https://commons.wikimedia.org/?curid=107267618
+  https://commons.wikimedia.org/?curid=107267629
+Richard Mortel, Gallery of the Maps, Vatican Museums (2), CC BY 2.0
+  https://commons.wikimedia.org/?curid=149002917

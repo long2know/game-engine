@@ -1,17 +1,18 @@
 import * as THREE from 'three';
 import type { Vec3 } from '../../scene';
 import { fountains, sides, up, type Yard } from './piazza-stone';
+import { lightDirection } from './daylight';
 
 const { x, z, r } = fountains;
 const common = /* glsl */`
   uniform float seconds;
   varying vec3 vP, vEye, vN;
   varying vec2 vTex;
-  const vec3 sun = vec3(.54,.75,.38);
+  uniform vec3 sun;
 `;
 
 const vertex = /* glsl */`
-  vec3 centre(vec3 p) { return vec3(sign(p.x) * ${x.toFixed(1)}, 0., ${z.toFixed(1)}); }
+  vec3 centre(vec3 p) { return vec3(sign(p.x) * ${x.toFixed(5)}, 0., ${z.toFixed(5)}); }
   void main() {
     vec3 p = position - centre(position);
     float t = seconds + 2.37 * sign(position.x);
@@ -154,7 +155,7 @@ export function fountainsAndWater(w: Yard) {
   const { b, s } = w;
   const seconds = { value: 0 };
   const material = (kind: string) => new THREE.ShaderMaterial({
-    name: `Fontane / ${kind}`, uniforms: { seconds }, defines: { [kind]: 1 },
+    name: `Fontane / ${kind}`, uniforms: { seconds, sun: { value: lightDirection } }, defines: { [kind]: 1 },
     vertexShader: common + vertex, fragmentShader: common + water,
     transparent: kind !== 'POOL', depthWrite: kind === 'POOL',
     side: kind === 'SPILL' ? THREE.DoubleSide : THREE.FrontSide, forceSinglePass: true,

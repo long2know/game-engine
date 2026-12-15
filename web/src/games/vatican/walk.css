@@ -80,7 +80,7 @@ dialog {
 dialog::backdrop { background: #0a1418ab; backdrop-filter: blur(5px); }
 .panel {
   display: grid; grid-template-columns: minmax(0, 1fr) 30%; gap: 16px 26px;
-  padding: clamp(18px, 4vw, 38px);
+  padding: clamp(18px, 4vw, 30px);
 }
 .panel > * { grid-column: 1 / -1; }
 .panel h2 { font-size: 46px; margin-top: -6px; }
@@ -91,8 +91,8 @@ dialog::backdrop { background: #0a1418ab; backdrop-filter: blur(5px); }
 }
 .map svg { width: 100%; height: calc(100% - 28px); max-height: 300px; }
 .map .small { font-size: 8px; }
-.buildings { fill: #eacea51c; stroke: #dfc496b5; stroke-width: .85; }
-.trail { fill: none; stroke: var(--gold); stroke-width: 1.44; stroke-dasharray: 3 3; }
+.buildings { fill: #eacea51c; stroke: #dfc496b5; stroke-width: 1.65; }
+.trail { fill: none; stroke: var(--gold); stroke-width: 2.65; stroke-dasharray: 6 5; }
 #pins { fill: #ecd4a7; }
 #you { stroke: #14201f; fill: #99d7c4; }
 #stops { grid-column: 1; display: grid; gap: 1px; }
@@ -113,6 +113,30 @@ dialog::backdrop { background: #0a1418ab; backdrop-filter: blur(5px); }
   background: var(--gold); color: var(--ink); font-weight: 600;
 }
 #resume:hover { background: #f6dfb1; color: var(--ink); }
+a, #photo-open { color: var(--gold); text-underline-offset: .2em; }
+#photographs {
+  width: 100%; height: 100dvh; max-width: none; max-height: none; border: none;
+  background: #0b100f; overflow: hidden;
+}
+#photographs[data-panorama], #photographs::backdrop { background: transparent; backdrop-filter: none; }
+#photo-frame { position: absolute; inset: 0; touch-action: none; cursor: grab; user-select: none; }
+#photo-frame:active { cursor: grabbing; }
+#photo-frame img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+#photo-status { position: absolute; top: 48%; left: 5%; right: 5%; text-align: center; }
+.photo-heading, .photo-caption {
+  position: absolute; inset-inline: 0; display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; padding: 16px var(--edge); pointer-events: none; text-shadow: 0 1px 4px #000;
+}
+#photographs :is(button, a) { pointer-events: auto; }
+.photo-heading { top: 0; background: linear-gradient(#091214ec, transparent); padding-bottom: 42px; }
+.photo-heading h2 { font-size: clamp(22px, 2.5vw, 34px); margin-top: 6px; }
+.photo-caption { bottom: 0; background: linear-gradient(transparent, #091214ee); font-size: 13px; padding-top: 52px; }
+.photo-tip { font-size: 12px; color: #e4e0d9; padding-top: 3px; }
+.photo-tools { display: flex; gap: 6px; }
+#photographs button {
+  width: 44px; height: 44px; flex: none; font: 24px/1 system-ui, sans-serif;
+  background: #16221ec9; border: 1px solid #f7ecc487; border-radius: 3px;
+}
 @media (pointer: coarse), (max-width: 575px) {
   header { gap: 8px; }
   header svg { width: 31px; height: 31px; }
@@ -125,6 +149,8 @@ dialog::backdrop { background: #0a1418ab; backdrop-filter: blur(5px); }
   .map { display: none; }
   #note { min-height: auto; }
   #controls { gap: 8px; flex-wrap: wrap; }
+  .photo-caption { flex-wrap: wrap; justify-content: center; text-align: center; font-size: 12px; }
+  .photo-tip { display: none; }
 }
 @media (pointer: coarse) {
   #controls, .keys:not(.mobile) { display: none; }

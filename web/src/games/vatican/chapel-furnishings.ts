@@ -3,37 +3,33 @@ import type { DressingBatch } from '../../dressing-geometry';
 import type { Vec3 } from '../../scene';
 import type { Studio } from './art';
 import { pilasterRelief } from './chapel-ornament';
-import { band, bay, centre, half, line, north, oval, sheet, south, star, tempera } from './chapel-surfaces';
+import { band, bay, centre, fill, half, line, north, oval, sheet, south, tempera, wash } from './chapel-surfaces';
 
 const up: Vec3 = [0, 1, 0], across: Vec3 = [0, 0, 1];
 
 function frontal(high: boolean) {
   const g = sheet(896, 256, high);
-  band(g, 0, 0, 896, 256, '#8e3029');
-  for (let j = 0; j < 9; ++j) {
-    for (let i = 0; i < 30; ++i) star(g, i * 32 + (j % 2) * 16, j * 32, 11, '#daa07470', 6);
-  }
-  for (const y of [8, 236]) {
-    band(g, 0, y, 896, 12, '#cc9848');
-    band(g, 0, y + 6, 896, 3, '#fae097');
-  }
-  for (let i = -2; i <= 2; ++i) {
-    const x = 448 + 183 * i;
+  band(g, 0, 0, 896, 256, '#eee1c6');
+  for (const x of [224, 672]) {
     g.save();
-    g.translate(x, 126);
-    for (let j = 0; j < 12; ++j) {
-      g.rotate(Math.PI / 6);
-      oval(g, 64, 0, 24, 8, '#d9a054');
-      oval(g, 66, 0, 15, 4, '#f5df9f');
+    g.translate(x, 0);
+    band(g, -186, 9, 372, 247, '#813c2c');
+    band(g, -175, 17, 350, 239, '#b77047');
+    const cusp = 'M-149 256V174Q-195 166 -157 133Q-162 88 -120 74Q-125 37 -76 37H76Q125 37 120 74Q162 88 157 133Q195 166 149 174V256Z';
+    fill(g, cusp, wash(g, 0, 30, 0, 256, '#191b1a', '#3b2821', '#59342c', '#253a35'));
+    line(g, cusp, '#f3dfbc', 10);
+    line(g, cusp, '#d3aa62', 3);
+    for (const sign of [-1, 1]) {
+      g.save();
+      g.scale(sign, 1);
+      line(g, 'M0 73Q28 39 55 50Q73 64 52 67Q40 63 49 54M9 62L0 82', '#e7cc94', 9);
+      g.restore();
     }
-    oval(g, 0, 0, 61, 61, '#d89a45');
-    oval(g, 0, 0, 56, 56, '#56422d');
-    oval(g, 0, 0, 51, 51, '#792622');
-    line(g, 'M0 -45V44M-33 -14H33', '#ce9444', 15);
-    line(g, 'M0 -45V44M-33 -14H33', '#ffe3a0', 7);
+    oval(g, 0, 54, 19, 22, '#d8ad6f');
+    oval(g, -2, 51, 12, 16, '#fff0c4');
     g.restore();
   }
-  return tempera(g, 'Embroidered altar frontal', .1);
+  return tempera(g, 'Twin marble arcades of the high altar', .048);
 }
 
 function transenna(b: DressingBatch, s: Studio, relief: THREE.Material) {
@@ -99,10 +95,10 @@ function transenna(b: DressingBatch, s: Studio, relief: THREE.Material) {
   }
 }
 
-function sanctuary(b: DressingBatch, s: Studio, relief: THREE.Material) {
+function sanctuary(b: DressingBatch, s: Studio) {
   const white = s.finish('marble'), red = s.finish('granite'), green = s.finish('marble', '#41534a');
-  const gold = s.finish('gold'), oak = s.finish('wood'), ebony = s.finish('wood', '#35231c'), velvet = s.finish('cloth');
-  const linen = s.finish('cloth', '#fff4d8'), wax = s.finish('plaster', '#fedf9b'), light = s.finish('glass', '#ffcb6d');
+  const gold = s.finish('gold'), oak = s.finish('wood'), ebony = s.finish('wood', '#35231c');
+  const bronze = s.finish('bronze'), wax = s.finish('plaster', '#fff1cb'), light = s.finish('glass', '#ffcb6d');
   const fire = new THREE.MeshBasicMaterial({ name: 'Cappella / candlelight', color: 0xffeda9, toneMapped: false });
   b.box(green, [centre, 1.236, north + .053], [12.74, 2.47, .111]);
   b.box(white, [centre, 2.404, north + .117], [12.8, .143, .209]);
@@ -121,9 +117,13 @@ function sanctuary(b: DressingBatch, s: Studio, relief: THREE.Material) {
       }
       b.cylinder(gold, [u - .214 * dir, 1.08, north + .231], .044, .074, across, 12);
     }
-    const bayX = centre + side * 3.173;
-    b.box(red, [bayX, 1.26, north + .124], [1.65, 1.76, .051]);
-    b.plane(relief, [bayX, 1.305, north + .164], [1.43, .768]);
+    const bayX = centre + side * 2.947;
+    for (const y of [.73, 1.893]) b.box(red, [bayX, y, north + .119], [2.41, .838, .041]);
+    b.box(green, [bayX, 1.31, north + .14], [.24, 2.21, .036]);
+    b.box(white, [bayX, 1.31, north + .159], [.054, 2.21, .021]);
+    b.box(white, [bayX, 1.31, north + .161], [2.57, .054, .021]);
+    for (const [r, m] of [[.621, green], [.511, red], [.398, green]] as const)
+      b.cylinder(m, [bayX, 1.31, north + .266 - .105 * r], r, .048, across, 32);
   }
   for (let i = 0; i < 3; ++i) {
     const front = -132.44 - .377 * i, back = north + .2, top = (i + 1) * .14;
@@ -131,57 +131,52 @@ function sanctuary(b: DressingBatch, s: Studio, relief: THREE.Material) {
     const at: Vec3 = [centre, top - .07, (front + back) / 2], size: Vec3 = [width, .14, front - back];
     b.box(white, at, size);
     s.solid(`sistine-altar-step-${i}`, at, size, 0, true);
-    b.box(red, [centre, top - .037, front + .009], [width, .032, .021]);
-    b.box(velvet, [centre, top + .005, at[2]], [2.236, .013, size[2] + .025]);
-    b.box(velvet, [centre, top - .06, front + .026], [2.236, .14, .011]);
-    for (const side of [-1, 1]) b.box(gold, [centre + side * 1.044, top + .014, at[2]], [.031, .006, size[2]]);
+    b.box(white, [centre, top - .024, front + .012], [width, .041, .024]);
   }
   const z = -135.28;
   s.solid('sistine-altar', [centre, 1.06, z], [4.14, 1.28, 1.46]);
   b.box(red, [centre, .49, z], [3.873, .14, 1.216]);
   b.box(green, [centre, .953, z], [3.71, .792, 1.116]);
-  b.plane(frontal(s.high), [centre, .959, z + .584], [2.799, .769]);
+  b.plane(frontal(s.high), [centre, .959, z + .584], [3.167, .769]);
   for (const side of [-1, 1]) {
-    for (const x of [1.467, 1.755]) {
-      b.cylinder(white, [centre + side * x, .943, z + .563], .091, .763, up, 14, .116);
-      for (const y of [.601, 1.279]) b.cylinder(gold, [centre + side * x, y, z + .563], .132, .094, up, 14);
+    for (const x of [.061, 1.558, 1.795]) {
+      b.cylinder(white, [centre + side * x, .943, z + .598], .058, .763, up, 12, .061);
+      for (const y of [.601, 1.279]) b.cylinder(white, [centre + side * x, y, z + .598], .081, .094, up, 12);
     }
     for (let i = 0; i < 3; ++i) {
-      const x = centre + side * (.774 + i * .464), stand = z - .311, h = 2.409 - i * .072;
-      b.turned(gold, [x, 1.653, stand], up, [
+      const x = centre + side * (.558 + i * .515), stand = z - .311, h = 3.086;
+      b.turned(bronze, [x, 1.653, stand], up, [
         [.162, 0], [.146, .061], [.079, .1], [.094, .166], [.052, .19], [.029, .284], [.039, .372],
-        [.079, .412], [.048, .467], [.026, .489], [.061, h - 1.761], [.129, h - 1.7], [.113, h - 1.651],
+        [.079, .412], [.048, .467], [.026, .489], [.048, 1.07], [.074, 1.13], [.038, 1.19],
+        [.061, 1.325], [.129, 1.38], [.113, 1.433],
       ], 13);
-      b.cylinder(wax, [x, h + .186, stand], .044, .38, up, 11);
-      b.turned(light, [x, h + .376, stand], up, [[0, 0], [.041, .042], [.035, .07], [0, .174]], 8);
-      b.add(fire, new THREE.SphereGeometry(.032, 9, 5).scale(1, 1.81, 1), [x, h + .428, stand + .016]);
+      b.cylinder(wax, [x, h + .412, stand], .033, .824, up, 11);
+      b.turned(light, [x, h + .824, stand], up, [[0, 0], [.024, .025], [.02, .042], [0, .099]], 8);
+      b.add(fire, new THREE.SphereGeometry(.016, 9, 5).scale(1, 1.81, 1), [x, h + .853, stand + .016]);
     }
   }
   b.box(white, [centre, 1.381, z], [4.027, .148, 1.376]);
-  b.box(linen, [centre, 1.473, z], [4.091, .046, 1.436]);
-  b.box(linen, [centre, 1.375, z + .692], [4.097, .213, .062]);
-  b.box(gold, [centre, 1.308, z + .726], [4.09, .022, .013]);
-  b.box(white, [centre, 1.578, z - .314], [3.827, .161, .445]);
-  b.box(gold, [centre, 1.617, z - .081], [3.863, .037, .03]);
+  b.box(green, [centre, 1.516, z], [3.951, .19, 1.347]);
+  b.box(white, [centre, 1.638, z], [4.068, .069, 1.414]);
+  for (let j = -1; j <= 1; ++j) {
+    const x = centre + j * .955;
+    b.cylinder(white, [x, 1.523, z + .681], .119, .027, across, 8);
+    b.cylinder(red, [x, 1.523, z + .695], .082, .022, across, 8);
+  }
   const axis = z - .313;
-  b.turned(gold, [centre, 1.654, axis], up, [[.243, 0], [.212, .08], [.126, .118], [.085, .287], [.117, .328], [.05, .379]], 18);
-  for (let i = 0; i < 24; ++i) {
-    const ray = new THREE.BoxGeometry(.013, i % 2 ? .572 : .72, .024).rotateZ(i * Math.PI / 24);
-    b.add(gold, ray, [centre, 2.978, axis]);
+  b.turned(bronze, [centre, 1.654, axis], up, [[.243, 0], [.212, .08], [.126, .118], [.085, .287],
+    [.117, .328], [.05, .379], [.05, .702], [.128, .746], [.081, .82]], 18);
+  for (const [depth, w, material] of [[.042, .12, bronze], [.097, .091, ebony]] as const) {
+    b.box(material, [centre, 3.446, axis + depth], [w, 2.09, .073]);
+    b.box(material, [centre, 4.091, axis + depth], [1.427, w, .071]);
   }
-  for (const [depth, w, material] of [[.042, .119, gold], [.097, .062, ebony]] as const) {
-    b.box(material, [centre, 2.761, axis + depth], [w, 1.582, .073]);
-    b.box(material, [centre, 2.978, axis + depth], [1.026, w, .071]);
-  }
-  for (const [x, y] of [[-.52, 2.978], [.52, 2.978], [0, 3.57], [0, 2.978]])
-    b.cylinder(gold, [centre + x, y, axis + .119], .092, .098, across, 8);
 }
 
 export function furnish(b: DressingBatch, s: Studio, relief: THREE.Material) {
   const white = s.finish('marble'), red = s.finish('granite'), gold = s.finish('gold');
   const oak = s.finish('wood'), velvet = s.finish('cloth');
   transenna(b, s, relief);
-  sanctuary(b, s, relief);
+  sanctuary(b, s);
   for (const side of [-1, 1]) {
     const x = centre + side * 2.165;
     b.box(white, [x, 2.5, south - .108], [.51, 5, .216]);

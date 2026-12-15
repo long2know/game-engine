@@ -3,7 +3,7 @@ import type { Vec3 } from '../../scene';
 import { brush } from './art';
 
 export const centre = 49, north = -136.65, bay = 6.7, south = north + 6 * bay;
-export const half = 6.44, spring = 15.3, apex = 20.7;
+export const half = 6.44, spring = 13.81, apex = 20.7;
 
 export type Brush = CanvasRenderingContext2D;
 type Ink = string | CanvasGradient;

@@ -1,53 +1,93 @@
 import * as THREE from 'three';
 import type { Vec3 } from '../../scene';
-import { Bay, effigy, half, marbleColumn, oval, sheet, strand, turn, type Works } from './basilica-masonry';
+import { Bay, effigy, fragment, half, inset, oval, pilaster, sculpture, sheet, strand, turn, type Works } from './basilica-masonry';
+import { inscription } from './basilica-mosaic';
+
+function bee(f: Bay, x: number, y: number, z: number, marble = false) {
+  const { m } = f.works;
+  const mat = marble ? m.cream : m.gold;
+  f.add(mat, new THREE.OctahedronGeometry(.056).scale(.61, 1.28, .66), [x, y, z]);
+  for (const sign of [-1, 1]) f.add(mat, new THREE.OctahedronGeometry(.059)
+    .scale(.51, 1.33, .29).rotateZ(-sign * .827), [x + .059 * sign, y + .031, z]);
+}
+
+function barberini(f: Bay) {
+  const { m } = f.works;
+  for (const sign of [-1, 1]) {
+    f.add(m.cream, new THREE.BoxGeometry(.043, .981, .042).rotateZ(-sign * 1.01), [0, 1.11, .747]);
+    f.add(m.marble, new THREE.TorusGeometry(.077, .023, 4, 10), [-sign * .39, .86, .737]);
+    f.box(m.marble, [sign * .369, 1.349, .765], [.088, .11, .062]);
+  }
+  f.boss(m.shade, [0, .881, .723], [.38, .451, .053], 10);
+  f.add(m.marble, sheet(10, 8, (u, v) => {
+    const edge = Math.sin(Math.PI * v) ** .55 * (.266 + .151 * v);
+    return [edge * (u * 2 - 1), .409 + .942 * v,
+      .767 + .056 * Math.sin(u * Math.PI) + .016 * Math.cos(4 * u * Math.PI)];
+  }));
+  for (const sign of [-1, 1]) bee(f, sign * .155, 1.01, .835, true);
+  bee(f, 0, .752, .855, true);
+  f.boss(m.marble, [0, 1.36, .769], [.135, .179, .101], 8);
+  for (const y of [1.306, 1.366, 1.43]) f.box(m.cream, [0, y, .84], [.213, .021, .058]);
+}
 
 function solomonicColumn(w: Works, x: number, z: number) {
   const { m, s } = w;
   const f = new Bay(w, [x, 0, -60 + z]);
-  f.box(m.verde, [0, .14, 0], [1.66, .28, 1.66]);
+  f.box(m.shade, [0, .14, 0], [1.66, .28, 1.66]);
   f.box(m.marble, [0, .95, 0], [1.41, 1.53, 1.41]);
   f.solid(`baldacchino-${x}-${z}`, [0, 1, 0], [1.67, 2, 1.67]);
-  f.box(m.ochre, [0, 1.64, 0], [1.55, .13, 1.55]);
+  f.box(m.cream, [0, 1.64, 0], [1.55, .13, 1.55]);
   f.box(m.marble, [0, 1.79, 0], [1.71, .19, 1.71]);
-  for (const side of [-1, 1]) {
-    f.boss(m.gold, [0, .95, .71 * side], [.45, .551, .105]);
-    f.boss(m.bronze, [0, .95, .76 * side], [.37, .463, .114]);
-    for (const k of [-1, 1]) {
-      f.add(m.gold, new THREE.BoxGeometry(.038, .57, .04).rotateZ(k * .69), [0, .94, .88 * side]);
-      f.add(m.gold, new THREE.TorusGeometry(.079, .021, 4, 10), [.18 * k, 1.16, .88 * side]);
-    }
-  }
+  for (const yaw of [x > 0 ? half : -half, z > 0 ? 0 : Math.PI]) barberini(new Bay(w, f.origin, yaw));
   f.turned(m.bronze, [0, 0, 0], [[.75, 1.855], [.75, 2.02], [.62, 2.09], [.57, 2.27], [.59, 2.41]], 20);
-  f.turned(m.gold, [0, 0, 0], [[.65, 2.09], [.65, 2.19], [.59, 2.22]], 20);
+  f.turned(m.gold, [0, 0, 0], [[.65, 2.09], [.65, 2.128], [.59, 2.14]], 20);
   const sign = Math.sign(x * z);
   // The shaft's axis, its fluting and the two climbing vines turn together.
   const spiral = (u: number, v: number, extra = 0): Vec3 => {
-    const a = 3.16 * turn * v * sign, t = u * turn + a;
-    const flutes = v < .3 ? .036 * Math.sin(u * turn * 9) : .022 * Math.sin(u * turn * 5);
-    const r = .436 - .058 * v + flutes + extra;
-    return [.131 * Math.sin(a) + r * Math.sin(t), 2.31 + 6.65 * v, .131 * Math.cos(a) + r * Math.cos(t)];
+    const a = 3 * turn * v * sign, t = u * turn + a;
+    const flutes = v < .34 ? .045 * Math.cos(9 * u * turn) : .018 * Math.sin(u * turn * 6 + v * 19);
+    const r = .449 - .071 * v + flutes + extra;
+    const sway = .172 * Math.min(1, v * 13, (1 - v) * 13);
+    return [sway * Math.sin(a) + r * Math.sin(t), 2.31 + 6.65 * v, sway * Math.cos(a) + r * Math.cos(t)];
   };
-  f.add(m.bronze, sheet(s.high ? 27 : 18, s.high ? 54 : 36, spiral));
-  for (const u of [.2, .71]) {
-    f.add(m.gold, strand(Array.from({ length: 42 }, (_, i) => spiral(u, i / 41, .014)), .031, 49, 5));
-    for (let i = 8; i < 26; i++) {
-      const v = i / 26;
-      f.add(m.gold, new THREE.OctahedronGeometry(1).scale(.078, .164, .052)
-        .rotateZ(i % 2 ? .89 : -.32).rotateY((u + 3.16 * v * sign) * turn), spiral(u, v, .026));
+  f.add(m.bronze, sheet(s.high ? 27 : 18, s.high ? 42 : 30, spiral));
+  for (const u of [.04, .54]) {
+    f.add(m.gold, strand(Array.from({ length: 29 }, (_, i) => spiral(u, (14 + i) / 42, .019)), .018, 32, 4));
+    for (let i = 0; i < 36; i++) {
+      const v = (18 + i) / 54, t = u + .022 * (i % 2 ? 1 : -1);
+      f.add(i % 3 ? m.bronze : m.gold, new THREE.OctahedronGeometry(1).scale(.063, .163, .044)
+        .rotateZ(i % 2 ? .89 : -.32).rotateY((t + 3 * v * sign) * turn), spiral(t, v, .062));
     }
   }
-  for (const h of [2.38, 4.36, 8.85]) {
-    f.turned(m.gold, [0, h, 0], [[.5, -.11], [.625, -.079], [.625, .057], [.49, .09]], 16);
+  for (const h of [2.38, 4.53, 6.74, 8.85]) {
+    const mid = h > 3 && h < 8, r = mid ? .502 : .6;
+    const at: Vec3 = [0, h, mid ? .17 : 0];
+    f.turned(m.bronze, at, [[r - .12, -.135], [r, -.058], [r, .076], [r - .117, .14]], 16);
+    f.turned(m.gold, at, [[r + .014, -.018], [r + .014, .011]], 16);
   }
   f.turned(m.bronze, [0, 8.84, 0], [[.59, 0], [.52, .27], [.74, .65], [.83, .79]], 16);
   for (let i = 0; i < 12; i++) {
     const a = i * turn / 12;
-    f.add(m.gold, new THREE.OctahedronGeometry(1).scale(.137, .322, .11).rotateX(.41).rotateY(a),
+    f.add(i % 3 ? m.bronze : m.gold, new THREE.OctahedronGeometry(1).scale(.176, .365, .143).rotateX(.41).rotateY(a),
       [.635 * Math.sin(a), 9.22, .635 * Math.cos(a)]);
   }
-  f.box(m.gold, [0, 9.66, 0], [1.61, .18, 1.61]);
+  f.box(m.bronze, [0, 9.66, 0], [1.61, .18, 1.61]);
   f.box(m.bronze, [0, 9.84, 0], [1.79, .24, 1.79]);
+}
+
+function soffit(f: Bay) {
+  const { m } = f.works;
+  for (let i = 0; i < 48; i++) {
+    const ray = new THREE.OctahedronGeometry(1).scale(.072, .077, i % 3 ? .81 : 1.02).translate(0, 0, 1.31);
+    f.add(m.gold, ray.rotateY(i * turn / 48), [0, 9.78, 0]);
+  }
+  f.boss(m.cream, [0, 9.65, 0], [.173, .163, .398], 10);
+  f.boss(m.marble, [0, 9.61, -.368], [.142, .127, .146]);
+  for (const sign of [-1, 1]) for (let i = 0; i < 5; i++) {
+    f.add(m.cream, new THREE.SphereGeometry(1, 6, 4).scale(.57 - i * .043, .086, .139)
+      .rotateY(sign * (.43 - .17 * i)), [sign * .516, 9.676, -.22 + .097 * i]);
+  }
+  f.add(m.gold, new THREE.TorusGeometry(2.34, .067, 5, 40).rotateX(half), [0, 9.83, 0]);
 }
 
 function canopy(w: Works) {
@@ -56,41 +96,63 @@ function canopy(w: Works) {
   const drape = m.bronze.clone();
   drape.name = 'Cast bronze valance';
   drape.side = THREE.DoubleSide;
-  f.box(m.bronze, [0, 10.12, 0], [7.93, .53, 7.93]);
-  f.box(m.gold, [0, 10.43, 0], [8.11, .12, 8.11]);
-  f.box(m.bronze, [0, 10.55, 0], [8.22, .18, 8.22]);
-  f.add(m.glory, oval(3.51, 3.51).rotateX(half), [0, 9.839, 0]);
-  f.add(m.gold, new THREE.TorusGeometry(1.83, .098, 6, 40).rotateX(half), [0, 9.83, 0]);
+  f.box(m.bronze, [0, 10.238, 0], [6.53, .77, 6.53]);
+  soffit(f);
   for (let i = 0; i < 4; i++) {
     const side = new Bay(w, f.origin, i * half);
-    const hem = (u: number) => 9.24 - .34 * Math.sin(9 * Math.PI * u) ** 2;
-    side.add(drape, sheet(90, 4, (u, v) => [
-      7.93 * (u - .5), hem(u) * (1 - v) + 9.92 * v, 3.97 + .052 * Math.sin(45 * turn * u) + .083 * Math.sin(9 * Math.PI * u) ** 2,
+    const swag = (u: number) => Math.sin(9 * Math.PI * u) ** 2;
+    const front = (u: number) => 4.032 - .66 * Math.sin(Math.PI * u) ** 2;
+    const hem = (u: number) => 9.145 - .419 * swag(u);
+    side.add(drape, sheet(72, 1, (u, v) => [
+      8.064 * (u - .5), hem(u) * (1 - v) + 10.29 * v, front(u) + .036 * Math.sin(36 * turn * u) + .066 * swag(u),
     ]));
-    side.add(m.gold, strand(Array.from({ length: 55 }, (_, j) => [7.93 * (j / 54 - .5), hem(j / 54) + .07, 4.09]),
-      .036, 72, 5));
-    side.box(m.gold, [0, 9.85, 3.97], [8.05, .065, .21]);
+    side.add(m.panels, inset(sheet(30, 1, (u, v) => [
+      (u - .5) * 8.08, 9.964 + v * .27, front(u) + .127,
+    ]), 1152, 1204, 256, 76));
+    side.add(m.panels, inset(sheet(32, 1, (u, v) => [
+      (u - .5) * 4.63, 9.161 + v * .774, front(u) + .109,
+    ]), 1152, 1024, 256, 180));
+    side.add(m.bronze, sheet(20, 1, (u, v) => [
+      (u - .5) * 8.11, 10.59, front(u) + .21 - v * .99,
+    ]));
+    side.add(m.bronze, sheet(20, 1, (u, v) => [
+      (u - .5) * 8.11, 10.23 + .38 * v, front(u) + .21,
+    ]));
+    for (const h of [0, 9.944, 10.47]) {
+      side.add(m.gold, sheet(h ? 24 : 54, 1, (u, v) => [
+        8.06 * (u - .5), (h || hem(u) + .049) + .053 * v, front(u) + (h ? .216 : .108),
+      ]));
+    }
     for (let j = -4; j <= 4; j++) {
-      const x = j * .881;
-      side.boss(m.gold, [x, 9.54, 4.087], [.108, .191, .064], 6);
-      side.turned(m.gold, [x, 8.89, 4.014], [[.088, -.24], [.043, -.113], [.076, -.06], [.031, .05]], 7);
+      const x = j * .896, z = front(.5 + j / 9);
+      if (Math.abs(j) > 2) bee(side, x, 9.49, z + .116);
+      side.turned(m.bronze, [x, 8.74, z + .055], [[.08, -.311], [.037, -.126], [.074, -.085], [.031, .065]], 7);
+      side.turned(m.gold, [x, 8.74, z + .055], [[.08, -.13], [.08, -.092]], 7);
+    }
+    for (const sign of [-1, 1]) {
+      side.add(m.gold, new THREE.BoxGeometry(.054, .98, .062).rotateZ(sign * .71), [0, 11.07, 3.35]);
+      side.add(m.gold, new THREE.TorusGeometry(.099, .027, 4, 8), [sign * .303, 10.728, 3.35]);
+      side.boss(m.bronze, [sign * .67, 10.981, 3.44], [.21, .31, .157]);
+      side.boss(m.bronze, [sign * .559, 11.32, 3.47], [.154, .159, .141]);
     }
     const corner = new Bay(w, f.origin, (i + .5) * half);
     solomonicColumn(w, i < 2 ? 3.15 : -3.15, i === 0 || i === 3 ? 3.15 : -3.15);
-    const volute: Vec3[] = [[0, 11.47, 4.04], [0, 11.49, 3.57], [0, 11.94, 3.5], [0, 12.19, 3.96],
-      [0, 11.84, 4.42], [0, 11.18, 4.13], [0, 11.13, 3.03], [0, 13.29, 1.68], [0, 13.84, .53]];
-    corner.add(m.bronze, strand(volute, .204, 32, 8));
+    const volute: Vec3[] = [[0, 11.42, 3.66], [0, 11.72, 3.41], [0, 12.06, 3.62], [0, 11.95, 4.08],
+      [0, 11.56, 4.16], [0, 11.07, 3.81], [0, 11.15, 3.29], [0, 12.05, 2.37], [0, 13.61, 1.53],
+      [0, 14.08, .93], [0, 13.89, .414]];
+    corner.add(m.bronze, strand(volute, .288, 32, 8));
     for (const sign of [-1, 1]) {
-      corner.add(m.gold, strand(volute.map(([, y, z]) => [sign * .187, y, z]), .042, 32, 5));
-      corner.add(m.gold, new THREE.SphereGeometry(1, 6, 6).scale(.204, .68, .069).rotateZ(-sign * .44),
-        [sign * .362, 11.95, 4.68]);
+      corner.add(m.gold, strand(volute.map(([, y, z]) => [sign * .286, y, z]), .036, 32, 4));
     }
-    effigy(corner, [0, 10.64, 4.93], 1.67, i + 2, true);
+    corner.boss(m.bronze, [0, 11.63, 3.72], [.34, .42, .386]);
+    const angel = sheet(7, 10, (u, v) => [1.36 * (u - .5), 10.56 + v * 2.14,
+      4.78 + .29 * Math.sin(Math.PI * u) - .14 * v]);
+    corner.add(m.figures, fragment(angel, 14));
   }
   f.turned(m.bronze, [0, 0, 0], [[.92, 13.45], [1.07, 13.82], [.73, 14.07], [.38, 14.21]], 16);
-  f.boss(m.gold, [0, 14.57, 0], [.58, .58, .58], 16);
-  f.box(m.gold, [0, 15.84, 0], [.143, 1.86, .17]);
-  f.box(m.gold, [0, 16.24, 0], [1.09, .129, .17]);
+  f.boss(m.gold, [0, 14.69, 0], [.613, .613, .613], 16);
+  f.box(m.bronze, [0, 15.91, 0], [.107, 1.79, .13]);
+  f.box(m.bronze, [0, 16.28, 0], [1.09, .105, .13]);
 }
 
 function mensa(w: Works) {
@@ -100,10 +162,12 @@ function mensa(w: Works) {
   f.solid('papal-altar', [0, .8, 0], [3.78, 1.6, 2.08]);
   f.box(m.marble, [0, .71, 0], [3.28, .98, 1.65]);
   f.box(m.cream, [0, 1.26, 0], [3.71, .19, 1.92]);
-  f.box(m.velvet, [0, .83, .977], [2.41, 1.06, .048]);
-  for (const x of [-1.14, 1.14]) f.box(m.gold, [x, .82, 1.01], [.064, 1.04, .032]);
-  f.box(m.gold, [0, .82, 1.018], [.074, .74, .052]);
-  f.box(m.gold, [0, .95, 1.018], [.51, .074, .052]);
+  f.box(m.marble, [0, .77, .851], [3.15, .875, .064]);
+  f.box(m.shade, [0, .772, .888], [2.86, .69, .026]);
+  f.box(m.marble, [0, .772, .911], [2.77, .603, .032]);
+  f.add(m.cream, sheet(64, 3, (u, v) => [
+    (u - .5) * 3.72, 1.078 + .27 * v + .024 * (1 - v) * Math.cos(14 * turn * u), .967 + .018 * Math.sin(18 * turn * u),
+  ]));
   const flame = new THREE.MeshBasicMaterial({ name: 'Beeswax flames', color: 0xffdc83, toneMapped: false });
   for (const x of [-1.46, -1.05, -.64, .64, 1.05, 1.46]) {
     f.turned(m.gold, [x, 1.34, -.59], [[.117, 0], [.116, .08], [.039, .15], [.057, .33], [.15, .36], [.15, .41]], 10);
@@ -121,25 +185,41 @@ function apse(w: Works) {
     const a = Math.PI * (u - .5), r = 9.25 * Math.cos(v * half);
     return [r * Math.sin(a), 14.21 + 9.25 * Math.sin(half * v), -r * Math.cos(a)];
   };
-  back.add(m.heaven, sheet(48, 16, halfDome, [2, 1]));
+  back.add(m.vault, sheet(48, 16, halfDome, [9, 4]));
   for (let i = 0; i <= 9; i++) {
     back.add(m.gold, strand(Array.from({ length: 9 }, (_, k) => halfDome(i / 9, k / 8)), .123, 16, 6));
     if (i === 9) break;
     const a = ((i + .5) / 9 - .5) * Math.PI;
     const niche = new Bay(w, back.world([9.15 * Math.sin(a), 0, -9.15 * Math.cos(a)]), -a);
-    niche.box(m.shade, [0, 7.12, -.33], [3.46, 14.29, .68], `apse-${i}`);
-    niche.add(m.velvet, sheet(20, 6, (u, v) => [
-      (u - .5) * 2.86, .14 + 11.8 * v, .14 + .093 * Math.sin(u * 5 * turn + .55 * Math.sin(3 * v)),
-    ]));
-    niche.add(m.gold, strand([[-1.48, 11.81, .29], [0, 10.59 + .35 * (i % 2), .28], [1.48, 11.81, .29]], .06));
+    niche.box(m.stone, [0, 7.12, -.33], [3.46, 14.29, .68], `apse-${i}`);
+    if (i === 1 || i === 7) {
+      niche.plane(m.shade, [-.16, 3.17, .068], [1.88, 4.26]);
+      niche.add(m.shade, oval(1.88, 1.88), [-.16, 5.3, .069]);
+      niche.arch(m.marble, [-.16, 5.3, .25], .94, .164, .18);
+      niche.box(m.cream, [-.16, 1.17, .268], [1.91, 2.34, .5]);
+      niche.box(m.verde, [-.16, 1.21, .55], [1.75, 1.51, .07]);
+      niche.box(m.marble, [-.16, 2.42, .324], [2.03, .19, .6]);
+      effigy(niche, [-.16, 2.516, .463], 2.7, i === 1 ? 0 : 1, 'doctor');
+    } else {
+      niche.box(m.shade, [-.14, 3.37, .071], [2.13, 6.12, .135]);
+      niche.box(m.marble, [-.14, 3.37, .154], [2.04, 6.03, .092]);
+      niche.box(m.cream, [-.14, 3.42, .232], [1.81, 5.68, .09]);
+    }
+    if (i === 1 || i === 4 || i === 7) {
+      niche.box(m.marble, [-.14, 9.26, .12], [2.19, 3.89, .29]);
+      niche.plane(m.glass, [-.14, 9.26, .275], [1.83, 3.48]);
+      for (const h of [7.27, 11.21]) niche.box(m.cream, [-.14, h, .21], [2.5, .17, .48]);
+    } else {
+      niche.box(m.cream, [-.14, 9.25, .073], [1.87, 3.25, .142]);
+    }
     niche.box(m.cream, [0, 13.11, .18], [3.36, 2.4, .51]);
-    for (const y of [11.87, 13.63, 14.03]) niche.box(m.gold, [0, y, .31], [3.33, .18, .63]);
-    marbleColumn(niche, 1.45, .75, 0, 11.85, .47);
+    for (const y of [11.87, 13.63, 14.03]) niche.box(m.marble, [0, y, .39], [3.33, .19, .83]);
+    pilaster(niche, 1.45, 11.85, .97, .39);
     niche.solid(`apse-shaft-${i}`, [1.45, 1.1, .75], [1.2, 2.2, 1.2]);
   }
-  back.add(m.frieze, sheet(48, 1, (u, v) => [
+  back.add(m.text, inscription(sheet(48, 1, (u, v) => [
     -8.54 * Math.cos(Math.PI * u), 12.19 + v * 1.26, -8.54 * Math.sin(Math.PI * u),
-  ]));
+  ]), 'chair'));
 }
 
 function cathedra(w: Works) {
@@ -149,50 +229,31 @@ function cathedra(w: Works) {
     f.box(i % 2 ? m.ochre : m.marble, [0, .13 + .218 * i, 1.14], [10.42 - .65 * i, .26, 4.51 - .56 * i]);
   }
   f.solid('tribune', [0, .51, 1.14], [10.42, 1.02, 4.51]);
-  f.box(m.bronze, [0, 1.67, 1.39], [5.22, 1.62, 1.96]);
-  f.box(m.gold, [0, 2.47, 1.39], [5.41, .21, 2.17]);
-  f.box(m.gold, [0, 1.64, 2.39], [4.61, 1.23, .13]);
-  f.box(m.verde, [0, 1.64, 2.48], [4.39, 1.02, .13]);
-  f.plane(m.insignia, [0, 1.64, 2.56], [.64, .96]);
-  f.box(m.ebony, [0, 4.39, .91], [2.93, 4.27, .81]);
-  f.box(m.gold, [0, 4.92, 1.38], [2.75, 3.21, .14]);
-  f.box(m.velvet, [0, 4.93, 1.48], [2.31, 2.72, .14]);
-  f.box(m.bronze, [0, 3.4, 1.79], [3.38, .34, 1.48]);
-  f.box(m.gold, [0, 5.07, 1.6], [.14, 1.72, .12]);
-  f.box(m.gold, [0, 5.4, 1.6], [1.01, .14, .12]);
-  f.arch(m.gold, [0, 6.02, 1.57], 1.32, .27, .33);
+  f.box(m.verde, [0, 1.43, 1.39], [8.41, 1.19, 1.96]);
+  f.add(m.panels, inset(new THREE.PlaneGeometry(7.83, .86), 1152, 768, 256, 256), [0, 1.44, 2.385]);
+  f.box(m.cream, [0, 2.01, 1.39], [8.62, .124, 2.17]);
+  f.box(m.gold, [0, 2.86, 2.53], [.053, 1.58, .049]);
+  f.box(m.gold, [0, 3.24, 2.53], [.73, .051, .049]);
+  f.box(m.bronze, [0, 5.44, .91], [1.98, 3.32, .81]);
+  f.box(m.bronze, [0, 4.23, 1.35], [2.34, .79, 1.04]);
+  sculpture(f, [0, 3.76, 1.87], 3.07, 4.84, 18);
   for (const sign of [-1, 1]) {
-    f.box(m.bronze, [sign * 1.49, 4.37, 1.84], [.33, .27, 1.61]);
-    f.boss(m.gold, [sign * 1.49, 4.37, 2.64], [.23, .23, .23]);
-    f.turned(m.bronze, [sign * 1.49, 0, 2.32], [[.27, 2.49], [.13, 2.87], [.22, 3.18],
-      [.18, 3.65], [.103, 4.01], [.24, 4.31]]);
-    f.turned(m.gold, [sign * 1.49, 0, 1.49], [[.19, 3.45], [.12, 4.16], [.14, 6.23], [.27, 6.48], [0, 6.83]]);
-    f.add(m.gold, new THREE.TorusGeometry(.33, .057, 5, 18), [sign * 1.22, 1.64, 2.56]);
-    effigy(f, [sign * 3.2, .93, 1.55], 3.98, 2 + sign, true);
-    for (let i = 0; i < 5; i++) {
-      f.add(m.gold, new THREE.SphereGeometry(1, 7, 4).scale(.18, .97, .082).rotateZ(-sign * (.34 + .22 * i)),
-        [sign * (5.77 + .093 * i), 8.39 - .17 * i, -.036]);
-      f.boss(m.cream, [sign * (4.06 + .4 * i), 6.07 - .14 * Math.sin(i * 2), -.032 * i], [.63, .48, .58], 7);
-    }
-    effigy(f, [sign * 5.16, 6.14, .13], 2.83, sign, true);
+    f.add(m.bronze, strand([[sign * 1.15, 6.54, 1.44], [sign * 1.37, 5.31, 1.76],
+      [sign * 1.41, 4.43, 2.49], [sign * 1.83, 3.85, 2.41], [sign * 2.57, 3.72, 2.1]], .142));
+    f.boss(m.gold, [sign * 1.39, 4.59, 2.43], [.11, .135, .11]);
   }
-  const sun = new Bay(w, [0, 10.56, -87.65]);
-  for (let i = 0; i < 72; i++) {
-    const a = turn * i / 72;
-    const reach = 4.19 + .97 * Math.sin(i * 9.761) + .76 * Math.cos(2 * a);
-    sun.add(i % 5 ? m.gold : m.ochre, new THREE.OctahedronGeometry(1)
-      .scale(.176, reach / 2, .174).translate(0, 1.2 + reach / 2, 0).rotateZ(a));
+  sculpture(f, [-2.96, 2.07, 1.82], 2.34, 3.31, 16);
+  sculpture(f, [3.33, 2.07, 1.82], 1.75, 3.28, 17);
+  effigy(f, [2.161, 2.07, .91], 2.82, 3, 'doctor');
+  const sun = new Bay(w, [0, 11.54, -87.65]);
+  for (let i = 0; i < 104; i++) {
+    const a = turn * i / 104;
+    const reach = 3.06 + 1.59 * Math.abs(Math.cos(a)) + .97 * Math.cos(9 * a) + .314 * Math.sin(i * 8.37);
+    sun.add(i % 5 ? m.gold : m.ochre, new THREE.BoxGeometry(.109, reach, .104)
+      .translate(0, 2.014 + reach / 2, -.2 - .021 * (i % 4)).rotateZ(a));
   }
-  sun.add(m.glory, oval(4.11, 5.18), [0, 0, .35]);
-  sun.add(m.gold, new THREE.TorusGeometry(2.09, .23, 7, 40).scale(1, 1.26, 1), [0, 0, .34]);
-  for (let i = 0; i < 32; i++) {
-    const a = turn * i / 32, l = 4.23 + .57 * Math.sin(6.1 * i);
-    const r = .48 + .17 * Math.cos(6 * a);
-    sun.boss(i % 3 ? m.cream : m.ochre, [l * Math.sin(a), 3.99 * Math.cos(a), -.03 + .45 * Math.sin(i)],
-      [r * 1.59, r, r * .87], 9);
-    if (i % 2) sun.boss(m.marble, [(l + .45) * Math.sin(a), 4.41 * Math.cos(a), .18],
-      [r * 1.13, r * 1.23, r], 6);
-  }
+  sculpture(sun, [1.24, -4.12, .11], 7.39, 8.43, 19);
+  sun.add(m.glory, oval(4.22, 4.97), [0, 0, .39]);
 }
 
 export function buildSanctuary(w: Works) {

@@ -57,7 +57,42 @@ function tooth(g: Brush, w: number, h: number) {
   g.fillRect(0, 0, w, h);
 }
 
-// All the panels on a sheet share one texture and draw, including the moulded ceiling.
+function mount(name: string, width: number, height: number, high: boolean, map: THREE.Texture) {
+  map.name = name;
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = high ? 8 : 4;
+  const material = new THREE.MeshStandardMaterial({
+    name, map, emissiveMap: map, emissive: new THREE.Color(.24, .22, .19), roughness: .82,
+  });
+  function cut(geometry: THREE.BufferGeometry, [x, y, w, h]: Rect) {
+    const uv = geometry.getAttribute('uv');
+    for (let i = 0; i < uv.count; i++) {
+      uv.setXY(i, (x + 1 + (w - 2) * uv.getX(i)) / width, 1 - (y + 1 + (h - 2) * (1 - uv.getY(i))) / height);
+    }
+    return geometry;
+  }
+  return { material, cut };
+}
+
+// All the panels on a sheet share one texture and draw. Keep the atlas coordinates
+// in source pixels even when uploading a half-resolution copy on Low.
+export async function reproduction(url: string, name: string, high: boolean) {
+  const image = await new THREE.ImageLoader().loadAsync(url).catch(cause => {
+    throw new Error(`Could not load ${name}.`, { cause });
+  });
+  const { width, height } = image;
+  if (high) {
+    const map = new THREE.Texture(image);
+    map.needsUpdate = true;
+    return mount(name, width, height, high, map);
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = width / 2;
+  canvas.height = height / 2;
+  brush(canvas).drawImage(image, 0, 0, canvas.width, canvas.height);
+  return mount(name, width, height, high, new THREE.CanvasTexture(canvas));
+}
+
 export function sheet(name: string, width: number, height: number, high: boolean, draw: (g: Brush) => void) {
   const canvas = document.createElement('canvas');
   const scale = high ? 1 : .75;
@@ -70,21 +105,7 @@ export function sheet(name: string, width: number, height: number, high: boolean
   g.textBaseline = 'middle';
   draw(g);
   tooth(g, width, height);
-  const map = new THREE.CanvasTexture(canvas);
-  map.name = name;
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = high ? 8 : 4;
-  const material = new THREE.MeshStandardMaterial({
-    name, map, emissiveMap: map, emissive: new THREE.Color(.18, .16, .14), roughness: .82,
-  });
-  function cut(geometry: THREE.BufferGeometry, [x, y, w, h]: Rect) {
-    const uv = geometry.getAttribute('uv');
-    for (let i = 0; i < uv.count; i++) {
-      uv.setXY(i, (x + 1 + (w - 2) * uv.getX(i)) / width, 1 - (y + 1 + (h - 2) * (1 - uv.getY(i))) / height);
-    }
-    return geometry;
-  }
-  return { material, cut };
+  return mount(name, width, height, high, new THREE.CanvasTexture(canvas));
 }
 
 export type Sheet = ReturnType<typeof sheet>;

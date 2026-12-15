@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Vec3 } from '../../scene';
-import { arms, plaque, point, sides, stem, up, type Yard } from './piazza-stone';
+import { plaque, point, sides, stem, up, type Yard } from './piazza-stone';
+import { centre, focus } from './route';
 
 function shutters() {
   return plaque('Borgo / shutters and fanlights', 1024, 768, c => {
@@ -60,7 +61,7 @@ function shutters() {
 }
 
 function palazzi({ b, m, s }: Yard) {
-  const walls = ['#d7ab77', '#ca9376', '#d9bc91', '#c89a61', '#d5b289'].map(c => s.finish('plaster', c));
+  const walls = ['#d6b690', '#c09377', '#deccab', '#d2af85', '#d1b89d'].map(c => s.finish('plaster', c));
   const tile = s.finish('roof'), windows = shutters();
   let serial = 0;
   const house = (x: number, z: number, yaw: number, width: number, floors: number, bays: number) => {
@@ -109,16 +110,32 @@ function palazzi({ b, m, s }: Yard) {
     serial++;
   };
   for (const side of sides) {
-    house(side * 46.77, 8.316, 0, 33.69, side > 0 ? 5 : 4, 10);
-    for (let i = 0; i < 7; i++) {
-      const a = -.82 + .347 * i, r = 52.84 + .431 * Math.sin(7 * i + side);
-      house(side * (arms.focus + r * Math.cos(a)), arms.z + r * Math.sin(a), -side * (Math.PI / 2 + a),
-        19.11, [3, 4, 3, 3, 4, 2, 4][(i + (side > 0 ? 0 : 1)) % 7], 6);
+    if (side < 0) {
+      house(-83, 13, 0, 52, 5, 13);
+      house(-68, 52, Math.PI / 2, 82, 6, 18);
+      house(-85, 87, .14, 42, 4, 10);
+      house(-108, 80, Math.PI / 2, 57, 4, 15);
     }
-    house(13.22 * side, 109.915, Math.PI, 13.57, side > 0 ? 4 : 3, 4);
-    house(6.693 * side, 126.07, -side * Math.PI / 2, 25.355, side > 0 ? 3 : 4, 8);
+    for (let i = 0; i < 6; i++) {
+      const a = -.72 + .373 * i, r = 110 + 3.92 * Math.sin(7 * i + side);
+      house(side * (focus + r * Math.cos(a)), centre + r * Math.sin(a), -side * (Math.PI / 2 + a),
+        41.6, [4, 5, 4, 6, 5, 4][(i + (side > 0 ? 0 : 1)) % 6], 11);
+    }
+    house(48 * side, 290, Math.PI, 54, 6, 13);
+    for (let i = 0; i < 4; i++) house(side * (21.1 + .87 * i), 306 + i * 39, -side * Math.PI / 2,
+      40.5, 5 + (i % 2), 11);
+    b.box(m.grey, [side * 18.5, .066, 368], [5.62, .144, 159]);
+    b.box(m.pale, [side * 15.68, .091, 368], [.31, .181, 159]);
+    for (let j = 0; j < 8; j++) {
+      const foot: Vec3 = [side * 16.2, .123, 295 + j * 21];
+      b.turned(m.pale, foot, up, [[.75, 0], [.75, .62], [.61, .74], [.37, 9.14], [.45, 9.48]], 4);
+      b.turned(m.iron, foot, up, [[.48, 9.45], [.48, 9.63], [.29, 9.71], [.38, 9.94]], 6);
+      b.turned(m.white, foot, up, [[.35, 9.93], [.46, 10.57], [.21, 10.72], [0, 10.83]], 8);
+    }
   }
-  house(0, 142.11, Math.PI, 22.616, 3, 7);
+  const green = s.finish('paint', '#68755a');
+  for (let j = -4; j <= 4; j++)
+    b.add(green, new THREE.IcosahedronGeometry(1, 2).scale(21, 9 + 2.3 * Math.cos(j * 4), 11), [j * 18, 0, 450 + j * 8]);
 }
 
 function planting({ b, s }: Yard) {
@@ -187,58 +204,63 @@ function planting({ b, s }: Yard) {
     }
   };
   for (const side of sides) {
-    pine(side * 14.286, 101.64, 11.4 + rand() * 3);
-    pine(side * 33.18, 11.683, 12.607);
-    for (let j = 0; j < 16; j++) {
-      const a = -.852 + j * .146, r = 47.37 + rand() * 2.376;
-      const x = side * (arms.focus + r * Math.cos(a)), z = arms.z + r * Math.sin(a);
-      if (j % 3 === 0) pine(x, z, 10.97 + rand() * 4.6);
-      else cypress(x, z, 8.15 + 6.45 * rand());
+    pine(side * 12.13, 412, 13.4 + rand() * 3);
+    for (let j = 0; j < 14; j++) {
+      const a = -.767 + j * .146, r = 101.86 + rand() * 2.376;
+      const x = side * (focus + r * Math.cos(a)), z = centre + r * Math.sin(a);
+      if (j % 3 === 0) pine(x, z, 16.8 + rand() * 5.1);
+      else cypress(x, z, 9.76 + 7.72 * rand());
     }
   }
 }
 
-function terraces({ b, m, s }: Yard) {
-  const linen = s.finish('cloth', '#f4deac');
-  const wine = s.finish('cloth', '#a34132');
-  const ochre = s.finish('cloth', '#cf8543');
-  for (const cloth of [linen, wine, ochre]) cloth.side = THREE.DoubleSide;
-  const cane = s.finish('wood', '#855739');
-  for (const side of sides) for (const [u, z] of [[9.616, 95.06], [14.268, 94.3]]) {
-    const x = side * u, id = `Terrazza ${x}`, pos: Vec3 = [x, 0, z];
-    b.cylinder(cane, [x, 1.637, z], .052, 3.274, up, 8);
-    b.add(m.bronze, new THREE.IcosahedronGeometry(.094), [x, 3.246, z]);
-    for (let j = 0; j < 12; j++) {
-      const a = Math.PI * j / 6;
-      const gore = new THREE.LatheGeometry([
-        new THREE.Vector2(1.874, 2.559), new THREE.Vector2(1.874, 2.716),
-        new THREE.Vector2(1.116, 3.004), new THREE.Vector2(.052, 3.247),
-      ], 2, a, Math.PI / 6);
-      gore.getAttribute('position').setY(4, 2.472);
-      b.add(j % 2 ? linen : u < 10 ? wine : ochre, gore, pos);
-      stem(b, cane, [x, 2.533, z], point(pos, a)(0, 2.843, 1.516), .019, .015, 4);
-    }
-    b.turned(m.iron, pos, up, [[.389, .02], [.382, .069], [.099, .133], [.092, .698], [.367, .753]], 10);
-    b.cylinder(m.pale, [x, .8, z], .605, .085, up, 22);
-    s.solid(`${id} pole`, [x, 1.603, z], [1.175, 3.206, 1.175]);
-    for (let j = 0; j < 3; j++) {
-      const yaw = 2 * Math.PI * j / 3 + side * .367, q = point(pos, yaw);
-      const chair = point(q(0, 0, 1.058), yaw);
-      b.cylinder(cane, chair(0, .466), .243, .062, up, 10);
-      for (const sign of sides) {
-        stem(b, cane, chair(sign * .227, 0, -.183), chair(sign * .162, .466, -.126), .027);
-        stem(b, cane, chair(sign * .188, 0, .191), chair(sign * .188, .92, .202), .024);
+function palace({ b, m, s }: Yard, windows: THREE.Texture) {
+  const brick = s.finish('plaster', '#cbb099');
+  const front = new THREE.MeshStandardMaterial({ name: 'Palazzo Apostolico / fenestration', map: windows });
+  const roof = s.finish('roof', '#8b735f');
+  function block(x: number, z: number, width: number, depth: number, h: number, loggia: boolean) {
+    const at: Vec3 = [x + width / 2, h / 2, z - depth / 2];
+    b.box(brick, at, [width, h, depth]);
+    b.box(roof, [at[0], h + .36, at[2]], [width + 2.23, .83, depth + 2.23]);
+    for (const [face, span, yaw] of [[0, width, 0], [1, depth, -Math.PI / 2]]) {
+      const p = point([face ? x : at[0], 0, face ? at[2] : z], yaw);
+      const bays = Math.round(span / (loggia ? 4.55 : 5.61)), spacing = (span - 1.24) / bays;
+      for (const band of [h - 22.8, h - 15.7, h - 8.02, h - .64, h])
+        b.box(m.pale, p(0, band, .206), [span + 1.04, .346, band === h ? 1.858 : .741], 0, yaw);
+      for (let j = 0; j < bays; j++) {
+        const u = (j + .5 - bays / 2) * spacing;
+        for (let row = 0; row < 4; row++) {
+          const y = h - 4.32 - 7.522 * row;
+          if (loggia) {
+            b.box(m.dusk, p(u, y, .028), [spacing - .63, 6.63, .119], 0, yaw);
+            b.box(m.shade, p(u, y - .3, .083), [spacing - 1.11, 5.74, .108], 0, yaw);
+            b.box(m.pale, p(u - spacing / 2, y, .232), [.48, 7.46, .486], 0, yaw);
+            b.box(m.pale, p(u, y, .221), [.153, 6.36, .117], 0, yaw);
+          } else {
+            const pane = new THREE.PlaneGeometry(spacing + .012, 7.531);
+            const uv = pane.getAttribute('uv');
+            for (let k = 0; k < uv.count; k++) uv.setXY(k, ((j * 5 + row) % 3 + .009 + .982 * uv.getX(k)) / 3,
+              ((1 - row % 2) + .009 + .982 * uv.getY(k)) / 2);
+            b.add(front, pane.rotateY(yaw), p(u, y, .061));
+            b.box(m.limestone, p(u, y - 3.162, .242), [spacing * .678, .227, .6], 0, yaw);
+          }
+        }
       }
-      b.box(cane, chair(0, .876, .2), [.441, .152, .065], 0, yaw);
-      s.solid(`${id} chair ${j}`, chair(0, .48), [.496, .96, .498], yaw);
-      b.turned(m.white, q(0, .847, .401), up, [[.069, 0], [.071, .01], [.041, .019], [.05, .096],
-        [.042, .097]], 8);
     }
+  }
+  block(65, 83, 44, 70, 37, true);
+  block(96, 111, 39, 56, 47.6, false);
+  block(58, 19, 34, 20, 32.27, false);
+  const outer = s.finish('stone', '#b9947c');
+  b.box(outer, [130, 6.1, 171], [2.8, 12.2, 118]);
+  for (let i = 0; i < 30; i++) {
+    b.box(outer, [130, 12.77, 114 + i * 3.88], [2.8, 1.14, 2.02]);
+    b.box(m.limestone, [129.46, 11.2, 114 + i * 3.88], [2.29, .33, 3.91]);
   }
 }
 
-export function rome(w: Yard) {
+export function rome(w: Yard, windows: THREE.Texture) {
   palazzi(w);
+  palace(w, windows);
   planting(w);
-  terraces(w);
 }
