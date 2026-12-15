@@ -1,24 +1,82 @@
 import * as THREE from 'three';
+import { brush } from './art';
 import { sheet } from './basilica-masonry';
-import { gateWidth, innerBay, innerGateHeight, innerGateWidth, outerBay, outerGateHeight, outerGateWidth } from './piazza-facade';
-import { plaque, point, relief, sides, up, type Yard } from './piazza-stone';
+import { belfry, gateWidth, innerBay, innerGateHeight, innerGateWidth, outerBay, outerGateHeight, outerGateWidth } from './piazza-facade';
+import { lightDirection } from './daylight';
+import { plaque, point, relief, sides, stem, up, type Yard } from './piazza-stone';
 import { elevation, frontHeight, frontScale, portico } from './route';
 import type { Surfaces } from './surfaces';
 
-export function approach({ b, m, s }: Yard) {
+function landingWall({ b, m }: Yard, z: number, stairWidth: number) {
+  // The mouldings are narrower than two outdoor shadow texels. Project
+  // their contact shadows onto the riser at its own resolution instead.
+  const stone = m.limestone.clone(), trim = m.pale.clone(), base = m.sand.clone();
+  trim.userData.noShadow = base.userData.noShadow = true;
+  const canvas = document.createElement('canvas');
+  canvas.width = 4096;
+  canvas.height = 128;
+  const c = brush(canvas);
+  c.fillStyle = 'white';
+  c.fillRect(0, 0, canvas.width, canvas.height);
+  c.setTransform(canvas.width / 116, 0, 0, -canvas.height / elevation, canvas.width / 2, 0);
+  c.fillStyle = '#b6b3ac';
+  c.shadowColor = '#534f49';
+  c.shadowBlur = 3;
+  function band(x: number, y: number, width: number, height: number, depth: number) {
+    b.box(y > 0 ? base : trim, [x, y, z + depth / 2 - .04], [width, height, depth + .08], .018);
+    const dx = -lightDirection.x / lightDirection.z * depth, dy = -lightDirection.y / lightDirection.z * depth;
+    const l = x - width / 2, r = x + width / 2, lo = y - height / 2, hi = y + height / 2;
+    c.beginPath();
+    c.moveTo(l, lo);
+    c.lineTo(l, hi);
+    c.lineTo(r, hi);
+    c.lineTo(r + dx, hi + dy);
+    c.lineTo(r + dx, lo + dy);
+    c.lineTo(l + dx, lo + dy);
+    c.fill();
+  }
+  for (const side of sides) {
+    const span = (116 - stairWidth) / 2, x = side * (58 - span / 2);
+    band(x, .129, span, .258, .175);
+    for (const h of [-.34, -2.66, -3.03]) band(x, h, span, .198, .174);
+    for (let j = 0; j < 4; j++) band(x + (j / 4 - .5) * span, -1.52, .54, 2.31, .226);
+  }
+  stone.map = new THREE.CanvasTexture(canvas);
+  stone.map.colorSpace = THREE.SRGBColorSpace;
+  const plinth = new THREE.BoxGeometry(116, elevation, z - portico);
+  const { normal, uv } = plinth.attributes;
+  for (let i = 0; i < uv.count; i++) if (normal.getZ(i) < .99) uv.setXY(i, .5, .5);
+  b.add(stone, plinth, [0, -elevation / 2, (portico + z) / 2]);
+}
+
+export function approach(w: Yard) {
+  const { b, m, s } = w;
   const rise = elevation / 21, width = 87.6;
-  let z = portico;
-  function course(name: string, w: number, depth: number, height: number) {
+  let z = portico + 5;
+  landingWall(w, z, width);
+  s.solid('Forecourt', [0, -elevation / 2, z - 2.5], [116, elevation, 5], 0, true);
+  function course(name: string, depth: number, height: number) {
     const t = height - elevation, mid = z + depth / 2;
-    b.box(m.limestone, [0, t - height / 2, mid], [w, height, depth]);
-    b.box(m.pale, [0, t - .03, z + depth], [w, .064, .105]);
-    s.solid(name, [0, t - height / 2, mid], [w, height, depth], 0, true);
+    b.box(m.limestone, [0, t - height / 2, mid], [width, height, depth]);
+    b.box(m.pale, [0, t - .03, z + depth], [width, .064, .105]);
+    s.solid(name, [0, t - height / 2, mid], [width, height, depth], 0, true);
     for (let i = -15; i <= 15; i++) {
       b.box(m.dusk, [i * 2.87 + .36 * Math.sin(10 * z), t - .002, mid], [.013, .006, depth]);
     }
     z += depth;
   }
-  course('Forecourt', 116, 5, elevation);
+  for (const side of sides) {
+    const edge = width / 2, span = 58 - edge;
+    const p = point([side * (edge + span / 2), 0, z - .04], 0);
+    b.box(m.white, p(0, 1.06), [span, .18, .46]);
+    s.solid(`Landing balustrade ${side}`, p(0, .575), [span, 1.15, .46]);
+    for (let j = 0; j < 40; j++) {
+      const foot = p((j / 40 - .5) * span, 0);
+      if (j % 10 === 0) b.box(m.pale, [foot[0], .59, foot[2]], [.49, .92, .49]);
+      else b.turned(m.limestone, foot, up, [[.124, .241], [.128, .352], [.075, .432],
+        [.12, .569], [.074, .785], [.116, .882], [.12, .984]], 10);
+    }
+  }
   for (let i = 0; i < 21; i++) {
     const h = (21 - i) * rise;
     const run = .645 + (i === 7 || i === 14 ? 1.2 : 0);
@@ -27,13 +85,17 @@ export function approach({ b, m, s }: Yard) {
       b.box(m.sand, [x, y - h / 2 + .14, at], [.98, h + .28, run]);
       b.box(m.white, [x, y + .32, at], [1.08, .15, run]);
       s.solid(`Stair parapet ${side}/${i}`, [x, y - h / 2 + .2, at], [1.08, h + .4, run]);
+      const rail = i === 20 ? 1.07 : 1.07 - rise;
+      stem(b, m.iron, [x, y + 1.07, z], [x, y + rail, z + run], .048);
+      s.solid(`Stair rail ${side}/${i}`, [x, y + .7, at], [.112, .66, run]);
+      if (i % 2 === 0) b.cylinder(m.iron, [x, y + .718, at], .039, .715, up, 8);
       if (i % 7 === 0) {
         b.box(m.pale, [x, y + .67, at], [.92, 1.12, .92]);
         b.box(m.white, [x, y + 1.22, at], [1.09, .17, 1.09]);
         s.solid(`Stair pier ${side}/${i}`, [x, y + .65, at], [1.09, 1.3, 1.09]);
       }
     }
-    course(`Scalinata ${21 - i}`, width, run, h);
+    course(`Scalinata ${21 - i}`, run, h);
   }
   return z;
 }
@@ -127,7 +189,17 @@ function surround({ b, m, s }: Yard, x: number, yaw: number, w: number, h: numbe
 function endBay({ b, m, s }: Yard, sign: number, image: THREE.Texture) {
   const yaw = -sign * Math.PI / 2;
   const p = point([sign * 35.5, 0, 7], yaw);
-  b.box(m.limestone, p(0, 10.31, -12.25), [20.5, 20.62, portico]);
+  const left = (belfry.axis - belfry.radius) * frontScale, right = (belfry.axis + belfry.radius) * frontScale;
+  const spring = belfry.spring * frontHeight;
+  for (const [a, c] of [[37.5, left], [right, 58]])
+    b.box(m.limestone, [sign * (a + c) / 2, 10.31, portico / 2], [c - a, 20.62, portico]);
+  b.box(m.sand, [sign * belfry.axis * frontScale, 17.99, portico / 2], [right - left, 5.16, portico]);
+  b.box(m.sand, [sign * belfry.axis * frontScale, -.43, -17], [right - left + 7, .84, 34]);
+  for (const side of sides) {
+    const x = sign * (belfry.axis * frontScale + side * (belfry.radius * frontScale + .24));
+    b.box(m.grey, [x, .47, -.49], [1.04, .94, 1.06]);
+    b.box(m.pale, [x, spring / 2, -.38], [.72, spring, .81]);
+  }
   for (const side of sides) {
     b.box(m.pale, p(side * 5.1, 6, -1.02), [2.16, 12, 3.8]);
     b.turned(m.white, p(side * 3.76, 0, .49), up, [[.754, 0], [.754, .83], [.56, 1.01],
@@ -140,22 +212,77 @@ function endBay({ b, m, s }: Yard, sign: number, image: THREE.Texture) {
   b.box(m.dusk, p(0, 14.87, .12), [.23, 2.09, 3.47]);
   b.box(s.finish('glass', '#d1dff3'), p(0, 14.87, .24), [.11, 1.72, 3.12]);
   for (let i = -2; i <= 2; i++) b.box(m.iron, p(.64 * i, 14.87, .33), [.068, 1.78, .046]);
-  const recess = new THREE.MeshStandardMaterial({ map: image, name: image.userData.caption,
-    bumpMap: image, bumpScale: .107, emissiveMap: image, emissive: '#b9ad94' });
-  const statue = sheet(26, 21, (u, v) =>
-    [(u - .5) * 6.84, 2.72 + v * 8.53, -1.93 + 1.8 * Math.sin(u * Math.PI) * Math.sin(v * Math.PI)]);
-  b.add(recess, statue.rotateY(yaw), p(0, 0));
+  const shell = sheet(104, 42, (u, v) => {
+    const a = Math.PI * u, fold = 21 * a + 13 * v + 7 * Math.sin(a + 2.31 * v);
+    return [-3.66 * Math.cos(a), 2.71 + 8.71 * v, -.58 - 1.06 * Math.sin(a) + .164 * Math.cos(fold)];
+  });
+  b.add(s.finish('marble', sign < 0 ? '#ab8663' : '#84634b'), shell.rotateY(yaw), p(0, 0));
+  // The alpha channel stores a hand-shaped depth field for each horse and rider.
+  const canvas = document.createElement('canvas'), columns = s.high ? 84 : 42, rows = s.high ? 98 : 49;
+  canvas.width = columns + 1;
+  canvas.height = rows + 1;
+  const context = brush(canvas);
+  if (!(image.image instanceof HTMLImageElement)) throw new Error('Missing equestrian study.');
+  context.drawImage(image.image, 0, 0, canvas.width, canvas.height);
+  const field = context.getImageData(0, 0, canvas.width, canvas.height).data;
+  const stone = new THREE.MeshStandardMaterial({ map: image, name: image.userData.caption,
+    alphaTest: .12, emissiveMap: image, emissive: '#ab9c87', roughness: .61, side: THREE.DoubleSide });
+  const statue = sheet(columns, rows, (u, v) => {
+    const x = Math.round(u * columns), y = Math.round((1 - v) * rows);
+    // Exclude the transparent surround from the depth average: otherwise
+    // the silhouette turns backwards through the rider at grazing angles.
+    let weight = 0, sum = 0;
+    for (let j = Math.max(0, y - 2); j <= Math.min(y + 2, rows); j++)
+      for (let k = Math.max(0, x - 2); k <= Math.min(x + 2, columns); k++) {
+        const sample = field[4 * (j * canvas.width + k) + 3];
+        if (sample < 34) continue;
+        weight++;
+        sum += sample;
+      }
+    const depth = weight ? sum / (255 * weight) : .46;
+    return [(u - .5) * 6.63, (sign < 0 ? 2.58 : 1.94) + v * 9.31, -.7 + depth * 1.39];
+  });
+  b.add(stone, statue.rotateY(yaw), p(0, 0));
+  for (const side of sides) {
+    for (const y of [.8, 10.72, 11.03]) {
+      b.turned(m.limestone, p(side * 3.76, y, .49), up,
+        [[.657, 0], [.755, .076], [.784, .152], [.64, .232]], 24);
+    }
+    for (const u of sides) {
+      const a = side * 3.76 + u * .5;
+      b.add(m.white, new THREE.TorusGeometry(.159, .048, 6, 12).rotateY(yaw), p(a, 10.843, .998));
+      b.add(m.white, new THREE.IcosahedronGeometry(1, 1).scale(.118, .278, .102).rotateZ(u * .47)
+        .rotateY(yaw), p(a - u * .134, 10.498, .962));
+    }
+    b.box(m.pale, p(side * 1.75, 14.84, .233), [.46, 2.49, .23]);
+    b.box(m.pale, p(0, 14.84 + side * 1.183, .216), [.52, .175, 3.94]);
+  }
+  for (const r of [2.73, 3.56, 5.77]) {
+    const trim = new THREE.TorusGeometry(r, .147, 7, 32, Math.PI).rotateY(yaw);
+    b.add(m.pale, trim, p(0, 13.31, .18));
+  }
+  const shield = plaque('Portico / imperial pedestal', 768, 192, c => {
+    c.font = '62px Georgia, serif';
+    c.fillStyle = '#594634';
+    c.textAlign = 'center';
+    c.fillText(sign < 0 ? 'CAROLVS MAGNVS' : 'CONSTANTINVS', 384, 114, 705);
+  });
   b.box(m.grey, p(0, 1.42, -.82), [2.29, 2.84, 5.76]);
   b.box(m.pale, p(0, 2.69, -.626), [2.19, .296, 5.81]);
   b.box(m.limestone, p(0, 1.389, .366), [.181, 1.816, 4.273]);
+  for (const side of sides) {
+    b.box(m.pale, p(0, 1.4 + side * .935, .396), [.256, .102, 4.52]);
+    b.box(m.pale, p(side * 2.22, 1.4, .396), [.256, 1.92, .09]);
+  }
   b.box(m.white, p(0, .231, -.53), [2.43, .462, 6.18]);
+  b.plane(shield, p(0, 1.414, .476), [3.56, 1.04], yaw);
   s.solid(`Portico end ${sign}`, p(0, 5, .11), [1.66, 10, 14]);
 }
 
 export function narthex(w: Yard, { stucco, flock, boat, doors, carlo, costantino }: Surfaces) {
   const { b, m, s } = w;
   const vault = new THREE.MeshStandardMaterial({ name: 'Portico / stucco', map: stucco, bumpMap: stucco,
-    bumpScale: .052, roughness: .8, emissiveMap: stucco, emissive: '#756044' });
+    bumpScale: .052, roughness: .8, emissiveMap: stucco, emissive: '#a88f6d' });
   const mosaic = (map: THREE.Texture) => new THREE.MeshStandardMaterial({ map, roughness: .7,
     name: map.userData.caption, emissiveMap: map, emissive: '#756c58' });
   const bay = 71 / 5, spring = 13.3;

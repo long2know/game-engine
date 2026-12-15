@@ -104,7 +104,8 @@ The independent tour uses the shared managed simulation. One continuous
 input log walks from the square past the optical center, up the steps,
 through the narthex and down the nave to the canopy. It turns back into
 the museums and passes the marble screen in the chapel. The script checks
-the ground level at each stop and the return down the stairs. It captures
+the ground level at each stop, the return down the stairs, jumping against
+both landing rails and reverse directions when backing out of the chapel. It captures
 the four landmarks and close-ups, checks the obelisk and gallery glazing,
 reads the map, portico, ceiling and altar labels, checks for black material
 artifacts, measures fountain motion and records foreground frame intervals.

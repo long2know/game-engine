@@ -153,9 +153,9 @@ export function illuminate(scene: THREE.Scene, high: boolean, scans: Surfaces) {
   sun.shadow.mapSize.set(high ? 4096 : 2048, high ? 3072 : 1536);
   Object.assign(sun.shadow.camera, { left: -234, right: 234, top: 197, bottom: -166, near: 23, far: 562 });
   sun.shadow.camera.updateProjectionMatrix();
-  sun.shadow.bias = -.000048;
-  sun.shadow.normalBias = .041;
-  sun.shadow.radius = 1.17;
+  sun.shadow.bias = high ? -.00009 : -.00016;
+  sun.shadow.normalBias = high ? .088 : .158;
+  sun.shadow.radius = 1;
   scene.add(sun, sun.target, new THREE.HemisphereLight('#c0d5ff', '#eadcc7', 1.16));
   const strata = { value: makeWeather(1564, high ? 4 : 1) };
   const installed = new Set<THREE.MeshStandardMaterial>();
@@ -184,7 +184,9 @@ export function illuminate(scene: THREE.Scene, high: boolean, scans: Surfaces) {
       bind(m);
       node.receiveShadow = true;
       if (!m.transparent && !m.userData.noShadow) {
-        m.shadowSide = THREE.DoubleSide;
+        // Use the backs of solid masonry for depth. Open, thin painted
+        // surfaces and masked sculpture must cast from either direction.
+        m.shadowSide = m.userData.finish && !m.alphaTest ? THREE.BackSide : THREE.DoubleSide;
         node.castShadow = true;
       }
     }

@@ -34,7 +34,7 @@ export async function buildPiazza(s: Studio, art: Surfaces) {
   const street = workshop(position(s, [0, -elevation, 0]));
   obelisk(street, art.bronze);
   street.b.finish(street.s.root, 'Piazza / Obelisco Vaticano');
-  rome(street, art.windows);
+  rome(street, art.windows, art.street);
   street.b.finish(street.s.root, 'Piazza / Borgo');
   return animate;
 }

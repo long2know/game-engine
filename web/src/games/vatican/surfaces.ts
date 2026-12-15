@@ -14,6 +14,7 @@ import palace from './surfaces/apostolic-palace.webp';
 import charlemagne from './surfaces/8645438.webp';
 import constantine from './surfaces/77369023.webp';
 import colonnade from './surfaces/colonnade.webp';
+import borgo from './surfaces/borgo.webp';
 
 export async function loadSurfaces(high: boolean) {
   const loader = new THREE.TextureLoader();
@@ -27,10 +28,10 @@ export async function loadSurfaces(high: boolean) {
     return texture;
   }
   const [clouds, plaster, marble, crystal, paving, depth, bronze, stucco, flock, boat, doors, windows,
-    carlo, costantino, saints] = await Promise.all([
+    carlo, costantino, saints, street] = await Promise.all([
     tile(sky, true), tile(lime), tile(calcite), tile(granite), tile(setts, true), tile(relief),
     tile(eagle, true), tile(portico, true), tile(pasce, true), tile(navicella, true),
-    tile(filarete, true), tile(palace, true), tile(charlemagne, true), tile(constantine, true), tile(colonnade, true),
+    tile(filarete, true), tile(palace, true), tile(charlemagne, true), tile(constantine, true), tile(colonnade, true), tile(borgo, true),
   ]);
   for (const map of [plaster, marble, crystal, paving, depth]) map.wrapS = map.wrapT = THREE.RepeatWrapping;
   clouds.wrapS = THREE.RepeatWrapping;
@@ -41,7 +42,7 @@ export async function loadSurfaces(high: boolean) {
   carlo.userData.caption = 'Charlemagne / Agostino Cornacchini, 1725';
   costantino.userData.caption = 'The Vision of Constantine / Gian Lorenzo Bernini, 1670';
   return { clouds, plaster, marble, crystal, paving, depth, bronze, stucco, flock, boat, doors, windows,
-    carlo, costantino, saints };
+    carlo, costantino, saints, street };
 }
 
 export type Surfaces = Awaited<ReturnType<typeof loadSurfaces>>;

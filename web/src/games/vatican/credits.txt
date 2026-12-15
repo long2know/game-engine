@@ -68,6 +68,16 @@ Myrabella, Charlemagne Agostino Cornacchini Vatican 2. CC BY-SA 3.0
 https://commons.wikimedia.org/?curid=8645438
 Sailko, Gianlorenzo bernini, costantino, 1670, 02. CC BY 3.0
 https://commons.wikimedia.org/?curid=77369023
+The equestrian figures were masked, given hand-shaped depth fields and
+projected as reliefs against separately modeled folds.
+
+Street elevations, trees and the distant view towards the Tiber:
+Jebulon, Obelisk via della Concilliazione Piazza San Pietro Vatican City.
+CC0. Isolated the horizon, river crossing and Piazza Pio XII windows.
+https://commons.wikimedia.org/?curid=29799581
+Greg Zaal, Vatican Road (backplates by Rico Cilliers), Poly Haven, CC0.
+Reprojected facade details from the panorama for the adjoining blocks.
+https://polyhaven.com/a/vatican_road
 
 Poly Haven, CC0. Isolated material channels, scaled, normalized, combined
 or mirrored for tiling and encoded as WebP. The daylight sky is a separate

@@ -215,7 +215,8 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
           else button.removeAttribute('aria-current');
         });
       }
-      const text = detail || (zoomActive() ? '' : directions(x, z));
+      const forward = walk?.dy ?? axis('KeyW', 'KeyS');
+      const text = detail || (zoomActive() ? '' : directions(x, z, yaw, forward < -.15));
       if (hint.textContent !== text) {
         hint.textContent = text;
         hint.toggleAttribute('data-detail', Boolean(detail));

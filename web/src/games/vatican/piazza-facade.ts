@@ -1,12 +1,14 @@
 import * as THREE from 'three';
+import { barrel } from './basilica-masonry';
 import { frontYard, type Front } from './piazza-facade-art';
 import { arch, frame, gable, innerBay, orders, outerBay } from './piazza-facade-orders';
-import { plaque, saint, sides, up, type Yard } from './piazza-stone';
+import { plaque, relief, saint, sides, up, type Yard } from './piazza-stone';
 
 // Front-local dimensions shared with the portico at the z=0 join.
 export { innerBay, outerBay };
 export const gateWidth = 3.2, innerGateWidth = 1.904, outerGateWidth = 2.658;
 export const innerGateHeight = 2.619, outerGateHeight = 2.774;
+export const belfry = { axis: 25.663, radius: 1.878, spring: 6.177 };
 
 function wall({ b, m, s }: Front) {
   for (const side of sides) {
@@ -27,8 +29,12 @@ function wall({ b, m, s }: Front) {
       b.box(m.sand, [side * axis, (8 + height) / 2, .132], [width, 8 - height, .264]);
       edge = axis + width / 2;
     }
-    pier(edge, 30.1);
-    b.box(m.limestone, [side * 26.16, 7.607, .144], [7.81, 14.58, .288]);
+    const { axis, radius } = belfry;
+    pier(edge, axis - radius);
+    pier(axis + radius, 30.1);
+    for (const [l, r] of [[22.255, axis - radius], [axis + radius, 30.065]])
+      b.box(m.limestone, [side * (l + r) / 2, 7.607, .144], [r - l, 14.58, .288]);
+    b.box(m.limestone, [side * axis, 11.47, .144], [2 * radius, 6.92, .288]);
   }
   b.box(m.sand, [0, 11.462, .128], [60.2, 6.924, .256]);
   b.box(m.limestone, [0, 6.835, .274], [gateWidth + .07, 2.332, .548]);
@@ -209,12 +215,31 @@ function niche(w: Front, x: number, bottom: number, spring: number, glass: boole
 }
 
 function endBay(w: Front, side: number) {
-  const { b, m, s } = w, x = side * 25.663;
-  const r = 1.878, spring = 6.177;
-  s.solid(`Belfry gate ${side}`, [x, 3, .44], [4.097, 6, .88]);
-  b.box(m.recess, [x, spring / 2, .399], [2 * r, spring, .128]);
-  arch(w, [x, spring, .427], r, r, .247, .753, m.recess);
-  arch(w, [x, spring, .49], r - .257, r - .257, .257, .153);
+  const { b, m, s } = w, x = side * belfry.axis;
+  const { radius: r, spring } = belfry;
+  const ceiling: [number, number][] = Array.from({ length: 25 }, (_, j) =>
+    [r * Math.cos(Math.PI * j / 24), spring + r * Math.sin(Math.PI * j / 24)]);
+  relief(b, m.limestone, [x, 0, 0], [...ceiling, [-r, 8.28], [r, 8.28]], .446);
+  arch(w, [x, spring, .427], r, r, .247, .753);
+  b.add(m.sand, barrel(r, 7.59, 32), [x, spring, .464]);
+  for (const depth of [.586, -2.15, -4.95, -7]) {
+    arch(w, [x, spring, depth], r - .143, r - .143, .176, .235);
+    for (const sign of sides) {
+      const u = x + sign * (r - .064);
+      b.box(m.pale, [u, spring / 2, depth + .12], [.157, spring, .283]);
+      for (const y of [.24, 5.97]) b.box(m.white, [u, y, depth + .12], [.282, .385, .391]);
+    }
+  }
+  b.box(m.grey, [x, -.135, -3.619], [r * 2, .265, 7.27]);
+  for (const y of [.073, 1.021, 2.117, 2.497])
+    b.box(m.iron, [x, y, .733], [r * 2, .057, .072]);
+  for (let j = -11; j <= 11; j++) {
+    const u = x + j * .154;
+    b.box(m.iron, [u, 1.325, .733], [j % 5 ? .023 : .054, 2.62, .046]);
+    b.add(m.bronze, new THREE.OctahedronGeometry(.052).scale(.73, 1.8, .73), [u, 2.663, .733]);
+    if (j % 2) b.add(m.iron, new THREE.TorusGeometry(.132, .014, 5, 12), [u, 2.306, .727]);
+  }
+  s.solid(`Belfry gate ${side}`, [x, 1.36, .733], [2 * r, 2.72, .083]);
   for (const sign of sides) {
     const u = x + sign * (r + .147);
     b.box(m.limestone, [u, spring / 2, .575], [.292, spring, .546]);

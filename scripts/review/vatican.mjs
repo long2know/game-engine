@@ -190,7 +190,17 @@ async function inspect(page, dir) {
   }));
   assert.ok(descent.grounded && Math.abs(descent.y + elevation) < .001 && descent.z > 38,
     `Could not return down the stairs: ${JSON.stringify(descent)}`);
-  return { fountain, obelisk, wall, descent };
+  const landings = [];
+  for (const start of ['belfry', 'landing']) {
+    const yaw = views.find(v => v.id === start).yaw;
+    const end = await page.evaluate(({ start, yaw }) => window.vatican.playReplay({
+      version: 1, zone: 'vatican', start, inputs: [[1, 0, 0, Math.PI - yaw, 0, 0], [1, 0, 1, 0, 0, 8], [68, 0, 1, 0, 0, 32]],
+    }), { start, yaw });
+    assert.ok(end.grounded && Math.abs(end.y) < .001 && end.z >= 18.45 && end.z < 18.5,
+      `Unguarded ${start} edge: ${JSON.stringify(end)}`);
+    landings.push(end);
+  }
+  return { fountain, obelisk, wall, descent, landings };
 }
 
 async function photographs(page, dir, resources) {
@@ -246,6 +256,11 @@ async function guide(browser, url, dir) {
       await page.locator('#directions').filter({ hasText: 'The Last Judgment / Michelangelo' }).waitFor({ timeout: 5000 });
       await page.screenshot({ path: join(dir, 'detail.png') });
     } finally { await page.keyboard.up('KeyZ'); }
+    await page.keyboard.down('KeyS');
+    try {
+      await page.locator('#directions').filter({ hasText: 'back to the Gallery of Maps' }).waitFor({ timeout: 5000 });
+      await page.locator('#directions').filter({ hasText: 'doorway to the basilica' }).waitFor({ timeout: 5000 });
+    } finally { await page.keyboard.up('KeyS'); }
     for (const [i, { name }] of stops.entries()) {
       await page.keyboard.press(`Digit${i + 1}`);
       await page.locator('#location').filter({ hasText: name }).waitFor();
