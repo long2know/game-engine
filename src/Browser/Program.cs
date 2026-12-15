@@ -25,6 +25,13 @@ public static partial class BrowserBridge
     public static void Reset() => Game.Reset(scene!.Entrance);
 
     [JSExport]
+    public static void Visit(string pose)
+    {
+        if (scene?.Rules != "exploration") throw new InvalidOperationException("This walk has no destination menu.");
+        Game.Reset(pose);
+    }
+
+    [JSExport]
     public static void LoadReplay(string data) => Game.LoadReplay(Replay.Load(data, scene!));
 
     [JSExport]

@@ -91,7 +91,7 @@ function storePreference(key: string, value: string) {
   try { localStorage.setItem(key, value); } catch { /* The preference still applies for this session. */ }
 }
 
-export function bindMotionSettings(reducedButton: HTMLButtonElement) {
+export function bindMotionSettings(reducedButton: HTMLButtonElement, title = 'lock-nine') {
   const bodyButton = document.createElement('button');
   bodyButton.id = 'body-motion';
   bodyButton.type = 'button';
@@ -99,8 +99,8 @@ export function bindMotionSettings(reducedButton: HTMLButtonElement) {
   reducedButton.after(bodyButton);
 
   const systemMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  const reducedKey = 'lock-nine:motion';
-  const bodyKey = 'lock-nine:body-motion';
+  const reducedKey = `${title}:motion`;
+  const bodyKey = `${title}:body-motion`;
   const savedMotion = readPreference(reducedKey);
   let playerReduced = savedMotion === 'reduced' ? true : savedMotion === 'full' ? false : null;
   let playerBody = readPreference(bodyKey) !== 'off';

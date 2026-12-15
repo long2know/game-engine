@@ -90,7 +90,37 @@ static void SelfTest(Scene scene)
     ActivityChecks.Run(scene, (scene, route, hz) => Play(scene, route, hz));
     MovementChecks.Run(scene);
     DoorChecks.Run(scene, Play);
+    ExplorationChecks();
     Console.WriteLine($"PASS: deterministic {a.Tick}-tick replay at 30 and 144 Hz, relay, wall, basin, action queuing, pause and reset.");
+}
+
+static void ExplorationChecks()
+{
+    const string walk = """
+        {"version":1,"zone":"tour","rules":"exploration","units":"meters","entrance":"south",
+         "poses":[{"id":"south","eye":[0,1.65,3],"yaw":0,"pitch":0},{"id":"east","eye":[3,1.65,0],"yaw":0,"pitch":0}],
+         "objects":[{"id":"tiles","at":[0,-0.1,0],"size":[10,0.2,10],"solid":true},
+                    {"id":"rail","at":[0,0.5,0],"size":[2,1,0.1],"solid":true}]}
+        """;
+    var session = new GameSession(Scene.Load(walk));
+    Repeat(session, new(0, 1, 0, 0, Buttons.Sprint | Buttons.Survey | Buttons.Use), 60);
+    Check(session.World.Grounded && session.World.Player.Z is > .29 and < .37 &&
+        !session.Mode.CanUse && !session.Mode.PumpOn && session.World.Activity.Bodies.Count == 0 &&
+        session.World.Events.Count == 0, "Exploration crossed a rail or started a Lock Nine objective");
+    session.Reset("east");
+    Repeat(session, new(0, 1, 0, 0, Buttons.None), 60);
+    Check(session.World.Player.X == 3 && Math.Abs(session.World.Player.Z + 2.45) < .001,
+        "A museum destination did not reset to a walkable pose");
+    try
+    {
+        Scene.Load(walk.Replace("exploration", "last-shift"));
+    }
+    catch (InvalidDataException)
+    {
+        Console.WriteLine("PASS: exploration without relay or survey, shared collision and destination reset.");
+        return;
+    }
+    throw new InvalidOperationException("A missing relay silently changed a Last Shift scene into an exploration walk");
 }
 
 static void Repeat(GameSession game, TickInput input, int ticks)

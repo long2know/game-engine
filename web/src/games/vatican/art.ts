@@ -1,0 +1,54 @@
+import * as THREE from 'three';
+import type { PlacedObject, Vec3 } from '../../scene';
+
+export type Finish = 'stone' | 'plaster' | 'marble' | 'gold' | 'bronze' | 'granite' |
+  'wood' | 'cloth' | 'paint' | 'glass' | 'roof';
+
+export interface Studio {
+  root: THREE.Group;
+  high: boolean;
+  finish(kind: Finish, color?: string): THREE.MeshStandardMaterial;
+  solid(id: string, at: Vec3, size: Vec3, yaw?: number, step?: boolean): void;
+}
+
+// These canvases are painted once and read back into WebGL, never composited on screen.
+export function brush(canvas: HTMLCanvasElement) {
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  if (!context) throw new Error('Could not prepare the painted surfaces.');
+  return context;
+}
+
+const palette: Record<Finish, [string, number, number]> = {
+  stone: ['#dac6a6', .77, 0], plaster: ['#e9d6b2', .89, 0], marble: ['#f1e5d2', .28, .04],
+  gold: ['#efb854', .32, .68], bronze: ['#534638', .39, .62], granite: ['#a26358', .4, .05],
+  wood: ['#603e2b', .51, 0], cloth: ['#823731', .88, 0], paint: ['#fffdf4', .63, 0],
+  glass: ['#e6f4ff', .18, .09], roof: ['#ad6542', .75, .04],
+};
+
+export function createStudio(high: boolean) {
+  const materials = new Map<string, THREE.MeshStandardMaterial>();
+  const objects: PlacedObject[] = [];
+  const studio: Studio = {
+    high, root: new THREE.Group(),
+    finish(kind, color = palette[kind][0]) {
+      const key = `${kind}/${color}`;
+      const cached = materials.get(key);
+      if (cached) return cached;
+      const [, roughness, metalness] = palette[kind];
+      const m = new THREE.MeshStandardMaterial({ name: key, color, roughness, metalness });
+      m.userData.finish = kind;
+      if (kind === 'glass') {
+        m.userData.noShadow = true;
+        m.emissive.copy(m.color);
+        m.emissiveIntensity = 1.45;
+      }
+      materials.set(key, m);
+      return m;
+    },
+    solid(id, at, size, yaw = 0, step = false) {
+      objects.push({ id, at, size, yaw, step, solid: true, material: 'stone' });
+    },
+  };
+  studio.solid('ground', [0, -.25, -18], [132, .5, 256]);
+  return { studio, objects };
+}

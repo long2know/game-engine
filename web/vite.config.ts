@@ -27,6 +27,11 @@ function titleMounts(): Plugin {
           response.writeHead(302, { Location: `${pathname}/${query}` }).end();
           return;
         }
+        if (!mount.directory && mounts.some(({ directory }) => directory &&
+          (relative.toLowerCase() === directory || relative.toLowerCase().startsWith(`${directory}/`)))) {
+          response.writeHead(404).end();
+          return;
+        }
         if (relative.startsWith(framework))
           request.url = `${mount.path}${relative}${query}`;
         else if (!health.test(relative))
@@ -43,6 +48,12 @@ export default defineConfig({
   base: './',
   appType: 'mpa',
   plugins: [titleMounts()],
+  experimental: {
+    // Each named entry mounts the shared Vite chunks below its own URL.
+    renderBuiltUrl(filename, { hostType, type }) {
+      if (hostType === 'html' && type === 'asset') return `./${filename}`;
+    },
+  },
   server: {
     host: '127.0.0.1',
     port: 5173,

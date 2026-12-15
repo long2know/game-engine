@@ -3,23 +3,31 @@ using System.Text.Json.Serialization;
 
 namespace LockNine;
 
-public sealed record Scene(int Version, string Zone, string Entrance, string Units, Pose[] Poses, Placement[] Objects, Relay Relay,
-    SceneBounds? Bounds = null, ActivityPlan? Activity = null, Hydraulics? Hydraulics = null, SlidingDoor[]? Doors = null)
+public sealed record Scene(int Version, string Zone, string Entrance, string Units, Pose[] Poses, Placement[] Objects, Relay? Relay,
+    SceneBounds? Bounds = null, ActivityPlan? Activity = null, Hydraulics? Hydraulics = null, SlidingDoor[]? Doors = null,
+    string Rules = "last-shift")
 {
     public static Scene Load(string json)
     {
         var scene = JsonSerializer.Deserialize(json, GameJson.Default.Scene)
             ?? throw new InvalidDataException("A scene definition is required.");
         if (scene.Version != 1 || scene.Units != "meters" || string.IsNullOrWhiteSpace(scene.Zone)
-            || scene.Poses is null || scene.Objects is null || scene.Relay is null
+            || scene.Poses is null || scene.Objects is null
             || scene.Poses.Any(p => string.IsNullOrWhiteSpace(p.Id) || !IsVector(p.Eye) || !double.IsFinite(p.Yaw) || !double.IsFinite(p.Pitch))
             || scene.Objects.Any(o => string.IsNullOrWhiteSpace(o.Id) || !IsVector(o.At) || !IsVector(o.Size)
                 || o.Size.Any(n => n <= 0) || !double.IsFinite(o.Yaw))
             || scene.Poses.Select(p => p.Id).Distinct().Count() != scene.Poses.Length
-            || scene.Objects.Select(o => o.Id).Distinct().Count() != scene.Objects.Length
-            || !scene.Objects.Any(o => o.Id == scene.Relay.Id) || !IsVector(scene.Relay.At)
-            || !double.IsFinite(scene.Relay.Reach) || scene.Relay.Reach <= 0 || string.IsNullOrWhiteSpace(scene.Relay.Event))
-            throw new InvalidDataException("Invalid Lock Nine scene contract.");
+            || scene.Objects.Select(o => o.Id).Distinct().Count() != scene.Objects.Length)
+            throw new InvalidDataException("Invalid walk scene contract.");
+        if (scene.Rules == "exploration")
+        {
+            if (scene.Relay != null || scene.Hydraulics != null || scene.Activity != null)
+                throw new InvalidDataException("An exploration walk cannot specify pump or survey objectives.");
+        }
+        else if (scene.Rules != "last-shift" || scene.Relay is not { } relay ||
+            !scene.Objects.Any(o => o.Id == relay.Id) || !IsVector(relay.At) ||
+            !double.IsFinite(relay.Reach) || relay.Reach <= 0 || string.IsNullOrWhiteSpace(relay.Event))
+            throw new InvalidDataException("Invalid scene rules or pump relay.");
         scene.FindPose(scene.Entrance);
         if (scene.Activity is { } plan &&
             (scene.Bounds is not { } bounds || !IsVector(bounds.Min) || !IsVector(bounds.Max) ||

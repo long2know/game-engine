@@ -106,7 +106,7 @@ async function dev() {
   await Promise.race([
     ...servers,
     waitForDev().then(async () => {
-      if (!stopping) console.log(`Play Lock Nine: ${devUrl}`);
+      if (!stopping) console.log(`Play Lock Nine: ${devUrl}\nExplore Vatican City: ${devUrl}vatican/`);
       await Promise.all(servers);
     }),
   ]);
@@ -166,6 +166,8 @@ async function serve(output) {
           .then(r => r.ok ? r.json() : null, () => null);
         if (info?.game === 'lock-nine' && info.status === 'ok') {
           console.log(`Play Lock Nine: ${url}${path}`);
+          if (await stat(join(output, 'wwwroot/vatican/index.html'), { throwIfNoEntry: false }))
+            console.log(`Explore Vatican City: ${url}${path}vatican/`);
           await server;
           return;
         }

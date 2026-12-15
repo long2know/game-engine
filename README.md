@@ -1,6 +1,11 @@
-# Lock Nine: Last Shift
+# Game Engine
 
-Explore a canal pumping station, its adjoining civic baths and the gardens along the water. Take the outdoor route between the Water Gallery and Cypress Baths, or head into the old Pump Works to restore the relay and test the inspection basin.
+Two first-person walks share a .NET WebAssembly simulation, a Three.js renderer and an ASP.NET Core host.
+
+| Title | Path relative to `BASE_URL` | Experience |
+|---|---|---|
+| Lock Nine: Last Shift | `lock-nine/` or the root | Restore a pumping station, wade in the civic baths and take the outdoor route along the canal. |
+| Vatican City: A Walk in Rome | `vatican/` | Explore St. Peter's Square, the basilica, a Vatican Museums wing and the Sistine Chapel, with no mission or timer. |
 
 ## Play locally
 
@@ -10,6 +15,16 @@ Use Node **26.13.1**, npm **12.2.3**, the **.NET 11.0.101 SDK**, and Chrome or E
 npm ci
 npm run dev
 ```
+
+### Vatican City
+
+Open **http://127.0.0.1:5173/vatican/**. Look back at the obelisk or walk between the two running fountains and through the basilica's central entrance. Visit the bronze canopy and look up into the cupola. To reach the museums, take the third arch on the right as you enter the nave, marked **MVSEI VATICANI**. Cross the sculpture court, turn left and follow the Gallery of Maps through to the chapel. The full route works in both directions.
+
+Use **WASD** and the mouse or arrow keys. Hold **Shift** to run or **Z** to magnify a map or fresco and see its label. **H** hides the interface and **R** returns to the square. On touchscreens, drag on the left to move, drag on the right to look, and tap the lens to magnify. **Esc** or **Guide** opens the destination list, sound and motion controls, and a route map on larger screens. Use **1–4** to go directly to a landmark. A link ending in `vatican/#chapel` starts in the chapel; `#square`, `#basilica` and `#museums` work too.
+
+This is an independent architectural interpretation, not an official or survey-accurate reconstruction. The site plan, distances and connections are adapted for continuous walking. The maps are original illustrations; the chapel uses 32 local public-domain painting reproductions, including classical painted nudity. See `ASSETS.md` for the collection records. Use `?preset=Low` for lighter rendering.
+
+### Lock Nine: Last Shift
 
 Open **http://127.0.0.1:5173/lock-nine/** (the original **http://127.0.0.1:5173/** also works). Click for mouse look or use the arrow keys. **WASD** walks, hold **Left Shift** to sprint forward, **Space** jumps, hold **C** to crouch, **E** opens or closes the garden doors or operates the relay, and **F** toggles the flashlight. **G** toggles bounced light, **M** toggles reduced motion, **Esc** pauses, and **R** resets. **Body movement** in the pause menu controls camera sway without changing sprint speed. **Reduced motion** follows the system by default; change it in the pause menu to override it for this game. When on, it keeps the view steady.
 
@@ -39,9 +54,15 @@ PORT=5081 BASE_URL=/games/lock-nine/ npm run review:release
 
 Run the last two commands separately. Both serve a production build with Kestrel alone; neither uses Docker or Vite at runtime. `npm run build -- <directory>` publishes without serving. `npm run review:serve -- <directory>` serves that exact publish without rebuilding. Set `PORT` and `BASE_URL` on the serving command.
 
-The title catalog in `web/titles.json` binds each title slug to its bundle directory (`index.html` and assets). Lock Nine is the only title and keeps its original bundle at the web root. The host serves it at `/lock-nine/` and keeps `/` as the default-title alias. `BASE_URL` prefixes both entries and the host's `/healthz`, and routes outside the prefix return 404. Entry URLs without the final slash redirect with their query intact; unknown titles, deep links, API routes and missing assets return 404 instead of rendering the game.
+The title catalog in `web/titles.json` maps each slug to its entry directory. Lock Nine keeps the web-root bundle and `/` alias. Vatican City has its own HTML, UI, art and rules. Each URL loads its scripts, CSS, artwork and shared `_framework` from beneath that entry. `BASE_URL` prefixes all entries and the host's `/healthz`; requests outside the prefix return 404. Entry URLs without the final slash redirect with their query intact; unknown titles, nested titles, API routes and missing assets do not fall back to a game.
 
-Shared title mounting, WebGL/.NET boot, and the window-beam renderer are separate from Lock Nine's content. The gallery, baths and garden layout and art live under `web/src/games/lock-nine/`. `web/public/scene/w1.json` remains the Pump Works bake/replay fixture; the browser adds the connected rooms, doors and garden objects to the scene it gives the 60 Hz managed simulation. C# owns door reach, motion and collision; the renderer interpolates that motion for the glazed leaves, shadows and light shafts. Relay, survey, and fill are Lock Nine rules, not requirements for other titles. Adding one would require its own entry, bundle, and game rules; none ships with this pass.
+The two entry points live under `web/src/games/`. `WalkMode` advances movement and collision at 60 Hz for both. In `exploration` scenes no relay, survey or basin is loaded. Vatican City uses direct sun through architectural openings, local window lighting and animated fountains. High adds polished floor reflections, screen-space contact shading and light shafts when floating-point render targets are available. To capture a production walk, serve the build and run:
+
+```sh
+npm run review:vatican -- http://127.0.0.1:5080/vatican/ --record
+```
+
+Lock Nine's `web/public/scene/w1.json` remains the Pump Works bake/replay fixture; the browser adds the connected rooms, doors and garden objects to the managed scene. C# owns door reach, motion and collision; the renderer interpolates that motion for the glazed leaves, shadows and light shafts. `LastShiftMode` adds the relay and survey.
 
 Swept sphere contacts and mass-weighted impulses govern the survey props. Flight steering is a game rule; this is not a general rigid-body, fluid or aerodynamic solver. Input records use `[ticks, strafe, forward, yawRadiansPerTick, pitchRadiansPerTick, buttons]`; **E**, **F**, **Q**, **Space**, **C**, and **Left Shift** have bit values 1, 2, 4, 8, 16, and 32. Run `dotnet run --project src/Replay -- --replay tests/activity-replay.json --render-hz 144` to reproduce the survey without graphics.
 
@@ -96,6 +117,6 @@ docker run --rm -p 127.0.0.1:8081:8080 -e BASE_URL=/game-engine \
 # Health is /game-engine/healthz.
 ```
 
-A reverse proxy must preserve the configured prefix. `-p` can choose any available host port; the container listens on 8080.
+A reverse proxy must preserve the configured prefix. `-p` can choose any available host port; the container listens on 8080. A build of this revision also serves **`/game-engine/vatican/`** with the prefix above. A previously published image does not pick up new titles from the repository.
 
-GitHub Actions runs the build and headless WASM smoke tests for both the title entry and the legacy alias, with and without a prefix, for pull requests and pushes to `main`. Dispatch **Container** from `main` (`gh workflow run container.yml --ref main`) to publish the tested Linux AMD64 image as `:latest` and `:sha-<full-commit>`. Only that job can write packages. It checks both tags against the same registry digest and reports the digest in its run summary. Pull `ghcr.io/long2know/game-engine@sha256:<digest>` to pin deployments. Publishing the image is not W1 art or performance approval.
+GitHub Actions runs the build and headless WASM smoke tests for both titles and the legacy alias, with and without a prefix, for pull requests and pushes to `main`. Dispatch **Container** from `main` (`gh workflow run container.yml --ref main`) to publish the tested Linux AMD64 image as `:latest` and `:sha-<full-commit>`. Only that job can write packages. It checks both tags against the same registry digest and reports the digest in its run summary. Pull `ghcr.io/long2know/game-engine@sha256:<digest>` to pin deployments. Publishing the image is not W1 art or performance approval.

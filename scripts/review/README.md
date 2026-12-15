@@ -92,6 +92,25 @@ WebGL context to verify the game reports the actual problem. The route trace
 and stills are in `artifacts/review/heritage/<run>/`. Its frame timings do not
 replace the original W1 timing gate.
 
+## Vatican City (separate title)
+
+Run against the published host, not Vite, to verify the self-contained title mount:
+
+```sh
+npm run review:vatican -- http://127.0.0.1:5080/game-engine/vatican/ --record
+```
+
+The independent tour uses the shared managed simulation. One continuous
+input log walks from the square to the canopy, turns back into the museums
+and passes the marble screen in the chapel. The script captures the four
+landmarks and close-ups, checks the solid obelisk and gallery glazing,
+measures fountain motion and records foreground frame intervals. A normal
+page checks the guide, destinations, artwork identification, motion and
+sound controls. `--record` adds a separate uncut WebM run with the same
+inputs and endpoint; omit it for a quicker check. Results live under
+`artifacts/review/vatican/<run>/`, not in a W1 packet. `smoke:container`
+also loads the Low tour and moves at every landmark on both mounts.
+
 ## Container, independent findings and verification
 
 If a local Docker daemon is unavailable, the packet retains `UNMEASURED`

@@ -1,0 +1,116 @@
+import { createFootfalls } from '../../body-motion';
+import { fountains } from './piazza-stone';
+
+function mix(ctx: AudioContext) {
+  const noise = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate);
+  const samples = noise.getChannelData(0);
+  for (let i = 0; i < samples.length; i++) samples[i] = 2 * Math.random() - 1;
+  const source = ctx.createBufferSource();
+  source.buffer = noise;
+  source.loop = true;
+  const room = ctx.createConvolver();
+  const impulse = ctx.createBuffer(2, ctx.sampleRate * 2.95, ctx.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const data = impulse.getChannelData(ch);
+    for (let i = Math.round(.045 * ctx.sampleRate); i < data.length; i++)
+      data[i] = (Math.random() * 2 - 1) * (1 - i / data.length) ** 6;
+  }
+  room.buffer = impulse;
+  const send = ctx.createGain();
+  send.gain.value = 0;
+  send.connect(room).connect(ctx.destination);
+  function voice(tone: number) {
+    const band = ctx.createBiquadFilter();
+    band.type = 'bandpass';
+    band.frequency.value = tone;
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    const stereo = ctx.createStereoPanner();
+    source.connect(band).connect(gain).connect(stereo).connect(ctx.destination);
+    stereo.connect(send);
+    return { pan: stereo.pan, level: gain.gain, hz: band.frequency };
+  }
+  const heel = voice(185), stone = voice(1370);
+  const water = [voice(985), voice(1310)];
+  source.start();
+  const feet = createFootfalls();
+  function strike(v: typeof heel, strength: number, decay: number) {
+    const t = ctx.currentTime;
+    v.level.cancelScheduledValues(t);
+    v.level.setValueAtTime(0, t);
+    v.level.linearRampToValueAtTime(strength, t + .007);
+    v.level.setTargetAtTime(0, t + .007, decay);
+  }
+  let lastTick = -1, lastSpatial = -4;
+  return {
+    ctx,
+    reset() {
+      lastTick = -1;
+      lastSpatial = -4;
+      feet.reset();
+      for (const { level } of [heel, stone, ...water]) {
+        level.cancelScheduledValues(ctx.currentTime);
+        level.setValueAtTime(0, ctx.currentTime);
+      }
+    },
+    update(tick: number, x: number, z: number, yaw: number, grounded: boolean, crouched: boolean, running: boolean) {
+      if (tick === lastTick) return;
+      lastTick = tick;
+      const step = feet.track(tick / 60, x, z, yaw, grounded, crouched, running);
+      if (step) {
+        const weight = (crouched ? .4 : running ? 1.24 : 1) * (.9 + .18 * Math.random());
+        heel.hz.value = 166 + Math.random() * 30;
+        heel.pan.value = stone.pan.value = step.side * .11;
+        strike(heel, .39 * weight, .045);
+        strike(stone, (z < 0 ? .037 : .063) * weight, .026);
+      }
+      if (tick - lastSpatial < 4) return;
+      lastSpatial = tick;
+      for (const [i, spring] of water.entries()) {
+        const dx = (i ? fountains.x : -fountains.x) - x, dz = fountains.z - z;
+        const distance = Math.hypot(dx, dz);
+        const right = Math.cos(yaw) * dx + Math.sin(yaw) * dz;
+        spring.pan.setTargetAtTime(.78 * right / Math.max(distance, 1), ctx.currentTime, .14);
+        spring.level.setTargetAtTime(.095 * Math.max(0, 1 - distance / 43) / (1 + distance * distance / 72), ctx.currentTime, .25);
+      }
+      send.gain.setTargetAtTime(z < 0 ? x < 22 ? .79 : .52 : .06, ctx.currentTime, .12);
+    },
+  };
+}
+
+export function tourSound(button: HTMLButtonElement) {
+  let voices: ReturnType<typeof mix> | undefined, enabled = false;
+  function playback(playing: boolean) {
+    if (!voices) return;
+    if (!playing) voices.reset();
+    void (playing ? voices.ctx.resume() : voices.ctx.suspend()).catch(error => {
+      console.error('Unable to start or pause tour audio.', error);
+      button.textContent = 'Sound unavailable';
+      button.disabled = true;
+    });
+  }
+  button.addEventListener('click', () => {
+    let audio: AudioContext | undefined;
+    try {
+      if (!voices) {
+        audio = new AudioContext();
+        voices = mix(audio);
+      }
+    } catch (error) {
+      void audio?.close();
+      button.disabled = true;
+      button.textContent = 'Sound unavailable';
+      console.error('Unable to create tour audio.', error);
+      return;
+    }
+    enabled = !enabled;
+    button.setAttribute('aria-pressed', `${enabled}`);
+    button.textContent = `Sound: ${enabled ? 'On' : 'Off'}`;
+    if (!enabled) playback(false);
+  });
+  return {
+    pause: (value: boolean) => playback(!value && enabled),
+    reset: () => voices?.reset(),
+    get active() { return enabled ? voices : undefined; },
+  };
+}

@@ -17,6 +17,7 @@
     "review:serve": "node scripts/local.mjs serve",
     "review:w1": "node scripts/review/w1.mjs",
     "review:heritage": "node scripts/review/heritage.mjs",
+    "review:vatican": "node scripts/review/vatican.mjs",
     "verify:w1": "node scripts/review/verify.mjs",
     "smoke:container": "node scripts/smoke-container.mjs"
   },

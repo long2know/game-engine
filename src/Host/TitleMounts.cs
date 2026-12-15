@@ -30,8 +30,31 @@ internal sealed record TitleMounts(string DefaultTitle, Dictionary<string, strin
                 ContentTypeProvider = types,
                 FileProvider = BundleFiles(app, title.Value),
             });
+        var shared = new[] { "_framework", "assets" }.Select(directory => new StaticFileOptions
+        {
+            ContentTypeProvider = types,
+            RequestPath = $"/{directory}",
+            FileProvider = BundleFiles(app, directory),
+        }).ToArray();
         foreach (var (slug, files) in bundles)
-            app.Map($"/{slug}", branch => UseBundle(branch, files));
+            app.Map($"/{slug}", branch =>
+            {
+                if (Titles[slug] == ".")
+                {
+                    // The default bundle lives at the web root alongside the other entries.
+                    foreach (var directory in Titles.Values.Where(d => d != "."))
+                        branch.Map($"/{directory}", other => other.Run(context =>
+                        {
+                            context.Response.StatusCode = StatusCodes.Status404NotFound;
+                            return Task.CompletedTask;
+                        }));
+                }
+                else
+                {
+                    foreach (var folder in shared) branch.UseStaticFiles(folder);
+                }
+                UseBundle(branch, files);
+            });
         UseBundle(app, bundles[DefaultTitle]);
     }
 

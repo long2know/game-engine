@@ -9,15 +9,8 @@ public readonly record struct TickInput(double Strafe, double Forward, double Ya
 
 public sealed class LastShiftMode(World world, Relay relay)
 {
-    private const double WalkSpeed = 2.45;
-    private const double CrouchSpeed = 1.4;
-    private const double SprintSpeed = 4.05;
-
     public int RelayUses { get; private set; }
     public bool PumpOn => RelayUses > 0;
-    public int DoorTarget => CanUse ? -1 : world.FindDoor();
-    public bool Flashlight { get; private set; }
-    public bool Sprinting { get; private set; }
     public int RelayTick { get; private set; } = -1;
 
     public bool CanUse
@@ -36,7 +29,44 @@ public sealed class LastShiftMode(World world, Relay relay)
         }
     }
 
-    public void Reset() => (RelayUses, Flashlight, Sprinting, RelayTick) = (0, false, false, -1);
+    public void Reset() => (RelayUses, RelayTick) = (0, -1);
+
+    public bool Step(int tick, double dt, TickInput input)
+    {
+        var restore = (input.Buttons & Buttons.Use) != 0 && CanUse;
+        if (restore)
+        {
+            RelayUses++;
+            RelayTick = tick;
+            world.Emit(tick, relay.Id, relay.Event);
+            world.Activity.PowerOn();
+        }
+        if ((input.Buttons & Buttons.Survey) != 0) world.Activity.Launch(tick, world.Player, world.CameraHeight);
+        world.Activity.Step(tick, (float)dt);
+        return restore;
+    }
+}
+
+public sealed class WalkMode(World world, Relay? relay)
+{
+    private const double WalkSpeed = 2.45;
+    private const double CrouchSpeed = 1.4;
+    private const double SprintSpeed = 4.05;
+    private readonly LastShiftMode? shift = relay is null ? null : new(world, relay);
+
+    public int RelayUses => shift?.RelayUses ?? 0;
+    public int RelayTick => shift?.RelayTick ?? -1;
+    public bool PumpOn => shift?.PumpOn == true;
+    public bool CanUse => shift?.CanUse == true;
+    public int DoorTarget => CanUse ? -1 : world.FindDoor();
+    public bool Flashlight { get; private set; }
+    public bool Sprinting { get; private set; }
+
+    public void Reset()
+    {
+        shift?.Reset();
+        Flashlight = Sprinting = false;
+    }
 
     public void Step(int tick, double dt, TickInput input)
     {
@@ -54,18 +84,8 @@ public sealed class LastShiftMode(World world, Relay relay)
         Sprinting = sprint && world.Grounded;
 
         if ((input.Buttons & Buttons.Light) != 0) Flashlight = !Flashlight;
-        var use = (input.Buttons & Buttons.Use) != 0;
-        var restore = use && CanUse;
-        if (restore)
-        {
-            RelayUses++;
-            RelayTick = tick;
-            world.Emit(tick, relay.Id, relay.Event);
-            world.Activity.PowerOn();
-        }
-        world.StepDoors(tick, use && !restore);
-        if ((input.Buttons & Buttons.Survey) != 0) world.Activity.Launch(tick, world.Player, world.CameraHeight);
-        world.Activity.Step(tick, (float)dt);
+        var consumed = shift?.Step(tick, dt, input) == true;
+        world.StepDoors(tick, !consumed && (input.Buttons & Buttons.Use) != 0);
     }
 }
 
@@ -86,7 +106,7 @@ public sealed class GameSession
     private string start;
 
     public World World { get; }
-    public LastShiftMode Mode { get; }
+    public WalkMode Mode { get; }
     public Transform Previous { get; private set; }
     public double PreviousCameraHeight { get; private set; }
     public int Tick { get; private set; }
@@ -98,7 +118,7 @@ public sealed class GameSession
     {
         this.scene = scene;
         World = new World(scene);
-        Mode = new LastShiftMode(World, scene.Relay);
+        Mode = new WalkMode(World, scene.Relay);
         start = scene.Entrance;
         Reset(start);
     }

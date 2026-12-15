@@ -156,6 +156,14 @@ Independent review checked the optical crops, both raw walks and a reverse trip 
 
 [Container run 49416031048](https://github.com/long2know/game-engine/actions/runs/49416031048) published the combined lighting and canal gardens release from `099818d428b695306d701c6188e34952ee969f0b`. On the hosted runner the Linux AMD64 container ran as UID 1654 on port 8080. At both `/` and `/games/lock-nine/`, Chromium opened the gallery doors on the default entry and the baths doors on the named entry, reached outdoor ground and reset both doors. The public `ghcr.io/long2know/game-engine:latest` and `:sha-099818d428b695306d701c6188e34952ee969f0b` tags both resolved anonymously to `sha256:0869c0249b4cefdec72ba367729fa00cfc0d41eab82b751a6eed43b19ba11da3`. The image configuration matched the tested image ID and revision. Publishing did not recreate the owner's running service.
 
+### 2026-12-14 — Final W1 walkthrough
+
+> The final walkthrough on the shadowed stairs, the reverse wall and how the water looks in motion, and only reopen W1 for issues that stand out there.
+
+An independent reviewer walked the frozen canal gardens candidate, not the new title under development. All 40 observed responses matched the frozen build. The 65.28-second live walk covers the approach and stair climb, high reverse view, restored relay, moving water from both lips, basin entry, dry exit and return wall. In two matched views, the water changed by 25.98 mean RGB levels and the dry rim by zero. The reviewer found no standout defect requiring a change to Lock Nine's art or layout.
+
+`artifacts/review/w1-final-walk/` contains the movie, inputs, 23 eye-height captures and comparison notes. The stair climb is at 10.24 s, the two flow shots at 37.92 and 39.72 s, and the reverse wall at 53.84 s. This was a visual check on hardware-rendered headless Chrome 160, not a replacement for the headed Chrome 158 packet. It does not close the local image gate or grant owner approval.
+
 ### Local review packets
 
 Each path is relative to `artifacts/review/` and contains `manifest.json`. The first component is the exact build ID (`B`); `P` identifies the independently reviewed packet. These generated artifacts are not tracked in Git.
@@ -170,3 +178,25 @@ Each path is relative to `artifacts/review/` and contains `manifest.json`. The f
 | Heritage trail (Docker unmeasured) | `8d768d75680c5f42af851623f39454f50a80875e5a86029506d329b8cf0b937f/2026-12-14T16-51-25-189Z-1f15c49e` | `937141bc82f0da1317d90a9933c7e476c984517c09840d07354d1043e977fe5d` |
 | Heritage light and movement (Docker unmeasured) | `d7d32547aa898fc6f331b9f2394041f4eeaab23ece0b7f6478fd704ed395dcaa/2026-12-14T22-29-29-384Z-7283472a` | `3361e7fee4b9fa0d36e526a12927dbb7aab4795c87e0e6e87a090d2fc1385bf4` |
 | Canal gardens (local Docker unmeasured) | `61111d53ae4c2151d34e69622b67380d4d99408640192fdad68ce77a42067aab/2026-12-14T23-07-01-513Z-c2b51bfd` | `3fe3333a913cd101dfb0f8119e1eced8d9469d6bf73243d749da7395c6c8a512` |
+
+## Vatican City: A Walk in Rome
+
+### 2026-12-14 — A separate exploration title
+
+> I still think you could add Vatican City with St. Peter's Basiclica, the Vatican Museum, and the Sistine Chapel... that would be pretty incredible. Maybe make that separate from the game-engine/lock-nine endpoint..
+>
+> I am thinking you could host under the BASE_URL/vatican perhaps? This could be a new scope just for exploration
+
+The square, basilica, museum wing and chapel were built in parallel on one walkable floor plan. This is a compressed artistic route, not a full city model or a guide to the real pedestrian entrances. The square has two animated fountains, an obelisk and four rows of columns in each arm. Walk under the dome and back through the side arcade to the sculpture court, then follow the fourteen original maps to the chapel. The visitor guide provides orientation, optional direct visits, sound and motion settings. Magnifying a map or fresco identifies the visible work under the reticle.
+
+The owner supplied [a virtual tour](https://www.youtube.com/watch?v=-Ixba_jQGqM) and [a Getty collection](https://www.gettyimages.com/photos/vatican) as references. Only the tour's public metadata and thumbnail were accessible for reference; the Getty collection returned 403. Neither is a game asset. The official basilica and museum descriptions informed the dome, wall cycles and vault. The chapel incorporates 32 local reproductions of public-domain paintings, individually documented in `ASSETS.md`. The surrounding architecture, figures, decorative details, illustrated maps and sound are procedural.
+
+`BASE_URL/vatican/` has its own entry, separate from the unchanged Lock Nine entry and default alias. The shared host mounts Vite chunks and the managed runtime beneath each title. The 60 Hz walking rules support explicit exploration scenes without importing the pump objective or requiring a dummy relay. Existing scenes still require their original relay. Both titles share camera motion code with separate preferences.
+
+The first pass washed out the square when looking out of the nave. We constrained the shaft integration to the indoor part of the sightline, reduced long-distance haze, and added view-dependent reflections from the real interior geometry to the polished floors. Close views through the museum windows exposed missing ground and bare building backs; the revised courts have enclosing loggias, planted beds and layered foliage. On software WebGL the original canvas path delayed the first frame by over two minutes. Drawing the one-time texture sheets on CPU before upload brought the local Low-preset startup and four-stop smoke run down to about seven seconds.
+
+Independent route QA drove 110 managed replays (122,021 ticks) on an integration build, including walking and sprinting back from the altar, off-axis doorways, the six arcades and perimeter challenges. No escape, trap or required-route blockage was found. The diagonal line into the wing end at the first bay meets solid masonry; backing away or entering through the next opening works. The challenge inputs and results are in `artifacts/review/vatican/qa-paths/paths.json`.
+
+The two-title local production build is `artifacts/review/2d73bdd065f19777f06a2c54bf022bcfee94b63e9dd8117f18f4993491c3fca1/build/`. All 67 checked Vatican entry, asset and framework responses matched that build at both `/vatican/` and `/game-engine/vatican/`. A continuous High replay reached all ten marks on foot and finished in the chapel on tick 5,571. At 1280x720 in headed Chrome with RTX 3070 WebGL2 the separate no-video run measured 16.7 ms median, 16.7 ms p95 and 16.8 ms worst. The uncut 96.12-second `walk.webm`, screenshots, replay and raw measurements are in `artifacts/review/vatican/2026-12-15T00-04-16-783Z-c36a455b/`.
+
+All six locked Lock Nine frames on this host were pixel-identical to the canal gardens release, including the stair, reverse and basin. All five optical comparisons and the keyboard walk passed in `artifacts/review/checkpoints/dressed/2026-12-15T00-07-57-350Z-47a36343/`. This is a coexistence check, not a new W1 sign-off. The new title is included in the source build and container checks; this pass did not move the public `:latest` tag.

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#171d1b">
+    <meta name="description" content="Walk from St. Peter's Square through the basilica, the Vatican Museums and the Sistine Chapel. An independent architectural interpretation.">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23171d1b'/%3E%3Cpath d='M5 6h6l6 16 6-16h4l-10 21h-3z' fill='%23e7c381'/%3E%3C/svg%3E">
+    <title>Vatican City | A Walk in Rome</title>
+  </head>
+  <body>
+    <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="dome" viewBox="0 0 60 60" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round">
+        <path d="M30 1v6M27.5 3.5h5M27 13V9l3-3 3 3v4M26 13h8M15 31q0-11 12-18m6 0q12 7 12 18M13 31h34M11 34h38M15 43v-9m30 9v-9M13 43h34M4 47h13l13-4 13 4h13M6 50h48M5 56h50M2 59h56"/>
+        <path d="M19 31q1-11 9-18M25 31q0-12 4-18M41 31q-1-11-9-18M35 31q0-12-4-18M20 36v5m5-5v5m5-5v5m5-5v5m5-5v5M9 50v6m5-6v6m5-6v6m5-6v6m5-6v6m5-6v6m5-6v6m5-6v6m5-6v6"/>
+      </symbol>
+    </svg>
+    <main>
+      <canvas id="view" tabindex="0" aria-label="First-person walk in Vatican City" aria-describedby="directions"></canvas>
+      <div id="loading" role="status">
+        <svg aria-hidden="true"><use href="#dome"/></svg>
+        <div class="small">A walk in Rome</div>
+        <h1>Vatican City</h1>
+        <p id="status">Opening the square...</p>
+      </div>
+      <div id="hud" hidden>
+        <header>
+          <svg aria-hidden="true"><use href="#dome"/></svg>
+          <div><span class="small">Vatican City</span><h1 id="location" aria-live="polite"></h1></div>
+        </header>
+        <button id="guide" type="button" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.4" aria-hidden="true">
+            <path d="m2 5 6-2 8 3 6-2v15l-6 2-8-3-6 2zM8 3v15m8-12v15"/>
+          </svg>Guide <kbd>Esc</kbd>
+        </button>
+        <button id="magnify" type="button" aria-label="Magnify" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <circle cx="10" cy="10" r="6.8"/><path d="m15 15 6 6M7 10h6M10 7v6"/>
+          </svg>
+        </button>
+        <div id="sight" aria-hidden="true"></div>
+        <div id="stick" hidden><span></span></div>
+        <div id="directions"></div>
+        <div id="controls">
+          <span id="look">Click to look</span><span><kbd>WASD</kbd> Walk</span><span><kbd>Shift</kbd> Run</span>
+          <span><kbd>Z</kbd> Magnify</span><span><kbd>H</kbd> Hide</span>
+        </div>
+        <div id="touch">Drag left to walk &middot; Drag right to look</div>
+      </div>
+      <dialog id="menu" aria-labelledby="guide-title">
+        <div class="panel">
+          <div class="small">Visitor guide &nbsp; / &nbsp; A walk in Rome</div>
+          <h2 id="guide-title">Vatican City</h2>
+          <p id="note"></p>
+          <div class="map">
+            <svg viewBox="-64 -145 128 252" aria-label="Schematic route, not to scale" role="img">
+              <g class="buildings">
+                <path d="M-22 0v-84h12q10-17 20 0h12V0zM22-20v-8h20v-68h14v84H42v-8zM42-96v-41h14v41z"/>
+                <path d="M-28 0h56L32 18C64 27 69 83 19 99v-8c39-16 36-52 8-67L23 5h-46l-4 19c-28 15-31 51 8 67v8C-69 83-64 27-32 18z"/>
+                <circle cx="0" cy="-60" r="11"/><circle cx="-21" cy="50" r="4"/><circle cx="21" cy="50" r="4"/>
+                <path d="M-9 0v-50M9 0v-50M45-96v72M53-96v84" />
+              </g>
+              <path class="trail" d="M0 77V-60v36h49v-99"/>
+              <g id="pins"></g>
+              <g id="you"><circle r="4.3"/><path d="M-2.7-4 0-10l2.7 6z"/></g>
+            </svg>
+            <span class="small">Schematic walk</span>
+          </div>
+          <nav id="stops" aria-label="Go to a landmark"></nav>
+          <div class="options">
+            <button type="button" id="sound" aria-pressed="false">Sound: Off</button>
+            <button type="button" id="motion" aria-pressed="false">Reduced motion</button>
+          </div>
+          <p class="keys">Mouse or arrows to look. WASD to walk. Hold Shift to run or Z to read maps and fresco labels. 1&ndash;4 to visit. H hides the guide. R restarts.</p>
+          <p class="keys mobile">Drag on the left to walk, farther to run. Drag on the right to look. Tap the lens to study maps and frescoes.</p>
+          <p class="credit">Independent interpretation. The route and scale are adapted for exploration.</p>
+          <button type="button" id="resume">Return to the walk <span aria-hidden="true">&rarr;</span></button>
+        </div>
+      </dialog>
+    </main>
+    <script type="module" src="/src/games/vatican/walk.ts"></script>
+  </body>
+</html>

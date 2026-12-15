@@ -22,7 +22,7 @@ internal static class DoorChecks
         CheckPassage(scene, "outside-baths", 1, play);
 
         // Overlap both targets deliberately: one Use must not consume two interactions.
-        var at = source.Relay.At;
+        var at = source.Relay?.At ?? throw new InvalidDataException("Missing test relay.");
         var relay = new GameSession(source with { Doors = [new("near-relay", [at[0], 0, at[2]], "z", 2, 2.4)] });
         relay.Reset("relay");
         relay.Advance(3 * Dt, Use);
