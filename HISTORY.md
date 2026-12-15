@@ -292,3 +292,11 @@ Visual review moved St. Jerome to the east face of the Longinus pier, opposite t
 The frozen local build is `artifacts/review/1223e2e8d6a8bc700b40ffe4569f4d8cd33624fb6bb5216644483af113bc6ec2/build/`. Its 1,758 solids, 58 poses and managed runtime are byte-identical to the independently rechecked navigation build. Desktop 30/144 Hz and WebAssembly replay reached the same spot outside the entrance on tick 40,958. All 81 checked responses matched the frozen files at both `/vatican/` and `/game-engine/vatican/`. Low software rendering passed all nine starts on both mounts. Chrome touch emulation at 320×640, 390×730 and 844×390 covered all nine stops, the locator, two-thumb movement, magnification, photos and the High override (`artifacts/review/vatican/1223e2e8-mobile/`). These were not physical handset tests.
 
 The continuous 2,448 m walk reached all 46 marks on foot. In headed Chrome on the RTX 3070 at High, 1280×720, the separate no-video run measured 16.7 ms median and p95, 33.3 ms worst. The uncut 688.88 s `walk.webm`, decoded `sequence.jpg`, 58 inspection views, live guide, replay and timings are in `artifacts/review/vatican/2026-12-15T16-03-11-924Z-65b929dc/`. The six locked Pump Works images matched the phone-controls release pixel for pixel (`artifacts/review/checkpoints/dressed/2026-12-15T15-50-40-069Z-5f5dc4be/`). This is a Vatican source update, not W1 approval, a GHCR publication or a deployment.
+
+### 2026-12-15 — Vatican visitor route on GHCR
+
+> Push the latest image... when you make major changes like this, go ahead and push latest image!
+
+[Container run 49605634224](https://github.com/long2know/game-engine/actions/runs/49605634224) published `00bef7beb81a9a2ff4e09028bb36a8f2d76e7159` after exercising Lock Nine and all nine Vatican destinations at `/` and `/games/lock-nine/`. Both `ghcr.io/long2know/game-engine:latest` and `:sha-00bef7beb81a9a2ff4e09028bb36a8f2d76e7159` resolved anonymously to `sha256:52b89a2ff1eafdb16fc83b39e324d8579c28daed92aa8132ad82100671282c41`. The Linux AMD64 image reports that revision and runs as UID 1654.
+
+Major game or engine changes now include dispatching **Container** on `main` without waiting for a separate request. Ordinary pushes still verify only. Publishing does not replace the running Compose service.
