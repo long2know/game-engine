@@ -3,7 +3,7 @@ import { DressingBatch } from '../../../dressing-geometry';
 import type { Vec2, Vec3 } from '../../../scene';
 import type { Studio } from '../art';
 import { plaque, point, sides } from '../piazza-stone';
-import type { Surfaces } from '../surfaces';
+import type { CommonSurfaces } from '../surfaces';
 import brick from './forum/laterizio.webp';
 import caementicium from './forum/tufo.webp';
 import flags from './forum/basoli.webp';
@@ -26,7 +26,7 @@ const cuts = {
 };
 export type Carving = keyof typeof cuts;
 
-async function materials(art: Surfaces, high: boolean) {
+async function materials(art: CommonSurfaces, high: boolean) {
   const loader = new THREE.TextureLoader();
   async function photo(url: string) {
     const texture = await loader.loadAsync(url).catch(cause => {
@@ -76,7 +76,7 @@ async function materials(art: Surfaces, high: boolean) {
 
 export type Tone = Awaited<ReturnType<typeof materials>>['ivory'];
 
-export async function forumYard(s: Studio, art: Surfaces) {
+export async function forumYard(s: Studio, art: CommonSurfaces) {
   const b = new DressingBatch(), m = await materials(art, s.high);
   let serial = 0, seed = 203;
   return {

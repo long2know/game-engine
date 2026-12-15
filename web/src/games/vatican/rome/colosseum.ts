@@ -1,5 +1,5 @@
 import type { Studio } from '../art';
-import type { Surfaces } from '../surfaces';
+import type { CommonSurfaces } from '../surfaces';
 import { arena } from './colosseum-arena';
 import { bay, Masonry, rim, sides, span, type Frame } from './colosseum-masonry';
 import { westPassage } from './colosseum-visit';
@@ -262,7 +262,7 @@ function exposedWall(g: Masonry) {
   }
 }
 
-export function buildColosseum(s: Studio, art: Surfaces) {
+export function buildColosseum(s: Studio, art: CommonSurfaces) {
   const g = new Masonry(s, art);
   for (let i = 0; i < 80; i++) flags(g, i);
   exposedWall(g);

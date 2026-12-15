@@ -102,7 +102,8 @@ static void ExplorationChecks()
          "objects":[{"id":"tiles","at":[0,-0.1,0],"size":[10,0.2,10],"solid":true},
                     {"id":"rail","at":[0,0.5,0],"size":[2,1,0.1],"solid":true}]}
         """;
-    var session = new GameSession(Scene.Load(walk));
+    var scene = Scene.Load(walk);
+    var session = new GameSession(scene);
     Repeat(session, new(0, 1, 0, 0, Buttons.Sprint | Buttons.Survey | Buttons.Use), 60);
     Check(session.World.Grounded && session.World.Player.Z is > .29 and < .37 &&
         !session.Mode.CanUse && !session.Mode.PumpOn && session.World.Activity.Bodies.Count == 0 &&
@@ -111,6 +112,7 @@ static void ExplorationChecks()
     Repeat(session, new(0, 1, 0, 0, Buttons.None), 60);
     Check(session.World.Player.X == 3 && Math.Abs(session.World.Player.Z + 2.45) < .001,
         "A museum destination did not reset to a walkable pose");
+    CheckSceneSwitch(scene);
     try
     {
         Scene.Load(walk.Replace("exploration", "last-shift"));
@@ -121,6 +123,81 @@ static void ExplorationChecks()
         return;
     }
     throw new InvalidOperationException("A missing relay silently changed a Last Shift scene into an exploration walk");
+}
+
+static void CheckSceneSwitch(Scene walk)
+{
+    const double dt = 1.0 / GameSession.TickRate;
+    var rail = walk.Objects[1];
+    // The old support bypasses the cell index. The new street slopes down beyond the old rail.
+    var court = walk with { Objects = [walk.Objects[0] with { Size = [2000, .2, 2000] }, rail] };
+    var street = walk with
+    {
+        Objects = [rail with { At = [0, .5, -1.5] }],
+        Terrain = new(-5, -5, 5, 3, [-.5, -.5, -.5, 0, 0, 0, 0, 0, 0]),
+    };
+    var door = street with { Doors = [new("door", [3, 0, 0], "z", 2, 2)] };
+    var game = new GameSession(court);
+    var control = new GameSession(street);
+    var action = new TickInput(0, 0, .05, -.07, Buttons.Jump | Buttons.Light);
+    var sprint = new TickInput(0, 1, 0, 0, Buttons.Sprint);
+    game.Advance(dt / 2, action);
+    control.Advance(dt / 2, action);
+
+    static void Reject(GameSession game, Scene next)
+    {
+        var original = game.Scene;
+        try
+        {
+            game.SwitchScene(next);
+            throw new InvalidOperationException("Accepted an incompatible scene change");
+        }
+        catch (InvalidDataException) { Check(game.Scene == original, "A rejected scene replaced the active walk"); }
+    }
+    Reject(game, street with { Zone = "another" });
+    Reject(game, court with { Rules = "last-shift", Relay = new("rail", [0, .5, 0], 2, "use") });
+    Reject(game, street with { Entrance = "east", Poses = [street.FindPose("east")] });
+    Reject(game, door);
+    Reject(new GameSession(door), court);
+    Reject(game, street with { Objects = [rail with { DynamicSolid = true }] });
+    Reject(game, street with { Terrain = null });
+    Reject(game, street with { Terrain = new(-5, -5, 10, 2, [-.1, -.1, -.1, -.1]) });
+    Reject(game, street with { Objects = [rail with { At = [0, .5, 3] }] });
+
+    game.SwitchScene(street);
+    for (var tick = 1; tick <= 110; tick++)
+    {
+        var input = tick == 1 ? sprint with { Buttons = Buttons.Crouch } : sprint;
+        game.Advance(dt, input);
+        control.Advance(dt, input);
+        if (tick == 1) game.SwitchScene(court);
+        if (tick == 30) game.SwitchScene(street);
+        Check(game.Tick == control.Tick && game.Alpha == control.Alpha && game.Previous == control.Previous &&
+            game.PreviousCameraHeight == control.PreviousCameraHeight && game.World.Player == control.World.Player &&
+            game.World.Grounded == control.World.Grounded && game.World.Crouched == control.World.Crouched &&
+            game.Mode.Flashlight && game.Mode.Sprinting == control.Mode.Sprinting,
+            $"Scene change disturbed the queued jump, fall or interpolation at tick {tick}");
+    }
+    var player = game.World.Player;
+    var log = control.InputLog();
+    Check(game.World.Grounded && player.Z is > -1.23 and < -1.1 && Math.Abs(player.Y - player.Z / 10) < 1e-6 &&
+        game.InputLog() == log, "The new slope and rail did not replace the old floor and rail");
+
+    var playback = new GameSession(court);
+    playback.LoadReplay(Replay.Load(log, court));
+    Repeat(playback, default, 10);
+    playback.SwitchScene(street);
+    Repeat(playback, default, 20);
+    playback.Pause(true);
+    playback.SwitchScene(court);
+    playback.Advance(.2, action);
+    Check(playback.Paused && playback.Tick == 30 && !playback.World.Grounded, "Switching resumed a paused midair replay");
+    playback.Pause(false);
+    playback.SwitchScene(street);
+    for (int i = 0; i < 45; i++) playback.Advance(2 * dt, action);
+    Check(playback.ReplayDone && playback.Tick == game.Tick && playback.World.Player == player && playback.InputLog() == log,
+        "A scene change lost the replay cursor or recorded input");
+    Console.WriteLine("PASS: shared-floor scene switching, replacement collision, invalid changes, airborne motion and paused replay.");
 }
 
 static void Repeat(GameSession game, TickInput input, int ticks)

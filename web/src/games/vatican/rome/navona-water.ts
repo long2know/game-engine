@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Vec2, Vec3 } from '../../../scene';
 import { lightDirection } from '../daylight';
 import type { Yard } from '../piazza-stone';
-import type { Surfaces } from '../surfaces';
+import type { CommonSurfaces } from '../surfaces';
 import { skin, turn } from './navona-carving';
 
 const shared = /* glsl */`
@@ -101,7 +101,7 @@ const fragment = /* glsl */`
   }
 `;
 
-export function aqueduct({ s, b }: Yard, art: Surfaces) {
+export function aqueduct({ s, b }: Yard, art: CommonSurfaces) {
   const time = { value: 0 };
   const water = (kind: string) => new THREE.ShaderMaterial({
     name: `Acqua Vergine / ${kind}`, defines: { [kind]: 1 },

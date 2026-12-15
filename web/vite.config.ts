@@ -1,12 +1,15 @@
+import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, normalizePath, type Plugin } from 'vite';
 import catalog from './titles.json';
 
 const mounts = Object.entries(catalog.titles).map(([slug, directory]) => ({
+  slug,
   path: `/${slug}`,
   directory: directory === '.' ? '' : `/${directory}`,
-  input: fileURLToPath(new URL(`${directory}/index.html`, import.meta.url)),
+  input: normalizePath(fileURLToPath(new URL(`${directory}/index.html`, import.meta.url))),
 }));
+const guide = '<!-- walk-guide -->';
 const framework = '/_framework/';
 const health = /^\/healthz\/?(?:\?|$)/;
 
@@ -35,6 +38,21 @@ function imageVersion(revision = 'local'): Plugin {
 function titleMounts(): Plugin {
   return {
     name: 'title-mounts',
+    transformIndexHtml: {
+      order: 'pre',
+      async handler(html, { filename }) {
+        const mount = mounts.find(({ input }) => input === normalizePath(filename));
+        if (!mount) return;
+        if (html.includes(guide)) {
+          const fragment = await readFile(new URL('./src/hosting/walk-guide.html', import.meta.url), 'utf8');
+          html = html.replace(guide, fragment.trim());
+        }
+        return {
+          html: html.replace('%TITLE_SLUG%', mount.slug),
+          tags: [{ tag: 'meta', attrs: { name: 'title-slug', content: mount.slug } }],
+        };
+      },
+    },
     configureServer(server) {
       server.middlewares.use((request, response, next) => {
         if (request.method !== 'GET' && request.method !== 'HEAD') return next();

@@ -1,11 +1,12 @@
 # Game Engine
 
-Two first-person walks share a .NET WebAssembly simulation, a Three.js renderer and an ASP.NET Core host.
+Three first-person entries share a .NET WebAssembly simulation, a Three.js renderer and an ASP.NET Core host.
 
 | Title | Path relative to `BASE_URL` | Experience |
 |---|---|---|
 | Lock Nine: Last Shift | `lock-nine/` or the root | Restore a pumping station, wade in the civic baths and cross the canal to Starfall Vale. |
-| Vatican City: A Walk in Rome | `vatican/` | Explore St. Peter’s, the museums and the Sistine Chapel, or cross the Tiber and walk through central Rome to the Colosseum and Palatine Hill. |
+| Vatican City: A Walk in Rome | `vatican/` | Start in St. Peter’s Square and explore the basilica, museums and Sistine Chapel. |
+| Rome: A Walk Through the Eternal City | `rome/` | Start on Via della Conciliazione, cross the Tiber and walk through central Rome to the Colosseum and Palatine Hill. |
 
 ## Play locally
 
@@ -24,7 +25,7 @@ Open **http://127.0.0.1:5173/vatican/**. Walk past the obelisk between the two f
 
 Cross the glass-roofed court and turn right at the **Four Gates**. Beyond the sculptures, climb to the second floor and walk south through **Candelabra → Tapestries → Maps**. Take the red **Percorso breve** signs down to the first floor. Enter the Sistine Chapel, pass the marble screen and look up for the *Creation of Adam*. Back in the antechamber, follow **Biblioteca · Uscita** under the upper galleries. The bronze spiral stair leads down to the old arch on Viale Vaticano.
 
-Use **WASD** and the mouse or arrow keys. Hold **Shift** to run or **Z** to magnify and identify artwork. **H** hides the interface and **R** returns to the square. On touchscreens, drag on the left to move, farther forward to run and on the right to look. Tap the lens to magnify. Touch-first devices start on Low; use `?preset=High` for more detail or `?preset=Low` for lighter rendering on desktop.
+Use **WASD** and the mouse or arrow keys. Hold **Shift** to run or **Z** to magnify and identify artwork. **H** hides the interface and **R** returns to the current district’s start: the square or the avenue. On touchscreens, drag on the left to move, farther forward to run and on the right to look. Tap the lens to magnify. Touch-first devices start on Low; use `?preset=High` for more detail or `?preset=Low` for lighter rendering on desktop.
 
 **Esc** or **Guide** opens the two north-up maps, destinations, sound and motion controls, and art credits. Jump to any Vatican stop by key or URL, for example `vatican/#entrance`:
 
@@ -38,13 +39,15 @@ Press **P** or choose **Guide → Real views** to compare the walk with fifteen 
 
 This is a walkable interpretation of the [museum plan’s short itinerary](https://m.museivaticani.va/content/dam/museivaticani/pdf/visita_musei/servizi_visitatori/mappa_musei_vaticani.pdf), not a survey or live visitor directions. It skips the Raphael Rooms, condenses the approaches and transfers, uses the historic chapel doorway and allows retracing. Historic originals and photographed details inform the architecture, mosaics and paintings, including classical painted nudity. Some sculptural reliefs and wall details repeat. See `ASSETS.md` for sources and adaptations.
 
-### Walk into Rome
+### Rome
 
-From St. Peter’s Square, **turn away from the basilica** and walk through the gap in the bollards. Follow Via della Conciliazione toward Castel Sant’Angelo. Two bridges cross the Tiber. Take the one lined with angels for Via di Panico and Via dei Coronari. Leave Piazza Navona on the east side, cross to the Pantheon and head through Via dei Pastini to the Trevi Fountain. Turn south along Via del Corso for the steps of the Vittoriano, the Imperial Fora and the ruins along the Via Sacra.
+Open **http://127.0.0.1:5173/rome/** or, from St. Peter’s Square, **turn away from the basilica** and walk through the central opening in the bollards. Walk back toward the dome to return. The address changes at the crossing without a page reload or a teleport. The view holds briefly while a new district loads. You can turn straight back without rebuilding it.
 
-At the Colosseum, **walk through the western opening** and climb to the view over the underground chambers. Outside, pass the Arch of Constantine and turn west off Via di San Gregorio for Palatine Hill. The garden stairs lead up to the stadium and the overlooks. There’s no loading screen at the old barrier and no need to jump between landmarks.
+Follow Via della Conciliazione toward Castel Sant’Angelo. Two bridges cross the Tiber. Take the one lined with angels for Via di Panico and Via dei Coronari. Leave Piazza Navona on the east side, cross to the Pantheon and head through Via dei Pastini to the Trevi Fountain. Turn south along Via del Corso for the steps of the Vittoriano, the Imperial Fora and the ruins along the Via Sacra.
 
-**Guide → Rome** shows the whole route or the streets around you. The gold and teal lines are suggestions; you can leave them to explore side streets and return by the other bridge. **Guide → Sound** enables bells, passing traffic, birds, cafés, fountains and the river. On desktop, hold **Shift** with a number to visit one of the Rome stops, or open a link like `vatican/#colosseum`.
+At the Colosseum, **walk through the western opening** and climb to the view over the underground chambers. Outside, pass the Arch of Constantine and turn west off Via di San Gregorio for Palatine Hill. The garden stairs lead up to the stadium and the overlooks.
+
+**Guide → Rome** shows the whole route or the streets around you. The gold and teal lines are suggestions; you can leave them to explore side streets and return by the other bridge. **Guide → Sound** enables bells, passing traffic, birds, cafés, fountains and the river. On desktop, hold **Shift** with a number to visit a Rome stop. **1–9** still select Vatican stops. Links such as `rome/#colosseum` go directly to a landmark. Older `vatican/#colosseum` bookmarks open the same place and update the address.
 
 | Shift + | Start | Shift + | Start | Shift + | Start |
 |---|---|---|---|---|---|
@@ -88,12 +91,15 @@ PORT=5081 BASE_URL=/games/lock-nine/ npm run review:release
 
 Run the last two commands separately. Both serve a production build with Kestrel alone; neither uses Docker or Vite at runtime. `npm run build -- <directory>` publishes without serving. `npm run review:serve -- <directory>` serves that exact publish without rebuilding. Set `PORT` and `BASE_URL` on the serving command.
 
-The title catalog in `web/titles.json` maps each slug to its entry directory. Lock Nine keeps the web-root bundle and `/` alias. Vatican City has its own HTML, UI, art and rules. Each URL loads its scripts, CSS, artwork and shared `_framework` from beneath that entry. `BASE_URL` prefixes all entries and the host's `/healthz`; requests outside the prefix return 404. Entry URLs without the final slash redirect with their query intact; unknown titles, nested titles, API routes and missing assets do not fall back to a game.
+The title catalog in `web/titles.json` maps each slug to its entry directory. Lock Nine keeps the web-root bundle and `/` alias. Each document loads its scripts, CSS, artwork and shared `_framework` from beneath its own entry. `BASE_URL` prefixes all entries and the host’s `/healthz`; requests outside the prefix return 404. Entry URLs without the final slash redirect with their query intact; unknown titles, nested titles, API routes and missing assets do not fall back to a game.
 
-The two entry points live under `web/src/games/`. `WalkMode` advances movement and collision at 60 Hz for both. In `exploration` scenes no relay, survey or basin is loaded. Vatican City uses direct sun through architectural openings, local window lighting and animated fountains. High adds polished floor reflections, screen-space contact shading and light shafts when floating-point render targets are available. To capture a production walk, serve the build and run:
+Vatican City and Rome share one walking shell and the outdoor square. `web/src/games/vatican/districts.ts` loads either `interiors.ts` or `rome/city.ts` on demand. A lightweight view of the other side preserves the sightline. Crossing replaces the active scene and its collision index on shared pavement; it keeps the player, view, input and replay clock. The previous district’s detached geometry, textures and reflection targets are released beyond 32 m from the crossing. The Rome map can open without constructing the city.
+
+`WalkMode` advances movement and collision at 60 Hz. In `exploration` scenes no relay, survey or basin is loaded. Vatican City uses direct sun through architectural openings, local window lighting and animated fountains. High adds polished floor reflections, screen-space contact shading and light shafts when floating-point render targets are available. To capture a production walk, serve the build and run:
 
 ```sh
 npm run review:vatican -- http://127.0.0.1:5080/vatican/ --record
+npm run review:vatican -- http://127.0.0.1:5080/rome/ --rome
 ```
 
 Lock Nine's `web/public/scene/w1.json` remains the Pump Works bake/replay fixture; the browser adds the connected rooms, gardens, bridge and vale to the managed scene. C# owns door reach, motion and collision in each opening's local coordinates. The renderer interpolates that motion for the glazed leaves, lifting grille, counterweights and shadows. `LastShiftMode` adds the relay and survey.
@@ -151,8 +157,8 @@ docker run --rm -p 127.0.0.1:8081:8080 -e BASE_URL=/game-engine \
 # Health is /game-engine/healthz.
 ```
 
-A reverse proxy must preserve the configured prefix. `-p` can choose any available host port; the container listens on 8080. A build of this revision also serves **`/game-engine/vatican/`** with the prefix above. A previously published image does not pick up new titles from the repository.
+A reverse proxy must preserve the configured prefix. `-p` can choose any available host port; the container listens on 8080. With the prefix above the linked entries are **`/game-engine/vatican/`** and **`/game-engine/rome/`**. A previously published image does not pick up new entries from the repository.
 
 **Which image is running?** Open **Pause** in Lock Nine or **Guide** in Vatican City / Rome. **Build** shows the first 12 characters of the Git revision embedded in the page. Hover for the full revision. To check the host independently of the game or GPU, open `BASE_URL/version.json` (for example `/game-engine/version.json`). The `revision` matches the image’s `org.opencontainers.image.revision` label and the `:sha-<full-commit>` tag. A different page and host revision means you’re viewing an older page or different backend. Development and unversioned local builds show `local`; pass `--build-arg BUILD_REVISION="$(git rev-parse HEAD)"` to `docker build` to stamp a clean checkout.
 
-GitHub Actions runs the build and headless WASM smoke tests for both titles and the legacy alias, with and without a prefix, for pull requests and pushes to `main`. Dispatch **Container** from `main` (`gh workflow run container.yml --ref main`) to publish the tested Linux AMD64 image as `:latest` and `:sha-<full-commit>`. Only that job can write packages. It checks both tags against the same registry digest and reports the digest in its run summary. Pull `ghcr.io/long2know/game-engine@sha256:<digest>` to pin deployments. Publishing the image is not W1 art or performance approval.
+GitHub Actions runs the build and headless WASM smoke tests for all three entries and the legacy alias, with and without a prefix, for pull requests and pushes to `main`. Dispatch **Container** from `main` (`gh workflow run container.yml --ref main`) to publish the tested Linux AMD64 image as `:latest` and `:sha-<full-commit>`. Only that job can write packages. It checks both tags against the same registry digest and reports the digest in its run summary. Pull `ghcr.io/long2know/game-engine@sha256:<digest>` to pin deployments. Publishing the image is not W1 art or performance approval.

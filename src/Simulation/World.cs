@@ -15,9 +15,7 @@ public sealed class World
     private const double JumpSpeed = 3.5;
     private const double Epsilon = 1e-6;
     private readonly DoorState[] doors;
-    private readonly HeightField? terrain;
-    private readonly Dictionary<(int, int), List<Collider>> cells = [];
-    private readonly List<Collider> unindexed = [];
+    private Geometry geometry;
     private readonly List<WorldEvent> events = [];
     private double fallSpeed;
 
@@ -35,43 +33,29 @@ public sealed class World
     {
         PlayerId = new(scene.Zone, "operator");
         Activity = new(scene);
-        terrain = scene.Terrain;
         doors = scene.Doors?.Select(d => new DoorState(d)).ToArray() ?? [];
-        foreach (var box in scene.Objects)
-            if (box.Solid) Index(new Collider(box));
-        foreach (var door in doors) Index(new Collider(door.Barrier, door));
-        foreach (var cell in cells.Values) cell.AddRange(unindexed);
+        geometry = new(scene, doors);
     }
 
-    private static int Cell(double coordinate) => (int)Math.Floor(coordinate / 24);
-
-    private void Index(Collider collider)
+    internal void SwitchGeometry(Scene scene)
     {
-        var (x0, z0, x1, z1) = collider.Coverage();
-        // A very large support slab should not allocate a grid across an entire world.
-        if (x0 == int.MinValue || x1 == int.MaxValue || z0 == int.MinValue || z1 == int.MaxValue ||
-            (x1 - (double)x0 + 1) * (z1 - (double)z0 + 1) > 4096)
-        {
-            unindexed.Add(collider);
-            return;
-        }
-        for (var x = x0; x <= x1; x++)
-            for (var z = z0; z <= z1; z++)
-            {
-                if (!cells.TryGetValue((x, z), out var bucket)) cells[(x, z)] = bucket = [];
-                bucket.Add(collider);
-            }
+        var next = new Geometry(scene, doors);
+        var (x, y, z, _, _) = Player;
+        // Compare the floor under a jump, not the player's airborne foot height.
+        var floor = next.GroundBelow(x, y, z);
+        if (!double.IsFinite(floor) || Math.Abs(floor - geometry.GroundBelow(x, y, z)) > Epsilon
+            || next.Blocked(x, y, z, BodyHeight))
+            throw new InvalidDataException("The player is not in a shared walkable overlap.");
+        geometry = next;
     }
-
-    private List<Collider> Nearby(double x, double z) => cells.GetValueOrDefault((Cell(x), Cell(z))) ?? unindexed;
 
     public void Spawn(Pose pose)
     {
         foreach (var door in doors) door.Reset();
         Player = new Transform(pose.Eye[0], pose.Eye[1] - EyeHeight, pose.Eye[2], pose.Yaw, pose.Pitch);
         var (x, y, z, _, _) = Player;
-        Crouched = Blocked(x, y, z, HeadHeight) && !Blocked(x, y, z, CrouchHeadHeight);
-        Grounded = GroundBelow(x, y, z) >= y - Epsilon;
+        Crouched = geometry.Blocked(x, y, z, HeadHeight) && !geometry.Blocked(x, y, z, CrouchHeadHeight);
+        Grounded = geometry.GroundBelow(x, y, z) >= y - Epsilon;
         fallSpeed = 0;
         events.Clear();
         Activity.Reset();
@@ -116,7 +100,7 @@ public sealed class World
     }
 
     internal void UpdateCrouch(bool held) =>
-        Crouched = held || (Crouched && Blocked(Player.X, Player.Y, Player.Z, HeadHeight));
+        Crouched = held || (Crouched && geometry.Blocked(Player.X, Player.Y, Player.Z, HeadHeight));
 
     public void Move(double dx, double dz, double dt, bool jump = false)
     {
@@ -134,7 +118,7 @@ public sealed class World
         if (nextY > y)
         {
             var height = BodyHeight;
-            foreach (var collider in Nearby(x, z))
+            foreach (var collider in geometry.Nearby(x, z))
             {
                 var ceiling = collider.Bottom - height;
                 if (ceiling < y - Epsilon || ceiling > nextY || !collider.Overlaps(x, z, Radius))
@@ -143,7 +127,7 @@ public sealed class World
                 fallSpeed = 0;
             }
         }
-        var ground = GroundBelow(x, y, z);
+        var ground = geometry.GroundBelow(x, y, z);
         Grounded = fallSpeed >= 0 && nextY <= ground;
         if (Grounded)
         {
@@ -151,19 +135,6 @@ public sealed class World
             fallSpeed = 0;
         }
         Player = Player with { X = x, Y = nextY, Z = z };
-    }
-
-    private double GroundBelow(double x, double y, double z)
-    {
-        var ground = terrain?.At(x, z) ?? double.NegativeInfinity;
-        foreach (var collider in Nearby(x, z))
-        {
-            // A drop before the rear of the foot clears a ledge embeds the
-            // player in the same solid that blocks the next horizontal move.
-            if (collider.Top <= y + Epsilon && collider.Overlaps(x, z, Radius))
-                ground = Math.Max(ground, collider.Top);
-        }
-        return ground;
     }
 
     private void TryMove(double toX, double toZ, ref double x, ref double y, ref double z)
@@ -174,7 +145,7 @@ public sealed class World
         if (Grounded)
         {
             var limit = raised + MaxStep;
-            if (terrain != null)
+            if (geometry.Terrain is { } terrain)
             {
                 var surface = terrain.At(toX, toZ);
                 if (surface > limit) return;
@@ -182,26 +153,77 @@ public sealed class World
                     Math.Abs(terrain.At(Player.X, Player.Z) - raised) <= Epsilon))
                     raised = surface;
             }
-            foreach (var collider in Nearby(toX, toZ))
+            foreach (var collider in geometry.Nearby(toX, toZ))
             {
                 if (collider.Step && collider.Top <= limit && collider.Overlaps(toX, toZ, Radius))
                     raised = Math.Max(raised, collider.Top);
             }
         }
-        if (!Blocked(toX, raised, toZ, BodyHeight))
+        if (!geometry.Blocked(toX, raised, toZ, BodyHeight))
             (x, y, z) = (toX, raised, toZ);
     }
 
-    private bool Blocked(double x, double y, double z, double height)
+    private static int Cell(double coordinate) => (int)Math.Floor(coordinate / 24);
+
+    private sealed class Geometry
     {
-        if (terrain != null && terrain.At(x, z) > y + Epsilon) return true;
-        foreach (var collider in Nearby(x, z))
+        private readonly Dictionary<(int, int), List<Collider>> cells = [];
+        private readonly List<Collider> unindexed = [];
+        public HeightField? Terrain { get; }
+
+        public Geometry(Scene scene, DoorState[] doors)
         {
-            if (collider.Top > y + Epsilon && collider.Bottom < y + height - Epsilon
-                && collider.Overlaps(x, z, Radius))
-                return true;
+            Terrain = scene.Terrain;
+            foreach (var box in scene.Objects)
+                if (box.Solid) Index(new Collider(box));
+            foreach (var door in doors) Index(new Collider(door.Barrier, door));
+            foreach (var cell in cells.Values) cell.AddRange(unindexed);
         }
-        return false;
+
+        private void Index(Collider collider)
+        {
+            var (x0, z0, x1, z1) = collider.Coverage();
+            // A very large support slab should not allocate a grid across an entire world.
+            if (x0 == int.MinValue || x1 == int.MaxValue || z0 == int.MinValue || z1 == int.MaxValue ||
+                (x1 - (double)x0 + 1) * (z1 - (double)z0 + 1) > 4096)
+            {
+                unindexed.Add(collider);
+                return;
+            }
+            for (var x = x0; x <= x1; x++)
+                for (var z = z0; z <= z1; z++)
+                {
+                    if (!cells.TryGetValue((x, z), out var bucket)) cells[(x, z)] = bucket = [];
+                    bucket.Add(collider);
+                }
+        }
+
+        public List<Collider> Nearby(double x, double z) => cells.GetValueOrDefault((Cell(x), Cell(z))) ?? unindexed;
+
+        public double GroundBelow(double x, double y, double z)
+        {
+            var ground = Terrain?.At(x, z) ?? double.NegativeInfinity;
+            foreach (var collider in Nearby(x, z))
+            {
+                // A drop before the rear of the foot clears a ledge embeds the
+                // player in the same solid that blocks the next horizontal move.
+                if (collider.Top <= y + Epsilon && collider.Overlaps(x, z, Radius))
+                    ground = Math.Max(ground, collider.Top);
+            }
+            return ground;
+        }
+
+        public bool Blocked(double x, double y, double z, double height)
+        {
+            if (Terrain != null && Terrain.At(x, z) > y + Epsilon) return true;
+            foreach (var collider in Nearby(x, z))
+            {
+                if (collider.Top > y + Epsilon && collider.Bottom < y + height - Epsilon
+                    && collider.Overlaps(x, z, Radius))
+                    return true;
+            }
+            return false;
+        }
     }
 
     private sealed class Collider(Placement box, DoorState? door = null)

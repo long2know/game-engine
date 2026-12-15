@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { position, type Studio } from '../art';
-import type { Surfaces } from '../surfaces';
+import type { CommonSurfaces } from '../surfaces';
 import { buildBlocks } from './blocks';
 import { buildCafes } from './cafes';
 import { buildCastel } from './castel';
@@ -19,7 +19,7 @@ import { buildTiber } from './tiber';
 import { buildTrevi } from './trevi';
 import { buildVittoriano } from './vittoriano';
 
-export async function buildCity(s: Studio, art: Surfaces, town: Town, hdr: boolean) {
+export async function buildCity(s: Studio, art: CommonSurfaces, town: Town, hdr: boolean) {
   const districts: { root: THREE.Group; x: number; z: number; range: number }[] = [];
   function local({ x, z, turn, height }: Site, range: number) {
     const place = position(s, [x, height, z], 1, 1, turn);

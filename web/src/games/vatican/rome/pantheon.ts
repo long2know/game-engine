@@ -4,7 +4,7 @@ import type { Studio } from '../art';
 import { half, sheet, turn } from '../basilica-masonry';
 import { lightDirection } from '../daylight';
 import { sides, up } from '../piazza-stone';
-import type { Surfaces } from '../surfaces';
+import type { CommonSurfaces } from '../surfaces';
 import { fontana } from './pantheon-fountain';
 import { interior } from './pantheon-interior';
 import { portico } from './pantheon-portico';
@@ -203,7 +203,7 @@ function sunshine(s: Studio) {
   s.root.add(shaft);
 }
 
-export async function buildPantheon(s: Studio, art: Surfaces) {
+export async function buildPantheon(s: Studio, art: CommonSurfaces) {
   const w = await stone(s, art);
   exterior(w);
   southWall(w);

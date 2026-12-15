@@ -8,7 +8,7 @@ import { difference, percentile } from './geometry.mjs';
 import { probeVideo } from './play.mjs';
 import { root, runId, viewport, writeJson } from './packet.mjs';
 import {
-  centre, chapel, city, destinations, elevation, exitStair, focus, level, northWalk, place, portico, routeOrder, spiral, stops,
+  centre, chapel, city, districtAt, elevation, exitStair, focus, level, northWalk, place, portico, routeOrder, spiral, stops,
   street, views, wing,
 } from '../../web/src/games/vatican/route.ts';
 import { corso, muratte, pilgrimage, sacra } from '../../web/src/games/vatican/rome/route.ts';
@@ -19,11 +19,16 @@ const assets = (await readdir(new URL('../../web/src/games/vatican/', import.met
   .filter(file => file.endsWith('.webp'));
 const filesIn = pool => [...pool].filter(url => url.endsWith('.webp'))
   .map(url => basename(url).replace(/-[\w-]{8}\.webp$/, '.webp')).sort();
-const startup = assets.filter(file => dirname(file) !== 'photographs').map(file => basename(file)).sort();
+const shared = /^(?:piazza-facade-|surfaces\/(?:sky|lime|calcite|granite|sampietrini|sett-height|eagle|colonnade|apostolic-palace|borgo)\.webp$)/;
+const photos = assets.filter(file => dirname(file) === 'photographs');
+const districtAssets = district => assets.filter(file => !photos.includes(file) &&
+  (shared.test(file) || file.startsWith('rome/') === (district === 'rome'))).map(file => basename(file));
+const streetMap = url => /\/streets-[\w-]{8}\.json$/.test(url);
 
 async function open(context, address, review, low) {
   const url = loopback(address);
-  assert.ok(url.pathname.endsWith('/vatican/'), 'Expected the Vatican title URL with trailing slash');
+  const district = url.pathname.split('/').at(-2);
+  assert.ok(district === 'vatican' || district === 'rome', 'Expected a district URL with trailing slash');
   if (review) url.searchParams.set('review', '1');
   if (low) url.searchParams.set('preset', 'Low');
   const page = await context.newPage(), errors = [], resources = new Set();
@@ -46,7 +51,9 @@ async function open(context, address, review, low) {
   const bootMs = performance.now() - before;
   const files = [...resources];
   assert.ok(files.some(file => file.endsWith('.wasm')), 'The tour did not load the shared simulation');
-  assert.deepEqual(filesIn(files), startup, 'Expected every scene plate but no reference photographs at boot');
+  assert.deepEqual(filesIn(files), districtAssets(district).sort(), `Incorrect ${district} startup artwork`);
+  assert.equal(files.some(streetMap), district === 'rome', 'Unexpected street map load at boot');
+  assert.equal(await page.locator('html').getAttribute('data-district'), district);
   assert.ok(!files.some(file => /^\/(scene|bake|lock-nine)\//.test(file.slice(url.origin.length + url.pathname.length - 1))));
   const renderer = await page.evaluate(() => {
     const gl = document.querySelector('#view').getContext('webgl2');
@@ -54,17 +61,19 @@ async function open(context, address, review, low) {
     if (gl.isContextLost()) throw new Error('WebGL context lost');
     return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
   });
-  return { page, errors, files, bootMs, renderer, resources };
+  return { page, errors, files, bootMs, renderer, resources, district };
 }
 
-export async function smokeVatican(browser, address) {
+export async function smokeDistrict(browser, address) {
   const context = await browser.newContext({ viewport: { width: 640, height: 360 }, reducedMotion: 'reduce' });
   try {
-    const { page, errors } = await open(context, address, true, true);
+    const { page, errors, district } = await open(context, address, true, true);
+    const destinations = district === 'rome' ? city.stops : stops;
+    assert.equal(await page.evaluate(() => window.vatican.snapshot().area), destinations[0].id);
     const progress = await page.evaluate(async ids => {
       const api = window.vatican, marks = [];
       for (const start of ids) {
-        api.visit(start);
+        await api.visit(start);
         const before = api.snapshot();
         const after = await api.playReplay({ version: 1, zone: 'vatican', start, inputs: [[22, 0, 1, 0, 0, 32]] });
         marks.push({ start, before, after });
@@ -76,9 +85,28 @@ export async function smokeVatican(browser, address) {
       assert.ok(after.area === start && after.grounded && along > 1.4,
         `Could not walk in ${start}: ${JSON.stringify(after)}`);
     }
+    if (district === 'vatican') await crossDistricts(page);
     assert.deepEqual(errors, []);
     console.log(`PASS ${new URL(address).pathname}: shared WASM, local artwork and movement at all ${destinations.length} destinations.`);
   } finally { await context.close(); }
+}
+
+async function crossDistricts(page) {
+  const start = new URL(page.url());
+  const crossing = await page.evaluate(async () => {
+    const forward = [177, 0, 1, 0, 0, 32];
+    const travel = inputs => window.vatican.playReplay({ version: 1, zone: 'vatican', start: 'rome', inputs });
+    const out = await travel([forward]);
+    const cityUrl = location.href;
+    const back = await travel([forward, [1, 0, 0, Math.PI, 0, 0], forward]);
+    return { out, cityUrl, back, squareUrl: location.href };
+  });
+  assert.equal(crossing.cityUrl, new URL(`../rome/${start.search}`, start).href);
+  assert.equal(crossing.squareUrl, new URL(`../vatican/${start.search}`, start).href);
+  assert.ok(crossing.out.area === 'via' && crossing.out.tick === 177 && crossing.out.z > 280 && crossing.out.grounded &&
+    crossing.back.area === 'square' && crossing.back.tick === 355 && Math.abs(crossing.back.z - 269) < .001 && crossing.back.grounded,
+    `Via della Conciliazione is not open both ways: ${JSON.stringify(crossing)}`);
+  return crossing;
 }
 
 function travel(start) {
@@ -243,9 +271,10 @@ async function inspect(page, dir) {
   const captions = { navicella: /^Navicella /, chart: /Mantuae ducatus/, weaving: /^Resurrection /, pieta: /Piet/,
     nozze: /^Aldobrandini Wedding/, jerome: /Saint Jerome/, sacrament: /Tabernacle/, 'bronze-peter': /Saint Peter/,
     creation: /Creation of Adam/, altar: /Last Judgment/, trevi: /Oceanus/ };
-  for (const { id } of views) {
-    const position = await page.evaluate(id => {
-      window.vatican.visit(id);
+  const grouped = views.toSorted((a, b) => districtAt(b.eye[2]).localeCompare(districtAt(a.eye[2])));
+  for (const { id } of grouped) {
+    const position = await page.evaluate(async id => {
+      await window.vatican.visit(id);
       window.vatican.pause(true);
       return window.vatican.snapshot();
     }, id);
@@ -274,16 +303,7 @@ async function inspect(page, dir) {
   const trevi = await motion('trevi', { x: 451, y: 496, w: 365, h: 116 });
   const current = await motion('tevere', { x: 410, y: 295, w: 360, h: 66 });
   assert.ok(trevi > 1 && current > 1, `Static water: Trevi ${trevi}, Tiber ${current}`);
-  const crossing = await page.evaluate(async () => {
-    const forward = [177, 0, 1, 0, 0, 32];
-    const travel = inputs => window.vatican.playReplay({ version: 1, zone: 'vatican', start: 'rome', inputs });
-    const out = await travel([forward]);
-    const back = await travel([forward, [1, 0, 0, Math.PI, 0, 0], forward]);
-    return { out, back };
-  });
-  assert.ok(crossing.out.area === 'via' && crossing.out.z > 280 && crossing.out.grounded &&
-    crossing.back.area === 'square' && Math.abs(crossing.back.z - 269) < .001 && crossing.back.grounded,
-    `Via della Conciliazione is not open both ways: ${JSON.stringify(crossing)}`);
+  const crossing = await crossDistricts(page);
   const obelisk = await page.evaluate(() => window.vatican.playReplay({
     version: 1, zone: 'vatican', start: 'obelisk', inputs: [[530, 0, 1, 0, 0, 32]],
   }));
@@ -359,7 +379,7 @@ async function photographs(page, dir, resources) {
   }
   await page.keyboard.press('Escape');
   await page.locator('#menu[open]').waitFor();
-  assert.deepEqual(filesIn(resources), assets.map(file => basename(file)).sort());
+  assert.deepEqual(filesIn(resources), [...districtAssets('vatican'), ...photos.map(file => basename(file))].sort());
 }
 
 async function guide(browser, url, dir) {
@@ -420,9 +440,15 @@ async function guide(browser, url, dir) {
     await menu.locator('#level').filter({ hasText: 'Library Galleries' }).waitFor();
     assert.equal(await menu.locator('#stops [aria-current] kbd').textContent(), '8');
     await page.locator('#rome-tab').click();
+    await page.locator('#zoom-map:enabled').waitFor();
+    assert.ok([...resources].some(streetMap));
+    assert.deepEqual(filesIn(resources), [...districtAssets('vatican'), ...photos.map(file => basename(file))].sort());
     await page.getByRole('button', { name: /Colosseum/ }).click();
     await page.locator('#locator').waitFor();
     await page.locator('#location').filter({ hasText: 'Colosseum' }).waitFor();
+    assert.equal(new URL(page.url()).pathname, new URL('../rome/', url).pathname);
+    assert.equal(new URL(page.url()).hash, '#colosseum');
+    assert.deepEqual(filesIn(resources), assets.map(file => basename(file)).sort());
     await page.keyboard.press('Escape');
     await menu.locator('#rome-stops [aria-current]').filter({ hasText: 'Colosseum' }).waitFor();
     await page.screenshot({ path: join(dir, 'rome-guide.png') });
@@ -438,7 +464,10 @@ async function guide(browser, url, dir) {
     await page.keyboard.press('Escape');
     await menu.waitFor({ state: 'hidden' });
     await page.keyboard.press('KeyR');
+    await page.locator('#location').filter({ hasText: city.stops[0].name }).waitFor();
+    await page.keyboard.press('Digit1');
     await page.locator('#location').filter({ hasText: stops[0].name }).waitFor();
+    assert.equal(new URL(page.url()).pathname, new URL(url).pathname);
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
 }
@@ -458,7 +487,7 @@ async function review(url, record, rome) {
     await context.close();
     await writeJson(join(dir, 'replay.json'), route.replay);
     await writeJson(join(dir, 'walk.json'), { url, files, bootMs, renderer, marks: route.marks, samples, ...walk });
-    await guide(browser, url, dir);
+    await guide(browser, new URL('../vatican/', url).href, dir);
     if (record) {
       const recording = await browser.newContext({ viewport, recordVideo: { dir, size: viewport } });
       const tour = await open(recording, url, true, false);

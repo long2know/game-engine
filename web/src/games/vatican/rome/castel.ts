@@ -3,7 +3,7 @@ import type { Vec2, Vec3 } from '../../../scene';
 import type { Studio } from '../art';
 import { sheet } from '../basilica-masonry';
 import { point, sides, stem, up } from '../piazza-stone';
-import type { Surfaces } from '../surfaces';
+import type { CommonSurfaces } from '../surfaces';
 import { ramparts } from './castel-bastions';
 import { ponte } from './castel-bridge';
 import { figure } from './castel-figures';
@@ -188,7 +188,7 @@ function terrace(w: Masons) {
   stem(b, m.iron, [x + 1.26, 40.136, 0], [x + 1.26, 60.417, 0], .074, .029);
 }
 
-export function buildCastel(s: Studio, art: Surfaces) {
+export function buildCastel(s: Studio, art: CommonSurfaces) {
   const work = masons(s);
   ponte(work, art);
   work.b.finish(s.root, 'Ponte Sant’Angelo');

@@ -5,34 +5,32 @@ using LockNine;
 [SupportedOSPlatform("browser")]
 public static partial class BrowserBridge
 {
-    private static Scene? scene;
     private static GameSession? session;
     private static GameSession Game => session ?? throw new InvalidOperationException("The scene is not loaded.");
 
     public static void Main() { }
 
     [JSExport]
-    public static void Load(string data)
-    {
-        scene = Scene.Load(data);
-        session = new GameSession(scene);
-    }
+    public static void Load(string data) => session = new GameSession(Scene.Load(data));
+
+    [JSExport]
+    public static void SwitchScene(string data) => Game.SwitchScene(Scene.Load(data));
 
     [JSExport]
     public static void Pause(bool paused) => Game.Pause(paused);
 
     [JSExport]
-    public static void Reset() => Game.Reset(scene!.Entrance);
+    public static void Reset() => Game.Reset(Game.Scene.Entrance);
 
     [JSExport]
     public static void Visit(string pose)
     {
-        if (scene?.Rules != "exploration") throw new InvalidOperationException("This walk has no destination menu.");
+        if (Game.Scene.Rules != "exploration") throw new InvalidOperationException("This walk has no destination menu.");
         Game.Reset(pose);
     }
 
     [JSExport]
-    public static void LoadReplay(string data) => Game.LoadReplay(Replay.Load(data, scene!));
+    public static void LoadReplay(string data) => Game.LoadReplay(Replay.Load(data, Game.Scene));
 
     [JSExport]
     public static string InputLog() => Game.InputLog();
@@ -47,7 +45,7 @@ public static partial class BrowserBridge
         var b = game.World.Player;
         var activity = game.World.Activity;
         var doors = game.World.Doors;
-        var hyd = scene?.Hydraulics;
+        var hyd = game.Scene.Hydraulics;
         int previousTick = game.Paused || game.ReplayDone ? game.Tick : game.Tick - 1;
         Span<double> header = stackalloc double[]
         {

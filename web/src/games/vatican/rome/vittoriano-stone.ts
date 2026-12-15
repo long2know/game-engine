@@ -3,12 +3,12 @@ import { DressingBatch } from '../../../dressing-geometry';
 import type { Vec2, Vec3 } from '../../../scene';
 import type { Studio } from '../art';
 import { plaque, point, relief, sides } from '../piazza-stone';
-import type { Surfaces } from '../surfaces';
+import type { CommonSurfaces } from '../surfaces';
 
 export const north = Math.PI / 2;
 export const altar = 10.56, seas = 13.76, doors = 16.96, king = 22.72, court = 29.12, portico = 37.12;
 
-function inlay(art: Surfaces) {
+function inlay(art: CommonSurfaces) {
   const floor = plaque('Vittoriano / intarsia', 512, 512, c => {
     c.translate(256, 256);
     for (const [r, ink] of [[256, '#807872'], [254, '#c4b6a7'], [237, '#efe2cf'], [226, '#8c8176'],
@@ -96,7 +96,7 @@ function garland() {
   return mat;
 }
 
-export function site(s: Studio, art: Surfaces) {
+export function site(s: Studio, art: CommonSurfaces) {
   const b = new DressingBatch();
   const m = {
     block: s.finish('stone', '#dfdbd1'), white: s.finish('marble', '#f6f2e9'), pale: s.finish('marble', '#e7e2d8'),

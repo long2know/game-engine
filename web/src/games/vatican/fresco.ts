@@ -39,32 +39,3 @@ export async function loadFrescoes(high: boolean): Promise<Frescoes> {
   ]);
   return { altar, sides, ...registers };
 }
-
-export function magnifier(root: THREE.Group) {
-  const ray = new THREE.Raycaster(), center = new THREE.Vector2();
-  const last = new THREE.Matrix4();
-  let label = '';
-  function readLabel() {
-    // A grille, a jamb or a wall can hide the painting under the reticle.
-    const hit = ray.intersectObject(root)[0];
-    if (!hit?.uv || !(hit.object instanceof THREE.Mesh) || !(hit.object.material instanceof THREE.MeshStandardMaterial))
-      return '';
-    const caption: unknown = hit.object.material.map?.userData.caption;
-    if (typeof caption === 'string') return caption;
-    if (typeof caption === 'function') {
-      const text: unknown = caption(hit.uv);
-      if (typeof text !== 'string') throw new Error('Invalid artwork caption.');
-      return text;
-    }
-    return '';
-  }
-  return (camera: THREE.PerspectiveCamera) => {
-    camera.updateMatrixWorld();
-    if (!last.equals(camera.matrixWorld)) {
-      last.copy(camera.matrixWorld);
-      ray.setFromCamera(center, camera);
-      label = readLabel();
-    }
-    return label;
-  };
-}

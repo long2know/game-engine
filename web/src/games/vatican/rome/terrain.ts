@@ -1,38 +1,14 @@
 import * as THREE from 'three';
-import type { Vec2 } from '../../../scene';
 import type { Studio } from '../art';
-import type { Surfaces } from '../surfaces';
-import planUrl from './streets.json?url';
+import type { CommonSurfaces } from '../surfaces';
+import type { Town } from './plan';
 import cover from './ground.webp';
 import turf from './forum/prato.webp';
 
-export { planUrl };
-
-interface Terrain {
-  minX: number;
-  minZ: number;
-  spacing: number;
-  columns: number;
-  heights: number[];
-}
-
-export interface Town {
-  terrain: Terrain;
-  blocks: [height: number, ...outline: number[]][];
-  roads: [name: string, ...points: number[]][];
-  border: Vec2[][];
-  banks: Vec2[][];
-  trees: Vec2[];
-}
-
-export async function loadTown(): Promise<Town> {
-  const response = await fetch(planUrl);
-  if (!response.ok) throw new Error(`Could not open the streets of Rome (HTTP ${response.status}).`);
-  return response.json();
-}
+export type { Town };
 
 // Same diagonal and sample order as Simulation.HeightField.
-export function grade({ minX, minZ, spacing, columns, heights }: Terrain, x: number, z: number) {
+export function grade({ minX, minZ, spacing, columns, heights }: Town['terrain'], x: number, z: number) {
   const u = THREE.MathUtils.clamp((x - minX) / spacing, 0, columns - 1);
   const v = THREE.MathUtils.clamp((z - minZ) / spacing, 0, heights.length / columns - 1);
   const col = Math.min(Math.floor(u), columns - 2);
@@ -42,7 +18,7 @@ export function grade({ minX, minZ, spacing, columns, heights }: Terrain, x: num
   return f + g <= 1 ? a + f * (b - a) + g * (c - a) : d + (1 - f) * (c - d) + (1 - g) * (b - d);
 }
 
-export async function buildTerrain(s: Studio, { terrain }: Town, art: Surfaces) {
+export async function buildTerrain(s: Studio, { terrain }: Town, art: CommonSurfaces) {
   const { minX, minZ, spacing, columns, heights } = terrain, rows = heights.length / columns;
   const loader = new THREE.TextureLoader();
   const [mask, grass] = await Promise.all([loader.loadAsync(cover), loader.loadAsync(turf)]);
@@ -57,6 +33,10 @@ export async function buildTerrain(s: Studio, { terrain }: Town, art: Surfaces) 
     name: 'Roma / sampietrini and garden paths', map, bumpMap, bumpScale: .021, roughness: .817, alphaTest: .21,
   });
   surface.userData.noShadow = true;
+  surface.addEventListener('dispose', () => {
+    mask.dispose();
+    grass.dispose();
+  });
   surface.onBeforeCompile = shader => {
     shader.uniforms.landUse = { value: mask };
     shader.uniforms.turf = { value: grass };

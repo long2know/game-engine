@@ -1,0 +1,128 @@
+      <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <symbol id="dome" viewBox="0 0 60 60" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round">
+          <path d="M30 1v6M27.5 3.5h5M27 13V9l3-3 3 3v4M26 13h8M15 31q0-11 12-18m6 0q12 7 12 18M13 31h34M11 34h38M15 43v-9m30 9v-9M13 43h34M4 47h13l13-4 13 4h13M6 50h48M5 56h50M2 59h56"/>
+          <path d="M19 31q1-11 9-18M25 31q0-12 4-18M41 31q-1-11-9-18M35 31q0-12-4-18M20 36v5m5-5v5m5-5v5m5-5v5m5-5v5M9 50v6m5-6v6m5-6v6m5-6v6m5-6v6m5-6v6m5-6v6m5-6v6m5-6v6"/>
+        </symbol>
+      </svg>
+      <div id="hud" hidden>
+        <header>
+          <svg aria-hidden="true"><use href="#dome"/></svg>
+          <div><span id="district" class="small">Vatican City</span><h1 id="location" aria-live="polite"></h1></div>
+        </header>
+        <button id="guide" type="button" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.4" aria-hidden="true">
+            <path d="m2 5 6-2 8 3 6-2v15l-6 2-8-3-6 2zM8 3v15m8-12v15"/>
+          </svg>Guide <kbd>Esc</kbd>
+        </button>
+        <button id="magnify" type="button" aria-label="Magnify" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <circle cx="10" cy="10" r="6.8"/><path d="m15 15 6 6M7 10h6M10 7v6"/>
+          </svg>
+        </button>
+        <div id="sight" aria-hidden="true"></div>
+        <div id="stick" hidden><span></span></div>
+        <div id="directions"></div>
+        <div id="locator" hidden>
+          <canvas id="compass" width="320" height="320" aria-label="Nearby streets and suggested walk, north up"></canvas>
+          <span>© OpenStreetMap</span>
+        </div>
+        <div id="controls">
+          <span id="look">Click to look</span><span><kbd>WASD</kbd> Walk</span><span><kbd>Shift</kbd> Run</span>
+          <span><kbd>Z</kbd> Magnify</span><span><kbd>P</kbd> Real views</span><span><kbd>H</kbd> Hide</span>
+        </div>
+        <div id="touch">Drag left to walk &middot; Drag right to look</div>
+      </div>
+      <dialog id="menu" aria-labelledby="guide-title">
+        <div class="panel">
+          <div class="guide-heading"><span class="small">A walk in Rome</span><small class="build-id" title="%BUILD_REVISION%">Build %BUILD_ID%</small></div>
+          <div class="region" role="group" aria-label="Choose a map">
+            <button id="vatican-tab" type="button" aria-pressed="true">Vatican City</button>
+            <button id="rome-tab" type="button" aria-pressed="false">Rome</button>
+          </div>
+          <h2 id="guide-title">Vatican City</h2>
+          <p id="note"></p>
+          <div class="map" id="vatican-map">
+            <svg viewBox="-214 -569 514 728" aria-label="North-up site plan. The basilica opens onto the square. Walk round the walls to the separate museum entrance. The chapel is by the palace, south of the galleries." role="img">
+              <g transform="rotate(-90)">
+                <g class="buildings">
+                  <path d="M-44 0v-164h24q20-36 40 0h24V0zM-58 0H58v14H-58zM-44 14h88v21h-88z"/>
+                  <path d="M57 14 59 92a94 94 0 0 1-19 180l-3-20a74.5 74.5 0 0 0 14-142zM-57 14-59 92a94 94 0 0 0 19 180l3-20a74.5 74.5 0 0 1-14-142z"/>
+                  <circle cx="0" cy="-120" r="21"/><circle cx="0" cy="179" r="12"/>
+                  <circle cx="-50.5" cy="179" r="8"/><circle cx="50.5" cy="179" r="8"/>
+                  <path d="M-18 0v-98M18 0v-98M-44-98h88M-44-142h88"/>
+                  <path d="M63-53h20v44H63zM61 3h69v81H61zM96 84h37v25H96zM85-50h31v44H85z"/>
+                  <path d="M121-53H401V27H121Z M136-38H244V14H136Z M259-38H296V14H259Z M312-38H385V14H312Z" fill-rule="evenodd"/>
+                  <path d="M401-79H458L465-61V-13H401Z"/>
+                  <path class="boundary" d="M129 214H347L400 66L507 51L467-30"/>
+                </g>
+                <path class="trail" id="street-trail"/>
+                <path class="trail galleries" d="M465-46H433V-18H400V-46H92V-7H73V-37"/>
+                <path class="trail return" d="M92-36H117V-46H405V-56H465"/>
+                <g id="pins"></g>
+                <g id="you"><circle r="11"/><path d="M-12 4 0-29 12 4 0-1Z"/></g>
+              </g>
+              <g class="labels">
+                <text x="-65" y="-489">Museums</text>
+                <text transform="translate(-70 -187) rotate(-90)">Belvedere</text>
+                <text x="-180" y="-81">Sistine</text>
+                <text x="-167" y="78">St. Peter's</text>
+                <text x="116" y="145">Square</text>
+                <text transform="translate(260 -180) rotate(-90)">Porta Angelica</text>
+                <text x="209" y="-509">N</text>
+                <path d="M220-489v48m-10-26 10-22 10 22" stroke="currentColor" fill="none" stroke-width="3"/>
+              </g>
+            </svg>
+            <span class="small">Schematic walk &middot; North up</span>
+            <div class="map-key"><span>Outside</span><span>2 &middot; Galleries</span><span>1 &middot; Return</span></div>
+            <span id="level"></span>
+          </div>
+          <div class="map" id="rome-map" hidden>
+            <canvas id="plan" width="720" height="545" role="img" aria-label="Street map, from St. Peter’s Square across the Tiber to ancient Rome"></canvas>
+            <div class="small">Rome &middot; North up</div>
+            <div class="map-key"><span>Suggested walk</span><span>Via Sacra</span></div>
+            <button type="button" id="zoom-map">Nearby streets</button>
+            <div class="source">© <a target="_blank" rel="noopener" href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> &middot; <a id="map-data" download="rome-streets.json">ODbL data</a></div>
+          </div>
+          <nav id="stops" aria-label="Go to a landmark"></nav>
+          <nav id="rome-stops" aria-label="Go to a Rome landmark" hidden></nav>
+          <div class="options">
+            <button type="button" id="photo-open" aria-haspopup="dialog">Real views &middot; photos &amp; 360&deg;</button>
+            <button type="button" id="sound" aria-pressed="false">Sound: Off</button>
+            <button type="button" id="motion" aria-pressed="false">Reduced motion</button>
+          </div>
+          <p class="keys">Mouse or arrows to look. WASD to walk. Shift to run. Z to magnify. 1&ndash;9 Vatican &middot; Shift+1&ndash;9 Rome. P for photos. H hides the guide. R restarts.</p>
+          <p class="keys mobile">Drag on the left to walk, farther to run. Drag on the right to look. Tap the lens to study maps and frescoes.</p>
+          <p class="credit">Selected streets and interiors. Not live visitor directions.
+            <a id="credits" target="_blank" rel="noopener">Art &amp; photos</a> &middot;
+            <a id="basilica-credits" target="_blank" rel="noopener">Basilica</a> &middot;
+            <a id="map-credits" target="_blank" rel="noopener">Museums</a>
+            &middot; <a id="rome-credits" target="_blank" rel="noopener">Rome</a>
+            &middot; <a id="pantheon-credits" target="_blank" rel="noopener">Pantheon</a>
+            &middot; <a id="forum-credits" target="_blank" rel="noopener">Forum</a>
+          </p>
+          <button type="button" id="resume">Return to the walk <span aria-hidden="true">&rarr;</span></button>
+        </div>
+      </dialog>
+      <dialog id="photographs" aria-labelledby="photo-title">
+        <div id="photo-frame"></div>
+        <p id="photo-status" role="status"></p>
+        <div class="photo-heading">
+          <div aria-live="polite">
+            <div id="photo-number" class="small"></div>
+            <h2 id="photo-title"></h2>
+          </div>
+          <button id="photo-close" type="button" aria-label="Close photographs">&times;</button>
+        </div>
+        <div class="photo-caption">
+          <div>
+            <p><a id="photo-source" target="_blank" rel="noreferrer"></a> &middot; <a id="photo-license" target="_blank" rel="noreferrer"></a> &middot; Resized, WebP</p>
+            <p class="photo-tip">Drag or use arrows to pan. Scroll or use &minus; / + to zoom.</p>
+          </div>
+          <div class="photo-tools">
+            <button type="button" id="photo-prev" aria-label="Previous photograph">&larr;</button>
+            <button type="button" id="photo-minus" aria-label="Zoom out">&minus;</button>
+            <button type="button" id="photo-plus" aria-label="Zoom in">+</button>
+            <button type="button" id="photo-next" aria-label="Next photograph">&rarr;</button>
+          </div>
+        </div>
+      </dialog>

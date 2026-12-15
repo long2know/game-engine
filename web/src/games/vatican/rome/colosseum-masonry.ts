@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Vec3 } from '../../../scene';
 import { brush, type Studio } from '../art';
 import { line, oval, seed, type Brush } from '../museums-paint';
-import type { Surfaces } from '../surfaces';
+import type { CommonSurfaces } from '../surfaces';
 
 function paint(name: string, size: number, high: boolean, draw: (c: Brush) => void) {
   const canvas = document.createElement('canvas');
@@ -125,7 +125,7 @@ function jerusalem(c: Brush) {
   c.globalCompositeOperation = 'source-over';
 }
 
-function palette(high: boolean, art: Surfaces) {
+function palette(high: boolean, art: CommonSurfaces) {
   function surface(name: string, length: number, map?: THREE.Texture, relief = .035, masked = false) {
     const material = new THREE.MeshStandardMaterial({
       name: `Colosseo / ${name}`, vertexColors: true, roughness: .93, side: THREE.DoubleSide,
@@ -223,7 +223,7 @@ export class Masonry {
   private readonly sheets = new Map<THREE.Material, Batch>();
   private serial = 0;
 
-  constructor(readonly studio: Studio, art: Surfaces) {
+  constructor(readonly studio: Studio, art: CommonSurfaces) {
     this.m = palette(studio.high, art);
   }
 

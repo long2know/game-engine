@@ -18,6 +18,35 @@ export function brush(canvas: HTMLCanvasElement) {
   return context;
 }
 
+export function magnifier(root: THREE.Group) {
+  const ray = new THREE.Raycaster(), center = new THREE.Vector2();
+  const last = new THREE.Matrix4();
+  let label = '';
+  function readLabel() {
+    // A grille, a jamb or a wall can hide the painting under the reticle.
+    const hit = ray.intersectObject(root)[0];
+    if (!hit?.uv || !(hit.object instanceof THREE.Mesh) || !(hit.object.material instanceof THREE.MeshStandardMaterial))
+      return '';
+    const caption: unknown = hit.object.material.map?.userData.caption;
+    if (typeof caption === 'string') return caption;
+    if (typeof caption === 'function') {
+      const text: unknown = caption(hit.uv);
+      if (typeof text !== 'string') throw new Error('Invalid artwork caption.');
+      return text;
+    }
+    return '';
+  }
+  return (camera: THREE.PerspectiveCamera) => {
+    camera.updateMatrixWorld();
+    if (!last.equals(camera.matrixWorld)) {
+      last.copy(camera.matrixWorld);
+      ray.setFromCamera(center, camera);
+      label = readLabel();
+    }
+    return label;
+  };
+}
+
 const palette: Record<Finish, [string, number, number]> = {
   stone: ['#dac6a6', .77, 0], plaster: ['#e9d6b2', .89, 0], marble: ['#f1e5d2', .28, .04],
   gold: ['#efb854', .32, .68], bronze: ['#534638', .39, .62], granite: ['#a26358', .4, .05],

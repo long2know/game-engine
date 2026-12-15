@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Vec2, Vec3 } from '../../../scene';
 import type { Studio } from '../art';
 import { plaque, point, relief, sides, up } from '../piazza-stone';
-import type { Surfaces } from '../surfaces';
+import type { CommonSurfaces } from '../surfaces';
 import { buildAltar } from './vittoriano-altar';
 import { buildOrders } from './vittoriano-orders';
 import { carving, equestrian, figure, lion } from './vittoriano-sculpture';
@@ -83,7 +83,7 @@ function standard(w: Site, side: number, cloth: THREE.Material[]) {
   figure(w, p(2.586, 3.687), 4.306, .31 * side, m.bronze, side > 0 ? 2 : 1, 'high', true);
 }
 
-function fountains(w: Site, art: Surfaces) {
+function fountains(w: Site, art: CommonSurfaces) {
   const { m, b, solid } = w;
   const water = new THREE.MeshStandardMaterial({ name: 'Vittoriano / vasche', color: '#729997',
     roughness: .48, roughnessMap: art.marble, metalness: .21 });
@@ -210,7 +210,7 @@ function terraces(w: Site) {
   }
 }
 
-export function buildVittoriano(s: Studio, art: Surfaces) {
+export function buildVittoriano(s: Studio, art: CommonSurfaces) {
   const w = site(s, art);
   terraces(w);
   gardens(w);

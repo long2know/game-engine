@@ -3,7 +3,7 @@ import { brush } from '../art';
 import { city, inRome, type Stop } from '../route';
 import { bridgeLoop, corso, muratte, pilgrimage, romanForum, sacra } from './route';
 import { castel, colosseum, constantine, navona, palatine, pantheon, trevi, venezia } from './sites';
-import type { Town } from './terrain';
+import type { Town } from './plan';
 
 const paths = [pilgrimage, muratte, corso, bridgeLoop, sacra];
 const pinNames = ['Via', 'Castel', 'Navona', 'Pantheon', 'Trevi', 'Venezia', 'Forum', 'Colosseum', 'Palatine'];

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en" data-district="%TITLE_SLUG%">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="build-revision" content="%BUILD_REVISION%">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#171d1b">
+    <meta name="description" content="Explore central Rome in 3D. Walk the streets from the Tiber to the Pantheon, Trevi Fountain, Roman Forum, Colosseum and Palatine Hill.">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23171d1b'/%3E%3Ctext x='7' y='25' font-size='26' fill='%23e7c381'%3ER%3C/text%3E%3C/svg%3E">
+    <title>Rome | A Walk Through the Eternal City</title>
+  </head>
+  <body>
+    <main>
+      <canvas id="view" tabindex="0" aria-label="First-person walk in Rome" aria-describedby="directions"></canvas>
+      <div id="loading" role="status">
+        <svg aria-hidden="true"><use href="#dome"/></svg>
+        <div class="small">A walk through the Eternal City</div>
+        <h1>Rome</h1>
+        <p id="status">Opening the streets of Rome...</p>
+      </div>
+      <!-- walk-guide -->
+    </main>
+    <script type="module" src="/src/games/vatican/walk.ts"></script>
+  </body>
+</html>

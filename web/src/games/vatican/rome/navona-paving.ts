@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 import type { Vec2, Vec3 } from '../../../scene';
 import { stem, up, type Yard } from '../piazza-stone';
-import type { Surfaces } from '../surfaces';
+import type { CommonSurfaces } from '../surfaces';
 import { skin, turn } from './navona-carving';
 import type { Water } from './navona-water';
 
 export const spacing = 93;
 export const levels = { basin: .174, shell: 1.036, rivers: .352 };
 
-export function stadium({ b }: Yard, art: Surfaces) {
+export function stadium({ b }: Yard, art: CommonSurfaces) {
   // The same paving scans also cover St Peter's Square, at a different scale.
   const map = art.paving.clone(), bumpMap = art.depth.clone();
   map.repeat.setScalar(1 / 2.24);

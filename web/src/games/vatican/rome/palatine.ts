@@ -3,7 +3,7 @@ import type { Vec2, Vec3 } from '../../../scene';
 import type { Studio } from '../art';
 import { sheet } from '../basilica-masonry';
 import { point, sides, up } from '../piazza-stone';
-import type { Surfaces } from '../surfaces';
+import type { CommonSurfaces } from '../surfaces';
 import { gardens, pine } from './palatine-gardens';
 import { arcade, block, flight, half, leaf, panel, paving, rail, ruin, sign, stone } from './palatine-masonry';
 import { palatineWorks, type Works } from './palatine-paint';
@@ -233,7 +233,7 @@ function approach(q: Works) {
   q.b.finish(q.s.root, 'Palatino / Arcate e sentiero');
 }
 
-export function buildPalatine(s: Studio, art: Surfaces) {
+export function buildPalatine(s: Studio, art: CommonSurfaces) {
   const q = palatineWorks(s, art);
   plateau(q);
   banks(q);

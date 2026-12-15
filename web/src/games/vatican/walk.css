@@ -37,6 +37,13 @@ button:active:not(:disabled) { transform: translateY(1px); }
 #loading h1 { font-size: clamp(44px, 7vw, 88px); letter-spacing: -.04em; }
 #status { max-width: 32rem; color: #e6e3d8; font-size: 14px; }
 #loading[data-error] #status { color: #ffd0b0; }
+#loading[data-error] button { padding: 12px 20px; border: 1px solid var(--gold); }
+#loading[data-crossing="walk"]:not([data-error]) { background: none; align-content: end; }
+#loading[data-crossing="walk"]:not([data-error]) :not(#status) { display: none; }
+#loading[data-crossing="walk"]:not([data-error]) #status {
+  border: 1px solid #eed49a99; background: #172220ed; padding: 10px 18px; border-radius: 3px;
+}
+#loading:not([hidden]) ~ #hud { display: none; }
 #hud {
   pointer-events: none; text-shadow: 0 1px 4px #1a1613a6;
   background: linear-gradient(#0e191d87, transparent min(21vh, 156px)),

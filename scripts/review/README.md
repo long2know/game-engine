@@ -100,13 +100,13 @@ WebGL context to verify the game reports the actual problem. The route trace
 and stills are in `artifacts/review/heritage/<run>/`. Its frame timings do not
 replace the original W1 timing gate.
 
-## Vatican City (separate title)
+## Vatican City and Rome (linked districts)
 
 Run against the published host, not Vite, to verify the self-contained title mount:
 
 ```sh
 npm run review:vatican -- http://127.0.0.1:5080/game-engine/vatican/ --record
-npm run review:vatican -- http://127.0.0.1:5080/game-engine/vatican/ --rome
+npm run review:vatican -- http://127.0.0.1:5080/game-engine/rome/ --rome
 ```
 
 One continuous managed input log covers 46 marks in 40,958 ticks (about
@@ -134,12 +134,15 @@ and records foreground frame intervals.
 
 A normal page checks both maps, eighteen destinations, return hints, motion,
 sound and all sixteen photographs, including a turn of the 360-degree panorama.
-The WebP list must match the local scene assets at boot with the optional
-photos fetched only when opened. `--record` adds a separate uncut WebM run
+The WebP list must match only the starting district and shared outdoor art.
+The Vatican boot must not fetch Rome’s map; opening that map in the Guide
+must not fetch the 3D city. Optional photos are fetched only when opened.
+`--record` adds a separate uncut WebM run
 with the same inputs and endpoint. Allow time for **two** complete walks.
 Results live under `artifacts/review/vatican/<run>/`, not in a W1 packet.
-`smoke:container` also loads the Low tour on both mounts and verifies forward
-movement in each of the eighteen starting directions.
+`smoke:container` also starts each district cold on both mounts. It verifies
+the eighteen starting directions and checks the prefix, URL, tick and footing
+across the old railing in both directions.
 
 ## Container, independent findings and verification
 

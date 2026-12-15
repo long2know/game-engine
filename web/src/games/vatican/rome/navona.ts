@@ -1,6 +1,6 @@
 import type { Studio } from '../art';
 import { workshop } from '../piazza-stone';
-import type { Surfaces } from '../surfaces';
+import type { CommonSurfaces } from '../surfaces';
 import { agnese } from './navona-agnese';
 import { rivers } from './navona-fiumi';
 import { endGroups } from './navona-fontane';
@@ -20,7 +20,7 @@ import { aqueduct } from './navona-water';
 // https://www.romaonline.net/la-guida-turistica-di-rol/monumenti/obelischi-e-stele/obelisco-agonale/
 // https://www.santagneseinagone.org/ricostruzioni-e-architettura/
 // https://turismoroma.it/it/luoghi/chiesa-di-santagnese-agone
-export function buildNavona(s: Studio, art: Surfaces) {
+export function buildNavona(s: Studio, art: CommonSurfaces) {
   const w = workshop(s), water = aqueduct(w, art);
   stadium(w, art);
   w.b.finish(s.root, 'Piazza Navona / Stadio di Domiziano');

@@ -3,7 +3,7 @@ import { brush } from './art';
 import { arms, fountains, obeliskZ, plaque, sides, type Yard } from './piazza-stone';
 import { portico, squareScale } from './route';
 import { cityEdge } from './rome/sites';
-import type { Surfaces } from './surfaces';
+import type { CommonSurfaces } from './surfaces';
 
 const width = 180, depth = (cityEdge - portico) / squareScale;
 
@@ -124,7 +124,7 @@ function markers({ b }: Yard) {
     b.add(centre, new THREE.CircleGeometry(.372, 36).rotateX(-Math.PI / 2), [arms.focus * side, .008, arms.z]);
 }
 
-export function paving(w: Yard, { paving: map, depth: relief }: Surfaces) {
+export function paving(w: Yard, { paving: map, depth: relief }: CommonSurfaces) {
   map.repeat.set(width * squareScale / 2.4, depth * squareScale / 2.4);
   relief.repeat.copy(map.repeat);
   const stone = new THREE.MeshStandardMaterial({

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Vec2 } from '../../../scene';
 import type { Studio } from '../art';
 import { sides } from '../piazza-stone';
-import type { Surfaces } from '../surfaces';
+import type { CommonSurfaces } from '../surfaces';
 import { severus, titus } from './forum-arches';
 import { civicForum } from './forum-civic';
 import { planting, visitorPath } from './forum-garden';
@@ -73,7 +73,7 @@ function paving(p: Plot) {
   }
 }
 
-export async function buildForum(s: Studio, art: Surfaces) {
+export async function buildForum(s: Studio, art: CommonSurfaces) {
   const yard = await forumYard(s, art);
   const p = new Plot(yard, [476, 0, -242], -Math.atan2(466, 742), 'Foro Romano');
   paving(p);

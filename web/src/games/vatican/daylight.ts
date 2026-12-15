@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { makeWeather } from '../../dressing-response';
 import type { Finish } from './art';
 import { chapel, elevation, level, portico, wing } from './route';
-import type { Surfaces } from './surfaces';
+import type { CommonSurfaces } from './surfaces';
 
 export const lightDirection = new THREE.Vector3(-.54, .75, .38).normalize();
 
@@ -182,7 +182,7 @@ export function followSun(sun: THREE.DirectionalLight, renderer: THREE.WebGLRend
   };
 }
 
-export function illuminate(scene: THREE.Scene, high: boolean, scans: Surfaces) {
+export function illuminate(scene: THREE.Scene, high: boolean, scans: CommonSurfaces) {
   const sun = new THREE.DirectionalLight(new THREE.Color(1, .915, .799), 4.45);
   sun.name = 'Daylight over the piazza';
   sun.target.position.set(0, 23, 45);
@@ -196,7 +196,7 @@ export function illuminate(scene: THREE.Scene, high: boolean, scans: Surfaces) {
   sun.shadow.radius = 1;
   scene.add(sun, sun.target, new THREE.HemisphereLight('#c0d5ff', '#eadcc7', 1.16));
   const strata = { value: makeWeather(1564, high ? 4 : 1) };
-  const installed = new Set<THREE.MeshStandardMaterial>();
+  const installed = new WeakSet<THREE.MeshStandardMaterial>();
   function bind(material: THREE.MeshStandardMaterial) {
     if (installed.has(material)) return;
     installed.add(material);
@@ -220,7 +220,7 @@ export function illuminate(scene: THREE.Scene, high: boolean, scans: Surfaces) {
         .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${bounced}`);
     };
   }
-  scene.traverse(node => {
+  function light(node: THREE.Object3D) {
     if (!(node instanceof THREE.Mesh)) return;
     const materials = Array.isArray(node.material) ? node.material : [node.material];
     for (const m of materials) {
@@ -234,6 +234,7 @@ export function illuminate(scene: THREE.Scene, high: boolean, scans: Surfaces) {
         node.castShadow = true;
       }
     }
-  });
-  return sun;
+  }
+  scene.traverse(light);
+  return { sun, light };
 }

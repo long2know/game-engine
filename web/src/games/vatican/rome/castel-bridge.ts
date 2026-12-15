@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { inset, sheet } from '../basilica-masonry';
 import { plaque, point, sides, stem, up } from '../piazza-stone';
-import type { Surfaces } from '../surfaces';
+import type { CommonSurfaces } from '../surfaces';
 import { figure, type Subject } from './castel-figures';
 import { arms, south, turn, type Masons } from './castel-stone';
 
@@ -134,7 +134,7 @@ function balustrade(w: Masons, sign: number, grille: THREE.Material, ink: THREE.
   }
 }
 
-function deck({ b, m, s }: Masons, art: Surfaces) {
+function deck({ b, m, s }: Masons, art: CommonSurfaces) {
   const map = art.paving.clone(), bumpMap = art.depth.clone();
   map.repeat.set(1, 1); bumpMap.repeat.set(1, 1);
   const setts = new THREE.MeshStandardMaterial({
@@ -221,7 +221,7 @@ function vaults({ b, m, s }: Masons) {
   }
 }
 
-export function ponte(w: Masons, art: Surfaces) {
+export function ponte(w: Masons, art: CommonSurfaces) {
   vaults(w);
   deck(w, art);
   const grille = lattice(), ink = inscriptions(w.s.high);

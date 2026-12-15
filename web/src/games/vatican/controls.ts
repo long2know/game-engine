@@ -3,7 +3,7 @@ import { bindWalkGestures } from '../../engine/walk-gestures';
 import type { photographViewer } from './photographs';
 import { city, directions, inRome, northWalk, place, positionLabel, routeOrder, stops, street, type Stop } from './route';
 import { cityMap } from './rome/map';
-import { planUrl, type Town } from './rome/terrain';
+import { loadTown, planUrl, type Town } from './rome/plan';
 import credits from './credits.txt?url&no-inline';
 import basilicaCredits from './basilica/CREDITS.txt?url&no-inline';
 import mapCredits from './gallery/CREDITS.txt?url&no-inline';
@@ -18,15 +18,16 @@ export const byId = <T extends HTMLElement = HTMLElement>(id: string) => {
 };
 
 export function controls(view: HTMLCanvasElement, visit: (id: string) => void, pause: (value: boolean) => void,
-  photos: ReturnType<typeof photographViewer>, town: Town) {
+  photos: ReturnType<typeof photographViewer>) {
   const menu = byId<HTMLDialogElement>('menu');
   const hud = byId('hud'), guide = byId('guide'), resume = byId('resume'), loading = byId('loading');
   const title = byId('location'), hint = byId('directions'), note = byId('note');
   const magnify = byId('magnify');
   const marker = document.querySelector<SVGGElement>('#you')!;
   const level = byId('level');
-  const atlas = cityMap(town, byId<HTMLCanvasElement>('plan'), byId<HTMLCanvasElement>('compass'));
-  const district = byId('district'), locator = byId('locator'), zoomMap = byId('zoom-map');
+  let atlas: ReturnType<typeof cityMap> | undefined;
+  const map = (town: Town) => atlas ??= cityMap(town, byId<HTMLCanvasElement>('plan'), byId<HTMLCanvasElement>('compass'));
+  const district = byId('district'), locator = byId('locator'), zoomMap = byId<HTMLButtonElement>('zoom-map');
   const vaticanTab = byId('vatican-tab'), romeTab = byId('rome-tab');
   let showRome = false, nearby = false, xNow = 0, zNow = 0, heading = 0;
   const trail = [[0, -104], [0, 124], [23.5, 179], northWalk(101), ...street];
@@ -54,16 +55,29 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     gestures.clear();
   }
 
+  async function showPlan() {
+    if (!atlas) {
+      zoomMap.disabled = true;
+      zoomMap.textContent = 'Opening map...';
+      try { map(await loadTown()); }
+      catch (error) {
+        console.error('Unable to open the street map.', error);
+        zoomMap.textContent = 'Map unavailable. Retry';
+        return;
+      } finally { zoomMap.disabled = false; }
+    }
+    zoomMap.textContent = nearby ? 'Full route' : 'Nearby streets';
+    if (showRome) atlas?.draw(xNow, zNow, heading, nearby);
+  }
   function region(rome: boolean) {
     showRome = rome;
     nearby = false;
-    zoomMap.textContent = 'Nearby streets';
     vaticanTab.setAttribute('aria-pressed', String(!rome));
     romeTab.setAttribute('aria-pressed', String(rome));
     byId('vatican-map').hidden = byId('stops').hidden = rome;
     byId('rome-map').hidden = byId('rome-stops').hidden = !rome;
     byId('guide-title').textContent = rome ? 'Rome' : 'Vatican City';
-    if (rome) atlas.draw(xNow, zNow, heading, nearby);
+    if (rome) void showPlan();
     marker.style.display = inRome(zNow) ? 'none' : '';
     level.hidden = inRome(zNow);
     note.textContent = rome === inRome(zNow) && area ? area.note : rome
@@ -73,13 +87,13 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
   vaticanTab.onclick = () => region(false);
   romeTab.onclick = () => region(true);
   zoomMap.onclick = () => {
-    nearby = !nearby;
-    zoomMap.textContent = nearby ? 'Full route' : 'Nearby streets';
-    atlas.draw(xNow, zNow, heading, nearby);
+    if (atlas) nearby = !nearby;
+    void showPlan();
   };
 
   function showGuide() {
-    if (menu.open || photos.open || !loading.hidden) return;
+    if (!loading.hidden) { clear(); return; }
+    if (menu.open || photos.open) return;
     clear();
     pause(true);
     hud.hidden = true;
@@ -110,9 +124,9 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
   function go(id: string) {
     clear();
     if (magnified) toggleLens();
-    visit(id);
     if (menu.open) closeGuide();
     else view.focus({ preventScroll: true });
+    visit(id);
   }
   const choices = [...routeOrder, ...city.stops].map(stop => {
     const rome = city.stops.includes(stop);
@@ -163,7 +177,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
   document.addEventListener('visibilitychange', () => { if (document.hidden) showGuide(); });
   window.addEventListener('keydown', event => {
     const { code } = event;
-    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || photos.open) return;
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || photos.open || !loading.hidden) return;
     if (code === 'KeyP' && !event.repeat) {
       event.preventDefault();
       showPhotos();
@@ -187,7 +201,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
       if (!event.repeat && code === 'Space') jump = true;
       keys.add(code);
     } else if (!event.repeat) {
-      if (code === 'KeyR') go('square');
+      if (code === 'KeyR') go(inRome(zNow) ? 'via' : 'square');
       if (code === 'KeyM') motion.toggleReduced();
       if (code === 'KeyH') hud.hidden = hide = !hide;
     }
@@ -197,7 +211,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     if (!menu.open && !locked && event.pointerType === 'mouse') capture();
   });
   window.addEventListener('mousemove', event => {
-    if (!locked || menu.open) return;
+    if (!locked || menu.open || !loading.hidden) return;
     yaw += event.movementX * .0019;
     pitch -= event.movementY * .0019;
   });
@@ -218,7 +232,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
       jump = false;
       return input;
     },
-    update(x: number, y: number, z: number, yaw: number, detail: string) {
+    update(x: number, y: number, z: number, yaw: number, detail: string, town?: Town) {
       xNow = x; zNow = z; heading = yaw;
       const current = place(x, y, z);
       const rome = inRome(z);
@@ -232,7 +246,8 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
           else button.removeAttribute('aria-current');
         });
       }
-      const label = rome ? atlas.update(x, z, yaw, area) : positionLabel(area, x, y, z);
+      if (!town && !menu.open) atlas = undefined;
+      const label = town ? map(town).update(x, z, yaw, area) : positionLabel(area, x, y, z);
       if (title.textContent !== label) title.textContent = label;
       const forward = gestures.forward ?? axis('KeyW', 'KeyS');
       const text = detail || (zoomActive() ? '' : directions(area, x, y, z, yaw, forward < -.15));

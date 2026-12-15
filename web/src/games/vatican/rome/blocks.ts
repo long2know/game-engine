@@ -5,12 +5,12 @@ import { transfers } from '../borgo-walls';
 import { seed } from '../museums-paint';
 import { shutters } from '../piazza-rome';
 import { point } from '../piazza-stone';
-import type { Surfaces } from '../surfaces';
+import type { CommonSurfaces } from '../surfaces';
 import fronts from './palazzi.webp';
 import doors from './portoni.webp';
 import { grade, type Town } from './terrain';
 
-async function elevations(s: Studio, art: Surfaces) {
+async function elevations(s: Studio, art: CommonSurfaces) {
   const image = new THREE.ImageLoader();
   const [houses, entries] = await Promise.all([image.loadAsync(fronts), image.loadAsync(doors)]);
   const canvas = document.createElement('canvas'), scale = s.high ? 1 : .5;
@@ -122,7 +122,7 @@ class BlockBatch {
 const colors = [0xf8eee3, 0xefcbad, 0xe4a885, 0xffedce, 0xe3dddb, 0xfce6da, 0xffddc0, 0xd4bbb0];
 const shades = [0xbb8968, 0x8f5844, 0x386353, 0x6d3331, 0xa99c83];
 
-export async function buildBlocks(s: Studio, town: Town, art: Surfaces) {
+export async function buildBlocks(s: Studio, town: Town, art: CommonSurfaces) {
   const material = await elevations(s, art);
   const batches = new Map<number, BlockBatch>(), cube = new THREE.BoxGeometry();
   const random = seed(1648), color = new THREE.Color();

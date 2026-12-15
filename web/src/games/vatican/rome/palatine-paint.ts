@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Studio } from '../art';
 import { plaque, workshop } from '../piazza-stone';
-import type { Surfaces } from '../surfaces';
+import type { CommonSurfaces } from '../surfaces';
 
 type Brush = CanvasRenderingContext2D;
 
@@ -70,7 +70,7 @@ function laterizio(high: boolean) {
   return brick;
 }
 
-function ground(art: Surfaces, grass: boolean) {
+function ground(art: CommonSurfaces, grass: boolean) {
   const random = seed(grass ? 77 : 406);
   const n = grass ? 1024 : 512;
   const m = tile(grass ? 'prato' : 'sterrato', n, grass ? 14 : 3.5, c => {
@@ -228,7 +228,7 @@ function signage() {
   });
 }
 
-export function palatineWorks(studio: Studio, art: Surfaces) {
+export function palatineWorks(studio: Studio, art: CommonSurfaces) {
   let serial = 0;
   const s: Studio = {
     ...studio,

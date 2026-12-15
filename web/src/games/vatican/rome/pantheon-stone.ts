@@ -4,7 +4,7 @@ import type { Vec3 } from '../../../scene';
 import type { Studio } from '../art';
 import { half, inset, sheet, turn } from '../basilica-masonry';
 import { point, sides, up } from '../piazza-stone';
-import type { Surfaces } from '../surfaces';
+import type { CommonSurfaces } from '../surfaces';
 import cella from './pantheon/cella.webp';
 import fontana from './pantheon/fontana.webp';
 import opus from './pantheon/opus.webp';
@@ -19,7 +19,7 @@ export function polar(a: number, r: number, y = 0): Vec3 {
   return [r * Math.cos(a), y, r * Math.sin(a)];
 }
 
-export async function stone(s: Studio, art: Surfaces) {
+export async function stone(s: Studio, art: CommonSurfaces) {
   const loader = new THREE.TextureLoader();
   const [front, relief, fountain, floor] = await Promise.all([pronao, cella, fontana, opus].map(async url => {
     const map = await loader.loadAsync(url);

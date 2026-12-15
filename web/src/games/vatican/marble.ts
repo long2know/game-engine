@@ -3,7 +3,7 @@ import { Reflector } from 'three/addons/objects/Reflector.js';
 import { chapel, level, portico, wing } from './route';
 
 // Keep a single planar pass, aligned only with the floor occupied by the eye.
-export function polishedFloor(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
+export function polishedFloor(scene: THREE.Group, camera: THREE.PerspectiveCamera) {
   const sheen = new Reflector(new THREE.PlaneGeometry(308, 216), {
     textureWidth: 640, textureHeight: 360, clipBias: .0003, multisample: 0,
     shader: {

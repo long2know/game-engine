@@ -16,6 +16,21 @@ const work = join(root, 'artifacts', `.hosting-test-${randomUUID()}`);
 const host = join(work, 'managed/bin/Host/debug');
 const wwwroot = join(work, 'wwwroot');
 const revision = '0123456789abcdef0123456789abcdef01234567';
+const titles = {
+  'lock-nine': 'Lock Nine: Last Shift',
+  vatican: 'Vatican City | A Walk in Rome',
+  rome: 'Rome | A Walk Through the Eternal City',
+};
+const slugs = Object.keys(titles);
+const missing = [
+  'unknown-game/', 'api/session', 'lock-nine/api/session', 'lock-nine/deep/link/', 'lock-nine/missing.wasm',
+  'vatican/chapel/', 'rome/colosseum/', 'vatican/scene/w1.json', 'rome/scene/w1.json',
+  'lock-nine/vatican/index.html', 'lock-nine/rome/index.html',
+  ...slugs.flatMap(slug => [
+    `${slug}-extra/`, `${slug}/healthz`, `${slug}/_framework/missing.js`,
+    ...slugs.map(nested => `${slug}/${nested}/`),
+  ]),
+];
 const exec = promisify(execFile);
 const request = (url, method = 'GET') => fetch(url, {
   method, redirect: 'manual', headers: { accept: 'text/html' }, signal: AbortSignal.timeout(5000),
@@ -40,6 +55,18 @@ function checkBuild(html, revision) {
   assert.ok(html.includes(`title="${revision}">Build ${revision.slice(0, 12)}<`), 'Missing short build ID or full revision tooltip');
 }
 
+function checkEntry(html, slug, revision) {
+  checkBuild(html, revision);
+  assert.ok(html.includes(`<title>${titles[slug]}</title>`), `Wrong title for ${slug}`);
+  assert.ok(html.includes(`<meta name="title-slug" content="${slug}">`), `Wrong entry for ${slug}`);
+  if (slug === 'lock-nine') return;
+  const district = slug === 'rome' ? 'Rome' : 'Vatican City';
+  assert.ok(html.includes(`data-district="${slug}"`));
+  assert.ok(html.includes(`aria-label="First-person walk in ${district}"`));
+  assert.ok(html.includes(`<h1>${district}</h1>`));
+  assert.match(html, /<dialog id="menu"/);
+}
+
 before(async () => {
   await mkdir(work, { recursive: true });
   await Promise.all([
@@ -58,7 +85,7 @@ test('production builds without a revision explicitly identify as local', async 
   const directory = join(work, 'local');
   await buildWeb(directory);
   assert.deepEqual(JSON.parse(await readFile(join(directory, 'version.json'), 'utf8')), { revision: 'local' });
-  for (const path of ['index.html', 'vatican/index.html'])
+  for (const path of ['index.html', 'vatican/index.html', 'rome/index.html'])
     checkBuild(await readFile(join(directory, path), 'utf8'), 'local');
 });
 
@@ -99,15 +126,15 @@ for (const mount of ['/', '/game-engine', '/games/lock-nine/']) {
     const origin = await serve(t, mount);
     const prefix = mount.replace(/\/$/, '');
     const legacy = `${origin}${prefix}/`;
-    const title = `${legacy}lock-nine/`;
     const query = '?review=1&preset=Low';
     const health = await request(`${legacy}healthz`);
     assert.equal(health.status, 200);
     assert.deepEqual(await health.json(), { game: 'lock-nine', status: 'ok' });
     await checkVersion(legacy, revision);
 
-    for (const entry of [legacy, title, `${legacy}vatican/`]) {
-      const vatican = entry === `${legacy}vatican/`;
+    for (const path of ['', ...slugs]) {
+      const entry = path ? `${legacy}${path}/` : legacy;
+      const slug = path || 'lock-nine';
       if (entry !== `${origin}/`) {
         const redirect = await request(entry.slice(0, -1) + query);
         assert.equal(redirect.status, 302);
@@ -117,8 +144,7 @@ for (const mount of ['/', '/game-engine', '/games/lock-nine/']) {
       assert.equal(page.status, 200);
       assert.equal(page.headers.get('cache-control'), 'no-store');
       const html = await page.text();
-      checkBuild(html, revision);
-      assert.match(html, vatican ? /<title>Vatican City \| A Walk in Rome<\/title>/ : /<title>Lock Nine: Last Shift<\/title>/);
+      checkEntry(html, slug, revision);
       assert.equal(await (await request(`${entry}index.html`)).text(), html);
 
       const assets = [...html.matchAll(/\b(?:src|href)="([^"]+\.(?:js|css))"/g)].map(([, asset]) => asset);
@@ -129,7 +155,7 @@ for (const mount of ['/', '/game-engine', '/games/lock-nine/']) {
       ];
       for (const [asset, mime] of [
         ...assets.map(path => [path, path.endsWith('.js') ? /javascript/ : /text\/css/]),
-        ...(vatican ? [] : station),
+        ...(slug === 'lock-nine' ? station : []),
         ['_framework/probe.wasm', /^application\/wasm$/],
       ]) {
         const url = new URL(asset, entry);
@@ -140,18 +166,14 @@ for (const mount of ['/', '/game-engine', '/games/lock-nine/']) {
       }
     }
 
-    const missing = ['unknown-game/', 'lock-nine-extra/', 'api/session', 'lock-nine/healthz', 'vatican/healthz',
-      'vatican-extra/', 'vatican/lock-nine/', 'vatican/scene/w1.json', 'vatican/chapel/', 'vatican/_framework/missing.js',
-      'lock-nine/vatican/', 'lock-nine/vatican/index.html', 'lock-nine/api/session', 'lock-nine/deep/link/',
-      'lock-nine/_framework/missing.js', 'lock-nine/missing.wasm'];
     const addresses = missing.map(path => legacy + path);
-    if (prefix) addresses.push(`${origin}/`, `${origin}/healthz`, `${origin}/version.json`, `${origin}/lock-nine/`, `${origin}/vatican/`,
-      `${origin}${prefix}-other/lock-nine/`, `${origin}${prefix}-other/vatican/`);
+    if (prefix) addresses.push(`${origin}/`, `${origin}/healthz`, `${origin}/version.json`,
+      ...slugs.flatMap(slug => [`${origin}/${slug}/`, `${origin}${prefix}-other/${slug}/`]));
     await Promise.all(addresses.map(async url => assert.equal((await request(url)).status, 404, url)));
   });
 }
 
-test('Vite serves both titles and the alias without a game fallback and proxies title WASM', async t => {
+test('Vite serves all titles and the alias without a game fallback and proxies title WASM', async t => {
   const origin = await serve(t, '/');
   const vite = await createServer({
     root: web,
@@ -174,25 +196,24 @@ test('Vite serves both titles and the alias without a game fallback and proxies 
   await once(server, 'listening');
   const base = `http://127.0.0.1:${server.address().port}`;
   await checkVersion(`${base}/`, 'local');
-  for (const slug of ['lock-nine', 'vatican']) {
+  for (const slug of slugs) {
     const redirect = await request(`${base}/${slug}?review=1`, 'HEAD');
     assert.equal(redirect.status, 302);
     assert.equal(redirect.headers.get('location'), `/${slug}/?review=1`);
   }
 
-  for (const path of ['/', '/lock-nine/', '/Lock-Nine/', '/vatican/', '/Vatican/']) {
+  for (const path of ['/', '/lock-nine/', '/Lock-Nine/', '/vatican/', '/Vatican/', '/rome/', '/Rome/']) {
     const response = await request(base + path);
     assert.equal(response.status, 200);
-    const vatican = path.toLowerCase() === '/vatican/';
+    const slug = path.slice(1, -1).toLowerCase() || 'lock-nine';
     const html = await response.text();
-    checkBuild(html, 'local');
-    assert.match(html, vatican ? /<title>Vatican City \| A Walk in Rome<\/title>/ : /<title>Lock Nine: Last Shift<\/title>/);
-    assert.equal((await request(`${base}${path}scene/w1.json`)).status, vatican ? 404 : 200);
+    checkEntry(html, slug, 'local');
+    if (slug !== 'lock-nine') assert.ok(html.includes('src="/src/games/vatican/walk.ts"'));
+    assert.equal((await request(`${base}${path}scene/w1.json`)).status, slug === 'lock-nine' ? 200 : 404);
     const wasm = await request(`${base}${path}_framework/probe.wasm`, 'HEAD');
     assert.equal(wasm.status, 200);
     assert.equal(wasm.headers.get('content-type'), 'application/wasm');
   }
-  for (const path of ['/unknown-game/', '/api/session', '/lock-nine/api/session', '/lock-nine/deep/link/', '/lock-nine/healthz',
-    '/vatican/healthz', '/vatican/chapel/', '/vatican/lock-nine/', '/lock-nine/vatican/', '/lock-nine/vatican/index.html'])
-    assert.equal((await request(base + path)).status, 404, path);
+  for (const path of missing)
+    assert.equal((await request(`${base}/${path}`)).status, 404, path);
 });

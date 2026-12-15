@@ -72,7 +72,7 @@ public sealed class SurveyActivity
         zone = scene.Zone;
         plan = scene.Activity;
         fixedBodyCount = plan?.Marker is null ? 2 : 3;
-        staticWorld = new SphereCast(scene.Objects);
+        staticWorld = new SphereCast(plan is null ? [] : scene.Objects);
         solver = new(staticWorld);
         onContact = OnContact;
         patrol = plan?.Patrol.Select(SphereCast.Coordinates).ToArray() ?? [];

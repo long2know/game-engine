@@ -3,7 +3,7 @@ import type { Vec2, Vec3 } from '../../scene';
 import type { Studio } from './art';
 import { inset } from './basilica-masonry';
 import { plaque, point, relief, saint, sides, stem, up, workshop } from './piazza-stone';
-import type { Surfaces } from './surfaces';
+import type { CommonSurfaces } from './surfaces';
 
 const shops = ['CAFFÈ', 'LIBRERIA', 'GELATI', 'PANETTERIA', 'CARTOLERIA', 'ALIMENTARI'];
 const stripes = ['#375849', '#923e33', '#bb8446', '#385263'];
@@ -212,7 +212,7 @@ function brickwork() {
   return wall;
 }
 
-export function district(s: Studio, art: Surfaces) {
+export function district(s: Studio, art: CommonSurfaces) {
   const yard = workshop(s);
   const ink = transfers(s.high);
   const upper = new THREE.MeshStandardMaterial({ name: 'Borgo / palazzi', map: art.street, roughness: .86 });

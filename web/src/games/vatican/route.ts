@@ -90,8 +90,9 @@ export const city = cityGuide(level.street);
 export const destinations = [...stops, ...city.stops];
 const forum = city.stops.find(stop => stop.id === 'forum')!;
 const hill = city.stops.find(stop => stop.id === 'palatine')!;
-const piazzaExit = centre + 44.15 * squareScale * Math.sin(arc.end);
+export const piazzaExit = centre + 44.15 * squareScale * Math.sin(arc.end);
 export const inRome = (z: number) => z >= piazzaExit;
+export const districtAt = (z: number) => inRome(z) ? 'rome' : 'vatican';
 
 export const views: Pose[] = [
   ...destinations.map(({ id, eye, yaw, pitch }) => ({ id, eye, yaw, pitch })),

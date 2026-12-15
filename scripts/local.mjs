@@ -91,6 +91,14 @@ async function waitForDev() {
   if (!stopping) throw new Error(`Lock Nine didn't become ready at ${devUrl}: ${detail}`);
 }
 
+async function printEntries(base, output) {
+  console.log(`Play Lock Nine: ${base}`);
+  for (const [slug, label] of [['vatican', 'Vatican City'], ['rome', 'Rome']]) {
+    if (!output || await stat(join(output, 'wwwroot', slug, 'index.html'), { throwIfNoEntry: false }))
+      console.log(`Explore ${label}: ${base}${slug}/`);
+  }
+}
+
 async function dev() {
   await prepare();
   if (stopping) return;
@@ -106,7 +114,7 @@ async function dev() {
   await Promise.race([
     ...servers,
     waitForDev().then(async () => {
-      if (!stopping) console.log(`Play Lock Nine: ${devUrl}\nExplore Vatican City: ${devUrl}vatican/`);
+      if (!stopping) await printEntries(devUrl);
       await Promise.all(servers);
     }),
   ]);
@@ -165,9 +173,7 @@ async function serve(output) {
         const info = await fetch(url + path + 'healthz', { signal: AbortSignal.timeout(1000) })
           .then(r => r.ok ? r.json() : null, () => null);
         if (info?.game === 'lock-nine' && info.status === 'ok') {
-          console.log(`Play Lock Nine: ${url}${path}`);
-          if (await stat(join(output, 'wwwroot/vatican/index.html'), { throwIfNoEntry: false }))
-            console.log(`Explore Vatican City: ${url}${path}vatican/`);
+          await printEntries(url + path, output);
           await server;
           return;
         }

@@ -94,7 +94,6 @@ public sealed class GameSession
     public const int TickRate = 60;
     private const double Dt = 1.0 / TickRate;
     private const Buttons HeldButtons = Buttons.Crouch | Buttons.Sprint;
-    private readonly Scene scene;
     private readonly List<double[]> recorded = [];
     private Replay? replay;
     private int replayIndex;
@@ -105,6 +104,7 @@ public sealed class GameSession
     private Buttons actionQueue;
     private string start;
 
+    public Scene Scene { get; private set; }
     public World World { get; }
     public WalkMode Mode { get; }
     public Transform Previous { get; private set; }
@@ -116,16 +116,29 @@ public sealed class GameSession
 
     public GameSession(Scene scene)
     {
-        this.scene = scene;
+        Scene = scene;
         World = new World(scene);
         Mode = new WalkMode(World, scene.Relay);
         start = scene.Entrance;
         Reset(start);
     }
 
+    public void SwitchScene(Scene next)
+    {
+        static bool StaticWalk(Scene scene) => scene is
+            { Rules: "exploration", Doors: null or [], Relay: null, Activity: null, Hydraulics: null }
+            && !scene.Objects.Any(o => o.DynamicSolid);
+
+        if (Scene.Zone != next.Zone || !StaticWalk(Scene) || !StaticWalk(next))
+            throw new InvalidDataException("Scene switching requires a static, doorless walk in the same zone.");
+        next.FindPose(start);
+        World.SwitchGeometry(next);
+        Scene = next;
+    }
+
     public void Reset(string pose)
     {
-        World.Spawn(scene.FindPose(pose));
+        World.Spawn(Scene.FindPose(pose));
         start = pose;
         Mode.Reset();
         SyncPlayerPose();
@@ -195,7 +208,7 @@ public sealed class GameSession
         actionQueue = Buttons.None;
     }
 
-    public string InputLog() => JsonSerializer.Serialize(new Replay(1, scene.Zone, start, [.. recorded]), GameJson.Default.Replay);
+    public string InputLog() => JsonSerializer.Serialize(new Replay(1, Scene.Zone, start, [.. recorded]), GameJson.Default.Replay);
 
     private void Step(TickInput input)
     {
