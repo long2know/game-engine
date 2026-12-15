@@ -5,7 +5,7 @@ import { chromium } from 'playwright';
 import { loopback } from './review/browser.mjs';
 import { localImage, useContainer } from './review/container.mjs';
 import { playBasinTraversal } from './review/hydraulics.mjs';
-import { crossGardenDoor } from './review/gardens.mjs';
+import { crossBridgeGate, crossGardenDoor } from './review/gardens.mjs';
 import { smokeVatican } from './review/vatican.mjs';
 import { mounts } from './review/packet.mjs';
 
@@ -136,9 +136,11 @@ export async function smokeBrowser(browser, address, { gameplay = true } = {}) {
 
     const replay = gameplay ? await checkGameplay(page) : null;
     const exit = await crossGardenDoor(page, gameplay ? 0 : 1);
+    if (!gameplay) await crossBridgeGate(page);
     assert.deepEqual(errors, [], 'Browser requests or runtime errors during the smoke route');
     console.log(`PASS ${base.pathname}: ${wasm.size} WASM resources, dressed scene and loaded bake.`);
-    console.log(`PASS ${base.pathname}: ${exit.run.start} opened, outdoor ground reached, both doors reset.`);
+    console.log(`PASS ${base.pathname}: ${exit.run.start} opened, outdoor ground reached, all doors reset.`);
+    if (!gameplay) console.log(`PASS ${base.pathname}: closed bridge gate blocked a jump, opened with E and admitted the player.`);
     if (replay) {
       console.log(`PASS ${base.pathname}: relay tick ${replay.end.relayTick}, collision, pause and reset.`);
       if (replay.survey) console.log(`PASS ${base.pathname}: survey contact at tick ${replay.survey.contactTick}.`);

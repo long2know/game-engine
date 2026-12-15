@@ -3,6 +3,7 @@ import {
   Vector2, Vector3, Vector4, type Texture,
 } from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
+import { heritageRoomAt } from './games/lock-nine/heritage-layout';
 import { createBasinInlet, inletSurfaceGLSL } from './hydraulics-inlet';
 import type { Diagnostics, RenderContext } from './scene';
 import { basinLevelAtFill, createCaustics, surfaceGLSL } from './optics-caustics';
@@ -259,8 +260,15 @@ export function createWater(ctx: RenderContext, lightmaps: Awaited<ReturnType<ty
   water.rotation.x = -Math.PI / 2;
   water.position.set(center.x, basin.level, center.y);
   const renderMirror = water.onBeforeRender;
+  let reflections = true;
   water.onBeforeRender = function (...args) {
-    if (uniforms.reflectOn.value) renderMirror.apply(this, args);
+    const [renderer, , camera] = args;
+    // The water is still visible through the intake passage on the walk back from the gallery.
+    const room = heritageRoomAt(camera.position.x, camera.position.z);
+    const visible = reflections && !renderer.getRenderTarget() &&
+      (room === 'works' || room === 'gallery' || room === 'link');
+    uniforms.reflectOn.value = Number(visible);
+    if (visible) renderMirror.apply(this, args);
   };
   ctx.world.add(water);
 
@@ -291,7 +299,7 @@ export function createWater(ctx: RenderContext, lightmaps: Awaited<ReturnType<ty
       uniforms.indirect.value = lightmaps.textures[d.bake];
       uniforms.bounceOn.value = Number(d.gi);
       uniforms.bendOn.value = Number(d.bend);
-      uniforms.reflectOn.value = Number(d.reflect);
+      reflections = d.reflect;
       uniforms.sunOn.value = Number(d.waterSun);
       if (d.waterSun) uniforms.caustics.value = caustics.update(phase, d.focus ? strength : 0, level);
     },

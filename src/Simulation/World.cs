@@ -139,12 +139,15 @@ public sealed class World
 
     private void TryMove(double toX, double toZ, ref double x, ref double y, ref double z)
     {
-        var raised = y;
+        // Both axes start at the tick's foot height. The X move can graze a rotated
+        // step that no longer supports the player after the Z move.
+        var raised = Player.Y;
         if (Grounded)
         {
+            var limit = raised + MaxStep;
             foreach (var collider in colliders)
             {
-                if (collider.Step && collider.Top <= y + MaxStep && collider.Overlaps(toX, toZ, Radius))
+                if (collider.Step && collider.Top <= limit && collider.Overlaps(toX, toZ, Radius))
                     raised = Math.Max(raised, collider.Top);
             }
         }

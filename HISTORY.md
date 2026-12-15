@@ -164,6 +164,22 @@ An independent reviewer walked the frozen canal gardens candidate, not the new t
 
 `artifacts/review/w1-final-walk/` contains the movie, inputs, 23 eye-height captures and comparison notes. The stair climb is at 10.24 s, the two flow shots at 37.92 and 39.72 s, and the reverse wall at 53.84 s. This was a visual check on hardware-rendered headless Chrome 160, not a replacement for the headed Chrome 158 packet. It does not close the local image gate or grant owner approval.
 
+### 2026-12-14 — Across the bridge to Starfall Vale
+
+> For Lock Nine, why can't open the gate and walk across the bridge? This could maybe lead to an enhcanted area like Rivendale.
+
+The gate was a static grille backed by a permanent collision box. The arch had no walkable deck and the far bank had no floor in the simulation. The new 20.1 m stone crossing uses the same tread positions for rendering and collision. The diagonal gate uses the existing **E** interaction, with reach, aiming and player clearance measured in the opening's rotated frame. It lifts over 48 simulation ticks, can reverse in motion and cannot close through a player. It works from both sides without restoring the relay.
+
+Starfall Vale is an original forest court on the opposite bank, part of the same continuous walk. The star on the gate repeats in the paving and the dial at the end of the hall. The two paths pass a planted waterfall and a lantern arcade. Reduced motion steadies the hanging armillary and fireflies while the falls continue to flow. The sound of the falls comes from filtered noise positioned at the pool.
+
+The larger landscape exposed an expensive reflection looking back through the baths. The inspection basin now renders its mirror only on the main view from rooms with a sightline to the water. A first cutoff at the intake doorway dropped a visible sliver of reflection on the walk back, so the gallery and west passage retain it too. The first intake view warms separately. The ten-second deadline for a stalled graphics batch is unchanged.
+
+Independent QA rejected `0e337824` for a shallow diagonal approach to the hall. The X movement touched a rotated riser, then Z moved off it in the same tick, leaving the player briefly airborne. An ordinary walk produced 21 jolts instead of climbing the three steps. The south approach to the gate showed the same problem. Both movement axes now test support from the tick's starting foot height, so only a supported rise survives. The recheck ran the same 330 inputs plus 62 more cases. Both rejected approaches stayed grounded at 30, 60 and 144 Hz. All 17 additional walking-height views matched the requested poses. Results are in `artifacts/review/starfall/play-recheck/`, `view-recheck/` and `step-angles/`.
+
+The corrected local build is `artifacts/review/218b0aae2e95211f1770d46194dc0f4b15bd45c59778987889f992771f60d09f/build/`. The 223.3 m walk reached all 30 marks, opened and closed the gate from both sides and returned to Cypress Baths on tick 8,359 with all three openings shut. Desktop replays at 30 and 144 Hz matched the browser. The normal title also reached **STARFALL VALE** from the Water Gallery using the keyboard and on-screen prompts. A running jump failed to cross the closed gate. The waterfall changed 89,739 pixels in full motion and 85,053 in reduced motion, versus zero at a locked phase. The armillary changed 26,384 pixels in full motion and none in reduced motion.
+
+The uncut 143.84 s `walk.webm`, decoded `sequence.jpg`, input and measurements are in `artifacts/review/heritage/2026-12-15T03-19-48-588Z-eca8df66/`. All 42 recorded resource responses matched the frozen host. In a separate High run without recording, headed Chrome 158 on the RTX 3070 at 1280×720 measured 16.7 ms median, 16.7 ms p95 and 16.8 ms worst on the outdoor walk. The six locked Pump Works images remained pixel-identical and the Vatican walk reached its previous endpoint on tick 10,782. This is a source update, not a GHCR publication or W1 approval.
+
 ### Local review packets
 
 Each path is relative to `artifacts/review/` and contains `manifest.json`. The first component is the exact build ID (`B`); `P` identifies the independently reviewed packet. These generated artifacts are not tracked in Git.

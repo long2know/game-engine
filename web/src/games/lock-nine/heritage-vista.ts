@@ -1,13 +1,21 @@
 import * as THREE from 'three';
 import type { RenderContext, Vec2, Vec3 } from '../../scene';
 import { addHeritageFacade } from './heritage-facade';
-import { bank, bathGarden, bowl, fountain, frame, quay, springCourt, stations, type GardenFeature, type Station } from './heritage-gardens';
+import {
+  bank, bathGarden, bowl, bridgeDoor, bridgeLocal, crossing, fountain, frame, gardenParts, gardenPoses, quay,
+  springCourt, stations, type GardenFeature, type Station,
+} from './heritage-gardens';
 import { baths, bathWindows, gallery, galleryWindows, southWindows } from './heritage-layout';
-import { bench, bridge, gardenEdges, pavilion, stairs, urn } from './heritage-vista-architecture';
+import { addBridgeGate, bench, bridge, gardenEdges, pavilion, stairs, urn } from './heritage-vista-architecture';
 import { shoot } from './heritage-vista-foliage';
 import { heritageMaterials, waterline } from './heritage-vista-materials';
 import { Planting, surface, VistaMesh } from './heritage-vista-mesh';
 import { gardenShade } from './heritage-vista-shade';
+import { buildStarfall } from './starfall';
+import { addArmillary } from './starfall-architecture';
+import { at, deck, floor, starfallParts, starfallPoses } from './starfall-architecture-layout';
+import { buildCascade, cascadeParts } from './starfall-water';
+import { dressVale, starfallLights } from './starfall-landscape';
 
 const terrace = 0, farTerrace = .44;
 const coping = [0xc1ac8d, 0xb9a382, 0xcbb698, 0xb3a081, 0xc5b296];
@@ -23,6 +31,21 @@ const pavilions = [
 ];
 
 type Side = -1 | 1;
+
+export const falls = at(29, 1, -8.7);
+
+export function outdoorWalk() {
+  return {
+    objects: [...gardenParts(), ...starfallParts(), ...cascadeParts()],
+    poses: [
+      ...gardenPoses, ...starfallPoses,
+      { id: 'vale-falls', eye: at(23.36, floor + 1.65, -3.45), yaw: crossing.angle + .82, pitch: .245 },
+      { id: 'vale-grotto', eye: at(28.14, deck + 1.65, -.28), yaw: crossing.angle + .1, pitch: .165 },
+      { id: 'vale-court', eye: at(19.1, floor + 1.65, .16), yaw: crossing.angle + Math.PI / 2, pitch: .26 },
+    ],
+    gate: bridgeDoor,
+  };
+}
 
 function channel(stations: Station[]) {
   const pos: number[] = [], uv: number[] = [], flow: number[] = [], indices: number[] = [];
@@ -49,8 +72,12 @@ function farHeight(p: Station, offset: number) {
   const width = Math.max(0, offset - 2.45);
   const saddle = THREE.MathUtils.smoothstep(Math.abs(p.z - pavilions[0].z), 1, 11);
   const rise = THREE.MathUtils.smoothstep(width, 3, 29) * (.55 + .45 * saddle);
-  return farTerrace + .022 * width + rise * (4.88 + 1.39 * Math.sin(.104 * p.s + .46)
-    + 1.32 * Math.sin(.16 * offset - .062 * p.s));
+  const [x, , z] = bank(p, 1, offset, 0);
+  const [u, v] = bridgeLocal(x, z);
+  // Leave a level shelf beneath the court, including the long triangles on the canal bend.
+  const grade = THREE.MathUtils.smoothstep(Math.max(7 - u, u - 48, Math.abs(v) - 15), 0, 6);
+  return farTerrace + grade * (.022 * width + rise * (4.88 + 1.39 * Math.sin(.104 * p.s + .46)
+    + 1.32 * Math.sin(.16 * offset - .062 * p.s)));
 }
 
 function farGrade(stations: Station[], x: number, z: number) {
@@ -126,7 +153,7 @@ function grounds(near: VistaMesh, far: VistaMesh, stations: Station[]) {
     [baths.right + outside, baths.far + outside], [-35, baths.far + outside], ...bankline.reverse()],
   terrace, 0x91846a);
 
-  const bands = [2.45, 4.2, 7.6, 11.6, 16, 20, 25, 31, 40, 50];
+  const bands = [2.45, 4.2, 7.6, 11.6, 16, 20, 25, 28, 31, 34, 37, 40, 45, 50];
   const hues = [0x72785c, 0x7f8563, 0x737f5c, 0x78805e, 0x6e7859, 0x677660];
   for (let i = 1; i < stations.length; i++) {
     for (let k = 1; k < bands.length; k++) {
@@ -292,9 +319,12 @@ function outerGardens(mesh: VistaMesh, plants: Planting, stations: Station[]) {
   for (const site of pavilions) {
     pavilion(mesh, { ...site, y: grade(site.x, site.z) + (site.cupola ? .13 : .12) });
   }
-  const openGround = (x: number, z: number, radius: number) =>
-    pavilions.every(site => Math.hypot(site.x - x, site.z - z) > .5 * site.width + radius)
-    && Math.hypot(x - 8.43, z - 71.4) > 1.5 + radius;
+  const openGround = (x: number, z: number, radius: number) => {
+    const [u, v] = bridgeLocal(x, z);
+    if (u > 5 - radius && Math.abs(v) < (u > 14 - radius ? 11 : 1.5) + radius) return false;
+    return pavilions.every(site => Math.hypot(site.x - x, site.z - z) > .5 * site.width + radius)
+      && Math.hypot(x - 8.43, z - 71.4) > 1.5 + radius;
+  };
   stairs(mesh, 27.01, 17.75, .36, .44, .10, 2.03, 1.63, 4);
   stairs(mesh, -.35, 64.53, .28, .63, Math.PI / 2, 2.83, 2.16, 5);
 
@@ -315,7 +345,7 @@ function outerGardens(mesh: VistaMesh, plants: Planting, stations: Station[]) {
   const copses = [
     [27.79, 10.35, 4.93, 'olive'], [31.50, 11.60, 6.18, 'pine'], [35.8, 17.8, 5.81, 'maple'],
     [27.9, 23.55, 3.86, 'olive'], [32.4, 28.1, 4.28, 'maple'],
-    [28.77, 41.53, 5.57, 'willow'], [31.45, 46.08, 7.4, 'pine'], [23.68, 54.45, 5.31, 'willow'],
+    [32.52, 37.84, 5.57, 'willow'], [35.18, 35.49, 7.4, 'pine'], [23.68, 54.45, 5.31, 'willow'],
     [18.25, 61.3, 6.26, 'olive'], [13.47, 64.37, 4.6, 'maple'],
     [3.58, 67.26, 6.24, 'pine'], [-3.45, 72.9, 5.7, 'willow'], [-13.03, 70.34, 4.91, 'maple'],
   ] as const;
@@ -324,11 +354,12 @@ function outerGardens(mesh: VistaMesh, plants: Planting, stations: Station[]) {
   for (let i = 5; i < stations.length - 4; i += 4) {
     const p = stations[i], offset = plants.between(14, 23);
     const [x, y, z] = bank(p, 1, offset, farHeight(p, offset));
-    plants.tree(mesh, x, y, z, plants.between(3.9, 6.8), plants.pick(['maple', 'olive', 'pine'] as const), true);
+    if (openGround(x, z, 3)) plants.tree(mesh, x, y, z, plants.between(3.9, 6.8),
+      plants.pick(['maple', 'olive', 'pine'] as const), true);
     if (i % 3 !== 0) {
       const d = plants.between(26.0, 32);
       const [xx, yy, zz] = bank(p, 1, d, farHeight(p, d));
-      plants.cypress(mesh, xx, yy, zz, plants.between(3.85, 6.85), plants.between(.49, .79), true);
+      if (openGround(xx, zz, 1)) plants.cypress(mesh, xx, yy, zz, plants.between(3.85, 6.85), plants.between(.49, .79), true);
     }
     if (plants.between(0, 1) < .82) {
       const d = plants.between(2.61, 3.45);
@@ -356,7 +387,8 @@ function outerGardens(mesh: VistaMesh, plants: Planting, stations: Station[]) {
 export function addHeritageVista(ctx: RenderContext, parent: THREE.Group) {
   const group = new THREE.Group();
   group.name = 'Heritage / canal gardens and south reach';
-  const materials = heritageMaterials(ctx.scene, channel(stations), ctx.renderer.getPixelRatio() >= 1);
+  const high = ctx.renderer.getPixelRatio() >= 1;
+  const materials = heritageMaterials(ctx.scene, channel(stations), high);
   const plants = new Planting(ctx.scene.seed ^ 0x47307489);
   const nearBank = new VistaMesh(), farBank = new VistaMesh();
   grounds(nearBank, farBank, stations);
@@ -379,10 +411,25 @@ export function addHeritageVista(ctx: RenderContext, parent: THREE.Group) {
     bathCourt.finish(group, 'promenades and southern parterre', materials.solid),
     structures.finish(group, 'vaulted crossing and far garden masonry', materials.solid),
   ];
+  const gate = addBridgeGate(group, materials.solid);
+  const armillary = addArmillary(group, materials.solid);
+  const vale = new VistaMesh(), ridge = new VistaMesh();
+  buildStarfall(vale, plants);
+  const cascade = buildCascade(group, vale, plants, high);
+  dressVale(vale, ridge, plants, high);
+  casters.push(vale.finish(group, 'Starfall / terraces, hall and falls', materials.solid));
+  ridge.finish(group, 'Starfall / wooded mountain passes', materials.solid);
+  const lights = starfallLights(group, ctx.scene.seed, high);
   const sprays = plants.sprays.finish(group, materials.sprays);
   materials.shade.value = gardenShade(ctx.scene.sun.toSun, casters, sprays, materials.atlas);
 
   group.add(materials.water);
   parent.add(group);
-  return materials.update;
+  return (wind: number, flow: number, reflect: boolean, travel: number) => {
+    gate(travel);
+    armillary(wind);
+    materials.update(wind, flow, reflect, travel);
+    cascade(flow);
+    lights(wind);
+  };
 }

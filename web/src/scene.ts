@@ -36,6 +36,7 @@ export interface SlidingDoor {
   axis: 'x' | 'z';
   width: number;
   height: number;
+  yaw?: number; // Radians about +Y, applied to the local normal axis.
 }
 
 export interface SceneFile {

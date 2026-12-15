@@ -22,8 +22,11 @@ The gallery and baths reuse the local mineral, glaze, and paint swatches above. 
 | Gallery and bath details | Closed-section sweeps for the draped Water Keeper, a painted vault, two bridge elevations and ceramic murals drawn by `heritage-dressing.ts` and `heritage-architecture.ts`. |
 | Pocket doors and exterior | Paired enamelled leaves, bevelled glass, turned brass handles and runners in `heritage-doors.ts`. The porches, masonry, signage and copper roofs in `heritage-facade*.ts` follow the same openings as the rooms. |
 | Canal gardens | Seeded branch and leaf masks, flower sprays, chipped paving, quays, guards and projected shadows in `heritage-vista*.ts`. The court and bank placements in `heritage-gardens.ts` also generate the walkable surfaces and barriers. |
+| Starfall Bridge | A 20.1 m stepped span with balustrades in `heritage-vista-architecture.ts`. `heritage-bridge-gate.ts` builds the rising grille, compass rose, enamel sign, lamps, pulleys and counterweights. The treads and gate share dimensions with the simulation. |
+| Starfall Vale | A 30 × 22 m court, branching arches, vaulted hall, rotating armillary and star dial in `starfall.ts` and `starfall-architecture*.ts`. `starfall-landscape.ts` generates the ridges, evergreen belts, flowering trees and drifting lights. |
+| Cascade | `starfall-water*.ts` builds the planted rock ledges and lily pool. Eight falling sheets accelerate into the pool, with animated foam, refraction, spray and mist. |
 | Outdoor water | Five arcs above a shallow tiled bowl in `heritage-fountain.ts`. The canal uses a planar reflection of the actual bridge, trees and banks disturbed by flowing multiscale ripples in `heritage-vista-materials.ts`. |
-| Room and garden sounds | Filtered deterministic noise and an oscillator mixed in Web Audio for the pump, door rollers, water, and foot contacts. No recorded samples. |
+| Room and garden sounds | Filtered deterministic noise and an oscillator mixed in Web Audio for the pump, door and gate rollers, fountain, falls, spray and foot contacts. No recorded samples. |
 
 ## Vatican City: A Walk in Rome
 

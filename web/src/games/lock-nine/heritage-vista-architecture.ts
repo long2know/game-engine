@@ -1,8 +1,11 @@
 import { MathUtils } from 'three';
 import type { Vec2, Vec3 } from '../../scene';
-import { abutment, crossing, endWalls, frame, landings, quay, rails } from './heritage-gardens';
+import { bridgeLantern, bridgePortal } from './heritage-bridge-gate';
+import { abutment, bridgeApron, bridgeTreads, crossing, endWalls, frame, landings, quay, rails } from './heritage-gardens';
 import { waterline } from './heritage-vista-materials';
 import { surface, VistaMesh } from './heritage-vista-mesh';
+
+export { addBridgeGate } from './heritage-bridge-gate';
 
 const travertine = [0xbb9f79, 0xcbb38f, 0xd1bb97, 0xb69b77, 0xc4aa83];
 const iron = 0x4d5650;
@@ -22,79 +25,90 @@ function block(mesh: VistaMesh, place: ReturnType<typeof frame>, profile: Vec2[]
 
 export function bridge(mesh: VistaMesh) {
   const b = crossing, place = frame(b.x, b.z, b.angle);
-  const height = (u: number) => b.crown - b.fall * (Math.abs(u) / b.length) ** 1.72;
-  const span = b.span + .42, outerRise = b.rise + .31, count = 24;
+  const box = (u: number, y: number, v: number, size: Vec3, tint: number, style = surface.stone) =>
+    mesh.box(place(u, y, v), size, tint, style, -b.angle);
+  const count = 31;
+  const ring = (t: number, w: number, h: number): Vec2 => [w * Math.cos(t), b.spring + h * Math.sin(t)];
   for (let i = 0; i < count; i++) {
-    const t0 = Math.PI * i / count, t1 = Math.PI * (i + 1) / count;
-    const a = span * Math.cos(t0), c = span * Math.cos(t1);
-    const ya = b.spring + outerRise * Math.sin(t0), yc = b.spring + outerRise * Math.sin(t1);
-    block(mesh, place, [[c, yc], [a, ya], [a, height(a)], [c, height(c)]],
-      -b.halfWidth, b.halfWidth, 0xad9476, surface.courses, false);
-
-    const p0 = t0 + .003, p1 = t1 - .003;
-    const ring = (theta: number, w: number, h: number): Vec2 => [w * Math.cos(theta), b.spring + h * Math.sin(theta)];
-    const boss = i === count / 2 || i === count / 2 - 1 ? .105 : .026;
+    const p0 = Math.PI * i / count + .0015, p1 = Math.PI * (i + 1) / count - .0015;
+    const key = i === (count - 1) / 2;
+    const outer = (t: number) => ring(t, b.span + .36, b.rise + (key ? .34 : .26));
+    const half = b.halfWidth + (key ? .094 : .036);
     block(mesh, place, [
-      ring(p0, b.span, b.rise), ring(p0, span, outerRise),
-      ring(p1, span, outerRise), ring(p1, b.span, b.rise),
-    ], -b.halfWidth - boss, b.halfWidth + boss, travertine[(i * 3) % travertine.length], surface.stone);
-  }
-  for (const sign of [-1, 1]) {
-    const [a, c] = sign < 0 ? [-b.length, -span] : [span, b.length];
-    block(mesh, place, [[a, waterline - .21], [c, waterline - .21], [c, height(c)], [a, height(a)]],
-      -b.halfWidth, b.halfWidth, 0xb49b7b, surface.courses);
-    const u = sign * (span + .48);
-    for (const side of [-1, 1]) {
-      mesh.box(place(u, .47, side * (b.halfWidth + .05)), [.7, 1.86, .46], travertine[0], surface.courses, -b.angle);
-      mesh.box(place(u, 1.43, side * (b.halfWidth + .05)), [.79, .145, .55], travertine[2], surface.stone, -b.angle);
-    }
-  }
-  const cells = 28, rail = .59;
-  for (let i = 0; i < cells; i++) {
-    const a = -b.length + 2 * b.length * i / cells, c = -b.length + 2 * b.length * (i + 1) / cells;
-    const topA = height(a), topC = height(c);
-    block(mesh, place, [[a, topA - .085], [c, topC - .085], [c, topC + .06], [a, topA + .06]],
-      -b.halfWidth - .10, b.halfWidth + .10, travertine[i % travertine.length], surface.stone);
-    for (const side of [-1, 1]) {
-      const outside = side * (b.halfWidth + .006), inside = side * (b.halfWidth - .18);
-      block(mesh, place, [[a, topA + .06], [c, topC + .06], [c, topC + .16], [a, topA + .16]],
-        Math.min(outside, inside), Math.max(outside, inside), travertine[3], surface.stone, false);
-      const u = .5 * (a + c), y = height(u);
-      const column = i % 4 === 0 || i === cells - 1;
-      const width = column ? .22 : .092;
-      mesh.stem(place(u, y + .14, inside), place(u, y + rail, inside), width, width * .73,
-        travertine[(i + 1) % travertine.length], column ? 4 : 7, surface.stone);
-      block(mesh, place, [[a, topA + rail - .042], [c, topC + rail - .042],
-        [c, topC + rail + .061], [a, topA + rail + .061]],
-      inside - .13, inside + .13, travertine[2], surface.stone);
-    }
+      ring(p0, b.span, b.rise), outer(p0), outer(p1), ring(p1, b.span, b.rise),
+    ], -half, half, travertine[key ? 2 : (i * 3) % travertine.length], surface.stone);
   }
   for (const side of [-1, 1]) {
-    const base = place(0, b.crown - .13, side * (b.halfWidth + .105));
-    const top = place(0, b.crown - .13, side * (b.halfWidth + .153));
-    mesh.stem(base, top, .153, .132, 0x595d4f, 10);
-    mesh.stem(top, place(0, b.crown - .13, side * (b.halfWidth + .162)), .065, .065, 0xc2a675, 4);
+    const boss = (d: number) => place(0, b.spring + b.rise + .155, side * (b.halfWidth + d));
+    mesh.stem(boss(.09), boss(.126), .135, .119, 0x36534f, 12);
+    mesh.stem(boss(.126), boss(.158), .102, .043, 0xe0b464, 8, surface.gilt);
   }
 
-  const { start, end, pier, half } = abutment;
-  const sill = height(start) + .06, spanMid = (pier + end) / 2;
-  mesh.box(place(spanMid, .51, half - .09), [end - pier, 1.06, .18], travertine[3], surface.courses, -b.angle);
-  mesh.box(place(spanMid, 1.08, half - .09), [end - pier, .12, .24], travertine[2], surface.stone, -b.angle);
-  for (const sign of [-1, 1]) {
-    const v = sign * (b.halfWidth - .10);
-    mesh.box(place(start + .008, 1.12, v), [.16, 1.48, .17], iron, surface.plain, -b.angle);
-    mesh.box(place(start, 1.85, v), [.21, .067, .21], 0xaa8c55, surface.plain, -b.angle);
-    mesh.stem(place(start, sill + .13, v), place(start, 1.52, sign * .033), .019, .019, iron);
+  for (const { start, half, top } of bridgeApron) {
+    box((start - b.length) / 2, top / 2 - .03, 0, [-b.length - start, top + .06, 2 * half], travertine[1]);
+    box(start, top - .035, 0, [.047, .058, 2 * half + .04], travertine[2]);
   }
-  for (const h of [sill + .09, sill + .24, 1.48])
-    mesh.box(place(start, h, 0), [.065, .048, 2 * b.halfWidth - .18], iron, surface.plain, -b.angle);
-  const spindle = (i: number, y: number) => place(start, y, (b.halfWidth - .10) * i / 8);
-  const tip = (i: number) => spindle(i, 1.86 - .0038 * i * i);
-  for (let i = -8; i <= 8; i++) {
-    if (i > -8) mesh.stem(tip(i - 1), tip(i), .034, .034, iron);
-    mesh.stem(spindle(i, sill + .08), tip(i), .019, .019, iron, 5);
+
+  // Back the joints between arch stones, keeping the whole underside clear of the water.
+  const soffit = (u: number) => b.spring + (b.rise + .095) * Math.sqrt(1 - (u / (b.span + .08)) ** 2);
+  const toe = waterline - .25;
+  const baluster: Vec2[] = [[.097, .18], [.098, .31], [.068, .333], [.052, .408], [.084, .504],
+    [.081, .573], [.048, .687], [.046, .811], [.091, .864], [.092, 1.02]];
+  for (const [i, { start, end, top }] of bridgeTreads.entries()) {
+    const mid = (start + end) / 2, length = end - start, bed = top - .16;
+    const left = MathUtils.clamp(start, -b.span, b.span), right = MathUtils.clamp(end, -b.span, b.span);
+    if (left < right) {
+      block(mesh, place, [[left, soffit(left)], [right, soffit(right)], [right, bed], [left, bed]],
+        -b.halfWidth, b.halfWidth, 0xaa906e, surface.courses);
+    }
+    for (const [a, c] of [[start, Math.min(end, -b.span)], [Math.max(start, b.span), end]]) {
+      if (c > a) box((a + c) / 2, (bed + toe) / 2, 0, [c - a, bed - toe, 2 * b.halfWidth],
+        0xad9476, surface.courses);
+    }
+    if (start < abutment.end) {
+      const stop = Math.min(end, abutment.end);
+      box((start + stop) / 2, (bed + toe) / 2, b.rail, [stop - start, bed - toe, .215],
+        travertine[3], surface.courses);
+    }
+
+    box(mid, top - .086, 0, [length, .148, 2 * b.rail], travertine[3]);
+    const rows = Math.ceil(length / .61);
+    for (let j = 0; j < rows; j++) {
+      const u = start + (j + .5) * length / rows, joint = (i + j) % 2 ? .29 : -.29;
+      for (const [a, c] of [[-1.05, joint], [joint, 1.05]]) {
+        box(u, top - .026, (a + c) / 2, [length / rows - .012, .052, c - a - .011],
+          travertine[(i + 2 * j + (a < -1 ? 1 : 3)) % travertine.length], surface.flag);
+      }
+    }
+    if (mid !== 0 && end < b.length)
+      box(mid < 0 ? start : end, top - .041, 0, [.052, .072, 2.08], travertine[2]);
+
+    // A continuous sloping balustrade straddles the hard edges of the stair profile.
+    const y0 = (top + (bridgeTreads[i - 1]?.top ?? top)) / 2;
+    const y1 = (top + (bridgeTreads[i + 1]?.top ?? top)) / 2;
+    const n = Math.max(1, Math.round(length / .37));
+    for (const side of [-1, 1]) {
+      const v = side * b.rail;
+      const course = (lo: number, hi: number, half: number, tint: number) =>
+        block(mesh, place, [[start, y0 + lo], [end, y1 + lo], [end, y1 + hi], [start, y0 + hi]],
+          v - half, v + half, tint, surface.stone);
+      course(-.245, .198, .122, travertine[i % travertine.length]);
+      course(.198, .252, .145, travertine[2]);
+      course(.923, .974, .114, travertine[3]);
+      course(.974, 1.092, .14, travertine[1]);
+      for (let j = 0; j < n; j++) {
+        const t = (j + .5) / n, u = start + t * length, y = MathUtils.lerp(y0, y1, t);
+        if (u < b.gate + .3) continue;
+        const crown = Math.abs(u) < .01;
+        if (crown || (i % 5 === 2 && !j)) {
+          box(u, y + .603, v, [.241, 1.04, .238], travertine[0]);
+          box(u, y + 1.124, v, [.296, .092, .299], travertine[2]);
+          if (crown) bridgeLantern(mesh, u, y + 1.17, v);
+        } else mesh.lathe(place(u, y, v), baluster, travertine[(i + j) % travertine.length], surface.stone, 8);
+      }
+    }
   }
-  mesh.box(place(start - .056, 1.22, 0), [.082, .193, .27], 0xab8b53, surface.plain, -b.angle);
+  bridgePortal(mesh);
 }
 
 export function gardenEdges(mesh: VistaMesh) {

@@ -9,8 +9,29 @@ internal static class MovementChecks
         CheckJump(scene);
         CheckCrouch(scene);
         CheckSprint(scene);
+        CheckDiagonalStep(scene);
         if (scene.Hydraulics is not null) CheckBasin(scene);
         Console.WriteLine("PASS: queued jump, ceiling and floor contacts, held crouch and sprint, basin entry/exit, camera poses, and movement replay.");
+    }
+
+    private static void CheckDiagonalStep(Scene scene)
+    {
+        var game = new GameSession(scene with
+        {
+            Poses = [new(scene.Entrance, [0, World.EyeHeight, 1.07], 3 * Math.PI / 4, 0)],
+            Objects = [
+                new("floor", [0, -.05, 0], [8, .10, 8], true, false, 0),
+                new("riser", [0, .08, 0], [6, .16, 1], true, true, -Math.PI / 4),
+            ],
+            Activity = null,
+        });
+        var walk = new TickInput(0, 1, 0, 0, Buttons.None);
+        // Walk parallel, just outside the edge, then turn slightly onto the tread.
+        game.Advance(Dt, walk);
+        Check(game.World.Grounded && game.World.Player.Y == 0 && game.World.Player.X > 0 && game.World.Player.Z > 1.07,
+            "Grazing a diagonal step launched or stopped the player");
+        game.Advance(Dt, walk with { Yaw = -Math.PI / 6 });
+        Check(game.World.Grounded && game.World.Player.Y == .16, "Could not climb the step at a shallow angle");
     }
 
     private static void CheckJump(Scene scene)

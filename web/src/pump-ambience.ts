@@ -8,7 +8,7 @@ interface SoundEvents {
   sliding: number;
 }
 
-function createMix(audio: AudioContext, { objects, basin, doors }: SceneFile, fountain: Vec3) {
+function createMix(audio: AudioContext, { objects, basin, doors }: SceneFile, fountain: Vec3, falls: Vec3) {
   const pump = objects.find(o => o.id === 'pump-body');
   if (!pump) throw new Error('Missing pump body for spatial audio.');
   const [pumpX, , pumpZ] = pump.at;
@@ -45,6 +45,8 @@ function createMix(audio: AudioContext, { objects, basin, doors }: SceneFile, fo
   const intake = layer(water, 620);
   const shower = layer(water, 2650);
   const courtyard = layer(water, 1190);
+  const cataract = layer(water, 465, 'lowpass');
+  const spray = layer(water, 2350);
   const rollers = layer(water, 370);
   const heel = layer(water, 165);
   const sole = layer(water, 850);
@@ -75,7 +77,7 @@ function createMix(audio: AudioContext, { objects, basin, doors }: SceneFile, fo
   return {
     audio,
     reset() {
-      for (const voice of [turbine, intake, shower, courtyard, rollers, heel, sole]) {
+      for (const voice of [turbine, intake, shower, courtyard, cataract, spray, rollers, heel, sole]) {
         voice.gain.cancelScheduledValues(audio.currentTime);
         voice.gain.setValueAtTime(0, audio.currentTime);
       }
@@ -88,7 +90,11 @@ function createMix(audio: AudioContext, { objects, basin, doors }: SceneFile, fo
       const { tick, x, y, z, yaw, pumpOn, fill } = state;
       if (tick === previous?.tick) return;
       const moved = previous?.yaw !== yaw || previous.x !== x || previous.z !== z;
-      if (moved) place(courtyard, fountain[0] - x, fountain[2] - z, yaw, outdoors ? .045 : .003);
+      if (moved) {
+        place(courtyard, fountain[0] - x, fountain[2] - z, yaw, outdoors ? .045 : .003);
+        place(cataract, (falls[0] - x) * .55, (falls[2] - z) * .55, yaw, outdoors ? .135 : 0);
+        place(spray, falls[0] - x, falls[2] - z, yaw, outdoors ? .074 : 0);
+      }
       const panel = doors?.[sliding];
       if (panel && (sliding !== moving || moved)) {
         place(rollers, panel.at[0] - x, panel.at[2] - z, yaw, .046);
@@ -124,7 +130,7 @@ function createMix(audio: AudioContext, { objects, basin, doors }: SceneFile, fo
   };
 }
 
-export function createPumpAmbience(scene: SceneFile, fountain: Vec3) {
+export function createPumpAmbience(scene: SceneFile, fountain: Vec3, falls: Vec3) {
   let mix: ReturnType<typeof createMix> | undefined;
   let enabled = false, attempted = false, running = false;
 
@@ -145,7 +151,7 @@ export function createPumpAmbience(scene: SceneFile, fountain: Vec3) {
       let audio: AudioContext | undefined;
       try {
         audio = new AudioContext();
-        mix = createMix(audio, scene, fountain);
+        mix = createMix(audio, scene, fountain, falls);
       } catch (error) {
         void audio?.close();
         console.warn('Pump audio unavailable.', error);

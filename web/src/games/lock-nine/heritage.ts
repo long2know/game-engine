@@ -11,7 +11,9 @@ import { heritageDaylight, type HeritageProbes } from './heritage-lighting';
 import { heritageMaterials } from './heritage-materials';
 import { addHeritageVista } from './heritage-vista';
 import { createHeritageWater } from './heritage-water';
-import { baths, gallery, heritageRooms, type HeritagePart, type HeritageRoom } from './heritage-layout';
+import { baths, gallery, gardenDoors, heritageRooms, type HeritagePart, type HeritageRoom } from './heritage-layout';
+
+export { outdoorWalk, falls } from './heritage-vista';
 
 export interface HeritageLight {
   probes: HeritageProbes;
@@ -72,7 +74,7 @@ export function addHeritage(ctx: RenderContext, camera: THREE.PerspectiveCamera,
       updateDoors(doors);
       updateFountain(flow);
       updateAir(time, doors[0]);
-      updateVista(time, flow, diagnostics.reflect);
+      updateVista(time, flow, diagnostics.reflect, doors[gardenDoors.length]);
       m.update(time, diagnostics.gi, doors);
     },
   };

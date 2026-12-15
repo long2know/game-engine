@@ -40,7 +40,7 @@ public sealed record Scene(int Version, string Zone, string Entrance, string Uni
             throw new InvalidDataException("The inspection basin requires a fill time of 1–60 seconds.");
         if (scene.Doors is { } doors &&
             (doors.Any(d => d is null || string.IsNullOrWhiteSpace(d.Id) || !IsVector(d.At) || d.Axis is not ("x" or "z")
-                || !double.IsFinite(d.Width) || d.Width <= 0 || !double.IsFinite(d.Height) || d.Height <= 0)
+                || !double.IsFinite(d.Width) || d.Width <= 0 || !double.IsFinite(d.Height) || d.Height <= 0 || !double.IsFinite(d.Yaw))
              || doors.Select(d => d.Id).Distinct().Count() != doors.Length))
             throw new InvalidDataException("Invalid sliding door placement.");
         return scene;
@@ -57,7 +57,7 @@ public sealed record Scene(int Version, string Zone, string Entrance, string Uni
 public sealed record Pose(string Id, double[] Eye, double Yaw, double Pitch);
 public sealed record Placement(string Id, double[] At, double[] Size, bool Solid, bool Step, double Yaw, bool DynamicSolid = false);
 public sealed record Relay(string Id, double[] At, double Reach, string Event);
-public sealed record SlidingDoor(string Id, double[] At, string Axis, double Width, double Height);
+public sealed record SlidingDoor(string Id, double[] At, string Axis, double Width, double Height, double Yaw = 0);
 public sealed record SceneBounds(double[] Min, double[] Max);
 public sealed record ActorSpawn(string Id, double[] At, double Radius);
 public sealed record ActivityPlan(ActorSpawn Drone, ActorSpawn Roller, double[][] Patrol, ActorSpawn? Marker = null);

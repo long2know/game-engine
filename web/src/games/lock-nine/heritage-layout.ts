@@ -104,7 +104,8 @@ export function heritageRoomAt(x: number, z: number): HeritageRoom | 'works' | '
   return z >= gallery.near ? 'gallery' : 'works';
 }
 
-export function composeWalk(scene: SceneFile, startInGallery: boolean, gardens?: { objects: PlacedObject[]; poses: Pose[] }) {
+export function composeWalk(scene: SceneFile, startInGallery: boolean,
+  gardens?: { objects: PlacedObject[]; poses: Pose[]; gate: SlidingDoor }) {
   const parts = heritageParts();
   if (!gardens) {
     for (const door of gardenDoors) {
@@ -120,7 +121,7 @@ export function composeWalk(scene: SceneFile, startInGallery: boolean, gardens?:
     entrance: startInGallery ? galleryEntry.id : scene.entrance,
     poses: scene.poses.concat(heritagePoses, gardens?.poses ?? []),
     objects: scene.objects.concat(parts, gardens?.objects ?? []),
-    doors: gardens ? gardenDoors : [],
+    doors: gardens ? [...gardenDoors, gardens.gate] : [],
   };
   return { walk, parts };
 }

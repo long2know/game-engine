@@ -3,7 +3,7 @@ import type { Vec3 } from '../../scene';
 import { surface } from './heritage-vista-mesh';
 
 // The vista is static. Project the actual garden triangles once, not the scene each frame.
-const width = 1024, height = 1408, pixels = 20, left = -16, near = 7;
+const width = 1632, height = 1504, pixels = 20, left = -16, near = 7;
 const levels = 19;
 
 function project(g: THREE.BufferGeometry, map: Uint8Array, sun: Vec3, contact: boolean, atlas?: THREE.DataTexture) {
@@ -77,6 +77,7 @@ export const gardenShadeGLSL = /* glsl */`
   const vec2 shadeOrigin = vec2(${left}.0, ${near}.0);
   const vec2 shadeSize = vec2(${width}.0, ${height}.0);
   const float shadePixels = ${pixels}.0;
+  const float shadeLevels = ${levels}.0;
 
   float sunBlocked(vec3 p, vec3 n) {
     vec3 q = p + .032 * n;
@@ -91,7 +92,7 @@ export const gardenShadeGLSL = /* glsl */`
       texture2D(gardenShade, base + vec2(d.x, 0.0)).r,
       texture2D(gardenShade, base + vec2(0.0, d.y)).r,
       texture2D(gardenShade, base + d).r);
-    vec4 dark = smoothstep(vec4(.38), vec4(1.66), height - (q.y + .5) * ${levels}.0);
+    vec4 dark = smoothstep(vec4(.38), vec4(1.66), height - (q.y + .5) * shadeLevels);
     return coverage * mix(mix(dark.x, dark.y, f.x), mix(dark.z, dark.w, f.x), f.y);
   }
 

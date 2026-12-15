@@ -3,7 +3,10 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import type { Vec2, Vec3 } from '../../scene';
 import { GardenSeed, shoot, Sprays } from './heritage-vista-foliage';
 
-export const surface = { plain: 0, courses: 1, stone: 2, ground: 3, leaf: 4, clay: 5, flag: 6, bark: 7, petal: 8 };
+export const surface = {
+  plain: 0, courses: 1, stone: 2, ground: 3, leaf: 4, clay: 5, flag: 6, bark: 7, petal: 8,
+  lamp: 9, opal: 10, gilt: 11, slate: 12, crag: 13,
+};
 const upright = new THREE.Vector3(0, 1, 0);
 const cores = [0, 1].map(detail => {
   const sphere = new THREE.IcosahedronGeometry(1, detail);

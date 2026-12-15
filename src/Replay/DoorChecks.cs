@@ -20,6 +20,7 @@ internal static class DoorChecks
         var scene = Scene.Load(JsonSerializer.Serialize(walk, GameJson.Default.Scene));
         CheckPassage(scene, "inside-gallery", 0, play);
         CheckPassage(scene, "outside-baths", 1, play);
+        CheckRotatedGate(play);
 
         // Overlap both targets deliberately: one Use must not consume two interactions.
         var at = source.Relay?.At ?? throw new InvalidDataException("Missing test relay.");
@@ -31,7 +32,44 @@ internal static class DoorChecks
         relay.Advance(Dt, Use);
         Check(relay.World.Doors[0].Open && relay.Mode.RelayUses == 1 && relay.World.Events.Count == 2,
             "Door use changed the relay count");
-        Console.WriteLine("PASS: two-way garden doors, mid-travel reversal, threshold safety, relay priority and 30/144 Hz replay.");
+        Console.WriteLine("PASS: two-way garden doors and rotated gate, mid-travel reversal, threshold safety, relay priority and 30/144 Hz replay.");
+    }
+
+    private static void CheckRotatedGate(Func<Scene, Replay, int, GameSession> play)
+    {
+        const double heading = Math.PI / 2 + .84;
+        var (sin, cos) = Math.SinCos(.84);
+        var terrace = new Scene(1, "terrace", "landing", "meters",
+            [new("landing", [-2.3 * cos, 3 + World.EyeHeight, -2.3 * sin], heading, 0)],
+            [new("deck", [0, 2.9, 0], [12, .2, 12], true, false, 0)], null,
+            Doors: [new("gate", [0, 3, 0], "x", 2, 2.42, -.84)], Rules: "exploration");
+        var json = JsonSerializer.Serialize(terrace, GameJson.Default.Scene);
+        var scene = Scene.Load(json);
+        CheckPassage(scene, "landing", 0, play);
+
+        var gate = new DoorState(scene.Doors![0]);
+        double? Aim(double gap, double side, double turn = 0, double pitch = 0) =>
+            gate.AimDistance(new(-gap * cos - side * sin, 3, -gap * sin + side * cos, heading + turn, pitch),
+                World.EyeHeight, .245);
+
+        Check(Aim(2.3, .99) is > 2.29 and < 2.31 && Aim(2.3, 1.01) is null,
+            "The rotated gate's usable width did not match its opening");
+        Check(Aim(1.5, 0, pitch: .6) is null && Aim(1.5, 0, pitch: -.85) is null &&
+            Aim(2.3, 0, pitch: .25) != null && Aim(2.3, 0, pitch: .3) is null,
+            "The elevated gate ignored its vertical bounds or pitched reach");
+
+        const double turn = -Math.PI / 4;
+        Check(Aim(.20, 1.18, turn) != null, "The corner approach missed the gate");
+        gate.Step(true);
+        Check(Aim(.20, 1.18, turn) is null && Aim(.24, 1.18, turn) != null,
+            "The gate could close on an occupied corner or stayed blocked after clearing it");
+
+        try
+        {
+            Scene.Load(json.Replace("-0.84", "1e999"));
+            throw new InvalidOperationException("Accepted a non-finite sliding door yaw");
+        }
+        catch (InvalidDataException) { }
     }
 
     private static void CheckPassage(Scene scene, string start, int index, Func<Scene, Replay, int, GameSession> play)
@@ -39,7 +77,9 @@ internal static class DoorChecks
         var game = new GameSession(scene);
         game.Reset(start);
         var door = game.World.Doors[index];
-        double Gap() => index == 0 ? 3.9 - game.World.Player.X : game.World.Player.Z - 45.4;
+        var at = scene.Doors![index].At;
+        var (sin, cos) = Math.SinCos(game.World.Player.Yaw);
+        double Gap() => (at[0] - game.World.Player.X) * sin - (at[2] - game.World.Player.Z) * cos;
         void Move(int ticks, TickInput input)
         {
             for (int i = 0; i < ticks; i++) game.Advance(Dt, input);
@@ -73,7 +113,7 @@ internal static class DoorChecks
             game.Advance(Dt, Sprint);
             Check(Gap() > .29, "Passed through the leaves before they cleared the opening");
         }
-        Check(door.Current == 1 && !game.World.Doors[1 - index].Open, "The selected door did not open independently");
+        Check(door.Current == 1 && game.World.Doors.All(d => d == door || !d.Open), "The selected door did not open independently");
 
         Move(3, Sprint);
         game.Advance(Dt, Use with { Buttons = Buttons.Use | Buttons.Crouch | Buttons.Jump });

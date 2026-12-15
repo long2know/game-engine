@@ -4,7 +4,7 @@ Two first-person walks share a .NET WebAssembly simulation, a Three.js renderer 
 
 | Title | Path relative to `BASE_URL` | Experience |
 |---|---|---|
-| Lock Nine: Last Shift | `lock-nine/` or the root | Restore a pumping station, wade in the civic baths and take the outdoor route along the canal. |
+| Lock Nine: Last Shift | `lock-nine/` or the root | Restore a pumping station, wade in the civic baths and cross the canal to Starfall Vale. |
 | Vatican City: A Walk in Rome | `vatican/` | Explore St. Peter's Square, the basilica, a Vatican Museums wing and the Sistine Chapel, with no mission or timer. |
 
 ## Play locally
@@ -30,15 +30,17 @@ This is an independent reconstruction of selected spaces, not a survey or the en
 
 ### Lock Nine: Last Shift
 
-Open **http://127.0.0.1:5173/lock-nine/** (the original **http://127.0.0.1:5173/** also works). Click for mouse look or use the arrow keys. **WASD** walks, hold **Left Shift** to sprint forward, **Space** jumps, hold **C** to crouch, **E** opens or closes the garden doors or operates the relay, and **F** toggles the flashlight. **G** toggles bounced light, **M** toggles reduced motion, **Esc** pauses, and **R** resets. **Body movement** in the pause menu controls camera sway without changing sprint speed. **Reduced motion** follows the system by default; change it in the pause menu to override it for this game. When on, it keeps the view steady.
+Open **http://127.0.0.1:5173/lock-nine/** (the original **http://127.0.0.1:5173/** also works). Click for mouse look or use the arrow keys. **WASD** walks, hold **Left Shift** to sprint forward, **Space** jumps, hold **C** to crouch, **E** operates the garden doors, bridge gate or relay, and **F** toggles the flashlight. **G** toggles bounced light, **M** toggles reduced motion, **Esc** pauses, and **R** resets. **Body movement** in the pause menu controls camera sway without changing sprint speed. **Reduced motion** follows the system by default; change it in the pause menu to override it for this game. When on, it keeps the view steady.
 
 Leaving the tab pauses live play. Ctrl+C stops only the Vite and Kestrel processes started by this run.
 
-**To go outside**, look left as you enter the Water Gallery. Walk up to the green glazed doors marked **Garden Court**, face them and press **E**. Past the fountain, turn right and follow the building along the canal. The path wraps around to a second pair of doors at the far end of **Cypress Baths**. Both pairs work from either side without a loading screen. Step clear of the threshold to close them. The quay is walkable up to the railings; the gated bridge, canal and opposite bank are scenery.
+**To go outside**, look left as you enter the Water Gallery. Walk up to the green glazed doors marked **Garden Court**, face them and press **E**. Turn right past the fountain. The path along the building wraps around to a second pair of doors at the far end of **Cypress Baths**.
+
+**To reach Starfall Vale**, head towards the arched stone bridge instead. Face the gold star on the iron gate and press **E** to lift it. Walk across to the lantern court. Take the left path past the waterfall, circle the star dial and return through the vaulted hall. The gate and both sets of garden doors work from either side; step clear of the threshold to close them. No relay or loading screen interrupts the walk. The canal itself and the mountains beyond the railings are scenery.
 
 Indoors, walk straight through the gallery to Cypress Baths or take the west passage for the Wash Court. Step into a stall to run its shower. The water still flows in reduced-motion mode, with calmer spray. Wade across the three-fish mosaic, turn to see the wakes, then climb the gallery-end steps and look back for wet prints on the deck. The Wash Court also opens onto the bath deck.
 
-Turn back from the gallery for the Pump Works. Its pump draws canal water into the inspection basin to test the intake and return circuit. Restore the relay and watch the delivery gauge rise as water enters at the inlet, fills the basin by 12 cm, and settles into recirculation. Walk around the rim, or jump into the shallow basin and jump back out. The same relay starts the inspection drone and enables the handheld survey caster. Press **Q** (or click while the mouse is locked) to cast a puck at the orange float or the smaller teal return drum. On impact the prop rolls and the drone scans it. **Esc → Enable sound** adds footsteps, wading, shower spray, door rollers, the courtyard fountain, and a pump and inlet you can locate by ear.
+Turn back from the gallery for the Pump Works. Its pump draws canal water into the inspection basin to test the intake and return circuit. Restore the relay and watch the delivery gauge rise as water enters at the inlet, fills the basin by 12 cm, and settles into recirculation. Walk around the rim, or jump into the shallow basin and jump back out. The same relay starts the inspection drone and enables the handheld survey caster. Press **Q** (or click while the mouse is locked) to cast a puck at the orange float or the smaller teal return drum. On impact the prop rolls and the drone scans it. **Esc → Enable sound** adds footsteps, wading, shower spray, door rollers, the courtyard fountain, the falls and a pump and inlet you can locate by ear.
 
 In VS Code, stop the CLI stack first and select **Play** for F5. The compound runs `dev:prepare` once, then starts the Debug host on 5080, Vite on 5173, and a source-mapped Chrome on the Vite origin. **Play / Host** debugs the ASP.NET Core `/healthz` handler. **Play / Browser** can break where `KeyE` queues `buttons.use` in `web/src/games/lock-nine/last-shift.ts`. **Debug replay** runs the shared C# rules on desktop CLR; break in `LastShiftMode.Step` on tick 9 of the default relay fixture. It is not a browser-managed breakpoint.
 
@@ -66,7 +68,7 @@ The two entry points live under `web/src/games/`. `WalkMode` advances movement a
 npm run review:vatican -- http://127.0.0.1:5080/vatican/ --record
 ```
 
-Lock Nine's `web/public/scene/w1.json` remains the Pump Works bake/replay fixture; the browser adds the connected rooms, doors and garden objects to the managed scene. C# owns door reach, motion and collision; the renderer interpolates that motion for the glazed leaves, shadows and light shafts. `LastShiftMode` adds the relay and survey.
+Lock Nine's `web/public/scene/w1.json` remains the Pump Works bake/replay fixture; the browser adds the connected rooms, gardens, bridge and vale to the managed scene. C# owns door reach, motion and collision in each opening's local coordinates. The renderer interpolates that motion for the glazed leaves, lifting grille, counterweights and shadows. `LastShiftMode` adds the relay and survey.
 
 Swept sphere contacts and mass-weighted impulses govern the survey props. Flight steering is a game rule; this is not a general rigid-body, fluid or aerodynamic solver. Input records use `[ticks, strafe, forward, yawRadiansPerTick, pitchRadiansPerTick, buttons]`; **E**, **F**, **Q**, **Space**, **C**, and **Left Shift** have bit values 1, 2, 4, 8, 16, and 32. Run `dotnet run --project src/Replay -- --replay tests/activity-replay.json --render-hz 144` to reproduce the survey without graphics.
 
@@ -87,7 +89,7 @@ npm run review:w1 -- replay <manifest>
 
 The release command prints the content-derived build ID `B`, evidence ID `P`, packet path, exact serve commands, and replay command. Under `artifacts/review/<B>/` it retains the publish, HUD-free video and tick inputs, locked stills and controls, mount smoke tests, timing samples, and independent findings. Review protects owner approval: a qualified technical packet is only **AWAITING_OWNER**, never approval. See `scripts/review/README.md` for finding and binding commands.
 
-The release separately records `survey.webm`, input and motion measurements, and same-pose basin captures of standby, fill, and recirculation. The heritage trail is one connected scene, not a streamed world. Its separate regression walks the indoor and outdoor loops, checks both doors, canal reflections, pool entry and exit, showers, window and railing collision, live sprint and motion settings, and captures the rooms and gardens:
+The release separately records `survey.webm`, input and motion measurements, and same-pose basin captures of standby, fill, and recirculation. The heritage trail is one connected scene, not a streamed world. Its separate regression walks the indoor loop and crosses the bridge in both directions. It checks the doors and gate, canal reflections, waterfall motion, pool entry and exit, showers, window and railing collision, live sprint and motion settings:
 
 ```sh
 npm run review:heritage -- http://127.0.0.1:5080/lock-nine/

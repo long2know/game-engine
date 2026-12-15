@@ -135,20 +135,19 @@ async function bodySettings(browser, base) {
   } finally { await context.close(); }
 }
 
-async function showerMotion(page, dir) {
+async function motionPixels(page, dir, subject, pose, clip, movesWhenReduced) {
   await restore(page);
-  const clip = { x: 340, y: 80, width: 580, height: 600 };
   async function sample(name, reducedMotion, phase) {
     await page.emulateMedia({ reducedMotion });
-    await page.evaluate(async phase => {
-      window.lockNine.setPose('wash-stall');
+    await page.evaluate(async ({ pose, phase }) => {
+      window.lockNine.setPose(pose);
       await window.lockNine.setDiagnostics({ phase });
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    }, phase);
-    const first = await page.screenshot({ clip, path: join(dir, `shower-${name}-a.png`) });
+    }, { pose, phase });
+    const first = await page.screenshot({ clip, path: join(dir, `${subject}-${name}-a.png`) });
     const tick = await page.evaluate(() => window.lockNine.snapshot().tick);
     await page.waitForFunction(t => window.lockNine.snapshot().tick >= t + 13, tick);
-    const second = await page.screenshot({ clip, path: join(dir, `shower-${name}-b.png`) });
+    const second = await page.screenshot({ clip, path: join(dir, `${subject}-${name}-b.png`) });
     const a = PNG.sync.read(first).data, b = PNG.sync.read(second).data;
     let changed = 0;
     for (let i = 0; i < a.length; i += 4) {
@@ -159,8 +158,8 @@ async function showerMotion(page, dir) {
   const reduced = await sample('reduced', 'reduce', null);
   const full = await sample('full', 'no-preference', null);
   const locked = await sample('locked', 'reduce', lockedPhase);
-  requireThat(reduced > 900 && full > 900 && locked === 0,
-    `Shower flow must visibly animate in both settings and hold a locked proof: ${JSON.stringify({ reduced, full, locked })}`);
+  requireThat((movesWhenReduced ? reduced > 900 : reduced === 0) && full > 900 && locked === 0,
+    `Unexpected ${subject} motion: ${JSON.stringify({ reduced, full, locked })}`);
   return { reduced, full, locked, clip };
 }
 
@@ -316,10 +315,17 @@ try {
   garden.frameMs = frameStats(garden.times);
   garden.lighting = await checkGardenLight(game, dir, lockedPhase);
   const wake = await poolWake(game, dir);
-  const showerPixels = await showerMotion(game.page, dir);
+  const showerPixels = await motionPixels(game.page, dir, 'shower', 'wash-stall',
+    { x: 340, y: 80, width: 580, height: 600 }, true);
+  garden.falls = await motionPixels(game.page, dir, 'falls', 'vale-grotto',
+    { x: 435, y: 204, width: 300, height: 353 }, true);
+  garden.armillary = await motionPixels(game.page, dir, 'armillary', 'vale-hall',
+    { x: 473, y: 8, width: 330, height: 331 }, false);
   const bounce = await galleryBounce(game, dir);
   const gauge = await gaugeMovement(game, dir);
-  const stills = await captureStills(game, dir, [...heritagePoses, ...gardenPoses].map(p => p.id), lockedPhase);
+  const interiors = heritagePoses.map(p => p.id), gardens = gardenPoses.map(p => p.id);
+  const vale = ['vale-entry', 'vale-court', 'vale-falls', 'vale-grotto', 'vale-hall', 'vale-return', 'vale-arcade', 'vale-dial'];
+  const stills = await captureStills(game, dir, [...interiors, ...gardens, ...vale], lockedPhase);
   requireThat(game.errors.length === 0, `Heritage browser errors: ${game.errors.join('; ')}`);
   await game.context.close();
   const gait = await bodySettings(browser, game.base);
@@ -331,7 +337,7 @@ try {
     graphicsStartupErrors: 'PASS',
     route: replay, frames: observed.frames, frameMs, stills, showerPixels, gait, wake, bounce, gauge, garden,
   });
-  console.log(`PASS: both garden doors, outdoor loop, gallery bounce, player wakes, wading/exit, window collision, visible shower flow, and walk/run motion.
+  console.log(`PASS: both garden doors, two-way bridge gate, Starfall Vale loop, gallery bounce, player wakes, wading/exit, window collision, visible shower flow, and walk/run motion.
 Heritage route: ${frameMs.median.toFixed(1)} ms median / ${frameMs.p95.toFixed(1)} ms p95 / ${frameMs.worst.toFixed(1)} ms worst (${frameMs.count} frames).
 Gardens: ${garden.frameMs.median.toFixed(1)} ms median / ${garden.frameMs.p95.toFixed(1)} ms p95 / ${garden.frameMs.worst.toFixed(1)} ms worst (${garden.frameMs.count} frames).
 Evidence: ${dir}/heritage.json`);

@@ -10,7 +10,7 @@ import { createPumpAmbience } from '../../pump-ambience';
 import { createWebGL, fitViewport, startManaged, warmViewports, webGLContextLost } from '../../engine/browser-host';
 import { titleAssetBase } from '../../hosting/title-entry';
 import type { HeritageLight } from './heritage';
-import { bowl, fountain, gardenParts, gardenPoses } from './heritage-gardens';
+import { bowl, bridgeDoor, bridgeLocal, crossing, fountain } from './heritage-gardens';
 import { composeWalk, heritageRoomAt, pool } from './heritage-layout';
 import { loadHeritageProbes } from './heritage-lighting';
 import '../../style.css';
@@ -60,10 +60,21 @@ const areas = {
   works: { name: 'CANAL WORKS / 09', guide: '' },
   gallery: { name: 'THE WATER GALLERY', guide: 'Garden doors on the east wall · Baths ahead · Pump Works behind you' },
   baths: { name: 'CYPRESS BATHS', guide: 'Pool steps at the gallery end · Garden doors at the far end' },
-  garden: { name: 'CANAL GARDENS', guide: 'Follow the waterside path between the Water Gallery and Cypress Baths.' },
+  garden: { name: 'CANAL GARDENS', guide: 'Follow the quay to the arched bridge or the garden doors at Cypress Baths.' },
+  bridge: { name: 'THE STARFALL BRIDGE', guide: 'Starfall Vale lies across the canal. The same gate leads back to the gardens.' },
+  vale: { name: 'STARFALL VALE', guide: 'Explore the falls and the vaulted hall. Follow the lanterns back to the bridge.' },
   wash: { name: 'THE WASH COURT', guide: 'Step into a stall to start its rinse shower.' },
   link: { name: 'THE WEST PASSAGE', guide: 'Wash Court and Cypress Baths.' },
 } as const;
+
+function walkAreaAt(x: number, z: number) {
+  const room = heritageRoomAt(x, z);
+  if (room !== 'garden') return room;
+  const [u, v] = bridgeLocal(x, z);
+  if (u >= crossing.length) return 'vale';
+  if (u >= -crossing.length && Math.abs(v) < crossing.halfWidth) return 'bridge';
+  return room;
+}
 
 function getStage(): Stage {
   const stage = import.meta.env.DEV && review ? params.get('stage') ?? release.stage : release.stage;
@@ -159,11 +170,11 @@ async function start() {
   const sceneResponse = await fetch(new URL('scene/w1.json', baseUrl));
   if (!sceneResponse.ok) throw new Error(`Scene request failed: HTTP ${sceneResponse.status}`);
   const scene: SceneFile = await sceneResponse.json();
-  const gardens = stage === 'dressed' ? { objects: gardenParts(), poses: gardenPoses } : undefined;
-  const { walk, parts } = composeWalk(scene, !review && stage === 'dressed', gardens);
-  const [{ BrowserBridge: bridge }, { addHeritage }] = await Promise.all([
+  const [{ BrowserBridge: bridge }, { addHeritage, outdoorWalk, falls }] = await Promise.all([
     startManaged<{ BrowserBridge: Bridge }>(baseUrl, 'Browser.dll'), import('./heritage'),
   ]);
+  const gardens = stage === 'dressed' ? outdoorWalk() : undefined;
+  const { walk, parts } = composeWalk(scene, !review && stage === 'dressed', gardens);
   bridge.Load(JSON.stringify(walk));
 
   const world = new THREE.Scene();
@@ -171,6 +182,14 @@ async function start() {
   if (stage === 'optics') addExteriorLight(world);
   const camera = new THREE.PerspectiveCamera(scene.fov, 1, .035, 65);
   camera.rotation.order = 'YXZ';
+  function frameVista() {
+    // Keep the intake depth range; open the far plane before reaching the ridge sightline.
+    const far = 65 + 83 * THREE.MathUtils.smoothstep(camera.position.z, scene.bounds.max[2] - 2, scene.bounds.max[2]);
+    if (camera.far !== far) {
+      camera.far = far;
+      camera.updateProjectionMatrix();
+    }
+  }
   const hemi = new THREE.HemisphereLight('#a9c5e1', '#675e4d', stage === 'graybox' ? .88 : .13);
   const sun = new THREE.DirectionalLight(new THREE.Color().setRGB(...scene.sun.color), scene.sun.intensity);
   sun.target.position.set(0, .6, -1.35);
@@ -233,12 +252,14 @@ async function start() {
   if (inspectionLight) world.add(inspectionLight, inspectionLight.target);
   fitViewport(canvas, renderer, camera);
   if (heritageWater) {
-    const galleryViews = ['gallery-entry', 'baths-entry', 'baths-reverse', 'wash-stall', 'garden-gallery'].map(id => {
+    const galleryViews = ['gallery-entry', 'baths-entry', scene.entrance, 'baths-reverse', 'wash-stall', 'garden-gallery',
+      'bridge-gate', 'vale-falls'].map(id => {
       const pose = walk.poses.find(p => p.id === id);
       if (!pose) throw new Error(`Missing heritage view '${id}'.`);
       return () => {
         camera.position.set(...pose.eye);
         camera.rotation.set(pose.pitch, -pose.yaw, 0);
+        frameVista();
         heritageWater.update(0, pose.eye[0], pose.eye[2], normalDiagnostics, false);
       };
     });
@@ -255,11 +276,11 @@ async function start() {
   const station = byId('station-label');
   const pumpStatus = byId('pump-status');
   const sound = byId<HTMLButtonElement>('sound');
-  const ambience = review || !scene.hydraulics ? null : createPumpAmbience(walk, fountain);
+  const ambience = review || !scene.hydraulics ? null : createPumpAmbience(walk, fountain, falls);
   sound.hidden = !ambience;
   const action = byId('action');
   const controls = byId('controls');
-  const controlKeys = `WASD walk · Left Shift sprint · Space jump · C crouch · E doors / relay · ${activity ? 'Q cast · ' : ''}F light · Esc settings`;
+  const controlKeys = `WASD walk · Left Shift sprint · Space jump · C crouch · E doors / gate / relay · ${activity ? 'Q cast · ' : ''}F light · Esc settings`;
   controls.textContent = `Click to look · ${controlKeys}`;
   let inspectionPose: Pose | null = null;
   let d: Diagnostics = { ...normalDiagnostics };
@@ -433,7 +454,7 @@ async function start() {
     inputLog: () => JSON.parse(bridge.InputLog()),
     activity: () => actors.current,
     water: () => optics && { level: optics.level, inlet: optics.inletFlow },
-    heritage: () => ({ area: heritageRoomAt(state[6], state[8]), shower: heritageWater?.showerAt(state[6], state[8]) ?? -1 }),
+    heritage: () => ({ area: walkAreaAt(state[6], state[8]), shower: heritageWater?.showerAt(state[6], state[8]) ?? -1 }),
     doors: () => actors.doors.map((door, i) => ({
       id: walk.doors[i].id, open: door.open, fraction: door.current, inReach: i === actors.doorTarget,
     })),
@@ -470,6 +491,7 @@ async function start() {
         mix(state[2], state[7], alpha) + eye + body.rise, mix(state[3], state[8], alpha) + Math.sin(yaw) * body.sway);
       camera.rotation.set(mix(state[5], state[10], alpha), -yaw, body.roll);
     }
+    if (heritage) frameVista();
     camera.updateMatrixWorld();
     flashlight.visible = state[17] === 1;
     if (flashlight.visible) {
@@ -479,7 +501,7 @@ async function start() {
     }
     const pumpOn = state[14] === 1;
     const contacts = state[20];
-    const area = heritageRoomAt(state[6], state[8]);
+    const area = walkAreaAt(state[6], state[8]);
     const grounded = state[poseFields.grounded] === 1;
     const time = state[0] / tickRate;
     const step = footsteps.track(time, state[6], state[8], state[9], grounded, crouched, state[poseFields.sprinting] === 1);
@@ -493,7 +515,8 @@ async function start() {
     const fill = mix(state[poseFields.previousFill], state[poseFields.fill], alpha);
     updateGauge?.(fill);
     if (ambience?.enabled) ambience.update(snapshot(), {
-      stepped: step !== null, wading: soaked, showering: shower >= 0, outdoors: area === 'garden',
+      stepped: step !== null, wading: soaked, showering: shower >= 0,
+      outdoors: area === 'garden' || area === 'bridge' || area === 'vale',
       sliding: actors.doors.findIndex(door => door.current !== door.previous),
     });
     const fillPercent = pumpOn ? Math.round(fill * 100) : -1;
@@ -520,7 +543,8 @@ async function start() {
       doorTravel[i] = mix(door.previous, door.current, alpha);
     }
     const door = actors.doors[actors.doorTarget];
-    const prompt = door ? `E  /  ${door.open ? 'Close' : 'Open'} garden doors` :
+    const target = walk.doors[actors.doorTarget]?.id === bridgeDoor.id ? 'bridge gate' : 'garden doors';
+    const prompt = door ? `E  /  ${door.open ? 'Close' : 'Open'} ${target}` :
       state[13] === 1 ? 'E  /  Restore relay' : '';
     if (prompt !== previousAction) {
       action.textContent = prompt;

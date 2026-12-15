@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
-import { bowl, fountain, gardenPoses, quay } from '../../web/src/games/lock-nine/heritage-gardens.ts';
+import {
+  bowl, bridgeDoor, bridgeLintel, bridgeLocal, crossing, fountain, frame, gardenPoses, quay,
+} from '../../web/src/games/lock-nine/heritage-gardens.ts';
 import { galleryEntry, galleryWindows, gardenDoors, heritagePoses } from '../../web/src/games/lock-nine/heritage-layout.ts';
 import { capture } from './browser.mjs';
 import { camera, difference, mean, rectAround, rgb } from './geometry.mjs';
@@ -30,10 +32,34 @@ export async function crossGardenDoor(page, index) {
   return { ...proof, run };
 }
 
+export async function crossBridgeGate(page) {
+  const proof = await page.evaluate(async () => {
+    const api = window.lockNine;
+    const pass = async inputs => {
+      const player = await api.playReplay({ version: 1, zone: api.scene.zone, start: 'bridge-gate', inputs });
+      return { player, doors: api.doors(), area: api.heritage().area };
+    };
+    const closed = await pass([[1, 0, 1, 0, 0, 8], [60, 0, 1, 0, 0, 32]]);
+    const opened = await pass([[1, 0, 0, 0, 0, 1], [50, 0, 0, 0, 0, 0], [62, 0, 1, 0, 0, 32]]);
+    api.reset();
+    return { closed, opened, reset: api.doors() };
+  });
+  const { closed, opened, reset } = proof;
+  const along = ({ player }) => bridgeLocal(player.x, player.z)[0];
+  const gate = closed.doors.find(d => d.id === bridgeDoor.id);
+  assert.ok(closed.player.grounded && gate?.inReach && !gate.open && along(closed) < crossing.gate && along(closed) > crossing.gate - .38,
+    `Jump crossed the closed gate or missed the prompt: ${JSON.stringify(closed)}`);
+  assert.ok(opened.area === 'bridge' && opened.player.grounded && along(opened) > crossing.gate + 1.85 &&
+    !opened.player.pumpOn && opened.doors.every(d => d.open === (d.id === bridgeDoor.id) && d.fraction === Number(d.open)),
+    `Gate did not admit the player independently: ${JSON.stringify(opened)}`);
+  assert.ok(reset.every(d => !d.open && !d.fraction), 'Restart retained an open gate');
+  return proof;
+}
+
 export async function enterGardenWithKeys(page) {
-  async function hold(key, until) {
+  async function hold(key, until, timeout = 6500) {
     await page.keyboard.down(key);
-    try { await page.waitForFunction(until, null, { timeout: 6500 }); }
+    try { await page.waitForFunction(until, null, { timeout }); }
     finally { await page.keyboard.up(key); }
   }
   await page.keyboard.press('KeyR');
@@ -46,32 +72,48 @@ export async function enterGardenWithKeys(page) {
   await prompt.filter({ hasText: 'Close garden doors' }).waitFor({ timeout: 2000 });
   await hold('KeyW', () => window.testView.x > 4.86);
   assert.equal(await page.locator('#station-label').textContent(), 'CANAL GARDENS');
-  return page.evaluate(() => window.testView);
+  const garden = await page.evaluate(() => window.testView);
+  await hold('KeyD', () => window.testView.z > 20.52);
+  await hold('KeyW', () => window.testView.x > 11.4);
+  await hold('KeyD', () => window.testView.z > 24.73);
+  await hold('KeyW', () => window.testView.x > 14);
+  await hold('ArrowRight', () => window.testView.yaw > 2.4);
+  await prompt.filter({ hasText: 'Open bridge gate' }).waitFor({ timeout: 2000 });
+  await page.keyboard.press('KeyE');
+  await prompt.filter({ hasText: 'Close bridge gate' }).waitFor({ timeout: 2000 });
+  await hold('KeyW', () => document.querySelector('#station-label').textContent === 'STARFALL VALE', 14_000);
+  const vale = await page.evaluate(() => window.testView);
+  const [u, v] = bridgeLocal(vale.x, vale.z);
+  assert.ok(u > crossing.length - .1 && Math.abs(v) < crossing.rail && Math.abs(vale.y - 2.19) < .03,
+    `Keyboard walk missed the far landing: ${JSON.stringify(vale)}`);
+  return { garden, vale };
 }
 
 export function gardenRoute(zone) {
   const gallery = gardenDoors[0], baths = gardenDoors[1];
   const start = heritagePoses.find(p => p.id === 'gallery-gate');
   const inputs = [], targets = [];
-  const add = (ticks, forward = 0, yaw = 0, buttons = 0) => {
-    inputs.push([ticks, 0, forward, yaw / ticks, 0, buttons]);
+  const add = (ticks, forward = 0, yaw = 0, buttons = 0, tilt = 0) => {
+    inputs.push([ticks, 0, forward, yaw / ticks, tilt / ticks, buttons]);
     tick += ticks;
   };
-  let [x, , z] = start.eye, yaw = start.yaw, tick = 0;
-  const face = heading => {
+  let [x, , z] = start.eye, yaw = start.yaw, pitch = start.pitch, tick = 0, gateOpen = false;
+  const face = (heading, angle = 0) => {
     const turn = Math.atan2(Math.sin(heading - yaw), Math.cos(heading - yaw));
-    if (Math.abs(turn) > .001) add(Math.ceil(Math.abs(turn) * 28), 0, turn);
+    const travel = Math.max(Math.abs(turn), Math.abs(angle - pitch));
+    if (travel > .001) add(Math.ceil(travel * 32), 0, turn, 0, angle - pitch);
     yaw = heading;
+    pitch = angle;
   };
   const use = () => { add(1, 0, 0, 1); add(54); };
-  function walk(name, toX, toZ, { area = 'garden', y = 0, sprint = false } = {}) {
+  function walk(name, toX, toZ, { area = 'garden', y = 0, sprint = false, tilt = 0 } = {}) {
     const dx = toX - x, dz = toZ - z;
     const duration = Math.hypot(dx, dz) * 60 / (sprint ? 4.05 : 2.45);
     const steps = Math.ceil(duration);
-    face(Math.atan2(dx, -dz));
+    face(Math.atan2(dx, -dz), tilt);
     add(steps, duration / steps, 0, sprint ? 32 : 0);
-    add(12);
-    targets.push({ name, tick, x: toX, y, z: toZ, area });
+    add(18);
+    targets.push({ name, tick, x: toX, y, z: toZ, area, gateOpen });
     x = toX; z = toZ;
   }
   use();
@@ -79,7 +121,48 @@ export function gardenRoute(zone) {
   add(50);
   face(-Math.PI / 2);
   use();
-  walk('fountain court', 6.5, 24.96);
+  walk('fountain court', 6.4, 20.6);
+  walk('past the fountain', 11.4, 20.6);
+  const approach = gardenPoses.find(p => p.id === 'bridge-gate');
+  const at = frame(crossing.x, crossing.z, crossing.angle);
+  function cross(name, u, v, y, tilt) {
+    const [x, , z] = at(u, y, v);
+    walk(name, x, z, { area: u > crossing.length ? 'vale' : 'bridge', y, tilt });
+  }
+  function gate(inside) {
+    face(approach.yaw - (inside ? Math.PI : 0), inside ? -.24 : approach.pitch);
+    add(32);
+    use();
+    gateOpen = !gateOpen;
+  }
+  walk('Starfall approach', approach.eye[0], approach.eye[2], { tilt: .17 });
+  gate(false);
+  cross('gate clear', -8.5, 0, .99, .176);
+  gate(true);
+  cross('bridge crown', 0, 0, crossing.crown, .09);
+  face(approach.yaw, -.13); add(56);
+  cross('far landing', 11.84, 0, .54, -.106);
+  cross('star court', 22, 0, .54, .23);
+  cross('cascade path', 23.36, -3.45, .54, .12);
+  face(crossing.angle + .82, .245); add(52);
+  cross('beside the falls', 29, -4.32, .54, .12);
+  face(crossing.angle, .34); add(52);
+  cross('past the pool', 38.66, -4.22, .54, .11);
+  cross('star dial', 40, 0, .54, .14);
+  face(approach.yaw, .26); add(42);
+  cross('garden arcade', 38.78, 5.25, .54, .16);
+  cross('return path', 24, 5.25, .54, .158);
+  cross('hall approach', 22, 0, .54, .067);
+  cross('lantern hall', 26.55, 0, 1.02, .254);
+  face(approach.yaw, .51); add(42);
+  cross('through the hall', 40, 0, .54, .14);
+  cross('towards the bridge', 20, 0, .54, .17);
+  cross('return over the canal', 0, 0, crossing.crown, .12);
+  cross('closed gate from the far side', -8.5, 0, .99, -.28);
+  gate(true);
+  walk('back through the gate', approach.eye[0], approach.eye[2], { tilt: -.165 });
+  gate(false);
+  walk('garden path', 11.42, 25);
   walk('garden bend', 8.42, 24.96);
   walk('long terrace', 8.42, 34.9, { sprint: true });
   walk('towpath approach', 8.42, 40.85, { sprint: true });
@@ -131,6 +214,7 @@ export async function checkOutdoorLoop(game, dir) {
   const back = await visit([...jump, [44, 0, -1, 0, 0, 0], [25, 0, 0, 0, 0, 0]]);
   requireThat(back.grounded && Math.abs(back.y) < .001 && back.x < fountain[0] - bowl.outer,
     `Could not leave the fountain: ${JSON.stringify(back)}`);
+  const bridge = await crossBridgeGate(page);
   const { input, targets } = gardenRoute(game.info.scene.zone);
   const result = await page.evaluate(async ({ input, targets }) => {
     const api = window.lockNine, marks = [], times = [];
@@ -150,15 +234,18 @@ export async function checkOutdoorLoop(game, dir) {
   }, { input, targets });
   assert.equal(result.marks.length, targets.length);
   for (const [index, target] of targets.entries()) {
-    const { state, area } = result.marks[index];
+    const { state, area, doors } = result.marks[index];
+    const gate = doors.find(d => d.id === bridgeDoor.id);
+    requireThat(gate?.open === target.gateOpen && gate.fraction === Number(target.gateOpen),
+      `Unexpected gate state at ${target.name}: ${JSON.stringify(doors)}`);
     requireThat(state.grounded && Math.abs(state.y - target.y) < .002 &&
       Math.hypot(state.x - target.x, state.z - target.z) < .18 && area === target.area,
       `Garden traversal failed at ${target.name}: ${JSON.stringify(state)} (${area})`);
   }
   requireThat(!result.end.pumpOn && !result.end.relayUses && result.doors.every(d => !d.open && d.fraction === 0),
-    'Both doors must close independently after traversing the gardens, without operating the relay');
+    'Both doors and bridge gate must close independently after traversing the gardens, without operating the relay');
   await page.screenshot({ path: join(dir, 'baths-gate-return.png') });
-  return { closed, exits, guard, landing, back, input, targets, ...result };
+  return { closed, exits, guard, landing, back, bridge, input, targets, ...result };
 }
 
 // The clear transom stays fixed above the pocket doors in all three states.
@@ -166,25 +253,30 @@ export function transomControl(cam) {
   return rectAround(cam.project([3.955, 2.95, galleryWindows[1].center - .32]), 7);
 }
 
+async function doorFrames(page, dir, phase, doorId, start, pose, prefix) {
+  const shots = [], travel = [];
+  for (const ticks of [0, 24, 48]) {
+    travel.push(await page.evaluate(async ({ ticks, phase, doorId, start, pose }) => {
+      const api = window.lockNine;
+      await api.setDiagnostics({ phase });
+      await api.playReplay({ version: 1, zone: api.scene.zone, start,
+        inputs: ticks ? [[1, 0, 0, 0, 0, 1], [ticks - 1, 0, 0, 0, 0, 0]] : [[1, 0, 0, 0, 0, 0]] });
+      api.setPose(pose);
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return api.doors().find(door => door.id === doorId).fraction;
+    }, { ticks, phase, doorId, start, pose }));
+    shots.push(PNG.sync.read(await page.screenshot({ path: join(dir, `${prefix}-${ticks}.png`) })));
+  }
+  assert.deepEqual(travel, [0, .5, 1]);
+  return { travel, shots };
+}
+
 export async function checkGardenLight({ info, page }, dir, phase) {
   const cam = camera({ ...info.scene, poses: heritagePoses }, galleryEntry.id);
   const floor = rectAround(cam.project([1.72, 0, 18.73]), 7);
   const leaf = rectAround(cam.project([3.9, 1.44, 19.03]), 7);
   const transom = transomControl(cam);
-  const shots = [], travel = [];
-  for (const ticks of [0, 24, 48]) {
-    travel.push(await page.evaluate(async ({ ticks, phase }) => {
-      const api = window.lockNine;
-      await api.setDiagnostics({ phase });
-      await api.playReplay({ version: 1, zone: api.scene.zone, start: 'gallery-gate',
-        inputs: ticks ? [[1, 0, 0, 0, 0, 1], [ticks - 1, 0, 0, 0, 0, 0]] : [[1, 0, 0, 0, 0, 0]] });
-      api.setPose('gallery-entry');
-      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      return api.doors()[0].fraction;
-    }, { ticks, phase }));
-    shots.push(PNG.sync.read(await page.screenshot({ path: join(dir, `door-light-${ticks}.png`) })));
-  }
-  assert.deepEqual(travel, [0, .5, 1]);
+  const { travel, shots } = await doorFrames(page, dir, phase, gardenDoors[0].id, 'gallery-gate', galleryEntry.id, 'door-light');
   const levels = shots.map(image => mean(rgb(image, floor)));
   const [closed, half, open] = shots;
   requireThat(levels[2] - levels[0] > 10 && difference(closed, open, transom) < 1 &&
@@ -204,5 +296,20 @@ export async function checkGardenLight({ info, page }, dir, phase) {
   const impact = { x: 455, y: 465, w: 340, h: 60 };
   const jets = difference(spring.image, flow.image, impact);
   requireThat(jets > 2, `The falling water did not disturb the fountain: ${jets}`);
-  return { travel, floor, leaf, transom, levels, water, stone, mirror, motion, impact, jets };
+  const bridge = await checkGateMotion(page, info.scene, dir, phase);
+  return { travel, floor, leaf, transom, levels, water, stone, mirror, motion, impact, jets, bridge };
+}
+
+async function checkGateMotion(page, scene, dir, phase) {
+  const cam = camera({ ...scene, poses: gardenPoses }, 'bridge-gate');
+  const point = frame(crossing.x, crossing.z, crossing.angle);
+  const grille = { x: 432, y: 270, w: 415, h: 337 };
+  const sign = rectAround(cam.project(point(crossing.gate - bridgeLintel.depth / 2,
+    bridgeDoor.at[1] + bridgeLintel.y, 0)), 22);
+  const { travel, shots } = await doorFrames(page, dir, phase, bridgeDoor.id, 'bridge-gate', 'bridge-gate', 'bridge-gate');
+  const [start, middle, end] = shots;
+  const lift = [difference(start, middle, grille), difference(middle, end, grille)];
+  requireThat(lift.every(delta => delta > 8) && difference(start, end, sign) < 1,
+    `The moving bridge gate and fixed sign did not separate: ${lift}`);
+  return { travel, grille, sign, lift };
 }

@@ -2,9 +2,11 @@ import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { airGLSL, airUniforms } from '../../atmosphere-air';
 import type { SceneFile } from '../../scene';
+import { bridgeDoor, crossing } from './heritage-gardens';
 import { baths, gallery } from './heritage-layout';
 import { leafAtlas } from './heritage-vista-foliage';
 import { gardenShadeGLSL } from './heritage-vista-shade';
+import { starfallLanterns } from './starfall-architecture-layout';
 
 export const waterline = -.28;
 
@@ -33,6 +35,14 @@ const noiseGLSL = /* glsl */`
 const outdoorAir = /* glsl */`
   ${airGLSL}
   uniform float waterline;
+  const vec2 crossingAxis = vec2(${Math.cos(crossing.angle).toFixed(7)}, ${Math.sin(crossing.angle).toFixed(7)});
+  vec2 bridgeFrame(vec3 p) {
+    vec2 d = p.xz - vec2(${crossing.x}, ${crossing.z});
+    return vec2(dot(d, crossingAxis), dot(d, vec2(-crossingAxis.y, crossingAxis.x)));
+  }
+  float valeAt(vec2 p) {
+    return smoothstep(4.0, 17.0, p.x) * (1.0 - smoothstep(16.0, 27.0, abs(p.y)));
+  }
 
   vec3 gardenAir(vec3 color, vec3 point) {
     vec3 path = point - cameraPosition;
@@ -51,8 +61,14 @@ const outdoorAir = /* glsl */`
     float height = max(0.0, point.y - .48 * outside * ray.y - waterline);
     float density = .36 + .64 * exp(-height / 3.0);
     float depth = .78 * outside * density + .61 * max(0.0, outside - 28.0);
-    vec3 light = exp(-vec3(.024, .022, .020) * depth);
+    float vale = max(valeAt(bridgeFrame(point)), valeAt(bridgeFrame(cameraPosition)));
+    vec3 light = exp(-vec3(.024, .022, .020) * depth * (1.0 - .35 * vale));
     vec3 scattered = horizonAir(ray) * vec3(.32, .36, .41);
+    scattered = mix(scattered, vec3(.119, .29, .312) + .12 * max(.0, ray.y), vale);
+    float highland = smoothstep(12.0, 31.0, point.y) * smoothstep(26.0, 64.0, outside);
+    scattered = mix(scattered, vec3(.369, .459, .635), highland);
+    float mist = exp(-.32 * height) * (1.0 - exp(-.036 * outside));
+    scattered += vec3(.112, .166, .15) * mist * vale;
     return light * color + (1.0 - light) * scattered;
   }
 `;
@@ -96,9 +112,14 @@ const gardenLight = /* glsl */`
   vec3 daylight(vec3 p, vec3 n, float translucent) {
     float shadow = sunBlocked(p, n), contact = contactShade(p);
     vec3 sky = mix(vec3(.32, .275, .19), .61 * airTint, .5 + .5 * n.y);
+    vec2 court = bridgeFrame(p);
+    float vale = valeAt(court);
+    sky *= mix(vec3(1.0), vec3(.61, .77, .91), vale);
     float ndl = dot(n, toSun);
     float sun = .31 * max(0.0, ndl) + translucent * (.032 + .077 * max(0.0, -ndl));
-    return sky * (1.0 - .14 * shadow) * (1.0 - .72 * contact)
+    vec3 spring = vec3(29.0 - court.x, 2.1 - p.y, -7.82 - court.y);
+    sky += vec3(.03, .41, .39) / (1.0 + .17 * dot(spring, spring));
+    return sky * (1.0 - (.14 + .18 * vale) * shadow) * (1.0 - .72 * contact)
       + sunTint * sunEnergy * sun * (1.0 - shadow) * (1.0 - .36 * contact);
   }
 `;
@@ -124,10 +145,45 @@ const sprayFragment = /* glsl */`
 const solidFragment = /* glsl */`
   ${gardenLight}
   ${noiseGLSL}
+  uniform vec3 lights[${starfallLanterns.length}];
+  uniform float gateLift;
   varying float vFinish;
+
+  // The grille moves independently of the fixed bridge shadow atlas.
+  float grilleShade(vec2 local, float height) {
+    float depth = (${crossing.gate.toFixed(3)} - local.x) / dot(crossingAxis, toSun.xz);
+    if (depth <= .075 || depth > 10.0) return .0;
+    float side = local.y + depth * dot(vec2(-crossingAxis.y, crossingAxis.x), toSun.xz);
+    float y = height + depth * toSun.y - ${bridgeDoor.at[1].toFixed(3)} - gateLift;
+    float bar = abs(fract(side / ${((bridgeDoor.width - .102) / 12).toFixed(6)} + .5) - .5);
+    float metal = 1.0 - smoothstep(.08, .18, bar);
+    float band = min(abs(y - 1.646), min(abs(y - .302), abs(y - 2.029)));
+    metal = max(metal, 1.0 - smoothstep(.032, .063, band));
+    metal = max(metal, 1.0 - smoothstep(.29, .333, length(vec2(side, y - 1.646))));
+    return metal * smoothstep(.0, .074, y) * (1.0 - smoothstep(2.66, 2.74, y + .48 * side * side))
+      * (1.0 - smoothstep(.91, .96, abs(side)));
+  }
+
+  vec3 lamplight(vec3 p, vec3 n, vec3 eye) {
+    float energy = .0;
+    for (int i = 0; i < ${starfallLanterns.length}; i++) {
+      vec3 path = lights[i] - p;
+      float d2 = dot(path, path);
+      if (d2 > 22.0) continue;
+      vec3 L = path * inversesqrt(max(.001, d2));
+      float halo = max(.0, dot(L, n));
+      float reflection = max(.0, dot(n, normalize(eye + L)));
+      energy += (1.0 - d2 / 22.0) * (.075 + halo + .41 * pow(reflection, 22.0)) / (.34 + d2);
+    }
+    return energy * vec3(1.46, .744, .21);
+  }
 
   void main() {
     vec3 p = vWorld, n = normalize(vNormal), albedo = vTint;
+    vec3 view = normalize(cameraPosition - p);
+    float glint = max(.0, dot(n, normalize(view + toSun)));
+    float edgeLight = 1.0 - clamp(dot(n, view), .0, 1.0);
+    vec3 gleam = vec3(.0);
     vec2 wall = vec2(abs(n.z) > .71 ? p.x : p.z, p.y);
     vec2 q = abs(n.y) > .68 ? p.xz : wall;
     float grain = noise(10.0 * q), blotch = noise(q * vec2(1.9, 2.9));
@@ -171,9 +227,64 @@ const solidFragment = /* glsl */`
     } else if (vFinish > 6.5 && vFinish < 7.5) {
       float ridges = noise(wall * vec2(51.0, 3.4) + .81 * grain);
       albedo *= .53 + .44 * blotch + .62 * detail * ridges;
+    } else if (vFinish > 8.5 && vFinish < 10.5) {
+      vec3 glow = vFinish < 9.5 ? vec3(1.0, .38, .037) : vec3(.045, .94, .735);
+      float facet = .53 + .29 * dot(n, toSun) + .63 * edgeLight + .16 * grain;
+      gleam = glow * (vFinish < 9.5 ? 1.24 : .63) * facet + albedo * .39;
+    } else if (vFinish > 10.5 && vFinish < 11.5) {
+      vec3 ray = reflect(-view, n);
+      float highlight = pow(glint, 97.0) * (1.0 - sunBlocked(p, n));
+      gleam = albedo * (.19 + .73 * smoothstep(-.1, .54, ray.y) + 1.47 * pow(edgeLight, 3.0))
+        + vec3(3.25, 2.2, 1.05) * highlight;
+      albedo *= .55 + .32 * blotch;
+    } else if (vFinish > 11.5 && vFinish < 12.5) {
+      vec2 tiles = vec2(dot(p.xz, vec2(-n.z, n.x)) * 4.6, p.y * 5.47);
+      tiles.x += .5 * mod(floor(tiles.y), 2.0);
+      vec2 seam = abs(fract(tiles) - .5);
+      float lap = smoothstep(.405, .492, max(seam.x, seam.y)) * detail;
+      albedo *= .76 + .45 * hash(floor(tiles)) * detail + .32 * blotch - .53 * lap;
+      gleam = vec3(.14, .29, .316) * (.55 * pow(edgeLight, 2.0) + .84 * pow(glint, 24.0));
+    } else if (vFinish > 12.5) {
+      vec2 rock = vec2(p.x + .73 * p.z, p.y + dot(p.xz, vec2(.182, -.119)));
+      float vein = noise(rock * vec2(.31, 1.15)) + .43 * noise(rock * vec2(1.8, 3.17));
+      float bed = smoothstep(.22, .91, noise(rock * vec2(2.4, .32) + vein));
+      float schist = rock.y * 3.7 + .61 * noise(rock * 1.7) + .17 * noise(rock * 13.0);
+      float cleft = (1.0 - smoothstep(.03, .15, abs(fract(schist) - .5))) * detail;
+      float moss = smoothstep(.58, 1.13, .6 * vein + .46 * n.y + .36 * grain) * (1.0 - smoothstep(5.1, 13.5, p.y));
+      float snow = smoothstep(23.0, 31.0, p.y + n.y * 6.35 + vein * 3.5);
+      albedo *= .56 + .6 * bed + .38 * vein + detail * (.61 * grain - .224 - .46 * cleft);
+      albedo = mix(albedo, vec3(.098, .227, .066) * (.45 + .81 * bed + .47 * grain), moss);
+      albedo = mix(albedo, vec3(.71, .86, .93) * (.71 + .38 * vein), snow);
+      float spray = 1.0 - smoothstep(2.5, 6.9, length(bridgeFrame(p) - vec2(29.0, -9.4)));
+      gleam += spray * (.028 + .111 * pow(edgeLight, 3.0)) * vec3(.42, .82, .96);
     }
-    vec3 light = daylight(p, n, leaves || vFinish > 7.5 ? 1.0 : 0.0);
-    gl_FragColor = vec4(gardenAir(albedo * light, p), 1.0);
+    vec3 light = daylight(p, n, leaves || (vFinish > 7.5 && vFinish < 8.5) ? 1.0 : 0.0);
+    vec2 court = bridgeFrame(p);
+    if (p.y < 8.9 && court.x > 12.0 && court.x < 41.0 && abs(court.y) < 12.0) light += lamplight(p, n, view);
+    if (court.x < ${crossing.gate.toFixed(3)} && court.x > -16.0 && abs(court.y) < 8.0)
+      light *= 1.0 - .54 * grilleShade(court, p.y) * max(.0, dot(n, toSun));
+    vec3 color = gardenAir(albedo * light + gleam, p);
+    #ifdef LIGHT_SHAFTS
+      // Integrate the pockets of sunlight through the trees and openwork above the path.
+      float mist = valeAt(bridgeFrame(cameraPosition));
+      if (mist > .0) {
+        float reach = min(22.0, length(cameraPosition - p));
+        vec3 stride = -view * reach / 16.0;
+        float jitter = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+        vec3 samplePos = cameraPosition + jitter * stride;
+        float sunlit = .0;
+        for (int j = 0; j < 16; j++) {
+          vec2 pixel = (samplePos.xz - samplePos.y * toSun.xz / toSun.y - shadeOrigin) * shadePixels;
+          float obstacle = texture2D(gardenShade, pixel / shadeSize).r * 255.0;
+          float openSky = smoothstep(-.23, .12, samplePos.y - obstacle / shadeLevels + .5);
+          sunlit += openSky * (1.0 - smoothstep(2.5, 8.0, samplePos.y));
+          samplePos += stride;
+        }
+        float scatter = .000139 * reach * mist * sunlit * (.41 + 2.2 * pow(max(.0, dot(-view, toSun)), 3.0));
+        color += sunTint * scatter;
+      }
+    #endif
+    gl_FragColor = vec4(color, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
@@ -263,12 +374,13 @@ export function heritageMaterials(scene: SceneFile, channel: THREE.BufferGeometr
   const shade = { value: null as THREE.DataTexture | null };
   const air = { ...airUniforms(scene), waterline: { value: waterline }, gardenShade: shade };
   const sunEnergy = { value: scene.sun.intensity };
-  const time = { value: 0 };
+  const time = { value: 0 }, gateLift = { value: 0 };
   const atlas = leafAtlas(scene.seed ^ 0x351b427a);
   const solid = new THREE.ShaderMaterial({
     name: 'Heritage / weathered lime, iron and foliage',
+    defines: high ? { LIGHT_SHAFTS: 1 } : {},
     vertexColors: true, vertexShader: solidVertex, fragmentShader: solidFragment,
-    uniforms: { ...air, sunEnergy },
+    uniforms: { ...air, sunEnergy, gateLift, lights: { value: starfallLanterns.map(p => new THREE.Vector3(...p)) } },
   });
   const sprays = new THREE.ShaderMaterial({
     name: 'Heritage / leaf sprays',
@@ -303,8 +415,9 @@ export function heritageMaterials(scene: SceneFile, channel: THREE.BufferGeometr
   };
   return {
     solid, sprays, water, shade, atlas,
-    update(windTime: number, waterTime: number, reflections: boolean) {
+    update(windTime: number, waterTime: number, reflections: boolean, travel: number) {
       time.value = windTime;
+      gateLift.value = bridgeDoor.height * travel;
       flow.value = waterTime;
       reflect = reflections;
     },

@@ -1,5 +1,5 @@
 import { CatmullRomCurve3, Vector3 } from 'three';
-import type { PlacedObject, Pose, Vec2, Vec3 } from '../../scene';
+import type { PlacedObject, Pose, SlidingDoor, Vec2, Vec3 } from '../../scene';
 
 // Shared by the rendered courts and the simulation, without constructing any meshes.
 export const fountain: Vec3 = [9.37, 0, 18.57];
@@ -7,7 +7,7 @@ export const bowl = { sides: 20, inner: 1.03, outer: 1.24, floor: .355, water: .
 export const crossing = {
   x: 22.1, z: 33.7, angle: .84, halfWidth: 1.17,
   span: 7.14, spring: .045, rise: 2.52,
-  length: 10.05, crown: 3.23, fall: 2.75,
+  length: 10.05, crown: 3.24, rail: 1.15, gate: -9.80,
 };
 export const quay = { lip: .236, edge: .15, step: 1.82, curb: 2.2, rail: 1.32 };
 const north = 11.6, elbow = 26, south = 45.4, west = -7.5, galleryEast = 3.9, bathsEast = 7.5;
@@ -40,6 +40,37 @@ export function frame(x: number, z: number, angle: number) {
   return (u: number, y: number, v: number): Vec3 => [x + c * u - s * v, y, z + s * u + c * v];
 }
 
+const bridgePoint = frame(crossing.x, crossing.z, crossing.angle);
+export function bridgeLocal(x: number, z: number): Vec2 {
+  const dx = x - crossing.x, dz = z - crossing.z, c = Math.cos(crossing.angle), s = Math.sin(crossing.angle);
+  return [c * dx + s * dz, c * dz - s * dx];
+}
+
+// Constant 15 cm rises, longer treads towards the crown. The near quay needs one extra step.
+const drops = [1.26, 2.35, 3.18, 3.88, 4.45, 4.94, 5.37, 5.76, 6.12, 6.47, 6.81,
+  7.15, 7.48, 7.81, 8.14, 8.47, 8.80, 9.13];
+function flight(near: boolean) {
+  const edges = near ? [...drops, 9.46] : drops;
+  return edges.map((u, i) => {
+    const next = edges[i + 1] ?? crossing.length;
+    const top = (100 * crossing.crown - 15 * (i + 1)) / 100;
+    return { start: near ? -next : u, end: near ? -u : next, top };
+  });
+}
+export const bridgeTreads = [
+  ...flight(true).reverse(), { start: -drops[0], end: drops[0], top: crossing.crown }, ...flight(false),
+];
+// The towpath meets the sill obliquely. Spread the two approach steps onto the lower garden too.
+export const bridgeApron = [
+  { start: -11.42, half: 1.55, top: .14 },
+  { start: -10.73, half: 1.39, top: .26 },
+];
+export const bridgeDoor: SlidingDoor = {
+  id: 'bridge-gate', at: bridgePoint(crossing.gate, bridgeTreads[0].top, 0),
+  axis: 'x', yaw: -crossing.angle, width: 1.90, height: 2.78,
+};
+export const bridgeLintel = { y: bridgeDoor.height - .12, height: .28, depth: .40 };
+
 function span([x, , z]: Vec3, [xx, , zz]: Vec3) {
   const angle = Math.atan2(zz - z, xx - x);
   return { angle, length: Math.hypot(xx - x, zz - z), point: frame((x + xx) / 2, (z + zz) / 2, angle) };
@@ -57,16 +88,15 @@ posts.push([west, 0, edge[last][2]]);
 
 // Terminate the two rail runs against the sides of the bridge, not through its deck.
 function bridgeContact(side: number) {
-  const b = crossing, s = Math.sin(b.angle), c = Math.cos(b.angle);
-  const lateral = ([x, , z]: Vec3) => c * (z - b.z) - s * (x - b.x);
+  const lateral = ([x, , z]: Vec3) => bridgeLocal(x, z)[1];
   const i = posts.findIndex(p => lateral(p) >= side);
   const a = posts[i - 1], d = posts[i], t = (side - lateral(a)) / (lateral(d) - lateral(a));
   const point: Vec3 = [a[0] + t * (d[0] - a[0]), 0, a[2] + t * (d[2] - a[2])];
-  return { i, point, u: c * (point[0] - b.x) + s * (point[2] - b.z) };
+  return { i, point, u: bridgeLocal(point[0], point[2])[0] };
 }
 
 const width = crossing.halfWidth + .10, entry = bridgeContact(-width), exit = bridgeContact(width);
-export const abutment = { start: -crossing.length, end: exit.u, half: width, pier: -crossing.span - .9 };
+export const abutment = { end: exit.u, half: width };
 export const rails = [
   spans([...posts.slice(0, entry.i), entry.point]),
   spans([exit.point, ...posts.slice(exit.i)]),
@@ -137,6 +167,9 @@ export const gardenPoses: Pose[] = [
   { id: 'garden-bridge', eye: [13.1, 1.65, 30.32], yaw: 1.84, pitch: .07 },
   { id: 'garden-quay', eye: [17.08, 1.65 + quay.lip, 39.6], yaw: .63, pitch: -.10 },
   { id: 'garden-baths', eye: [2.88, 1.65, 51.96], yaw: -.38, pitch: .26 },
+  { id: 'bridge-gate', eye: bridgePoint(-12.05, 1.65, 0), yaw: Math.PI / 2 + crossing.angle, pitch: .18 },
+  { id: 'bridge-crown', eye: bridgePoint(0, 1.65 + crossing.crown, 0), yaw: Math.PI / 2 + crossing.angle, pitch: -.145 },
+  { id: 'bridge-return', eye: bridgePoint(9.65, 1.65 + bridgeTreads.at(-1)!.top, 0), yaw: crossing.angle - Math.PI / 2, pitch: .17 },
 ];
 
 export function gardenParts(): PlacedObject[] {
@@ -177,9 +210,20 @@ export function gardenParts(): PlacedObject[] {
       box(`landing-${i}-${j}`, place((j + .5) * run / 2, h / 2, 0), [run / 2, h, width], -angle, true);
     }
   }
-  const b = crossing, bridge = frame(b.x, b.z, b.angle), { start, end, half, pier } = abutment;
-  box('bridge-gate', bridge((start + end) / 2, .94, 0), [end - start, 1.88, 2 * half], -b.angle);
-  box('bridge-pier', bridge(pier, .75, b.halfWidth + .05), [.79, 1.50, .55], -b.angle);
+  const b = crossing;
+  function tread(name: string, start: number, end: number, top: number, half: number) {
+    box(`bridge-${name}`, bridgePoint((start + end) / 2, top / 2, 0), [end - start, top, 2 * half], -b.angle, true);
+  }
+  for (const [i, { start, top, half }] of bridgeApron.entries()) tread(`apron-${i}`, start, -b.length, top, half);
+  for (const [i, { start, end, top }] of bridgeTreads.entries()) tread(`tread-${i}`, start, end, top, abutment.half);
+  for (const side of [-1, 1]) {
+    // Continuous guards also close the cheeks below the stairs against the oblique quay rails.
+    const h = b.crown + 1.18, v = side * b.rail;
+    box(`bridge-parapet-${side}`, bridgePoint(0, h / 2, v), [2 * b.length, h, .28], -b.angle);
+    box(`bridge-jamb-${side}`, bridgePoint(b.gate, 3, v), [.50, 6, 2 * b.rail - bridgeDoor.width], -b.angle);
+  }
+  box('bridge-lintel', bridgePoint(b.gate, bridgeDoor.at[1] + bridgeLintel.y, 0),
+    [bridgeLintel.depth, bridgeLintel.height, bridgeDoor.width], -b.angle);
 
   // Low objects need radius support for landings as well as collision at their sides.
   for (const [i, item] of [...springCourt, ...bathGarden].entries()) {

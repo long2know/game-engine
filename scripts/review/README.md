@@ -72,19 +72,23 @@ npm run review:heritage -- http://127.0.0.1:5080/game-engine/lock-nine/
 This drives the managed replay through the gallery, into and out of the
 teaching pool, past both sensor showers, and back to the Pump Works. It checks
 that a bath hall window stops the player. A second continuous route opens
-the Water Gallery doors, closes them from outside, climbs the canal steps
-and returns through Cypress Baths. Separate probes sprint into the closed
-glass, jump at the rail and reset both gates. The normal, non-review title
-must also show the E prompt and admit the player using real keyboard input.
+the Water Gallery doors, closes them from outside, raises the Starfall gate
+and crosses the bridge. It loops past the falls, dial, arcade and hall, opens
+the gate from the bridge side and returns through Cypress Baths. Check the
+ground height, area and gate state at each stop. Separate probes sprint into
+the closed glass, jump at the rail and closed gate, and reset all three
+openings. On the normal title, real keyboard input must trigger both E prompts
+and reach **STARFALL VALE** on foot.
 At the gallery entrance, compare the moving leaf and sunlit floor with the
 fixed transom. At the quay, compare the live mirror, fallback and later
-wave phase against unchanged bridge masonry. Full-motion replays with the same
-end pose and tick place a wait before or after wading to separate the wake
+wave phase against unchanged bridge masonry. Compare the grille at ticks
+0, 24 and 48 against the fixed enamel sign. Full-motion replays with the
+same end pose and tick place a wait before or after wading to separate the wake
 from the ambient wave field. A locked gallery on/off/restored comparison
 checks the bounce response of shaded plaster against a clear window, and
 three dial shots cover the intake's idle, filling and return states.
-The supplemental captures compare
-live shower pixels at one pose with motion on, reduced, and phase-locked.
+The showers and waterfall must keep flowing with reduced motion, while the
+suspended armillary must stop turning. A locked phase must hold all three still.
 During actual keyboard play, camera samples distinguish the walk from the
 sprint and verify that turning body movement off steadies the view without
 slowing sprint. Separate startup probes force a shader failure and a lost
