@@ -1,7 +1,7 @@
 import { bindMotionSettings } from '../../body-motion';
 import { bindWalkGestures } from '../../engine/walk-gestures';
 import type { photographViewer } from './photographs';
-import { directions, place, stops } from './route';
+import { directions, northWalk, place, positionLabel, routeOrder, stops, street, type Stop } from './route';
 import credits from './credits.txt?url';
 import basilicaCredits from './basilica/CREDITS.txt?url';
 import mapCredits from './gallery/CREDITS.txt?url';
@@ -19,11 +19,15 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
   const title = byId('location'), hint = byId('directions'), note = byId('note');
   const magnify = byId('magnify');
   const marker = document.querySelector<SVGGElement>('#you')!;
+  const level = byId('level');
+  const trail = [[0, -104], [0, 124], [23.5, 179], northWalk(101), ...street];
+  byId('street-trail').setAttribute('d', `M${trail.map(p => p.join(' ')).join('L')}`);
   const motion = bindMotionSettings(byId<HTMLButtonElement>('motion'), 'vatican');
   const keys = new Set<string>();
   const movement = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyZ', 'ShiftLeft', 'ShiftRight',
     'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyC', 'Space']);
-  let yaw = 0, pitch = 0, jump = false, locked = false, area = -1;
+  let yaw = 0, pitch = 0, jump = false, locked = false;
+  let area: Stop | undefined;
   const gestures = bindWalkGestures(view, byId('stick'), () => !menu.open && !photos.open && loading.hidden,
     (dx, dy) => { yaw += dx; pitch += dy; });
   let hide = false, magnified = false;
@@ -48,6 +52,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     hud.hidden = true;
     menu.showModal();
     resume.focus({ preventScroll: true });
+    menu.scrollTop = 0;
     if (document.pointerLockElement === view) document.exitPointerLock();
   }
   function closeGuide() {
@@ -58,14 +63,14 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     pause(false);
   }
   function showPhotos() {
-    if (photos.open || !loading.hidden) return;
+    if (photos.open || !loading.hidden || !area) return;
     const fromGuide = menu.open;
     if (fromGuide) menu.close();
     else {
       pause(true);
       hud.hidden = true;
     }
-    photos.show(area, fromGuide ? showGuide : closeGuide);
+    photos.show(area.photo, fromGuide ? showGuide : closeGuide);
     if (document.pointerLockElement === view) document.exitPointerLock();
   }
   function go(id: string) {
@@ -75,11 +80,11 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     if (menu.open) closeGuide();
     else view.focus({ preventScroll: true });
   }
-  const choices = stops.map((stop, i) => {
+  const choices = routeOrder.map(stop => {
     const button = document.createElement('button');
     button.type = 'button';
-    const number = document.createElement('span');
-    number.textContent = `0${i + 1}`;
+    const number = document.createElement('kbd');
+    number.textContent = String(stops.indexOf(stop) + 1);
     button.append(number, stop.name);
     button.title = stop.italian;
     button.addEventListener('click', () => go(stop.id));
@@ -87,7 +92,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     const pin = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
     pin.setAttribute('cx', `${stop.eye[0]}`);
     pin.setAttribute('cy', `${stop.eye[2]}`);
-    pin.setAttribute('r', '4.6');
+    pin.setAttribute('r', '6.8');
     document.querySelector('#pins')!.append(pin);
     return button;
   });
@@ -131,7 +136,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
       else showGuide();
       return;
     }
-    if (!event.repeat && /^Digit[1-4]$/.test(code)) {
+    if (!event.repeat && /^Digit[1-9]$/.test(code)) {
       go(stops[Number(code.at(-1)) - 1].id);
       return;
     }
@@ -172,23 +177,31 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
       jump = false;
       return input;
     },
-    update(x: number, z: number, yaw: number, detail: string) {
-      if (area !== place(x, z)) {
-        area = place(x, z);
-        title.textContent = stops[area].name;
-        note.textContent = stops[area].note;
+    update(x: number, y: number, z: number, yaw: number, detail: string) {
+      const current = place(x, y, z);
+      if (area !== current) {
+        area = current;
+        note.textContent = area.note;
         choices.forEach((button, i) => {
-          if (area === i) button.setAttribute('aria-current', 'location');
+          if (area === routeOrder[i]) button.setAttribute('aria-current', 'location');
           else button.removeAttribute('aria-current');
         });
       }
+      const label = positionLabel(area, x, y, z);
+      if (title.textContent !== label) title.textContent = label;
       const forward = gestures.forward ?? axis('KeyW', 'KeyS');
-      const text = detail || (zoomActive() ? '' : directions(x, z, yaw, forward < -.15));
+      const text = detail || (zoomActive() ? '' : directions(area, x, y, z, yaw, forward < -.15));
       if (hint.textContent !== text) {
         hint.textContent = text;
         hint.toggleAttribute('data-detail', Boolean(detail));
       }
-      if (menu.open) marker.setAttribute('transform', `translate(${x} ${z}) rotate(${yaw * 180 / Math.PI})`);
+      if (menu.open) {
+        const position = `translate(${x} ${z}) rotate(${yaw * 180 / Math.PI})`;
+        if (marker.getAttribute('transform') !== position) {
+          marker.setAttribute('transform', position);
+          level.textContent = label;
+        }
+      }
     },
   };
 }

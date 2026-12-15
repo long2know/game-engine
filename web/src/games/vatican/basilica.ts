@@ -3,11 +3,13 @@ import { DressingBatch } from '../../dressing-geometry';
 import type { Vec3 } from '../../scene';
 import { brush, type Studio } from './art';
 import { buildSanctuary } from './basilica-altar';
+import { bronzePeter, gregorian, gregoryXVI, jerome, northAisle, pieta, sebastian } from './basilica-chapels';
 import { buildCupola } from './basilica-cupola';
 import {
   archway, barrel, Bay, effigy, half, inset, marbleColumn, oval, pilaster, revet, sculpture, sheet, strand, type Works,
 } from './basilica-masonry';
 import { tesserae } from './basilica-mosaic';
+import { sacrament } from './basilica-sacrament';
 import { lightDirection } from './daylight';
 
 const nave = [-4.85, -14, -24, -34, -43.74];
@@ -141,13 +143,10 @@ function shell(w: Works) {
   entrance(w);
   for (const side of [-1, 1]) {
     const x = side * 21.75;
-    for (const [south, north] of side < 0 ? [[0, -92]] : [[0, -21.5], [-26.5, -92]]) {
-      const at = (south + north) / 2, length = south - north;
-      b.box(m.stone, [x, 7.125, at], [.5, 14.25, length]);
-      w.solid(`basilica-wall-${side}-${at}`, [x, 7.125, at], [.5, 14.25, length]);
-      b.box(m.verde, [x - side * .24, .34, at], [.31, .68, length]);
-      b.box(m.ochre, [x - side * .26, 3.56, at], [.18, .25, length]);
-    }
+    const wall = new Bay(w, [x, 0, -46]);
+    wall.box(m.stone, [0, 7.125, 0], [.5, 14.25, 92], `wall-${side}`);
+    wall.box(m.verde, [-side * .24, .34, 0], [.31, .68, 92]);
+    wall.box(m.ochre, [-side * .26, 3.56, 0], [.18, .25, 92]);
     for (const [z, length] of [[-24.5, 49], [-81.5, 21]]) {
       b.box(m.roof, [16.1 * side, 13.96, z], [11.8, .51, length]);
       if (side > 0) b.box(m.roof, [0, 23.8, z], [20.4, .49, length]);
@@ -159,14 +158,22 @@ function shell(w: Works) {
     b.box(m.stone, [side * 9.54, 18.88, -86.5], [.68, 9.76, 11]);
     for (const z of [-49, -71]) {
       b.box(m.stone, [side * 16.5, 19, z], [11, 9.75, .52]);
-      const arch = new Bay(w, [side * 17, 0, z + .36]);
-      archway(arch, 7.75, 4.12, 14.19, .72);
+      // The east face of the Longinus pier closes the right aisle. The
+      // passage into the transept continues on its Gregorian Chapel side.
+      const longinus = side > 0 && z === -49;
+      const outer = 21.12, inner = longinus ? 16.62 : 12.88;
+      const r = (outer - inner) / 2;
+      const arch = new Bay(w, [side * (outer - r), 0, z + .36]);
+      archway(arch, 7.75, r, 14.19, .72);
       for (const sign of [-1, 1]) {
-        arch.box(m.stone, [sign * 4.38, 7, -.36], [.52, 14.2, .72], `jamb-${z}-${side}-${sign}`);
+        if (longinus && sign < 0) {
+          jerome(new Bay(w, [(12.56 + inner) / 2, 0, z + .36]), inner - 12.56);
+        } else {
+          arch.box(m.stone, [sign * (r + .26), 7, -.36], [.52, 14.2, .72], `jamb-${z}-${side}-${sign}`);
+        }
       }
     }
   }
-  b.box(m.stone, [21.75, 10.125, -24], [.5, 8.25, 5]);
   b.box(m.stone, [0, 7.125, -91.7], [44, 14.25, .6]);
   w.solid('basilica-north', [0, 7.125, -91.7], [44, 14.25, .6]);
   b.box(m.stone, [0, 18.9, -91.7], [19.8, 9.81, .6]);
@@ -176,9 +183,10 @@ function shell(w: Works) {
   }
 }
 
-type Chapel = number | 'museum' | 'screen' | 'monument';
+type Chapel = number | 'screen' | 'monument' | ((f: Bay, id: string) => void);
 
 function retable(f: Bay, id: string, subject: Chapel) {
+  if (typeof subject === 'function') return subject(f, id);
   const { m } = f.works;
   const screen = subject === 'screen', monument = subject === 'monument';
   for (const side of [-1, 1]) {
@@ -187,17 +195,13 @@ function retable(f: Bay, id: string, subject: Chapel) {
     f.solid(`${id}-column-${side}`, [x, .71, .63], [.94, 1.42, 1.02]);
     f.box(m.marble, [side * 2.68, 3, .17], [.36, 6, .35]);
     f.box(m.jasper, [side * 2.56, 3, .35], [.13, 6, .076]);
-    if (screen || monument || subject === 'museum') {
+    if (screen || monument) {
       f.add(m.marble, new THREE.BoxGeometry(3.87, .3, .89).rotateZ(-side * .37), [side * 1.8, 7.61, .57]);
     }
   }
   f.box(m.marble, [0, 6.54, .48], [7.53, .99, 1.09]);
   f.box(m.jasper, [0, 6.54, 1.05], [7.37, .56, .11]);
   f.box(m.gold, [0, 6.91, 1.08], [7.72, .15, .16]);
-  if (subject === 'museum') {
-    f.letters('museums', [0, 6.53, 1.14], [5.58, .55]);
-    return;
-  }
   f.box(m.shade, [0, 3.35, .13], [4.86, 5.71, .28]);
   if (screen) {
     f.box(m.ebony, [0, 3.5, .28], [4.27, 5.14, .19]);
@@ -209,30 +213,27 @@ function retable(f: Bay, id: string, subject: Chapel) {
     f.arch(m.cream, [0, 4.24, .43], 1.75, .19, .19);
     effigy(f, [0, 2.35, .77], 2.97, 1, 'doctor');
   } else {
-    const pieta = subject === 5, arch = !pieta && subject !== 3 && subject !== 7 && subject !== 8;
-    const width = pieta ? 3.98 : 2.87, height = pieta ? 3.35 : 4.51, r = width / 2;
-    const y = pieta ? 1.42 : 1.29, sill = y + height - r;
+    const arch = subject !== 3 && subject !== 8;
+    const width = 2.87, height = 4.51, r = width / 2;
+    const y = 1.29, sill = y + height - r;
     if (arch) {
       f.arch(m.marble, [0, sill, .54], r + .08, .27, .28);
       f.arch(m.gold, [0, sill, .59], r, .085, .34);
       for (const sign of [-1, 1]) f.box(m.gold, [sign * (r + .04), (sill + y) / 2, .43], [.08, sill - y, .32]);
     } else {
-      f.box(pieta ? m.ochre : m.gold, [0, y + height / 2, .36], [width + .2, height + .17, .14]);
-      if (pieta) {
-        f.box(m.bronze, [0, 5.36, .43], [.058, 1.1, .1]);
-        f.box(m.bronze, [0, 5.56, .43], [.71, .055, .1]);
-      }
+      f.box(m.gold, [0, y + height / 2, .36], [width + .2, height + .17, .14]);
     }
     const panel = sheet(arch ? 24 : 8, 5, (u, v) => {
       const x = (u - .5) * width;
       const crop = arch ? r - Math.sqrt(Math.max(0, r * r - x * x)) : 0;
-      return [x, y + (height - crop) * v, .455 + (pieta ? .24 * Math.sin(Math.PI * u) * Math.sin(Math.PI * v) : 0)];
+      return [x, y + (height - crop) * v, .455];
     });
     const uv = panel.getAttribute('uv'), pos = panel.getAttribute('position');
     for (let i = 0; i < uv.count; i++) uv.setY(i, (pos.getY(i) - y) / height);
     f.add(m.altarpieces, inset(panel, 384 * (subject % 5), subject < 5 ? 0 : 640, 384, 640, [1920, 1280]));
     f.arch(m.cream, [0, 4.05, .69], 2.15, .28, .31);
     f.arch(m.marble, [0, 4.05, .71], 2.46, .15, .37);
+    if (subject === 6) return sebastian(f, id);
   }
   f.box(m.marble, [0, .63, .9], [4.19, 1.26, 1.5], id);
   f.box(m.verde, [0, .61, 1.69], [3.93, 1, .1]);
@@ -258,20 +259,29 @@ function pier(w: Works, side: number, south: number, north: number, index: numbe
   }
   const order = Math.min(1.07, width * .28);
   for (const sign of [-1, 1]) pilaster(f, sign * (width - order) / 2, 12.08, order);
+  if (side > 0 && index === 5) return; // The Longinus pier extends into the aisle here.
   const aisle = new Bay(w, [side * 12.56, 0, z], side * half);
-  pilaster(aisle, 0, 8.93, 1.14);
-  aisle.solid(`aisle-${side}-${index}`, [0, 1, .39], [1.42, 2, .78]);
+  if (side > 0 && index <= 3) northAisle(aisle, index);
+  else {
+    pilaster(aisle, 0, 8.93, 1.14);
+    aisle.solid(`aisle-${side}-${index}`, [0, 1, .39], [1.42, 2, .78]);
+  }
   // At the crossing the diagonal statue niche occupies this face.
   if (Math.abs(z + 60) < 12) return;
   const r = width / 2 - order - .04;
-  f.box(m.marble, [0, .74, .21], [2 * r + .1, 1.48, .51]);
-  f.box(m.shade, [0, .14, .24], [2 * r + .1, .28, .66]);
+  const peter = side > 0 && index === 4;
+  if (peter) bronzePeter(f);
+  else {
+    f.box(m.marble, [0, .74, .21], [2 * r + .1, 1.48, .51]);
+    f.box(m.shade, [0, .14, .24], [2 * r + .1, .28, .66]);
+  }
   if (index === 1) {
     f.boss(m.ochre, [0, .65, .49], [.52, .17, .281], 12);
     f.add(m.gold, new THREE.TorusGeometry(.509, .039, 5, 18).scale(1, .51, 1).rotateX(half), [0, .698, .49]);
     for (const hand of [-1, 1]) effigy(f, [hand * .409, .12, .51], .89, hand + 1);
   }
   for (const base of [1.52, 6.84]) {
+    if (peter && base < 2) continue;
     const h = base < 2 ? 3.26 : 3.34;
     f.add(m.shade, sheet(10, 1, (u, v) => {
       const a = Math.PI * u;
@@ -285,11 +295,10 @@ function pier(w: Works, side: number, south: number, north: number, index: numbe
     f.box(m.marble, [0, base, .31], [2 * r + .18, .17, .77]);
     f.box(m.cream, [0, base - .15, .22], [2 * r + .07, .13, .55]);
     if (index <= 4 && base < 2) {
-      const slot = index + (side < 0 ? 3 : 7), peter = slot === 11;
-      const height = peter ? 2.47 : 3.37;
-      const offset = [0, .29, .31, .39, 0, 0, .22, 0][slot - 4];
-      f.box(peter ? m.jasper : m.shade, [0, base + .192, .337], [1.49 * r, .304, .551]);
-      sculpture(f, [0, base + .323 - offset, .437], (peter ? 1.49 : 2.03) * r, height, slot);
+      const slot = index + (side < 0 ? 3 : 7);
+      const offset = [0, .29, .31, .39, 0, 0, .22][slot - 4];
+      f.box(m.shade, [0, base + .192, .337], [1.49 * r, .304, .551]);
+      sculpture(f, [0, base + .323 - offset, .437], 2.03 * r, 3.37, slot);
     } else if (index === 7 && base < 2) {
       sculpture(f, [0, base + .09, .346], r * 2.09, 3.06, side < 0 ? 12 : 13);
     } else {
@@ -345,7 +354,8 @@ function arcade(w: Works, side: number, z: number, index: number) {
     virtue(f, sign, index + sign * side);
   }
   const chapel = new Bay(w, [side * 21.5, 0, z], -side * half);
-  const subjects: Chapel[] = side < 0 ? [0, 1, 2, 'monument', 3, 'screen'] : [5, 6, 'museum', 7, 'monument', 9];
+  // From the entrance: Pietà, St Sebastian, Blessed Sacrament, then the Gregorian group.
+  const subjects: Chapel[] = side < 0 ? [0, 1, 2, 'monument', 3, 'screen'] : [pieta, 6, sacrament, gregoryXVI, gregorian, 9];
   retable(chapel, `chapel-${side}-${index}`, subjects[index]);
 }
 

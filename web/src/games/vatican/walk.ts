@@ -7,15 +7,18 @@ import { poseFields } from '../../world-snapshot';
 import { addSky, presentation } from './air';
 import { createStudio, position } from './art';
 import { buildBasilica } from './basilica';
+import { buildBorgo } from './borgo-walk';
 import { buildChapel } from './chapel';
 import { byId, controls } from './controls';
 import { illuminate } from './daylight';
 import { loadFrescoes, magnifier } from './fresco';
 import { polishedFloor } from './marble';
 import { buildMuseums } from './museums';
+import { buildTransfers } from './museums-transfers';
+import { buildSpiral } from './museums-spiral';
 import { photographViewer } from './photographs';
 import { buildPiazza } from './piazza';
-import { chapelDoor, churchScale, elevation, galleryAxis, junction, museumStart, place, portico, stops, views } from './route';
+import { chapel, churchScale, elevation, level, place, portico, stops, views } from './route';
 import { tourSound } from './sound';
 import { loadSurfaces } from './surfaces';
 import './walk.css';
@@ -31,7 +34,7 @@ interface WalkBridge {
 function snapshot(state: number[]) {
   return {
     tick: state[0], x: state[6], y: state[7], z: state[8], yaw: state[9], pitch: state[10],
-    area: stops[place(state[6], state[8])].id, grounded: state[poseFields.grounded] === 1,
+    area: place(state[6], state[7], state[8]).id, grounded: state[poseFields.grounded] === 1,
     paused: state[12] === 1, sprinting: state[poseFields.sprinting] === 1,
   };
 }
@@ -49,7 +52,8 @@ declare global {
 }
 
 const params = new URLSearchParams(location.search);
-const review = params.get('review') === '1', high = params.get('preset') !== 'Low';
+const review = params.get('review') === '1';
+const high = params.get('preset') !== 'Low' && (review || params.has('preset') || !matchMedia('(pointer: coarse)').matches);
 const loading = byId('loading'), status = byId('status');
 const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
 const idle = [0, 0, 0, 0, 0] as const;
@@ -78,7 +82,7 @@ async function start() {
     sound.pause(true);
     showError(new Error(webGLContextLost));
   });
-  const camera = new THREE.PerspectiveCamera(fov, 1, .085, 685);
+  const camera = new THREE.PerspectiveCamera(fov, 1, .085, 790);
   camera.rotation.order = 'YXZ';
   fitViewport(view, renderer, camera);
   const scene = new THREE.Scene();
@@ -90,19 +94,19 @@ async function start() {
   const sky = addSky(scene, surfaces.clouds);
   studio.solid('Piazza pavement', [0, -elevation - .25, portico + 140], [260, .5, 280]);
   studio.solid('Nave and portico floor', [0, -.25, (portico - 184) / 2], [88, .5, portico + 184]);
-  studio.solid('Museum passage floor', [museumStart + 12, -.25, junction], [24, .5, 8]);
-  studio.solid('Gallery floor', [galleryAxis, -.25, chapelDoor + 60], [6, .5, 120]);
-  studio.solid('Chapel floor', [galleryAxis, -.25, chapelDoor - 20.5], [13, .5, 41]);
+  studio.solid('Chapel floor', [chapel.axis, level.first - .25, chapel.door - chapel.length / 2], [13, .5, chapel.length + .6]);
   const fountains = await buildPiazza(studio, surfaces);
+  buildBorgo(position(studio, [0, level.street, 0]), surfaces);
   status.textContent = 'Raising the dome...';
   await nextFrame();
   await buildBasilica(position(studio, [0, 0, 0], churchScale, 133.3 / 78));
-  status.textContent = 'Hanging the maps...';
+  status.textContent = 'Opening the museum galleries...';
   await nextFrame();
-  await buildMuseums(position(studio, [museumStart - 22, 0, junction + 24]));
+  await Promise.all([buildMuseums(studio, surfaces), buildTransfers(studio, surfaces)]);
+  buildSpiral(studio);
   status.textContent = 'Lighting the chapel...';
   await nextFrame();
-  buildChapel(position(studio, [galleryAxis - 49, 0, chapelDoor + 96]), murals);
+  buildChapel(position(studio, [chapel.axis - 49, level.first, chapel.door + 96.45]), murals);
   bridge.Load(JSON.stringify({
     version: 1, zone: 'vatican', rules: 'exploration', units: 'meters', entrance: stops[0].id, poses: views, objects,
   }));
@@ -112,7 +116,7 @@ async function start() {
   const draw = presentation(renderer, scene, camera, sun, hdr);
   const identify = magnifier(studio.root);
   renderer.shadowMap.needsUpdate = true;
-  await warmViewports(renderer, scene, camera, stops.map((stop, i) => () => {
+  await warmViewports(renderer, scene, camera, [...stops, views.find(p => p.id === 'spiral')!].map((stop, i) => () => {
     camera.position.set(...stop.eye);
     camera.rotation.set(stop.pitch, -stop.yaw, 0);
     sheen?.();
@@ -182,12 +186,12 @@ async function start() {
       camera.updateProjectionMatrix();
     }
     const caption = input?.zoom && state[8] < portico + 2 ? identify(camera) : '';
-    input?.update(state[6], state[8], state[9], caption);
+    input?.update(state[6], state[7], state[8], state[9], caption);
     const seconds = (state[0] + a) / 60;
     sky(input?.motion.reduced ? 0 : seconds);
     fountains(input?.motion.reduced ? seconds * .52 : seconds);
     sheen?.();
-    if (!state[12]) sound.active?.update(state[0], state[6], state[8], yaw, grounded, crouch, run);
+    if (!state[12]) sound.active?.update(state[0], state[6], state[7], state[8], yaw, grounded, crouch, run);
     draw();
     if (replay && state[18]) {
       replay(snapshot(state));

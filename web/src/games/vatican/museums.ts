@@ -1,16 +1,20 @@
 import * as THREE from 'three';
 import { DressingBatch } from '../../dressing-geometry';
 import type { Vec2, Vec3 } from '../../scene';
-import type { Studio } from './art';
+import { position, type Studio } from './art';
 import { antiquity, herm } from './museums-antiquities';
+import { buildCandelabra } from './museums-candelabra';
 import { court } from './museums-court';
+import { buildLibrary } from './museums-library';
 import { cartography, type Cartography, chartRect, detail, portRect } from './museums-maps';
 import type { Rect, Sheet } from './museums-paint';
 import { pavement } from './museums-paving';
+import { buildTapestries } from './museums-tapestries';
 import { legends, spring, titleRect, vault, vaultPaint } from './museums-vault';
+import { level, wing } from './route';
+import type { Surfaces } from './surfaces';
 
-// The gallery is 120 × 6 m. The transverse antiquarium replaces the first
-// window on the garden side. The far end meets the chapel's return pavement.
+// Local +Z points south on the visitor route, +X east towards the Belvedere.
 const west = 46, east = 52, southEnd = -16.5, northEnd = -136.5;
 const bay = 7.5, sill = .85, head = 4.45, eaves = 7.66;
 const opening = 1.86, link = 3;
@@ -197,19 +201,14 @@ function maps(w: Wing, side: 1 | -1) {
   const { atlas, box, block, m } = wall;
   const sheet = side < 0 ? atlas.west : atlas.east;
   const middle = (southEnd + northEnd) / 2, length = southEnd - northEnd;
-  if (side === 1) block('east', middle, length, eaves);
-  else {
-    block('west-north', -81, 111, eaves);
-    block('west-south', -19.5, 6, eaves);
-    block('west-link', -24, link, eaves, 4.2);
-  }
+  block(side === 1 ? 'east' : 'west', middle, length, eaves);
   const inset = 1.585;
   port(wall, side < 0 ? 3 : 2, southEnd - inset / 2, inset);
   port(wall, side < 0 ? 4 : 7, northEnd + inset / 2, inset);
   let edge = southEnd - inset;
   for (let i = 0; i < 16; i++) {
-    const z = southEnd - (i + 1) * bay, entrance = side < 0 && i === 0;
-    const width = entrance ? link : opening;
+    const z = southEnd - (i + 1) * bay;
+    const width = opening;
     const end = i === 15 ? northEnd + inset : z + width / 2;
     const span = edge - end, u = (edge + end) / 2;
     wall.masonry(u, span, eaves);
@@ -222,16 +221,12 @@ function maps(w: Wing, side: 1 | -1) {
     }
     box(m.gold, u, 4.151, span * .812, .022, .33, .038);
     guards(wall, u, span, side, i);
-    if (entrance) {
-      wall.masonry(z, link, eaves, 4.2);
-      portico(wall, z, link, 4.2, 2, .375);
-    } else if (i < 15) casement(wall, z);
+    if (i < 15) casement(wall, z);
     edge = z - width / 2;
   }
   wall.cornice(middle, length);
   for (const y of [7.362, 7.583]) box(m.stone, middle, y, length, .156, -.301, .286);
-  if (side > 0) box(m.stone, middle, 4.675, length, .156, -.301, .286);
-  else box(m.stone, -82.25, 4.675, 108.5, .156, -.301, .286);
+  box(m.stone, middle, 4.675, length, .156, -.301, .286);
 }
 
 function lunette(wall: Wall) {
@@ -252,36 +247,26 @@ function lunette(wall: Wall) {
 }
 
 function ends(w: Wing) {
-  const north = elevation(w, 'z', northEnd - .03, 1);
-  const south = elevation(w, 'z', southEnd + .32, -1);
-  const { m, b } = w;
-  // The chapel's original 3.8 m return meets the smaller museum opening.
-  b.add(m.ivory, new THREE.PlaneGeometry(3.8, .21).rotateX(-Math.PI / 2), [49, 0, northEnd - .105]);
-  for (const sign of [-1, 1]) {
-    const x = 49 + sign * 2.075;
-    port(north, sign > 0 ? 5 : 6, x, 1.85);
-    north.block(`chapel-jamb-${sign}`, x, 1.85, eaves);
-    port(south, sign > 0 ? 1 : 0, 49 + sign * 1.965, 2.07);
-    for (const wall of [south, north]) wall.masonry(49 + sign * 3.31, .62, eaves);
+  for (const [z, sign, name, titles] of [
+    [northEnd, 1, 'tapestries', [6, 5]], [southEnd, -1, 'stair', [0, 1]],
+  ] as const) {
+    const inside = elevation(w, 'z', z, sign), outside = elevation(w, 'z', z, sign > 0 ? -1 : 1);
+    for (const [i, dir] of [-1, 1].entries()) {
+      port(inside, titles[i], 49 + dir * 2.075, 1.85);
+      inside.masonry(49 + dir * 3.31, .62, eaves);
+      inside.block(`${name}-jamb-${dir}`, 49 + dir * 2.375, 2.45, eaves);
+    }
+    inside.masonry(49, 2.3, eaves, 3.4);
+    inside.block(`${name}-lintel`, 49, 2.3, eaves, 3.4);
+    portico(inside, 49, 2.3, 3.4, sign > 0 ? 2 : 1, .387);
+    inside.image(w.atlas.ends, detail.dado, 49, 4.471, 2.3, .796);
+    returns(outside, 49, 2.3, 3.4, 6.4, eaves);
+    outside.label(0, 49, 4.391, 3.14, .39);
+    lunette(inside);
   }
-  north.masonry(49, 2.3, eaves, 3.4);
-  north.block('chapel-lintel', 49, 2.3, eaves, 3.4);
-  portico(north, 49, 2.3, 3.4, 1, .387);
-  north.image(w.atlas.ends, detail.dado, 49, 4.471, 2.3, .796);
-  const returnWall = elevation(w, 'z', northEnd - .03, -1);
-  returns(returnWall, 49, 2.3, 3.4, 3.8, 5);
-  returnWall.label(0, 49, 4.391, 3.14, .373);
-  south.block('piazza', 49, 7.24, eaves);
-  casement(south, 49, opening, 3.543);
-  lunette(north);
-  lunette(south);
-  south.fit(w.atlas.ends.material, w.atlas.ends.cut(new THREE.PlaneGeometry(1.656, 2.486), detail.urban)
-    .rotateZ(-Math.PI / 2), 49, 4.487, .468);
-  const front = elevation(w, 'z', southEnd + .32, 1);
-  for (const x of [45.83, 47.882, 50.118, 52.17])
-    front.box(m.stone, x, 3.694, .455, 7.39, .334, .31);
-  for (const y of [.316, 4.677, 7.376, 7.578]) front.box(m.stone, 49, y, 7.62, y < 1 ? .63 : .157, .338, .43);
-  front.label(3, 49, 6.421, 4.56, .538);
+  const south = elevation(w, 'z', southEnd, -1);
+  south.fit(w.atlas.ends.material, w.atlas.ends.cut(new THREE.PlaneGeometry(.85, 1.62), detail.urban)
+    .rotateZ(-Math.PI / 2), 49, 4.48, .365);
 }
 
 function roof({ b, m }: Wing, passage = false) {
@@ -319,6 +304,7 @@ function niche(wall: Wall, x: number) {
 
 function vestibule(w: Wing) {
   const { m, b, s, atlas } = w;
+  s.solid('Sculpture passage pavement', [34, -.2, -24], [24.03, .4, 8]);
   pavement(s, b, 0, true);
   roof(w, true);
   for (const sign of [-1, 1] as const) {
@@ -343,13 +329,16 @@ function vestibule(w: Wing) {
     entry.masonry(-24 + side * 3.75, 2.5, 6, 0, m.stone);
     entry.block(`entry-${side}`, -24 + side * 3.75, 2.5, 6);
   }
-  entry.masonry(-24, 10, 10.26, 6, m.stone);
-  entry.block('entry-lintel', -24, 5, 10.26, 6);
-  returns(elevation(w, 'x', 22.29, -1), -24, 5, 6, 10, 10.26);
-  portico(entry, -24, 5, 6, 2, .342);
+  entry.masonry(-24, 8, 7.3, 6, m.stone);
+  entry.block('entry-lintel', -24, 5, 7.3, 6);
+  returns(elevation(w, 'x', 22.29, -1), -24, 5, 6, 8, 7.3);
   const exit = elevation(w, 'x', west - .32, -1);
-  portico(exit, -24, link, 4.2, 0, .377);
+  portico(exit, -24, link, 4.2, 3, .377);
+  exit.masonry(-24, 8, 7.3, 4.2);
+  exit.block('court-lintel', -24, 8, 7.3, 4.2);
   for (const side of [-1, 1]) {
+    exit.masonry(-24 + side * 2.75, 2.5, 4.2);
+    exit.block(`court-jamb-${side}`, -24 + side * 2.75, 2.5, 4.2);
     exit.image(atlas.ends, detail.figures, -24 + side * 2.689, 2.59, 1.827, 4.345);
     exit.dado(-24 + side * 2.689, 2.03);
   }
@@ -369,9 +358,14 @@ function vestibule(w: Wing) {
   }
 }
 
-export async function buildMuseums(s: Studio) {
-  const [atlas, ceiling] = await Promise.all([cartography(s.high), vaultPaint(s.high)]);
+export async function buildMuseums(site: Studio, surfaces: Surfaces) {
+  const along = (x: number) => position(site, [x, level.second, wing.axis], 1, 1, -Math.PI / 2);
+  const s = position(along(wing.maps), [-49, 0, -northEnd]);
+  const [atlas, ceiling] = await Promise.all([
+    cartography(s.high), vaultPaint(s.high), buildTapestries(along(wing.tapestries)),
+  ]);
   const w: Wing = { s, b: new DressingBatch(), m: palette(s), art: legends(s.high), atlas };
+  s.solid('Gallery of Maps pavement', [49, -.2, (southEnd + northEnd) / 2], [6, .4, 120.03]);
   pavement(s, w.b, southEnd);
   vault(w.b, ceiling, w.m.gold, southEnd);
   roof(w);
@@ -379,7 +373,10 @@ export async function buildMuseums(s: Studio) {
   maps(w, -1);
   ends(w);
   w.b.finish(s.root, 'Musei • Galleria delle Carte Geografiche');
-  vestibule(w);
-  w.b.finish(s.root, 'Musei • Antiquarium');
-  court(s);
+  const passage = position(site, [383, level.first, 6]);
+  vestibule({ ...w, s: passage });
+  w.b.finish(passage.root, 'Musei • Sculpture passage');
+  buildCandelabra(along(wing.candelabra), w.art);
+  buildLibrary(position(site, [wing.south, level.first, wing.axis], 1, 1, Math.PI / 2), surfaces);
+  court(position(site, [0, level.street, 0]));
 }

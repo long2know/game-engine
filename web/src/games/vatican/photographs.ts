@@ -165,11 +165,11 @@ export function photographViewer(renderer: THREE.WebGLRenderer) {
   window.addEventListener('resize', redraw);
   return {
     get open() { return dialog.open; },
-    show(area: number, close: () => void) {
+    show(photo: number, close: () => void) {
       dialog.addEventListener('close', close, { once: true });
       dialog.showModal();
       closer.focus({ preventScroll: true });
-      void display([0, 2, 4, 5][area]);
+      void display(photo);
     },
   };
 }

@@ -1,7 +1,7 @@
 BASILICA DI SAN PIETRO — INTERIOR
 
-The seven local WebP plates are adapted from the Wikimedia Commons records
-below. Individual records give the original files, titles, authors and
+The eight local WebP plates are adapted from the Wikimedia Commons and Art
+Institute of Chicago records below. These give the original files, authors and
 sources. All details were cropped, resized, tone and color adjusted, sharpened
 where appropriate and encoded to WebP. Perspective and placement are
 approximations for a walkable reconstruction, not a conservation survey.
@@ -100,7 +100,66 @@ https://commons.wikimedia.org/?curid=156632
 Guercino, Burial of Saint Petronilla, Google Art Project. Public domain
 https://commons.wikimedia.org/?curid=22491385
 
+chapels.webp — adaptation distributed under CC BY-SA 4.0
+Masked and curved reliefs, rectified panels, book-matched stone and brocade,
+and details fitted to the modeled tabernacle. The underlying public-domain,
+CC0 and attribution-only originals remain available on their original terms.
+
+Burkhard Mücke, CC BY-SA 4.0:
+Vatikan Petersdom 073, kneeling angels, tabernacle details, clouds and flowers
+https://commons.wikimedia.org/?curid=63795254
+Vatikan Petersdom 070, Christina of Sweden portrait and bronze inscription
+https://commons.wikimedia.org/?curid=63793712
+Sonse, Pietà by Michelangelo, St. Peter's Basilica, CC BY 2.0. Sculpture and
+marble details from the original photograph (76176322, linked above).
+Gary Todd, Bronze Statue of St. Peter, public domain. Seated figure and
+brocade mosaic from the original photograph (101237853, linked above).
+L-BBE, 00120 Vatican City - panoramio (16), Pius IX roundel. CC BY 3.0
+https://commons.wikimedia.org/?curid=56599221
+https://web.archive.org/web/20161028155348/http://www.panoramio.com/photo/92580992
+Fallaner, Saint Peter's Basilica 2020 P05 Statue of Saint Peter by Arnolfo
+di Cambio, pedestal and stonework. CC BY-SA 4.0
+https://commons.wikimedia.org/?curid=94283639
+Cristian Bortes, Altar of Our Lady of Succour. CC BY 2.0
+https://commons.wikimedia.org/?curid=31291922
+https://www.flickr.com/photos/bortescristian/4586985561/
+Mariordo (Mario Roberto Durán Ortiz), Ioannes Paulus II tomb St Peter
+Basilica 04 2016 6200, altar frontal; reconstructed edges where the railing
+crossed the lower inscription. CC BY-SA 4.0
+https://commons.wikimedia.org/?curid=99654746
+Jebulon, Leo XII statue de Fabris 1836 Saint Peter's Basilica Vatican City.
+CC0 1.0 https://commons.wikimedia.org/?curid=29907864
+Bede735, Tomb of Countess Matilda of Tuscany by Gian Lorenzo Bernini.
+CC BY-SA 3.0 https://commons.wikimedia.org/?curid=27932577
+José Luiz, Tomb of Innocentius XII. CC BY-SA 3.0
+https://commons.wikimedia.org/?curid=15874899
+Benzekre, Tomb of Gregory XIII. CC BY-SA 4.0
+https://commons.wikimedia.org/?curid=155074385
+Luistxo, Gregorio 16.aren hilobia. CC BY-SA 4.0
+https://commons.wikimedia.org/?curid=176083065
+Pietro da Cortona, The Holy Trinity with Saint Michael Conquering the Dragon,
+1666. Art Institute of Chicago, Margaret Day Blake Collection, 1965.860. CC0.
+The tinted upper group from this later drawing stands in for Cortona's
+earlier Trinity behind Bernini's tabernacle; it is not the chapel painting.
+https://www.artic.edu/artworks/24361/the-holy-trinity-with-saint-michael-conquering-the-dragon
+
 Architectural and iconographic references only (no images redistributed):
+https://artsandculture.google.com/asset/st-peter-s-basilica/5wE5ReO0RdxtaA?hl=en
+https://stpetersbasilica.info/floorplan.htm
+https://stpetersbasilica.info/Altars/Pieta/Pieta.htm
+https://stpetersbasilica.info/Monuments/ChristinaofSweden/ChristinaofSweden.htm
+https://stpetersbasilica.info/Monuments/LeoXII/LeoXII.htm
+https://stpetersbasilica.info/Monuments/MatildaofCanossa/MatildaofCanossa.htm
+https://stpetersbasilica.info/Monuments/InnocentXII/InnocentXII.htm
+https://stpetersbasilica.info/Monuments/GregoryXIII/GregoryXIII.htm
+https://stpetersbasilica.info/Monuments/GregoryXIIII/GregoryXIIII.htm
+https://stpetersbasilica.info/Monuments/GregoryXVI/GregoryXVI.htm
+https://stpetersbasilica.info/Altars/StSebastian/StSebastian.htm
+https://stpetersbasilica.info/Altars/BlSacrament/BlSacrament.htm
+https://stpetersbasilica.info/Altars/BlSacrament/BlSacramentDtl.htm
+https://stpetersbasilica.info/Altars/GregorianChapel/GregorianChapel.htm
+https://stpetersbasilica.info/Altars/StJerome/StJerome.htm
+https://stpetersbasilica.info/Statues/StPeter/StPeter.htm
 https://www.basilicasanpietro.va/en/san-pietro/the-dome
 https://www.basilicasanpietro.va/en/san-pietro/the-altar-of-the-confessio
 https://www.basilicasanpietro.va/en/san-pietro/the-cathedra-of-saint-peter

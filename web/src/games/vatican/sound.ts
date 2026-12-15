@@ -1,5 +1,5 @@
 import { createFootfalls } from '../../body-motion';
-import { centre, fontana, museumStart, portico } from './route';
+import { centre, fontana, place, wing } from './route';
 
 function mix(ctx: AudioContext) {
   const noise = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate);
@@ -53,16 +53,18 @@ function mix(ctx: AudioContext) {
         level.setValueAtTime(0, ctx.currentTime);
       }
     },
-    update(tick: number, x: number, z: number, yaw: number, grounded: boolean, crouched: boolean, running: boolean) {
+    update(tick: number, x: number, y: number, z: number, yaw: number, grounded: boolean, crouched: boolean, running: boolean) {
       if (tick === lastTick) return;
       lastTick = tick;
+      const { id } = place(x, y, z);
+      const outside = id === 'square' || id === 'borgo' || x >= wing.gate;
       const step = feet.track(tick / 60, x, z, yaw, grounded, crouched, running);
       if (step) {
         const weight = (crouched ? .4 : running ? 1.24 : 1) * (.9 + .18 * Math.random());
         heel.hz.value = 166 + Math.random() * 30;
         heel.pan.value = stone.pan.value = step.side * .11;
         strike(heel, .39 * weight, .045);
-        strike(stone, (z < portico ? .037 : .063) * weight, .026);
+        strike(stone, (outside ? .063 : .037) * weight, .026);
       }
       if (tick - lastSpatial < 4) return;
       lastSpatial = tick;
@@ -73,7 +75,7 @@ function mix(ctx: AudioContext) {
         spring.pan.setTargetAtTime(.78 * right / Math.max(distance, 1), ctx.currentTime, .14);
         spring.level.setTargetAtTime(.095 * Math.max(0, 1 - distance / 90) / (1 + distance * distance / 278), ctx.currentTime, .25);
       }
-      send.gain.setTargetAtTime(z < portico ? x < museumStart ? .79 : .52 : .06, ctx.currentTime, .12);
+      send.gain.setTargetAtTime(outside ? .06 : id === 'basilica' ? .79 : .52, ctx.currentTime, .12);
     },
   };
 }

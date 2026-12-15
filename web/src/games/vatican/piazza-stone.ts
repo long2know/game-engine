@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { DressingBatch } from '../../dressing-geometry';
 import type { Vec2, Vec3 } from '../../scene';
 import { brush, type Studio } from './art';
-import { centre, focus, fontana, portico, squareScale } from './route';
+import { arc, centre, focus, fontana, portico, squareScale } from './route';
 
 export const up: Vec3 = [0, 1, 0];
 export const sides = [-1, 1];
@@ -12,7 +12,7 @@ export const fountains = { x: fontana / squareScale, z: obeliskZ, r: 3.76 };
 // exactly when viewed from the corresponding stone disc in the pavement.
 export const arms = {
   focus: focus / squareScale, z: obeliskZ, radii: [34.2, 36.85, 40.1, 42.75], edge: 44.15,
-  start: -1.19, end: 1.395, bays: 34,
+  ...arc,
 };
 
 export function workshop(s: Studio) {

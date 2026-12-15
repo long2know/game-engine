@@ -3,7 +3,7 @@ import type { Vec3 } from '../../scene';
 import { Bay, effigy, fragment, half, inset, oval, pilaster, sculpture, sheet, strand, turn, type Works } from './basilica-masonry';
 import { inscription } from './basilica-mosaic';
 
-function bee(f: Bay, x: number, y: number, z: number, marble = false) {
+export function bee(f: Bay, x: number, y: number, z: number, marble = false) {
   const { m } = f.works;
   const mat = marble ? m.cream : m.gold;
   f.add(mat, new THREE.OctahedronGeometry(.056).scale(.61, 1.28, .66), [x, y, z]);

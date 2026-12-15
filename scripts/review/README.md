@@ -108,22 +108,28 @@ Run against the published host, not Vite, to verify the self-contained title mou
 npm run review:vatican -- http://127.0.0.1:5080/game-engine/vatican/ --record
 ```
 
-The independent tour uses the shared managed simulation. One continuous
-input log walks from the square past the optical center, up the steps,
-through the narthex and down the nave to the canopy. It turns back into
-the museums and passes the marble screen in the chapel. The script checks
-the ground level at each stop, the return down the stairs, jumping against
-both landing rails and reverse directions when backing out of the chapel. It captures
-the four landmarks and close-ups, checks the obelisk and gallery glazing,
-reads the map, portico, ceiling and altar labels, checks for black material
-artifacts, measures fountain motion and records foreground frame intervals.
-A normal page checks the guide, destinations, motion, sound and all seven
-photographs, including a turn of the 360-degree panorama. The WebP list must
-match the local scene assets at boot with the optional photos fetched only
-when opened. `--record` adds a separate uncut WebM run with the same
-inputs and endpoint; omit it for a quicker check. Results live under
-`artifacts/review/vatican/<run>/`, not in a W1 packet. `smoke:container`
-also loads the Low tour and moves at every landmark on both mounts.
+One continuous managed input log covers 46 marks in 40,958 ticks (about
+11 minutes 23 seconds). It goes from the square to the canopy, back through
+the portico and round the walls to Viale Vaticano. It crosses the Four Gates,
+climbs to Candelabra, Tapestries and Maps, then descends the short itinerary
+to the Sistine Chapel. It returns through the first-floor collections under
+the same wing, follows the spiral down and finishes outside by the entrance.
+Every mark checks the actual location, ground support and floor height.
+
+Separate starts challenge the obelisk, glazing, blocked shortcut at the
+Sacrament grille, belfry landings and side rails. Jumping against either
+stair edge must leave room to retreat. The review also captures the art
+and joins, checks magnified labels and black cutout artifacts, measures
+fountain motion and records foreground frame intervals.
+
+A normal page checks the guide, nine destinations, return hints, motion,
+sound and all seven photographs, including a turn of the 360-degree panorama.
+The WebP list must match the local scene assets at boot with the optional
+photos fetched only when opened. `--record` adds a separate uncut WebM run
+with the same inputs and endpoint. Allow time for **two** complete walks.
+Results live under `artifacts/review/vatican/<run>/`, not in a W1 packet.
+`smoke:container` also loads the Low tour on both mounts and verifies forward
+movement in each of the nine starting directions.
 
 ## Container, independent findings and verification
 

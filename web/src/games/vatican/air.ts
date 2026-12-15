@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { lightDirection } from './daylight';
-import { galleryAxis, portico } from './route';
+import { chapel, portico, wing } from './route';
 
 export function addSky(scene: THREE.Scene, clouds: THREE.Texture) {
   const time = { value: 0 };
@@ -78,12 +78,18 @@ const finish = /* glsl */`
     float range = length(delta);
     vec3 ray = delta / range;
     float indoor = 1.0 - smoothstep(${(portico - 1.3).toFixed(2)}, ${(portico + 1.2).toFixed(2)}, eye.z);
+    if (eye.x >= 60.0) indoor *= 1.0 - smoothstep(${wing.gate - 2}.0, ${wing.gate}.0, eye.x);
     if (indoor > .0) {
       // Integrate only the lit parts of the eye ray through the actual apertures.
       float reach = min(65.0, range);
       if (ray.z > .001) reach = min(reach, max(.0, (${portico}.0 - eye.z) / ray.z));
-      if (eye.x > ${galleryAxis - 3}.0 && abs(ray.x) > .001)
-        reach = min(reach, max(.0, ((ray.x > .0 ? ${galleryAxis + 3}.0 : ${galleryAxis - 3}.0) - eye.x) / ray.x));
+      if (eye.x > 60.0) {
+        reach = min(reach, 19.0);
+        if (eye.x >= ${wing.south}.0 && eye.x <= ${wing.libraryEnd}.0 && abs(ray.z) > .001)
+          reach = min(reach, max(.0, (${wing.axis}.0 + sign(ray.z) * 3.2 - eye.z) / ray.z));
+        if (eye.x < 81.0 && eye.z < ${chapel.door}.0 && abs(ray.x) > .001)
+          reach = min(reach, max(.0, (${chapel.axis}.0 + sign(ray.x) * 6.44 - eye.x) / ray.x));
+      }
       vec3 stepPos = (toShadow * vec4(ray, .0)).xyz * reach / 36.0;
       float jitter = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
       vec3 samplePos = (toShadow * vec4(eye, 1.0)).xyz + stepPos * jitter;

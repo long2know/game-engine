@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import type { Vec3 } from '../../scene';
 import { inset } from './basilica-masonry';
-import { plaque, point, sides, stem, up, type Yard } from './piazza-stone';
-import { centre, focus } from './route';
+import { arms, plaque, point, sides, stem, up, type Yard } from './piazza-stone';
+import { centre, focus, northWalk, squareScale, street } from './route';
 
 function shutters() {
   return plaque('Borgo / shutters and fanlights', 1024, 768, c => {
@@ -118,11 +118,12 @@ function palazzi({ b, m, s }: Yard) {
       house(-108, 80, Math.PI / 2, 57, 4, 15);
     }
     for (let i = 0; i < 6; i++) {
+      if (side > 0 && (i === 3 || i === 4)) continue;
       const a = -.72 + .373 * i, r = 110 + 3.92 * Math.sin(7 * i + side);
       house(side * (focus + r * Math.cos(a)), centre + r * Math.sin(a), -side * (Math.PI / 2 + a),
         41.6, [4, 5, 4, 6, 5, 4][(i + (side > 0 ? 0 : 1)) % 6], 11);
     }
-    house(60.5 * side, -15, 0, 30.9, 4, 7);
+    if (side < 0) house(60.5 * side, -15, 0, 30.9, 4, 7);
   }
 }
 
@@ -278,6 +279,7 @@ function planting({ b, s }: Yard) {
     for (let j = 0; j < 14; j++) {
       const a = -.767 + j * .146, r = 101.86 + rand() * 2.376;
       const x = side * (focus + r * Math.cos(a)), z = centre + r * Math.sin(a);
+      if (side > 0 && z > 210 && z < 237) continue;
       if (j % 3 === 0) pine(x, z, 16.8 + rand() * 5.1);
       else cypress(x, z, 9.76 + 7.72 * rand());
     }
@@ -320,13 +322,50 @@ function palace({ b, m, s }: Yard, windows: THREE.Texture) {
   }
   block(65, 83, 44, 70, 37, true);
   block(96, 111, 39, 56, 47.6, false);
-  block(58, 19, 34, 20, 32.27, false);
+  block(58, 19, 34, 18, 32.27, false);
   const outer = s.finish('stone', '#b9947c');
-  b.box(outer, [130, 6.1, 171], [2.8, 12.2, 118]);
-  for (let i = 0; i < 30; i++) {
+  b.box(outer, [130, 6.1, 163], [2.8, 12.2, 102]);
+  for (let i = 0; i < 26; i++) {
     b.box(outer, [130, 12.77, 114 + i * 3.88], [2.8, 1.14, 2.02]);
     b.box(m.limestone, [129.46, 11.2, 114 + i * 3.88], [2.29, .33, 3.91]);
   }
+}
+
+function northExit({ b, m, s }: Yard) {
+  const [endX, endZ] = street[0];
+  for (const side of sides) {
+    const i = arms.exit + 1 + side;
+    const a = arms.start + i * (arms.end - arms.start) / arms.bays, r = arms.edge * squareScale;
+    const x = focus + r * Math.cos(a), z = centre + r * Math.sin(a);
+    const dx = endX - x, dz = endZ + side * 10 - z;
+    const yaw = Math.atan2(-dz, dx), length = Math.hypot(dx, dz);
+    const p = point([x, 0, z], yaw);
+    const h = side > 0 ? 12.8 : 10.74;
+    b.box(m.sand, p(length * .5, h / 2, side * .36), [length + .26, h, .73], 0, yaw);
+    s.solid(`Angelica return ${side}`, p(length / 2, h / 2, side * .36), [length + .35, h, .73], yaw);
+    for (const y of [.26, 4.18, 8.2, h]) b.box(m.pale, p(length / 2, y, side * .28),
+      [length + .15, .27, 1.02], 0, yaw);
+    for (let j = 2; j < length - 1; j += 3.58) {
+      b.box(m.limestone, p(j, h / 2, 0), [.36, h, .26], 0, yaw);
+      for (const y of [2, 6.4, 9.2]) {
+        b.box(m.pale, p(j - 1.36, y, 0), [1.41, 2.39, .17], 0, yaw);
+        b.box(m.dusk, p(j - 1.36, y, -side * .082), [1.19, 2.1, .124], 0, yaw);
+        for (const k of [-1, 0, 1])
+          b.box(m.iron, p(j - 1.36 + .35 * k, y, -side * .165), [.04, 2.09, .034], 0, yaw);
+      }
+    }
+  }
+  const way = plaque('Piazza / museum walk', 768, 160, c => {
+    c.fillStyle = '#263936'; c.fillRect(0, 0, 768, 160);
+    c.strokeStyle = '#dfc699'; c.lineWidth = 4; c.strokeRect(6, 6, 756, 148);
+    c.fillStyle = '#fff2cd'; c.font = 'bold 58px Georgia, serif'; c.textAlign = 'center';
+    c.fillText('MUSEI VATICANI', 384, 75);
+    c.font = '36px system-ui'; c.fillText('Via di Porta Angelica', 384, 127);
+  });
+  const [x, z] = northWalk(72), p = point([x, 0, z], -Math.PI / 2 - .445);
+  for (const u of [-1.79, 1.79]) b.cylinder(m.iron, p(u, 10, -.3), .032, 11, up, 6);
+  b.box(m.iron, p(0, 4.54, -.3), [4.16, .89, .071], 0, -Math.PI / 2 - .445);
+  b.plane(way, p(0, 4.54, -.26), [4.14, .86], -Math.PI / 2 - .445);
 }
 
 export function rome(w: Yard, windows: THREE.Texture, street: THREE.Texture) {
@@ -334,4 +373,5 @@ export function rome(w: Yard, windows: THREE.Texture, street: THREE.Texture) {
   palace(w, windows);
   conciliazione(w, street);
   planting(w);
+  northExit(w);
 }

@@ -174,10 +174,10 @@ export function revet(f: Bay, slot: number, width: number, height: number, at: V
   f.add(f.works.m.panels, inset(panel, slot * 192, 0, 192, 1280), at);
 }
 
-export function marbleColumn(f: Bay, x: number, z: number, y: number, h: number, r: number) {
+export function marbleColumn(f: Bay, x: number, z: number, y: number, h: number, r: number, shaft = f.works.m.jasper) {
   const { m } = f.works;
   f.box(m.cream, [x, y + h * .045, z], [r * 2.59, h * .09, r * 2.59]);
-  f.turned(m.jasper, [x, y, z], [[r, .09 * h], [r * 1.01, h * .32], [r * .84, h * .88]]);
+  f.turned(shaft, [x, y, z], [[r, .09 * h], [r * 1.01, h * .32], [r * .84, h * .88]]);
   f.turned(m.ochre, [x, y, z], [[r * 1.24, h * .081], [r * 1.24, h * .105], [r * .97, h * .13]]);
   f.turned(m.gold, [x, y, z], [[r, h * .855], [r, h * .88], [r * .89, h * .89],
     [r * 1.32, h * .96], [r * 1.32, h * .978]]);

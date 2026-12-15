@@ -15,6 +15,8 @@ import charlemagne from './surfaces/8645438.webp';
 import constantine from './surfaces/77369023.webp';
 import colonnade from './surfaces/colonnade.webp';
 import borgo from './surfaces/borgo.webp';
+import nozze from './gallery/nozze.webp';
+import uscita from './gallery/uscita.webp';
 
 export async function loadSurfaces(high: boolean) {
   const loader = new THREE.TextureLoader();
@@ -28,10 +30,11 @@ export async function loadSurfaces(high: boolean) {
     return texture;
   }
   const [clouds, plaster, marble, crystal, paving, depth, bronze, stucco, flock, boat, doors, windows,
-    carlo, costantino, saints, street] = await Promise.all([
+    carlo, costantino, saints, street, wedding, portal] = await Promise.all([
     tile(sky, true), tile(lime), tile(calcite), tile(granite), tile(setts, true), tile(relief),
     tile(eagle, true), tile(portico, true), tile(pasce, true), tile(navicella, true),
     tile(filarete, true), tile(palace, true), tile(charlemagne, true), tile(constantine, true), tile(colonnade, true), tile(borgo, true),
+    tile(nozze, true), tile(uscita, true),
   ]);
   for (const map of [plaster, marble, crystal, paving, depth]) map.wrapS = map.wrapT = THREE.RepeatWrapping;
   clouds.wrapS = THREE.RepeatWrapping;
@@ -41,8 +44,10 @@ export async function loadSurfaces(high: boolean) {
   doors.userData.caption = 'Bronze door details / Filarete, 1433-1445';
   carlo.userData.caption = 'Charlemagne / Agostino Cornacchini, 1725';
   costantino.userData.caption = 'The Vision of Constantine / Gian Lorenzo Bernini, 1670';
+  wedding.userData.caption = 'Aldobrandini Wedding / Roman wall painting, Augustan period';
+  portal.userData.caption = 'Raphael and Michelangelo / former entrance, 1932';
   return { clouds, plaster, marble, crystal, paving, depth, bronze, stucco, flock, boat, doors, windows,
-    carlo, costantino, saints, street };
+    carlo, costantino, saints, street, wedding, portal };
 }
 
 export type Surfaces = Awaited<ReturnType<typeof loadSurfaces>>;

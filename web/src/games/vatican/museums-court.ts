@@ -162,14 +162,16 @@ export function court(s: Studio) {
   const plaster = ['#c9906b', '#dda76f', '#be8360'].map(c => s.finish('plaster', c));
   const hedge = s.finish('paint', '#425b2e'), lawn = s.finish('paint', '#758445');
   const gravel = s.finish('stone', '#c3ae8b');
-  b.box(gravel, [53, -.154, -71], [62, .22, 145]);
+  b.box(gravel, [288, -.19, -42], [362, .32, 141]);
 
-  // Dress the court-facing backs of the Borgo palace, campanile and basilica aisle.
+  // Across the east windows the transverse Library and Braccio Nuovo
+  // divide the long Belvedere enclosure into three distinct courts.
   function loggia(x: number, z: number, yaw: number, width: number, h: number, bays: number, storeys: number) {
     const at = (u: number, y: number, d: number): Vec3 =>
       [x + u * Math.cos(yaw) + d * Math.sin(yaw), y, z - u * Math.sin(yaw) + d * Math.cos(yaw)];
     const step = width / bays, rise = (h - 4) / storeys;
-    b.box(plaster[1], at(0, h / 2, 0), [width, h, .113], 0, yaw);
+    b.box(plaster[1], at(0, h / 2, -1.61), [width, h, 3.22], 0, yaw);
+    b.box(roof, at(0, h + .14, -1.61), [width + .38, .36, 3.78], 0, yaw);
     for (let i = 0; i <= storeys; i++)
       b.box(cornice, at(0, 3.99 + i * rise, .103), [width, i ? .161 : .343, .334], 0, yaw);
     for (let i = 0; i < bays; i++) {
@@ -183,26 +185,12 @@ export function court(s: Studio) {
       }
     }
   }
-  loggia(46.77, 1.398, Math.PI, 33.66, 18.837, 9, 4);
-  loggia(25.98, -.067, Math.PI, 7.94, 23.22, 2, 5);
-  loggia(22.068, -9.99, Math.PI / 2, 19.49, 13.77, 5, 3);
-  loggia(22.068, -82.66, Math.PI / 2, 108, 19.36, 28, 5);
-  b.box(cornice, [29.954, 9.402, .667], [.242, 18.875, 1.61]);
-
-  function endWall(x: number, z: number) {
-    b.box(plaster[0], [x, 1.14, z], [20, 2.39, .484]);
-    b.box(cornice, [x, 2.33, z], [20, .182, .717]);
-    for (let i = -2; i <= 2; i++) {
-      b.box(cornice, [x + 4 * i, 1.31, z], [.576, 2.692, .642]);
-      b.box(roof, [x + 4 * i, 2.718, z], [.792, .152, .836]);
-    }
-  }
-  endWall(66, -11);
-  endWall(66, -138);
-  endWall(32, -138);
-  endWall(72, -.76);
-  b.box(plaster[0], [76, 1.14, -5.9], [.484, 2.39, 10.55]);
-  b.box(cornice, [76, 2.33, -5.9], [.717, .182, 10.55]);
+  loggia(277, 18, Math.PI, 318, 24.9, 69, 4);
+  loggia(127, -11, Math.PI / 2, 58, 24.9, 12, 4);
+  for (const [x, h] of [[251, 22.1], [304, 18.4]]) for (const dir of [-1, 1])
+    loggia(x + dir * 3.2, -11, dir * Math.PI / 2, 58, h, 13, 3);
+  loggia(392, -10, -Math.PI / 2, 56, 22.4, 11, 4);
+  b.box(plaster[1], [258.5, 3.55, -46], [276, 7.2, 6.71]);
 
   function palazzo(x: number, z: number, h: number, length: number, i: number, face: number) {
     const wall = plaster[i % 3], front = x + 3 * face;
@@ -282,35 +270,25 @@ export function court(s: Studio) {
         panel('roses', [x + j * w * .273, .481, z + side * (d / 2 - .593)], w * .362, .824, 0, .16);
     }
   }
-  parterre(27.1, -10.81, 5.31, 10.5);
-  parterre(36.69, -10.81, 5.31, 10.5);
-  pine(26.52, -9.87, 8.411);
-  pine(37.81, -8.14, 7.008);
-  for (const side of [-1, 1]) {
-    parterre(49 + side * 5.2, -5.32, 5.3, 6.79);
-    cypress(49 + side * 4.3, -4.52, 6.74);
-    cypress(32 + side * 3.77, -12.92, 5.573);
+  for (const side of [-1, 1]) for (const end of [-1, 1]) {
+    parterre(350 + 18 * end, -11 + 11.6 * side, 28.5, 18.32);
+    parterre(277 + 9 * end, -11 + 11.6 * side, 12.7, 18.32);
   }
-  pine(56.5, -5.2, 6.77);
-  for (const [x, z] of [[49, -5.28], [32, -11.1]]) {
+  for (let i = 0; i < 11; i++) for (const z of [-36.5, 13.2])
+    cypress(130 + 10.7 * i, z, 7.5 + random() * 2);
+  for (const [x, z] of [[184, -11], [277, -11]]) {
     b.turned(cornice, [x, -.055, z], [0, 1, 0], [[1.46, 0], [1.46, .18], [1.19, .21], [1.325, .64],
       [1.391, .73], [1.391, .85], [1.174, .842], [1.132, .695], [.261, .693], [.227, 1.36],
       [.712, 1.51], [.779, 1.622], [.657, 1.707], [.194, 1.704], [.102, 2.095], [0, 2.185]], 16);
     b.cylinder(s.finish('marble', '#558d82'), [x, .708, z], 1.131, .04, [0, 1, 0], 16);
   }
-  // Keep the sunward crowns well beyond the cone of light from the east windows.
-  for (const side of [-1, 1]) {
-    const east = side > 0, x = east ? 74.2 : 25.67;
-    const near = east ? -10 : -34, count = east ? 10 : 8;
-    for (let i = 0; i < count; i++) {
-      const z = near - 6.5 - 13 * i;
-      palazzo(x + random(), z, 3.74 + 3.14 * random(), 13, i, -side);
-      const tree = east ? 66.08 + random() : 34.6 + 1.43 * random();
-      parterre(east ? 64.12 : 35.42, z, east ? 8.38 : 6.79, 9.49);
-      pine(tree, z + random() * 4 - 2, 6.36 + 1.56 * random());
-      for (let j = 0; j < 2; j++)
-        cypress((east ? 63.57 : 33.79) + random(), z + (j ? 3.33 : -3.62), 4.69 + 1.63 * random());
-    }
+  for (let i = 0; i < 20; i++) {
+    const x = 133 + i * 13;
+    parterre(x, -68.7, 10.64, 14.89);
+    pine(x - 3.14, -63.26 - random() * 9, 10.37 + 7.17 * random());
+    cypress(x + 2.4, -67.6, 9.56 + 5.11 * random());
+    if (i % 3 === 1) palazzo(x + 1, -94.2, 12.1 + 5.87 * random(), 22.4, i, -1);
   }
+  loggia(280, -108, 0, 338, 21.53, 62, 4);
   b.finish(s.root, 'Musei • Cortili e pini marittimi');
 }

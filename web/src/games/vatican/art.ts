@@ -53,15 +53,18 @@ export function createStudio(high: boolean) {
 }
 
 // Use the same placement for visible meshes and the managed oriented boxes.
-export function position(studio: Studio, [x, y, z]: Vec3, span = 1, height = span): Studio {
+export function position(studio: Studio, [x, y, z]: Vec3, span = 1, height = span, turn = 0): Studio {
   const root = new THREE.Group();
   root.position.set(x, y, z);
   root.scale.set(span, height, span);
+  root.rotation.y = turn;
   studio.root.add(root);
+  const cos = Math.cos(turn), sin = Math.sin(turn);
   return {
     ...studio, root,
-    solid(id, [u, v, w], [a, b, c], yaw, step) {
-      studio.solid(id, [x + span * u, y + height * v, z + span * w], [span * a, height * b, span * c], yaw, step);
+    solid(id, [u, v, w], [a, b, c], yaw = 0, step) {
+      studio.solid(id, [x + span * (cos * u + sin * w), y + height * v, z + span * (cos * w - sin * u)],
+        [span * a, height * b, span * c], yaw + turn, step);
     },
   };
 }

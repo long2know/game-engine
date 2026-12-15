@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { band, type Brush, fill, inscription, line, moulding, oval, sheet, star, tempera, wash } from './chapel-surfaces';
+import { register } from './chapel-art';
+import { band, bay, type Brush, fill, inscription, line, moulding, oval, sheet, star, tempera, wash } from './chapel-surfaces';
 
 const porphyry = '#6a3932', serpentine = '#37443d', cream = '#e6d8bc', seam = '#544239';
 const full = Math.PI * 2;
@@ -37,10 +38,10 @@ function wheel(g: Brush, x: number, y: number, radius: number, red: boolean) {
 }
 
 export function pavement(high: boolean) {
-  // Paint half the floor at a centimetre per texel. The outer pavement is
-  // a processional chain; beyond the screen it opens into framed panels.
+  // Half of the pavement, mirrored along the procession axis, in centimetres.
   const g = sheet(644, 4044, high);
-  const mosaic = tesserae(g, '#987764', '#ddd1ba'), light = tesserae(g, cream, '#d2bc9b');
+  const mosaic = tesserae(g, '#71524a', '#bca98f'), light = tesserae(g, cream, '#d2bc9b');
+  const dark = tesserae(g, serpentine, '#907a68');
   band(g, 0, 0, 644, 4044, seam);
   for (let j = 0; j < 97; ++j) {
     for (let i = -1; i < 8; ++i) {
@@ -54,32 +55,41 @@ export function pavement(high: boolean) {
     g.fillStyle = pattern;
     g.fillRect(x + 12, y + 12, w - 24, h - 24);
   }
-  carpet(512, 400, 88, 3570, light);
-  carpet(-512, 400, 1024, 946, mosaic);
-  carpet(-500, 1462, 1000, 992, mosaic);
-  for (const y of [862, 1958]) {
-    const diamond = `M0 ${y - 424}L424 ${y}L0 ${y + 424}`;
-    line(g, diamond, cream, 46);
-    line(g, diamond, serpentine, 22);
-    wheel(g, 0, y, 157, false);
-    for (const dy of [-238, 238]) {
-      wheel(g, 253, y + dy, 149, false);
-      wheel(g, 0, y + dy, 82, true);
+  carpet(-583, 16, 1166, 518, light);
+  carpet(247, 43, 299, 286, mosaic);
+  wheel(g, 396, 186, 124, false);
+  carpet(-546, 346, 1092, 143, dark);
+  for (let i = 0; i < 5; ++i) wheel(g, 117 * i, 417, 57, i % 2 === 1);
+  carpet(505, 671, 94, 1270, light);
+  carpet(-505, 677, 1010, 316, light);
+  carpet(-478, 788, 956, 148, dark);
+  for (const x of [0, 223, 445]) wheel(g, x, 862, 65, x === 223);
+  carpet(-387, 1024, 774, 890, mosaic);
+  carpet(387, 1024, 117, 890, dark);
+  line(g, 'M0 1064L380 1469L0 1874', cream, 44);
+  line(g, 'M0 1064L380 1469L0 1874', serpentine, 17);
+  wheel(g, 0, 1469, 145, false);
+  wheel(g, 445, 1469, 66, false);
+  for (const dy of [-1, 1]) {
+    wheel(g, 224, 1469 + dy * 230, 126, true);
+    wheel(g, 0, 1469 + dy * 216, 77, true);
+    wheel(g, 445, 1469 + dy * 381, 56, true);
+  }
+  // The six linked roundels still lead to the original screen line at
+  // mid-chapel, a full bay past the present transenna.
+  const chain = 3 * bay * 100, radius = chain / 12;
+  carpet(-596, chain - 82, 1192, 74, light);
+  carpet(-188, chain, 376, chain, dark);
+  for (let i = 0; i < 6; ++i) wheel(g, 0, chain + (2 * i + 1) * radius, radius + 4, i % 2 === 1);
+  for (let i = 0; i < 3; ++i) {
+    const y = chain + i * bay * 100;
+    carpet(187, y, 96, bay * 100, light);
+    carpet(283, y, 247, bay * 100, mosaic);
+    carpet(530, y, 71, bay * 100, dark);
+    for (const dy of [42, 348]) {
+      carpet(319, y + dy, 174, 277, light);
+      carpet(348, y + dy + 28, 116, 221, dark);
     }
-    for (const dy of [-393, 0, 393]) wheel(g, 440, y + dy, 49, true);
-    for (const dy of [-403, 403]) wheel(g, 0, y + dy, 48, false);
-  }
-  for (const y of [428, 1350, 2462, 3944]) {
-    carpet(-576, y, 1152, 80, light);
-    for (let i = 0; i <= 5; ++i) wheel(g, 108 * i, y + 40, 38, i % 2 === 0);
-  }
-  carpet(-162, 2488, 324, 1508, mosaic);
-  carpet(160, 2490, 100, 1494, light);
-  carpet(258, 2490, 255, 1494, mosaic);
-  for (let i = 0; i < 6; ++i) {
-    const y = 2610 + 258 * i;
-    wheel(g, 0, y, 133, i % 2 === 1);
-    wheel(g, 386, y, 101, i % 2 === 0);
   }
   for (let i = 1; i < 431; ++i) {
     const x = i * 53 % 702, y = i * 487 % 4049;
@@ -119,6 +129,122 @@ function oak(g: Brush, x: number, y: number, scale: number, ink: string) {
   g.restore();
 }
 
+function dellaRovere() {
+  const g = sheet(64, 80, true);
+  g.translate(32, 40);
+  g.scale(2, 2);
+  for (const side of [-1, 1]) {
+    line(g, `M${side * 10} 10L${-side * 10} -13`, '#dab778', 1.9);
+    oval(g, side * 10, 10, 2.4, 3, '#dec898');
+    oval(g, side * 10, 10, 1.3, 1.6, '#603b1e');
+  }
+  const shield = 'M-8 -6Q0 -9 8 -6L7 4Q5 10 0 12Q-5 10 -7 4Z';
+  fill(g, shield, '#293d51');
+  line(g, shield, '#dabd87', 1.4);
+  oak(g, 0, 2, .071, '#e4c080');
+  oval(g, 0, -12, 5, 7, '#ac722f');
+  for (let j = 0; j < 3; ++j) oval(g, 0, -16 + j * 3.5, 4 + j, 1.3, '#f9df92');
+  return g.canvas;
+}
+
+// The photographed swatches contain only a few folds. Paint a half-bay,
+// mirroring it at a fold to keep the small embroidery at the scale of the wall.
+export function draperies(high: boolean, registers: THREE.Texture) {
+  const w = 384, h = 576, g = sheet(2 * w, 2 * h, high);
+  const arms = dellaRovere(), image = registers.image as HTMLImageElement;
+  for (let i = 0; i < 4; ++i) {
+    g.save();
+    g.translate(i % 2 * w, Math.floor(i / 2) * h);
+    g.beginPath();
+    g.rect(0, 0, w, h);
+    g.clip();
+    if (i === 3) {
+      band(g, 0, 0, w, h, wash(g, 0, 0, 0, h, '#836040', '#cb9257', '#bc814d', '#76503a'));
+      for (let row = 0; row < 4; ++row) {
+        for (let col = -1; col < 4; ++col) {
+          const x = 48 + col * 96, y = 69 + 144 * row;
+          g.save();
+          g.translate(x, y);
+          for (const sign of [-1, 1]) {
+            g.save();
+            g.scale(sign, 1);
+            const stem = 'M0 -72C0 -42 48 -27 48 0C48 27 0 42 0 72M24 -18Q46 -7 18 24Q10 38 0 38';
+            line(g, stem, '#6d332f70', 6);
+            line(g, stem, '#e9bf81aa', 2);
+            oval(g, 15, -24, 6, 13, '#69402372', -.63);
+            g.restore();
+          }
+          star(g, 48, 72, 26, '#e3b87e9c', 5);
+          oval(g, 48, 72, 9, 9, '#925431');
+          g.drawImage(arms, -21, -22, 42, 52);
+          g.restore();
+        }
+      }
+    } else {
+      const [u, v, du, dv] = register('drapery', i ? 1 : 0);
+      g.drawImage(image, (u + du * (i ? .022 : .095)) * image.width, (1 - v - dv) * image.height,
+        .83 * du * image.width, dv * image.height, 0, 0, w, h);
+      band(g, 0, 0, w, h, i ? '#ffd78833' : '#f4efde33');
+      for (let col = -1; col < 4; ++col) {
+        const x = 48 + col * 96;
+        for (let j = 0; j < 9; ++j) {
+          const y = 6 + j * 66, sag = 40 + 23 * j;
+          const d = `M${x} ${y}q48 ${sag} 96 0`;
+          line(g, d, '#42241438', 4);
+          line(g, d, '#ffe6a66e', 1.8);
+        }
+        if (i < 2) {
+          g.globalAlpha = .72;
+          for (const y of [125, 299, 470]) g.drawImage(arms, x - 16, y - 20, 32, 40);
+          g.globalAlpha = 1;
+        }
+      }
+    }
+    g.restore();
+  }
+  const material = tempera(g, 'Della Rovere · painted hangings', .19);
+  material.map!.userData.caption = 'Painted draperies / 15th century';
+  return {
+    material,
+    panel(width: number, slot: number) {
+      const panel = new THREE.PlaneGeometry(width, 4.71, 2, 1);
+      const uv = panel.attributes.uv;
+      for (let i = 0; i < uv.count; ++i) {
+        const across = 1 - Math.abs(2 * uv.getX(i) - 1);
+        uv.setXY(i, (slot % 2 + .012 + across * .976) / 2, (1 - Math.floor(slot / 2) + .01 + uv.getY(i) * .98) / 2);
+      }
+      return panel;
+    },
+  };
+}
+
+export function frieze(high: boolean) {
+  const g = sheet(512, 96, high);
+  band(g, 0, 0, 512, 96, wash(g, 0, 0, 0, 96, '#2f2f27', '#516062', '#2a3332'));
+  for (let x = 0; x <= 512; x += 128) {
+    g.save();
+    g.translate(x, 48);
+    for (const side of [-1, 1]) {
+      g.save();
+      g.scale(side, 1);
+      line(g, 'M0 34C42 34 18 -45 64 -30', '#ddc288', 4);
+      for (let i = 0; i < 4; ++i) {
+        g.rotate(.36);
+        fill(g, 'M1 28Q-6 -4 0 -32Q11 -26 1 28', i % 2 ? '#eedcb8' : '#bfaa82');
+      }
+      g.restore();
+    }
+    star(g, 64, 9, 21, '#f5da96');
+    oval(g, 64, 9, 7, 7, '#996334');
+    g.restore();
+  }
+  for (const y of [3, 89]) band(g, 0, y, 512, 4, '#f6e0b7');
+  const material = tempera(g, 'Palmettes below the histories', .12);
+  material.map!.wrapS = THREE.RepeatWrapping;
+  material.map!.repeat.x = 5;
+  return material;
+}
+
 function carved(g: Brush, name: string) {
   const material = tempera(g, name, .055);
   material.userData.finish = 'marble';
@@ -155,7 +281,7 @@ export function pilasterRelief(high: boolean) {
   return carved(g, 'Acanthus on the marble piers');
 }
 
-export function pierRelief(high: boolean) {
+export function pierRelief(high: boolean, garland = false) {
   const g = sheet(768, 384, high);
   band(g, 0, 0, 768, 384, wash(g, 0, 0, 0, 384, '#b09c7d', '#eee3c8', '#baaa91'));
   moulding(g, 24, 24, 720, 336, 24);
@@ -178,11 +304,33 @@ export function pierRelief(high: boolean) {
     }
     g.restore();
   }
-  oval(g, 384, 192, 100, 117, '#806b52');
-  oval(g, 384, 189, 94, 111, '#eee4cc');
-  oval(g, 384, 189, 81, 99, '#aa9376');
-  oak(g, 384, 196, .79, '#f5ead1');
-  return carved(g, 'Oak and acanthus reliefs');
+  if (garland) {
+    line(g, 'M105 92Q384 463 663 92', '#85735b', 58);
+    for (let i = -14; i <= 14; ++i) {
+      const x = 384 + 19 * i, y = 282 - .93 * i * i;
+      g.save();
+      g.translate(x, y);
+      g.rotate(-i * .069);
+      for (const sign of [-1, 1]) {
+        oval(g, 0, sign * 24, 10, 24, '#8c795e', sign * .65);
+        oval(g, 0, sign * 24 - 4, 9, 21, '#eee3c8', sign * .65);
+      }
+      oval(g, 0, 3, 14, 16, '#968161');
+      oval(g, 0, -2, 13, 14, '#ded0b4');
+      oval(g, -3, -6, 8, 7, '#fff2d8');
+      g.restore();
+    }
+    star(g, 384, 145, 70, '#917a5f');
+    star(g, 384, 140, 68, '#f3e4ca');
+    oval(g, 384, 141, 23, 23, '#c2ab86');
+  } else {
+    const shield = 'M300 102Q384 75 468 102C468 235 458 259 384 310C310 259 300 235 300 102Z';
+    fill(g, shield, '#b5a080');
+    line(g, shield, '#7a644a', 20);
+    line(g, shield, '#f5ead2', 12);
+    oak(g, 384, 194, .79, '#f5ead1');
+  }
+  return carved(g, garland ? 'Festoon reliefs' : 'Oak and acanthus reliefs');
 }
 
 export function tituli(high: boolean) {
@@ -223,11 +371,13 @@ export function leading(high: boolean) {
     line(g, d, '#382923', 16);
     line(g, d, '#aa8151', 5);
   }
-  for (const x of [88, 264]) {
-    oval(g, x, 386, 23, 31, '#a78a52');
-    oval(g, x, 386, 18, 25, x < 176 ? '#486674' : '#9d5142');
-    star(g, x, 386, 15.5, '#f1d385');
+  g.save();
+  g.translate(176, 70);
+  for (let j = 0; j < 8; ++j) {
+    line(g, 'M0 0Q-36 -38 0 -57Q36 -38 0 0Z', '#705e42', 3.6);
+    g.rotate(Math.PI / 4);
   }
+  g.restore();
   const glass = tempera(g, 'High windows / roundels', 1.52);
   glass.userData.noShadow = true;
   glass.side = THREE.DoubleSide;

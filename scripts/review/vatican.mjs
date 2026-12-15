@@ -7,7 +7,9 @@ import { launchReview, loopback } from './browser.mjs';
 import { difference, percentile } from './geometry.mjs';
 import { probeVideo } from './play.mjs';
 import { root, runId, viewport, writeJson } from './packet.mjs';
-import { centre, chapelDoor, elevation, focus, galleryAxis, junction, portico, stops, views } from '../../web/src/games/vatican/route.ts';
+import {
+  centre, chapel, elevation, exitStair, focus, level, northWalk, portico, routeOrder, spiral, stops, street, views, wing,
+} from '../../web/src/games/vatican/route.ts';
 
 const still = page => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 const assets = (await readdir(new URL('../../web/src/games/vatican/', import.meta.url), { recursive: true }))
@@ -56,30 +58,31 @@ export async function smokeVatican(browser, address) {
   const context = await browser.newContext({ viewport: { width: 640, height: 360 }, reducedMotion: 'reduce' });
   try {
     const { page, errors } = await open(context, address, true, true);
-    const progress = await page.evaluate(async () => {
+    const progress = await page.evaluate(async ids => {
       const api = window.vatican, marks = [];
-      for (const start of ['square', 'basilica', 'museums', 'chapel']) {
+      for (const start of ids) {
         api.visit(start);
         const before = api.snapshot();
         const after = await api.playReplay({ version: 1, zone: 'vatican', start, inputs: [[22, 0, 1, 0, 0, 32]] });
         marks.push({ start, before, after });
       }
       return marks;
-    });
+    }, stops.map(stop => stop.id));
     for (const { start, before, after } of progress) {
-      assert.ok(after.area === start && after.grounded && after.z < before.z - 1.4,
+      const along = (after.x - before.x) * Math.sin(before.yaw) - (after.z - before.z) * Math.cos(before.yaw);
+      assert.ok(after.area === start && after.grounded && along > 1.4,
         `Could not walk in ${start}: ${JSON.stringify(after)}`);
     }
     assert.deepEqual(errors, []);
-    console.log(`PASS ${new URL(address).pathname}: shared WASM, local frescoes and movement in all four locations.`);
+    console.log(`PASS ${new URL(address).pathname}: shared WASM, local artwork and movement at all ${stops.length} destinations.`);
   } finally { await context.close(); }
 }
 
-function itinerary() {
+export function itinerary() {
   const inputs = [], marks = [];
   let [x, , z] = stops[0].eye, yaw = stops[0].yaw, pitch = stops[0].pitch, tick = 0;
-  function add(n, forward = 0, turn = 0, tilt = 0) {
-    inputs.push([n, 0, forward, turn / n, tilt / n, forward ? 32 : 0]);
+  function add(n, forward = 0, turn = 0, tilt = 0, sprint = false) {
+    inputs.push([n, 0, forward, turn / n, tilt / n, sprint ? 32 : 0]);
     tick += n;
   }
   function look(to, elevation) {
@@ -89,12 +92,12 @@ function itinerary() {
     yaw = to;
     pitch = elevation;
   }
-  function walk(name, area, east, south, tilt, y = 0) {
-    const dx = east - x, dz = south - z;
+  function walk(name, area, toX, toZ, tilt, y = 0, sprint = true) {
+    const dx = toX - x, dz = toZ - z;
     look(Math.atan2(dx, -dz), tilt);
-    const duration = Math.hypot(dx, dz) * 60 / 4.05;
-    add(Math.ceil(duration), duration / Math.ceil(duration));
-    x = east; z = south;
+    const duration = Math.hypot(dx, dz) * 60 / (sprint ? 4.05 : 2.45);
+    add(Math.ceil(duration), duration / Math.ceil(duration), 0, 0, sprint);
+    x = toX; z = toZ;
     add(18);
     marks.push({ name, area, x, y, z, tick });
   }
@@ -109,17 +112,53 @@ function itinerary() {
   walk('nave', 'basilica', 0, -16, .199);
   walk('crossing', 'basilica', 0, -103.8, .28);
   look(0, 1.33); add(68);
-  walk('museum side arch', 'basilica', 0, junction, .174);
-  walk('sculptures', 'museums', 48, junction, .14);
-  walk('vestibule exit', 'museums', galleryAxis, junction, .11);
-  walk('maps', 'museums', galleryAxis, junction - 33.75, .276);
-  look(-1.57, .25); add(47);
-  walk('end of the gallery', 'museums', galleryAxis, chapelDoor + 4, .201);
-  walk('chapel entrance', 'chapel', galleryAxis, chapelDoor - 5.7, .265);
-  walk('beyond marble screen', 'chapel', galleryAxis, chapelDoor - 19.8, .21);
+  walk('back through the portico', 'basilica', 0, 7, .08);
+  walk('down to the square', 'square', 0, 40, -.18, -elevation, false);
+  walk('between the obelisk and fountain', 'square', focus, centre, .063, -elevation);
+  walk('museum sign', 'square', ...northWalk(67), .097, -elevation);
+  walk('north colonnade', 'square', ...northWalk(101), .01, -elevation);
+  const streetNames = ['Porta Angelica', 'Risorgimento', 'Leone IV', 'Viale Vaticano', 'Musei entrance'];
+  street.forEach(([x, z], i) => walk(streetNames[i], i === 4 ? 'entrance' : 'borgo', x, z, .095, -elevation));
+  const first = level.first, upper = level.second;
+  walk('entrance hall', 'entrance', 461, wing.axis, .27, -elevation);
+  walk('Corazze', 'entrance', 433, wing.axis, .19, first);
+  walk('sculpture passage', 'entrance', 433, -18, .14, first);
+  walk('upper staircase', 'entrance', 400, -18, .175, first);
+  walk('second floor', 'entrance', 400, wing.axis, .29, upper);
+  walk('Candelabra', 'candelabra', 365, wing.axis, .23, upper);
+  walk('Tapestries', 'tapestries', wing.tapestries - 61, wing.axis, .18, upper);
+  look(-Math.PI, .25); add(46);
+  walk('Maps', 'museums', wing.south + 41.25, wing.axis, .276, upper);
+  look(0, .25); add(47);
+  walk('short itinerary', 'museums', wing.south + 5, wing.axis, .141, upper);
+  walk('descent', 'museums', 92.4, wing.axis, -.19, first, false);
+  walk('palace passage', 'museums', 92.4, -6.6, .165, first);
+  walk('antechamber', 'museums', chapel.axis, -6.6, .06, first);
+  walk('chapel entrance', 'chapel', chapel.axis, chapel.door - 5.7, .265, first);
+  walk('beyond marble screen', 'chapel', chapel.axis, chapel.door - 19.8, .21, first);
   look(0, 1.34); add(80);
-  walk('altar', 'chapel', galleryAxis, chapelDoor - 27, .446);
+  walk('altar', 'chapel', chapel.axis, chapel.door - 27, .446, first);
   add(102);
+  walk('back through screen', 'museums', chapel.axis, -6.6, .166, first);
+  walk('palace turn', 'museums', 92.4, -6.6, .08, first);
+  walk('library junction', 'museums', 92.4, -36, .155, first);
+  walk('library branch', 'library', 117, -36, .1, first);
+  walk('under Maps', 'library', 117, wing.axis, .14, first);
+  walk('Christian Museum', 'library', 195, wing.axis, .22, first);
+  walk('Library', 'library', 284, wing.axis, .16, first);
+  walk('Profane Museum', 'library', 405, wing.axis, .12, first);
+  walk('old exit', 'library', 405, wing.exit, .035, first);
+  walk('Momo landing', 'library', 438, wing.exit, -.24, first);
+  walk('spiral start', 'library', ...exitStair(0), -.18, first);
+  // Turn and walk together at the angular velocity of the visitor strand.
+  // A chord per tick, starting half a tick back, closes the circle without drift.
+  const ticks = 1386, angle = 2 * Math.PI / ticks;
+  look(Math.PI / 2 + angle / 2, -.245);
+  add(ticks, 2 * spiral.radius * Math.sin(angle / 2) * 60 / 2.45, -2 * Math.PI);
+  yaw -= 2 * Math.PI;
+  walk('spiral foot', 'library', spiral.x + 1.2, wing.exit, -.12, -elevation, false);
+  walk('Viale exit', 'entrance', 474, wing.exit, .03, -elevation);
+  walk('back at the entrance', 'entrance', ...street.at(-1), .13, -elevation);
   return { replay: { version: 1, zone: 'vatican', start: 'square', inputs }, marks };
 }
 
@@ -150,7 +189,9 @@ async function play(page, route) {
 }
 
 async function inspect(page, dir) {
-  const captions = { navicella: /^Navicella /, chart: /Mantuae ducatus/, creation: /Creation of Adam/, altar: /Last Judgment/ };
+  const captions = { navicella: /^Navicella /, chart: /Mantuae ducatus/, weaving: /^Resurrection /, pieta: /Piet/,
+    nozze: /^Aldobrandini Wedding/, jerome: /Saint Jerome/, sacrament: /Tabernacle/, 'bronze-peter': /Saint Peter/,
+    creation: /Creation of Adam/, altar: /Last Judgment/ };
   for (const { id } of views) {
     const position = await page.evaluate(id => {
       window.vatican.visit(id);
@@ -184,7 +225,12 @@ async function inspect(page, dir) {
   const wall = await page.evaluate(() => window.vatican.playReplay({
     version: 1, zone: 'vatican', start: 'museums', inputs: [[1, 0, 0, Math.PI / 2, 0, 0], [60, 0, 1, 0, 0, 32]],
   }));
-  assert.ok(wall.grounded && Math.abs(wall.x - (galleryAxis + 2.675)) < .07, `Gallery window: ${JSON.stringify(wall)}`);
+  assert.ok(wall.grounded && Math.abs(wall.z - (wing.axis - 2.675)) < .07, `Gallery window: ${JSON.stringify(wall)}`);
+  const aisle = await page.evaluate(() => window.vatican.playReplay({
+    version: 1, zone: 'vatican', start: 'sacrament', inputs: [[1, 0, 1, 0, 0, 8], [360, 0, 1, 0, 0, 32]],
+  }));
+  assert.ok(aisle.grounded && aisle.area === 'basilica' && aisle.x > 36 && aisle.x < 36.6,
+    `The old museum shortcut should stop at the Sacrament grille: ${JSON.stringify(aisle)}`);
   const descent = await page.evaluate(() => window.vatican.playReplay({
     version: 1, zone: 'vatican', start: 'narthex', inputs: [[1, 0, 0, Math.PI - 1.536, -.22, 0], [760, 0, 1, 0, 0, 0]],
   }));
@@ -200,7 +246,23 @@ async function inspect(page, dir) {
       `Unguarded ${start} edge: ${JSON.stringify(end)}`);
     landings.push(end);
   }
-  return { fountain, obelisk, wall, descent, landings };
+  for (const start of ['stair-right', 'stair-left']) {
+    const side = start === 'stair-right' ? 1 : -1;
+    const escape = await page.evaluate(async ({ start, side }) => {
+      const api = window.vatican;
+      const approach = [[1, 0, 1, 0, 0, 8], [46, 0, 1, 0, 0, 0], [1, side, 1, 0, 0, 8],
+        [60, side, 1, 0, 0, 0], [16, 0, 0, 0, 0, 0]];
+      const play = inputs => api.playReplay({ version: 1, zone: 'vatican', start, inputs });
+      const stopped = await play(approach);
+      const away = await play([...approach, [44, 0, -1, 0, 0, 0]]);
+      return { stopped, away };
+    }, { start, side });
+    assert.ok(escape.stopped.grounded && Math.abs(escape.stopped.x) < 43.55 &&
+      escape.stopped.y > -1.4 && escape.away.grounded && Math.abs(escape.away.x) < 42,
+      `Caught on the side rail at ${start}: ${JSON.stringify(escape)}`);
+    landings.push(escape);
+  }
+  return { fountain, obelisk, wall, aisle, descent, landings };
 }
 
 async function photographs(page, dir, resources) {
@@ -236,6 +298,8 @@ async function guide(browser, url, dir) {
     await page.getByRole('button', { name: /Guide/ }).click();
     const menu = page.locator('#menu[open]');
     await menu.waitFor();
+    assert.deepEqual(await menu.locator('#stops button').allTextContents(),
+      routeOrder.map(stop => `${stops.indexOf(stop) + 1}${stop.name}`));
     await page.screenshot({ path: join(dir, 'guide.png') });
     await photographs(page, dir, resources);
     await page.locator('#body-motion').click();
@@ -243,7 +307,7 @@ async function guide(browser, url, dir) {
     assert.equal(await page.locator('#body-motion').isDisabled(), true);
     await page.locator('#sound').click();
     assert.equal(await page.locator('#sound').getAttribute('aria-pressed'), 'true');
-    await page.locator('#stops button').nth(3).click();
+    await page.getByRole('button', { name: /Sistine Chapel/ }).click();
     await page.locator('#location').filter({ hasText: 'Sistine Chapel' }).waitFor();
     await page.keyboard.press('KeyP');
     await page.locator('#photo-frame img[alt*="Sistine Chapel"]').waitFor();
@@ -258,15 +322,23 @@ async function guide(browser, url, dir) {
     } finally { await page.keyboard.up('KeyZ'); }
     await page.keyboard.down('KeyS');
     try {
-      await page.locator('#directions').filter({ hasText: 'back to the Gallery of Maps' }).waitFor({ timeout: 5000 });
-      await page.locator('#directions').filter({ hasText: 'doorway to the basilica' }).waitFor({ timeout: 5000 });
+      await page.locator('#directions').filter({ hasText: 'Library signs' }).waitFor({ timeout: 5000 });
+      await page.locator('#directions').filter({ hasText: 'antechamber' }).waitFor({ timeout: 5000 });
     } finally { await page.keyboard.up('KeyS'); }
     for (const [i, { name }] of stops.entries()) {
       await page.keyboard.press(`Digit${i + 1}`);
       await page.locator('#location').filter({ hasText: name }).waitFor();
     }
+    await page.keyboard.press('Digit8');
+    await page.keyboard.down('KeyS');
+    try {
+      await page.locator('#directions').filter({ hasText: 'back to the Sistine Chapel' }).waitFor({ timeout: 5000 });
+    } finally { await page.keyboard.up('KeyS'); }
+    await page.locator('#directions').filter({ hasText: 'beneath the Gallery of Maps' }).waitFor({ timeout: 5000 });
     await page.keyboard.press('Escape');
     await menu.waitFor();
+    await menu.locator('#level').filter({ hasText: 'Library Galleries' }).waitFor();
+    assert.equal(await menu.locator('#stops [aria-current] kbd').textContent(), '8');
     await page.keyboard.press('Escape');
     await menu.waitFor({ state: 'hidden' });
     await page.keyboard.press('KeyR');

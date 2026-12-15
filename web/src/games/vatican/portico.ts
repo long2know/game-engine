@@ -84,11 +84,15 @@ export function approach(w: Yard) {
       const x = side * (width / 2 + .49), y = h - elevation, at = z + run / 2;
       b.box(m.sand, [x, y - h / 2 + .14, at], [.98, h + .28, run]);
       b.box(m.white, [x, y + .32, at], [1.08, .15, run]);
-      s.solid(`Stair parapet ${side}/${i}`, [x, y - h / 2 + .2, at], [1.08, h + .4, run]);
+      // Enclose the stone coping between the two rails. A thin rail on the
+      // centerline used to let a jump land inside the next run's post.
+      s.solid(`Stair parapet ${side}/${i}`, [x, y - h / 2 + .56, at], [1.08, h + 1.12, run + .012]);
       const rail = i === 20 ? 1.07 : 1.07 - rise;
-      stem(b, m.iron, [x, y + 1.07, z], [x, y + rail, z + run], .048);
-      s.solid(`Stair rail ${side}/${i}`, [x, y + .7, at], [.112, .66, run]);
-      if (i % 2 === 0) b.cylinder(m.iron, [x, y + .718, at], .039, .715, up, 8);
+      for (const face of sides) {
+        const line = x + face * .483;
+        stem(b, m.iron, [line, y + 1.07, z], [line, y + rail, z + run], .048);
+        if (i % 2 === 0) b.cylinder(m.iron, [line, y + .698, at], .039, .661, up, 8);
+      }
       if (i % 7 === 0) {
         b.box(m.pale, [x, y + .67, at], [.92, 1.12, .92]);
         b.box(m.white, [x, y + 1.22, at], [1.09, .17, 1.09]);

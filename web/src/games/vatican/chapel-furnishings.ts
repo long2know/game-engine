@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import type { DressingBatch } from '../../dressing-geometry';
 import type { Vec3 } from '../../scene';
 import type { Studio } from './art';
-import { pilasterRelief } from './chapel-ornament';
-import { band, bay, centre, fill, half, line, north, oval, sheet, south, tempera, wash } from './chapel-surfaces';
+import { pierRelief, pilasterRelief } from './chapel-ornament';
+import { band, bay, centre, fill, half, line, north, oval, sheet, south, surface, tempera, wash } from './chapel-surfaces';
 
 const up: Vec3 = [0, 1, 0], across: Vec3 = [0, 0, 1];
 
@@ -32,67 +32,170 @@ function frontal(high: boolean) {
   return tempera(g, 'Twin marble arcades of the high altar', .048);
 }
 
-function transenna(b: DressingBatch, s: Studio, relief: THREE.Material) {
-  const white = s.finish('marble'), stone = s.finish('stone'), bronze = s.finish('bronze'), gold = s.finish('gold');
-  const acanthus = pilasterRelief(s.high);
-  const z = -110.55, pitch = 1.51, inner = 1.73, length = pitch * 3 + .4;
+function carvings(high: boolean) {
+  return { relief: pierRelief(high), garland: pierRelief(high, true), acanthus: pilasterRelief(high) };
+}
+
+function transenna(b: DressingBatch, s: Studio, { relief, garland, acanthus }: ReturnType<typeof carvings>) {
+  const white = s.finish('marble'), stone = s.finish('stone'), brass = s.finish('bronze', '#d6ab68');
+  const oak = s.finish('wood'), walnut = s.finish('wood', '#35231c'), gold = s.finish('gold');
+  // The screen was moved one bay towards the entrance. Its architrave
+  // continues over the open gate, not just over the six metal grilles.
+  const z = north + 4 * bay, inner = .97, pitch = (half - inner - .21) / 3, length = pitch * 3 + .42;
+  for (const [y, h, d, material] of [
+    [3.184, .072, .382, white], [3.29, .14, .306, stone], [3.385, .055, .365, white],
+    [3.43, .037, .405, stone], [3.492, .087, .455, white],
+  ] as const) b.box(material, [centre, y, z], [2 * half, h, d]);
+  for (let i = -44; i <= 44; ++i) b.box(white, [centre + i * .143, 3.429, z], [.082, .045, .431]);
   for (const sign of [-1, 1]) {
     const axis = centre + sign * (inner + 1.5 * pitch);
-    s.solid(`sistine-screen-${sign}`, [axis, 1.91, z], [length, 3.82, .5]);
+    s.solid(`sistine-screen-${sign}`, [axis, 1.77, z], [length, 3.54, .46]);
     for (const [y, h, d, material] of [
-      [.09, .18, .49, stone], [.21, .07, .44, white], [.54, .59, .28, white],
-      [.86, .064, .353, stone], [.946, .11, .41, white], [1.014, .031, .34, gold],
-      [3.32, .095, .36, white], [3.47, .22, .31, stone], [3.609, .06, .42, white],
-      [3.736, .059, .45, gold], [3.81, .09, .505, white],
+      [.095, .19, .46, white], [.215, .05, .389, stone], [.281, .082, .411, white],
+      [.735, .826, .282, white], [1.175, .058, .354, stone], [1.258, .114, .409, white],
     ] as const) b.box(material, [axis, y, z], [length, h, d]);
-    for (let i = 0; i < 34; ++i) b.box(white, [axis + (i - 16.5) * .143, 3.671, z], [.085, .071, .395]);
+    const leaf: Vec3 = [centre + sign * (inner - .145), 1.58, z - .557];
+    b.box(walnut, leaf, [.083, 3.09, .795]);
+    s.solid(`sistine-gate-${sign}`, leaf, [.14, 3.09, .795]);
+    for (let j = 0; j < 4; ++j) {
+      const y = .447 + j * .754;
+      b.box(oak, [leaf[0], y, leaf[2]], [.111, .681, .65]);
+      b.box(walnut, [leaf[0], y, leaf[2]], [.128, .579, .55]);
+      b.box(oak, [leaf[0], y, leaf[2]], [.14, .51, .475]);
+      b.box(brass, [leaf[0], y, leaf[2] + .361], [.115, .09, .09]);
+    }
     for (let i = 0; i < 4; ++i) {
       const x = centre + sign * (inner + pitch * i);
-      b.box(white, [x, 1.785, z], [.25, 3.3, .326]);
-      for (const [y, h, w] of [[.235, .14, .36], [.93, .22, .357], [1.11, .12, .31],
-        [3.07, .06, .31], [3.18, .16, .346], [3.32, .094, .418], [3.909, .108, .33]])
-        b.box(white, [x, y, z], [w, h, w + .032]);
+      b.box(white, [x, 1.694, z], [.236, 2.938, .29]);
+      for (const [y, h, w] of [[.34, .104, .361], [1.114, .094, .345], [1.355, .089, .312],
+        [2.947, .052, .276], [3.044, .146, .313], [3.132, .065, .374], [3.586, .104, .333]])
+        b.box(white, [x, y, z], [w, h, w + .045]);
       for (const dir of [-1, 1]) {
-        const shaft = x + dir * .113;
-        b.cylinder(white, [shaft, 2.112, z], .072, 1.901, up, 10, .085);
-        for (const y of [1.242, 3.013]) b.cylinder(gold, [shaft, y, z], .092, .046, up, 10);
-        b.plane(acanthus, [x, 2.106, z + dir * .169], [.21, 1.855], dir > 0 ? 0 : Math.PI);
-        b.cylinder(gold, [x + .084, 3.195, z + dir * .184], .048, .047, across, 12);
-        b.cylinder(gold, [x - .084, 3.195, z + dir * .184], .048, .047, across, 12);
+        b.box(white, [x + dir * .116, 1.668, z], [.035, 2.553, .327]);
+        for (const [y, h] of [[.734, .672], [2.16, 1.514]])
+          b.plane(acanthus, [x, y, z + dir * .151], [.193, h], dir > 0 ? 0 : Math.PI);
       }
-      b.turned(white, [x, 3.96, z], up, [
-        [.16, 0], [.16, .05], [.11, .067], [.082, .125], [.084, .164], [.147, .214], [.138, .246],
-        [.086, .318], [.057, .38], [.066, .416], [.092, .439], [.057, .48], [.123, .555], [.139, .621],
-        [.108, .661], [.137, .68], [.133, .724], [.045, .745],
+      b.turned(white, [x, 3.636, z], up, [
+        [.184, 0], [.167, .085], [.114, .099], [.092, .179], [.049, .243], [.093, .279],
+        [.042, .332], [.063, .41], [.112, .493], [.102, .54], [.06, .651], [.089, .681],
+        [.064, .723], [.148, .764], [.172, .843], [.154, .881], [.033, .89],
       ], 12);
-      b.turned(gold, [x, 4.7, z], up, [[.053, 0], [.074, .055], [.055, .13], [.011, .231], [0, .235]], 10);
+      for (const [y, r] of [[3.685, .186], [3.926, .102], [4.147, .116], [4.48, .177]])
+        b.cylinder(gold, [x, y, z], r, .036, up, 12);
+      b.cylinder(brass, [x, 4.566, z], .012, .126, up, 8, .046);
       if (i === 3) continue;
       const u = x + sign * pitch / 2;
-      for (const dir of [-1, 1]) {
-        b.plane(relief, [u, .54, z + dir * .147], [1.23, .561], dir > 0 ? 0 : Math.PI);
-        b.plane(relief, [u, 3.47, z + dir * .162], [1.24, .213], dir > 0 ? 0 : Math.PI);
-      }
+      for (const dir of [-1, 1])
+        b.plane(i ? garland : relief, [u, .735, z + dir * .148], [pitch - .265, .802], dir > 0 ? 0 : Math.PI);
+      const spacing = (pitch - .247) / 10;
       for (let j = -4; j <= 4; ++j)
-        b.box(bronze, [u + j * .136, 2.147, z], [j % 3 ? .022 : .039, 2.265, .035]);
-      for (let j = 0; j <= 3; ++j) {
-        const y = 1.075 + .715 * j;
-        b.box(bronze, [u, y, z], [1.23, .043, .055]);
-        if (j === 3) continue;
-        for (const k of [-1, 0, 1]) {
-          const a = u + k * .408;
-          const hoop = new THREE.TorusGeometry(.116, .014, 5, 12);
-          b.add(gold, hoop, [a, y + .3575, z]);
-          b.cylinder(gold, [a, y + .3575, z], .045, .067, across, 8);
-          for (const side of [-1, 1]) {
-            for (const tip of [-1, 1]) {
-              const rod = new THREE.BoxGeometry(.021, .417, .022).rotateZ(-side * tip * .517);
-              b.add(bronze, rod, [a + side * .102, y + .3575 - tip * .17875, z]);
-            }
-          }
-        }
+        b.box(brass, [u + j * spacing, 2.227, z], [.026, 1.852, .033]);
+      for (let k = 1; k < 12; ++k) {
+        const y = 1.31 + .153 * k;
+        b.box(brass, [u, y, z], [pitch - .219, .023, .034]);
+        if (s.high) for (let j = -4; j <= 4; ++j)
+          b.box(gold, [u + j * spacing, y, z], [.047, .043, .052]);
       }
     }
   }
+}
+
+function cantoria(b: DressingBatch, s: Studio, { relief, garland, acanthus }: ReturnType<typeof carvings>) {
+  const white = s.finish('marble'), gold = s.finish('gold'), oak = s.finish('wood'), dark = s.finish('wood', '#35231c');
+  const chased = s.finish('bronze').clone();
+  chased.name = 'Cantoria / chased bronze';
+  chased.map = chased.bumpMap = garland.map;
+  chased.bumpScale = .023;
+  chased.color.set('#97744e');
+  // Fourth bay of the north (Christ) wall, under the Sermon on the Mount.
+  // The dark lining stands in for the recess behind the projecting balcony.
+  const z = north + 3.5 * bay, wall = centre + half, rail = wall - 1.13, pitch = 1.649;
+  b.box(dark, [wall - .14, 3.494, z], [.087, 3.158, 4.974]);
+  for (let j = -6; j <= 6; ++j) b.box(oak, [wall - .201, 3.493, z + .396 * j], [.044, 3.135, .046]);
+  for (const [y, h, d, w, mat] of [
+    [.135, .27, .61, 5.17, white], [.735, .935, .555, 5.12, white], [1.229, .096, .653, 5.16, white],
+    [1.609, .684, 1.186, 5.065, white], [1.924, .095, 1.257, 5.211, gold], [2.031, .136, 1.292, 5.249, white],
+    [3.449, .15, .303, 5.228, white], [3.548, .055, .326, 5.25, gold],
+  ] as const) b.box(mat, [y < 3 ? wall - d / 2 : rail, y, z], [d, h, w]);
+  s.solid('sistine-cantoria', [wall - .645, 1.05, z], [1.29, 2.1, 5.24]);
+  for (let i = -1; i <= 1; ++i) {
+    const u = z + i * pitch;
+    b.plane(i ? relief : garland, [wall - .563, .759, u], [1.54, .869], -Math.PI / 2);
+    b.plane(garland, [wall - 1.197, 1.588, u], [1.481, .543], -Math.PI / 2);
+    for (let j = 0; j < 4; ++j) {
+      const at = u + (j - 1.5) * .315;
+      b.turned(white, [rail, 2.081, at], up, [
+        [.115, 0], [.116, .066], [.074, .114], [.049, .162], [.10, .291], [.127, .424], [.093, .552],
+        [.053, .619], [.055, .682], [.093, .739], [.127, .87], [.1, .992], [.048, 1.15], [.116, 1.218], [.116, 1.299],
+      ], 10);
+      b.cylinder(gold, [rail, 2.735, at], .079, .059, up, 10);
+    }
+  }
+  for (let j = 0; j < 4; ++j) {
+    const u = z + (j - 1.5) * pitch;
+    b.box(white, [rail, 2.339, u], [.249, 2.17, .169]);
+    b.plane(acanthus, [rail - .131, 2.737, u], [.153, 1.079], -Math.PI / 2);
+    for (const y of [1.39, 1.787, 2.161, 3.313]) b.box(gold, [rail, y, u], [.27, .053, .195]);
+    b.add(white, new THREE.BoxGeometry(.841, .157, .158).rotateZ(-.568), [wall - .782, 1.115, u]);
+  }
+  for (const side of [-1, 1]) {
+    const end = z + side * 2.462, u = z + side * 1.593;
+    b.box(white, [wall - .66, 2.74, end], [1.041, 1.46, .169]);
+    b.box(dark, [wall - .64, 3.77, end], [1.064, .443, .134]);
+    b.box(dark, [rail, 3.77, u], [.162, .437, 1.76]);
+    b.plane(chased, [rail - .092, 3.77, u], [1.625, .381], -Math.PI / 2);
+    for (const y of [3.582, 3.988]) {
+      b.box(gold, [wall - .674, y, end], [1.132, .049, .212]);
+      b.box(gold, [rail, y, u], [.217, .049, 1.84]);
+    }
+    for (const offset of [.732, 2.461]) b.box(gold, [rail, 3.787, z + side * offset], [.227, .401, .075]);
+    b.pipe(gold, [[rail, 3.702, z], [rail, 3.73, z + side * .344], [rail, 3.96, z + side * .735]], .016, .16, 6);
+  }
+  b.turned(gold, [rail, 3.56, z], up, [[.205, 0], [.144, .098], [.118, .213], [.058, .287], [.125, .398]], 16);
+  b.box(dark, [rail, 3.995, z], [.831, .096, 1.217]);
+  const lectern = new THREE.Shape();
+  lectern.moveTo(-.364, 0);
+  lectern.lineTo(0, .606);
+  lectern.lineTo(.364, 0);
+  lectern.closePath();
+  b.add(oak, new THREE.ExtrudeGeometry(lectern, { depth: 1.067, bevelEnabled: false }), [rail, 4.04, z - .5335]);
+  for (const side of [-1, 1]) {
+    const tilt = -side * Math.atan2(.606, .364);
+    b.add(dark, new THREE.BoxGeometry(.739, .052, 1.121).rotateZ(tilt), [rail + side * .184, 4.347, z]);
+    b.add(oak, new THREE.BoxGeometry(.632, .022, 1.023).rotateZ(tilt), [rail + side * .215, 4.366, z]);
+  }
+}
+
+function presbytery(b: DressingBatch, s: Studio, inlay: THREE.Material) {
+  const white = s.finish('marble'), oak = s.finish('wood'), walnut = s.finish('wood', '#35231c');
+  const left = centre - half + .21, right = centre + half - .21;
+  // The three sanctuary treads turn down the Moses wall below the papal seat.
+  for (let i = 0; i < 3; ++i) {
+    const top = (i + 1) * .14, front = north + 6.35 - .37 * i;
+    const turn = left + 3.72 - .37 * i, end = north + 11.53 - .37 * i;
+    const tread = (id: string, edge: number, start: number, stop: number, uv: [number, number, number, number]) => {
+      const x = (edge + left) / 2, z = (start + stop) / 2, width = edge - left, depth = stop - start;
+      const at: Vec3 = [x, top - .07, z], size: Vec3 = [width, .14, depth];
+      b.box(white, at, size);
+      s.solid(`sistine-${id}-step-${i}`, at, size, 0, true);
+      b.box(white, [x, top - .024, stop + .012], [width, .041, .024]);
+      if (i === 2) b.add(inlay, surface(1, 1, (u, v) => [(u - .5) * (width - .24), 0, (.5 - v) * (depth - .24)],
+        uv), [x, top + .004, z]);
+    };
+    // Reuse the sanctuary and side-carpet fields of the mirrored floor plate.
+    tread('altar', right, north + .2, front, [.036, .866, .928, .134]);
+    tread('seat', turn, front, end, [.718, .17, .195, .166]);
+    b.box(white, [turn + .012, top - .024, (front + end) / 2], [.024, .041, end - front]);
+  }
+  const x = left + .37, z = north + 7.37;
+  b.box(walnut, [x, .812, z], [.55, .094, 5.65]);
+  b.box(oak, [x - .226, 1.089, z], [.091, .541, 5.65]);
+  b.box(walnut, [x - .213, 1.372, z], [.123, .064, 5.65]);
+  for (let j = -2; j <= 2; ++j) {
+    b.box(oak, [x, .608, z + j * 1.353], [.505, .382, .086]);
+    b.box(walnut, [x - .184, 1.092, z + j * 1.353], [.089, .528, .069]);
+  }
+  s.solid('sistine-bench', [x, .913, z], [.555, .986, 5.65]);
 }
 
 function sanctuary(b: DressingBatch, s: Studio) {
@@ -110,12 +213,12 @@ function sanctuary(b: DressingBatch, s: Studio) {
     for (const dir of [-1, 1]) {
       const u = x + dir * .354;
       b.box(white, [x + dir * .787, 1.085, north + .13], [.16, 2.17, .207]);
-      b.box(oak, [u, 1.095, north + .162], [.673, 2.173, .042]);
+      b.box(oak, [u, 1.302, north + .162], [.673, 1.764, .042]);
       for (let j = 0; j < 3; ++j) {
-        b.box(ebony, [u, .39 + .7 * j, north + .182], [.51, .559, .042]);
-        b.box(oak, [u, .39 + .7 * j, north + .202], [.425, .462, .038]);
+        b.box(ebony, [u, .739 + .564 * j, north + .182], [.51, .465, .042]);
+        b.box(oak, [u, .739 + .564 * j, north + .202], [.425, .378, .038]);
       }
-      b.cylinder(gold, [u - .214 * dir, 1.08, north + .231], .044, .074, across, 12);
+      b.cylinder(gold, [u - .214 * dir, 1.303, north + .231], .044, .074, across, 12);
     }
     const bayX = centre + side * 2.947;
     for (const y of [.73, 1.893]) b.box(red, [bayX, y, north + .119], [2.41, .838, .041]);
@@ -124,14 +227,6 @@ function sanctuary(b: DressingBatch, s: Studio) {
     b.box(white, [bayX, 1.31, north + .161], [2.57, .054, .021]);
     for (const [r, m] of [[.621, green], [.511, red], [.398, green]] as const)
       b.cylinder(m, [bayX, 1.31, north + .266 - .105 * r], r, .048, across, 32);
-  }
-  for (let i = 0; i < 3; ++i) {
-    const front = -132.44 - .377 * i, back = north + .2, top = (i + 1) * .14;
-    const width = 8.62 - .77 * i;
-    const at: Vec3 = [centre, top - .07, (front + back) / 2], size: Vec3 = [width, .14, front - back];
-    b.box(white, at, size);
-    s.solid(`sistine-altar-step-${i}`, at, size, 0, true);
-    b.box(white, [centre, top - .024, front + .012], [width, .041, .024]);
   }
   const z = -135.28;
   s.solid('sistine-altar', [centre, 1.06, z], [4.14, 1.28, 1.46]);
@@ -172,45 +267,20 @@ function sanctuary(b: DressingBatch, s: Studio) {
   }
 }
 
-export function furnish(b: DressingBatch, s: Studio, relief: THREE.Material) {
-  const white = s.finish('marble'), red = s.finish('granite'), gold = s.finish('gold');
-  const oak = s.finish('wood'), velvet = s.finish('cloth');
-  transenna(b, s, relief);
+export function furnish(b: DressingBatch, s: Studio, inlay: THREE.Material) {
+  const white = s.finish('marble'), oak = s.finish('wood'), walnut = s.finish('wood', '#35231c');
+  const stonework = carvings(s.high);
+  transenna(b, s, stonework);
+  cantoria(b, s, stonework);
+  presbytery(b, s, inlay);
   sanctuary(b, s);
   for (const side of [-1, 1]) {
     const x = centre + side * 2.165;
     b.box(white, [x, 2.5, south - .108], [.51, 5, .216]);
-    b.cylinder(red, [x, 2.511, south - .235], .148, 4.43, up, 18, .186);
-    for (const y of [.16, 4.83]) {
-      b.box(white, [x, y, south - .212], [.529, .32, .417]);
-      b.cylinder(gold, [x, y < 1 ? .36 : 4.641, south - .236], .217, .109, up, 18);
-    }
-    for (let i = 1; i <= 3; ++i) {
-      const u = centre + side * (half - .54), z = north + (i + .5) * bay - (i === 3 ? .3 : 0);
-      const length = i === 3 ? 5.1 : 5.72;
-      b.box(oak, [u, .413, z], [.553, .102, length]);
-      b.box(oak, [u + .229 * side, .718, z], [.101, .575, length]);
-      b.box(oak, [u + .214 * side, 1.012, z], [.132, .057, length]);
-      b.box(velvet, [u - .045 * side, .493, z], [.449, .061, length - .071], .018);
-      s.solid(`sistine-stall-${side}-${i}`, [u, .52, z], [.556, 1.04, length]);
-      for (let j = -2; j <= 2; ++j) b.box(oak, [u, .181, z + (length - .28) * j / 4], [.485, .362, .096]);
-    }
+    b.box(walnut, [x, 2.5, south - .227], [.452, 5, .141]);
+    b.box(oak, [x, 2.5, south - .281], [.347, 5, .092]);
+    for (let i = 0; i < 4; ++i) b.box(walnut, [x, .643 + i * 1.232, south - .329], [.236, 1.11, .037]);
+    b.box(white, [x, .169, south - .212], [.529, .338, .417]);
   }
   b.box(white, [centre, 5.103, south - .191], [4.974, .206, .386]);
-  const x = centre + half - .792, z = north + 2.5 * bay;
-  b.box(white, [x, 3.61, z], [1.417, .174, 4.514]);
-  b.box(white, [x - .584, 3.906, z], [.214, .428, 4.484]);
-  b.box(white, [x - .584, 4.793, z], [.291, .133, 4.561]);
-  for (let i = -2; i <= 2; ++i) {
-    b.plane(relief, [x - .708, 3.905, z + i * .884], [.866, .408], -Math.PI / 2);
-    const bracket = new THREE.BoxGeometry(1.369, .219, .168).rotateZ(-.47);
-    b.add(white, bracket, [x + .092, 3.306, z + i * .995]);
-  }
-  for (let i = -8; i <= 8; ++i) {
-    b.turned(white, [x - .57, 4.12, z + i * .267], up, [
-      [.094, 0], [.114, .071], [.081, .119], [.104, .241], [.053, .321],
-      [.046, .438], [.068, .47], [.056, .51], [.102, .543], [.102, .623],
-    ], 10);
-  }
-  for (const sign of [-1, 1]) b.box(white, [x + .027, 4.25, z + sign * 2.192], [1.233, 1.113, .139]);
 }

@@ -1,4 +1,4 @@
-Galleria delle Carte Geografiche — artwork and image credits
+VATICAN MUSEUMS — galleries, artwork and image credits
 
 The maps follow Egnazio (Ignazio) Danti's designs, c. 1580–83. The painted
 histories were made by artists working under Girolamo Muziano and Cesare
@@ -154,7 +154,7 @@ Papal coat of arms with dragon and allegorical figures at Vatican Museums —
 Wilfredo Rodríguez (Wilfredor), CC0 1.0. Cropped and fitted to both lunettes.
   https://commons.wikimedia.org/?curid=146048941
 Relief CoA Pope Urbanus VIII Vatican 8 — Jebulon, CC0 1.0.
-Cropped, rotated and fitted over the central casement between the port views.
+Cropped, rotated and fitted over the central door between the port views.
   https://commons.wikimedia.org/?curid=28971265
 
 Architectural references only (not included as textures)
@@ -166,3 +166,77 @@ Robot8A, Vatican City, June 2021, CC BY-SA 4.0 — paving and window rhythm
   https://commons.wikimedia.org/?curid=107267629
 Richard Mortel, Gallery of the Maps, Vatican Museums (2), CC BY 2.0
   https://commons.wikimedia.org/?curid=149002917
+
+GALLERIA DEGLI ARAZZI
+
+arazzi.webp — Fabrizio Garrisi, CC BY-SA 4.0. The adaptation is shared
+under the same license: https://creativecommons.org/licenses/by-sa/4.0/
+The following images were cropped, perspective and exposure corrected,
+resized, sharpened and packed with edge bleed. Sections of the lower
+borders obscured by the museum ropes were rebuilt from adjacent fabric
+and the upper border. Some vault details repeat. This is a selection of
+the collection, not a record of its precise current hanging order.
+
+Life of Christ, New School, Brussels, 1524–31:
+Ascension                   https://commons.wikimedia.org/?curid=118354333
+Adoration of the Shepherds  https://commons.wikimedia.org/?curid=118305187
+Adoration of the Magi       https://commons.wikimedia.org/?curid=118325126
+Resurrection                https://commons.wikimedia.org/?curid=118324886
+Supper at Emmaus            https://commons.wikimedia.org/?curid=118357280
+
+Life of Urban VIII, Barberini series:
+Doctorate at Pisa           https://commons.wikimedia.org/?curid=118304311
+Lake Trasimeno              https://commons.wikimedia.org/?curid=118323582
+Creation as cardinal        https://commons.wikimedia.org/?curid=118323580
+Election of Urban VIII      https://commons.wikimedia.org/?curid=118323583
+Peace in the Papal States   https://commons.wikimedia.org/?curid=118356998
+Walls of Rome               https://commons.wikimedia.org/?curid=118356999
+Consecration of St. Peter’s https://commons.wikimedia.org/?curid=118323584
+
+Gallery ceiling details, painted reliefs and surrounds, 1788–89:
+FG 20  https://commons.wikimedia.org/?curid=118321785
+FG 16  https://commons.wikimedia.org/?curid=118322266
+FG 30  https://commons.wikimedia.org/?curid=118322118
+FG 31  https://commons.wikimedia.org/?curid=118322613
+FG 36  https://commons.wikimedia.org/?curid=118322614
+FG 13  https://commons.wikimedia.org/?curid=118322121
+FG 21  https://commons.wikimedia.org/?curid=118322124
+FG 51  https://commons.wikimedia.org/?curid=118322127
+
+APPROACH AND RETURN
+
+grottesche.webp — CC BY 2.0. Vault details cropped, unwrapped, color
+adjusted, composited and repeated on the transfer stairs and coffers.
+Richard Mortel, Entrance to the Sistine Chapel, Vatican Museums
+  https://commons.wikimedia.org/?curid=141409299
+  https://www.flickr.com/photos/prof_richard/48759753371/
+Tim Adams, Entrance to Sistine Chapel in Vatican Museums in Rome, Italy
+  https://commons.wikimedia.org/?curid=141409300
+  https://www.flickr.com/photos/36217981@N02/16233787699/
+
+uscita.webp — Richard Mortel, Papal emblem over the entrance to the
+Vatican Museums, CC BY 2.0. Masked, toned and projected in shallow relief
+above the old portal, now the exit.
+  https://commons.wikimedia.org/?curid=149002782
+  https://www.flickr.com/photos/prof_richard/48759283991/
+
+nozze.webp — Aldobrandini Wedding, Augustan wall painting, unknown
+artist. Public domain reproduction, cropped and resized.
+  https://commons.wikimedia.org/?curid=155753965
+
+Original procedural studies: Candelabra vault and paving, sculptural
+figures, library cases, vessels, globes and Momo stair ornament. The
+library and street scenes also reuse local architectural and material
+details credited in the general Art & photos file.
+
+Planning and architectural references only (no map or model bundled):
+  https://m.museivaticani.va/content/dam/museivaticani/pdf/visita_musei/servizi_visitatori/mappa_musei_vaticani.pdf
+  https://stpetersbasilica.info/vaticancity-map.htm
+  https://censimentoarchitetturecontemporanee.cultura.gov.it/scheda-opera?id=3850
+  https://www.studiopassarelli.it/schede/1996MuseiVaticaniIngresso/scheda.html
+  https://www.museivaticani.va/content/dam/museivaticani/pdf/eventi_novita/iniziative/eventi/2016/43_restauro_candelabri.pdf
+  https://www.museivaticani.va/content/museivaticani/en/collezioni/musei/galleria-arazzi/galleria-arazzi.html
+  https://www.museivaticani.va/content/museivaticani/en/collezioni/reparti/reparto-arti-decorative.html
+  https://www.patronsvaticanmuseums.org/restoration/projects/series-of-48-bookcases-in-engraved-wood
+  https://commons.wikimedia.org/?curid=127662775
+  https://commons.wikimedia.org/?curid=31291522

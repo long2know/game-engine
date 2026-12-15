@@ -127,10 +127,10 @@ function colonnade(w: Yard, side: number, ceiling: THREE.Material, topwork: Para
   const p = (r: number, a: number, y: number): Vec3 =>
     [side * (focus + r * Math.cos(a)), y, z + r * Math.sin(a)];
   const origin: Vec3 = [side * focus, 0, z];
-  const sweep = (mat: THREE.Material, section: Vec2[]) => {
-    const phi = side > 0 ? Math.PI / 2 - end : 1.5 * Math.PI + start;
+  const sweep = (mat: THREE.Material, section: Vec2[], from = 0, to = bays) => {
+    const phi = side > 0 ? Math.PI / 2 - start - to * step : 1.5 * Math.PI + start + from * step;
     const profile = section.concat([section[0]]).map(([r, h]) => new THREE.Vector2(r, h));
-    const g = new THREE.LatheGeometry(profile, bays, phi, end - start).toNonIndexed();
+    const g = new THREE.LatheGeometry(profile, to - from, phi, (to - from) * step).toNonIndexed();
     g.computeVertexNormals();
     b.add(mat, g, origin);
   };
@@ -139,9 +139,12 @@ function colonnade(w: Yard, side: number, ceiling: THREE.Material, topwork: Para
   sweep(m.white, [[33.39, 7.849], [43.737, 7.849], [43.737, 8.256], [33.064, 8.256], [33.064, 8.087]]);
   sweep(m.pale, [[33.41, 8.256], [33.969, 8.256], [33.969, 8.489], [33.41, 8.489]]);
   sweep(m.white, [[33.32, 8.957], [34.024, 8.957], [34.024, 9.121], [33.32, 9.121]]);
-  sweep(m.sand, [[edge - .244, 0], [edge + .244, 0], [edge + .244, .31], [edge - .244, .31]]);
-  sweep(m.pale, [[edge - .284, .31], [edge + .284, .31], [edge + .284, .387], [edge - .284, .387]]);
-  sweep(m.iron, [[edge - .021, .529], [edge + .021, .529], [edge + .021, .564], [edge - .021, .564]]);
+  const spans = side > 0 ? [[0, arms.exit], [arms.exit + 2, bays]] : [[0, bays]];
+  for (const [a, c] of spans) {
+    sweep(m.sand, [[edge - .244, 0], [edge + .244, 0], [edge + .244, .31], [edge - .244, .31]], a, c);
+    sweep(m.pale, [[edge - .284, .31], [edge + .284, .31], [edge + .284, .387], [edge - .284, .387]], a, c);
+    sweep(m.iron, [[edge - .021, .529], [edge + .021, .529], [edge + .021, .564], [edge - .021, .564]], a, c);
+  }
   const vault = new THREE.RingGeometry(33.73, 43.558, bays, 1, side > 0 ? start : Math.PI - end, end - start);
   const uv = vault.getAttribute('uv');
   for (let i = 0; i < uv.count; i++) uv.setXY(i, i % (bays + 1), i > bays ? 3 : 0);
@@ -177,7 +180,7 @@ function colonnade(w: Yard, side: number, ceiling: THREE.Material, topwork: Para
     for (const [j, r] of radii.entries()) column(i, j, r);
     b.box(m.pale, p(38.451, a, 6.734), [9.842, .193, .465], 0, yaw);
     if (i !== 16) topwork.saint(p(33.74, a, 9.314), yaw - side * Math.PI / 2);
-    b.box(m.pale, p(edge, a, .299), [.578, .598, .385], 0, yaw);
+    if (side < 0 || i !== arms.exit + 1) b.box(m.pale, p(edge, a, .299), [.578, .598, .385], 0, yaw);
     if (i === bays) break;
     const mid = a + step / 2;
     if (i % 4 === 0) {
@@ -192,8 +195,9 @@ function colonnade(w: Yard, side: number, ceiling: THREE.Material, topwork: Para
     b.box(m.white, p(33.34, mid, 7.735), [.291, .209, .26], 0, yaw);
     // Each collider is the actual chord of the low outer parapet, not a
     // wall across the arcade. All three longitudinal walks remain open.
-    s.solid(`Parapet ${side}/${i}`, p(edge * Math.cos(step / 2), mid, .282),
-      [.568, .564, 2 * edge * Math.sin(step / 2) + .13], -side * mid);
+    if (side < 0 || i < arms.exit || i >= arms.exit + 2)
+      s.solid(`Parapet ${side}/${i}`, p(edge * Math.cos(step / 2), mid, .282),
+        [.568, .564, 2 * edge * Math.sin(step / 2) + .13], -side * mid);
   }
   const front = p(33.173, middle, 0), face = -side * (Math.PI / 2 + middle);
   const lintel = point(front, face);

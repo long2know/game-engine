@@ -5,7 +5,7 @@ Two first-person walks share a .NET WebAssembly simulation, a Three.js renderer 
 | Title | Path relative to `BASE_URL` | Experience |
 |---|---|---|
 | Lock Nine: Last Shift | `lock-nine/` or the root | Restore a pumping station, wade in the civic baths and cross the canal to Starfall Vale. |
-| Vatican City: A Walk in Rome | `vatican/` | Explore St. Peter's Square, the basilica, a Vatican Museums wing and the Sistine Chapel, with no mission or timer. |
+| Vatican City: A Walk in Rome | `vatican/` | Walk from St. Peter's Square and the basilica around the Vatican walls to two floors of the museums and the Sistine Chapel. |
 
 ## Play locally
 
@@ -20,13 +20,23 @@ npm run dev
 
 Open **http://127.0.0.1:5173/vatican/**. Walk past the obelisk between the two fountains. The two stone discs marked **Centro del Colonnato** are the spots where Bernini’s four rows of columns line up. Climb the 21 steps and pass through the central gate. Look along the vaulted portico, then enter St. Peter’s and walk towards the bronze canopy. Look up into the cupola.
 
-The third arch on the right **as you enter the nave** leads to **MVSEI VATICANI**. Cross the sculpture vestibule and turn left into the 120 m Gallery of Maps. Walk through to the Sistine Chapel, pass the marble screen and look up for the *Creation of Adam*. You can retrace the entire route. The museum shortcut and the direct connection to the chapel are for the walk, not directions for visiting Rome.
+**The museums have a separate entrance.** The right aisle of St. Peter’s leads past the *Pietà*, St. Sebastian and the Blessed Sacrament chapel, not into the museums. Return through the portico to the square. Facing the basilica, take the **Musei Vaticani** opening in the right colonnade. Follow the walls along Via di Porta Angelica, across Piazza del Risorgimento and up Via Leone IV to Viale Vaticano. Enter the rectangular bronze doorway beside the old marble arch.
 
-Use **WASD** and the mouse or arrow keys. Hold **Shift** to run or **Z** to magnify and identify artwork. **H** hides the interface and **R** returns to the square. On touchscreens, drag on the left to move, drag on the right to look, and tap the lens to magnify. **Esc** or **Guide** opens destinations, sound and motion controls, art credits and a route map on larger screens. Use **1–4** to go directly to a landmark. A link ending in `vatican/#chapel` starts in the chapel; `#square`, `#basilica` and `#museums` work too. Use `?preset=Low` for lighter rendering.
+Cross the glass-roofed court and turn right at the **Four Gates**. Beyond the sculptures, climb to the second floor and walk south through **Candelabra → Tapestries → Maps**. Take the red **Percorso breve** signs down to the first floor. Enter the Sistine Chapel, pass the marble screen and look up for the *Creation of Adam*. Back in the antechamber, follow **Biblioteca · Uscita** under the upper galleries. The bronze spiral stair leads down to the old arch on Viale Vaticano.
+
+Use **WASD** and the mouse or arrow keys. Hold **Shift** to run or **Z** to magnify and identify artwork. **H** hides the interface and **R** returns to the square. On touchscreens, drag on the left to move, farther forward to run and on the right to look. Tap the lens to magnify. Touch-first devices start on Low; use `?preset=High` for more detail or `?preset=Low` for lighter rendering on desktop.
+
+**Esc** or **Guide** opens a north-up map, destinations in walking order, sound and motion controls, and art credits. Jump to any stop by key or URL, for example `vatican/#entrance`:
+
+| Key | Start | Key | Start | Key | Start |
+|---|---|---|---|---|---|
+| 1 | `#square` | 4 | `#chapel` | 7 | `#tapestries` |
+| 2 | `#basilica` | 5 | `#entrance` | 8 | `#library` |
+| 3 | `#museums` (Maps) | 6 | `#candelabra` | 9 | `#borgo` (walls) |
 
 Press **P** or choose **Guide → Real views** to compare the walk with six photographs and a 360° night panorama of the square. Drag or use the arrow keys to pan, scroll or use **+** / **−** to zoom and use **Page Up** / **Page Down** to change photographs. **P** or **Esc** closes the viewer without moving you. The photographs load only on request.
 
-This is an independent reconstruction of selected spaces, not a survey or the entire city. Historic originals and photographed details inform the architecture, maps, mosaics and paintings, including classical painted nudity. Some sculptural reliefs and wall details repeat. See `ASSETS.md` for sources and adaptations.
+This is a walkable interpretation of the [museum plan’s short itinerary](https://m.museivaticani.va/content/dam/museivaticani/pdf/visita_musei/servizi_visitatori/mappa_musei_vaticani.pdf), not a survey or live visitor directions. It skips the Raphael Rooms, condenses the approaches and transfers, uses the historic chapel doorway and allows retracing. Historic originals and photographed details inform the architecture, mosaics and paintings, including classical painted nudity. Some sculptural reliefs and wall details repeat. See `ASSETS.md` for sources and adaptations.
 
 ### Lock Nine: Last Shift
 

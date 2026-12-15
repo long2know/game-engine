@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { makeWeather } from '../../dressing-response';
 import type { Finish } from './art';
-import { chapelDoor, elevation, galleryAxis, junction, museumStart, portico } from './route';
+import { chapel, elevation, level, portico, wing } from './route';
 import type { Surfaces } from './surfaces';
 
 export const lightDirection = new THREE.Vector3(-.54, .75, .38).normalize();
@@ -15,6 +15,14 @@ const stone = /* glsl */`
   uniform sampler2D strata, mineral;
   uniform float finishId;
 
+  const float galleryZ = ${wing.axis}.0;
+  const float palazzo = ${wing.south}.0;
+  const float chapelX = ${chapel.axis}.0;
+  float pavement(vec3 p) {
+    if (p.z > ${portico}.0 || p.x > ${wing.gate}.0) return -${elevation};
+    if (p.x < 60.0) return .0;
+    return p.y >= ${level.second - .01} ? ${level.second} : ${level.first};
+  }
   vec3 geography(vec3 p, vec3 n) {
     vec3 a = abs(n);
     vec2 q = a.y > max(a.x, a.z) ? p.xz : a.x > a.z ? p.zy : p.xy;
@@ -30,7 +38,7 @@ const stone = /* glsl */`
     if (finishId < 2.5) {
       float stain = texture2D(strata, q * vec2(.48, .065)).b;
       float grime = smoothstep(.22, .91, .62 * stain + .38 * seam.r);
-      float floorHeight = p.z < ${portico}.0 ? .0 : -${elevation};
+      float floorHeight = pavement(p);
       tint += .57 * grain - (.043 + .235 * exp(-max(.0, p.y - floorHeight))) * grime;
       bump += .0027 * grain;
       tint -= .14 * smoothstep(.79, .96, grit.a);
@@ -60,36 +68,43 @@ const stone = /* glsl */`
   }
 
   float shelter(vec3 p) {
-    float basilica = min(min(${museumStart}.0 - abs(p.x), .6 - p.z), min(184.0 + p.z, 42.0 - p.y));
+    float basilica = min(min(44.0 - abs(p.x), .6 - p.z), min(184.0 + p.z, 42.0 - p.y));
     float dome = min(23.0 - length(p.xz - vec2(.0, -120.0)), 127.0 - p.y);
     float porch = min(min(35.8 - abs(p.x), ${portico}.0 - p.z), min(.6 + p.z, 20.6 - p.y));
-    float link = min(min(p.x - ${museumStart - 1}.0, ${galleryAxis - 2}.0 - p.x),
-      min(4.28 - abs(p.z + ${-junction}.0), 8.4 - p.y));
-    float end = p.z + ${-chapelDoor};
-    float gallery = min(min((end < .0 ? 6.68 : 3.25) - abs(p.x - ${galleryAxis}.0), 120.18 - end),
-      min(41.27 + end, (end < .0 ? 21.1 : 9.2) - p.y));
-    return smoothstep(-.18, .35, max(porch, max(max(basilica, dome), max(link, gallery))));
+    float sistine = min(min(6.68 - abs(p.x - chapelX), ${chapel.door}.0 - p.z),
+      min(51.55 + p.z, 25.23 - p.y));
+    float gallery = min(min(p.x - palazzo, 404.0 - p.x), min(3.44 - abs(p.z - galleryZ), 20.43 - p.y));
+    float transfer = min(min(p.x - 69.64, palazzo - p.x), min(p.z + 49.42, -2.61 - p.z));
+    float entrance = min(min(p.x - 395.8, ${wing.gate}.0 - p.x), min(p.z + 78.7, -13.74 - p.z));
+    float museum = max(max(transfer, entrance), gallery);
+    return smoothstep(-.18, .35, max(max(porch, max(basilica, dome)), max(sistine, museum)));
   }
 
   vec3 windowLight(vec3 p, vec3 n) {
-    bool chapel = p.z < ${chapelDoor};
-    bool nave = p.x < ${museumStart}.0;
-    float x = nave ? p.x : p.x - ${galleryAxis}.0;
+    bool chapel = p.x > 60.0 && p.x < 80.0 && p.z < ${chapel.door}.0;
+    bool nave = p.x < 60.0;
+    bool upper = p.y > ${level.second - .15};
+    float x = nave ? p.x : chapel ? p.x - chapelX : p.z - galleryZ;
     bool crossing = abs(p.z + 120.0) < 22.0;
     float span = nave ? (crossing ? 43.0 : 18.4) : chapel ? 6.44 : 3.0;
-    float height = nave ? 29.0 : chapel ? 12.3 : 2.86;
-    float spacing = nave ? 20.0 : chapel ? 6.7 : 7.5;
-    float first = nave ? -8.0 : chapel ? ${chapelDoor - 3.8} : ${junction}.0;
-    float z = mod(first - p.z + spacing * .5, spacing) - spacing * .5;
+    float height = nave ? 29.0 : chapel ? 12.3 + ${level.first} : (upper ? ${level.second} : ${level.first}) + 2.86;
+    float spacing = nave ? 20.0 : chapel ? 6.7 : upper ? 7.5 : 7.0;
+    float first = nave ? -8.0 : chapel ? ${chapel.door - 3.35} : palazzo;
+    float z = mod(first - (nave || chapel ? p.z : p.x) + spacing * .5, spacing) - spacing * .5;
     vec3 delta = vec3(span - abs(x), height - p.y, z);
     if (nave && crossing) delta.z = -120.0 - p.z;
     if (nave && !crossing && abs(x) > 25.4) delta.x = 25.4 - abs(x);
     if (p.z > .0) {
       delta = vec3(mod(6.76 - p.x, 13.52) - 6.76, 5.43 - p.y, ${portico}.0 - p.z);
-    } else if (!nave && !chapel && x < -3.0) {
-      float side = p.z > ${junction}.0 ? 1.0 : -1.0;
-      delta = vec3(mod(51.0 - p.x, 6.0) - 3.0, 3.33 - p.y, ${junction}.0 + 4.0 * side - p.z);
-    } else if (x < .0) delta.x *= -1.0;
+    } else {
+      if (x < .0) delta.x *= -1.0;
+      if (!nave && !chapel) {
+        delta = delta.zyx;
+        if (p.x < palazzo || p.x > 404.0 || abs(x) > 3.5) {
+          delta = vec3(mod(3.0 - p.x, 6.0) - 3.0, 3.27, mod(3.0 - p.z, 6.0) - 3.0);
+        }
+      }
+    }
     vec3 direction = normalize(delta + .00001);
     float falloff = 1.0 / (1.0 + dot(delta, delta) * (p.z > .0 ? .044 : nave ? .0057 : chapel ? .053 : .194));
     float facing = .245 + .755 * max(.0, dot(n, direction));
@@ -101,8 +116,8 @@ const stone = /* glsl */`
       vec3 west = vec3(.0, 19.0, -175.0) - p;
       illumination += vec3(3.86, 2.35, .86) / (1.0 + dot(west, west) * .0072);
     } else {
-      illumination += chapel ? mix(vec3(.37, .31, .245), vec3(1.67, 1.52, 1.31), smoothstep(2.0, 11.0, p.y))
-        : vec3(.61, .372, .163);
+      illumination += chapel ? mix(vec3(.37, .31, .245), vec3(1.67, 1.52, 1.31), smoothstep(2.0, 11.0, p.y - ${level.first}))
+        : upper ? vec3(.61, .372, .163) : vec3(.64, .478, .311);
     }
     return illumination;
   }
@@ -125,12 +140,12 @@ const bounced = /* glsl */`
   vec3 vcN = inverseTransformDirection(normal, viewMatrix);
   float inside = shelter(tourPoint + .39 * vcN);
   float highWall = smoothstep(4.0, 29.0, tourPoint.y);
-  float height = tourPoint.y + (tourPoint.z > ${portico}.0 ? ${elevation} : .0);
+  float height = tourPoint.y - pavement(tourPoint);
   float contact = mix(.63, 1.0, max(smoothstep(.0, .71, height), vcN.y));
   vec3 ambient = vec3(.194, .184, .225) + vec3(.26, .314, .434) * (.5 + .5 * vcN.y);
   ambient += vec3(.401, .298, .211) * highWall;
   if (inside > .0) ambient += windowLight(tourPoint, vcN);
-  float naveShade = 1.0 - smoothstep(${museumStart - 1}.0, ${museumStart + 1}.0, tourPoint.x);
+  float naveShade = 1.0 - smoothstep(43.0, 45.0, tourPoint.x);
   naveShade *= (1.0 - smoothstep(-1.0, 1.0, tourPoint.z)) * smoothstep(-176.0, -129.0, tourPoint.z);
   ambient *= mix(vec3(1.0), vec3(.548, .524, .529) + .152 * highWall, naveShade);
   irradiance = contact * mix(irradiance, ambient, inside);
@@ -150,8 +165,8 @@ export function illuminate(scene: THREE.Scene, high: boolean, scans: Surfaces) {
   sun.target.position.set(0, 23, 45);
   sun.position.copy(sun.target.position).addScaledVector(lightDirection, 314);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(high ? 4096 : 2048, high ? 3072 : 1536);
-  Object.assign(sun.shadow.camera, { left: -234, right: 234, top: 197, bottom: -166, near: 23, far: 562 });
+  sun.shadow.mapSize.setScalar(high ? 4096 : 2048);
+  Object.assign(sun.shadow.camera, { left: -234, right: 425, top: 364, bottom: -178, near: 23, far: 685 });
   sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.bias = high ? -.00009 : -.00016;
   sun.shadow.normalBias = high ? .088 : .158;

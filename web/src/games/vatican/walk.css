@@ -75,32 +75,41 @@ kbd {
 #stick span { position: absolute; left: 31px; top: 31px; width: 32px; height: 32px; border-radius: 50%; background: #fff9; }
 dialog {
   border: 1px solid #ddc28c8f; color: #fff9e9; background: #19221ff7;
-  width: min(660px, 95vw); max-height: 94dvh; padding: 0; overscroll-behavior: contain;
+  width: min(840px, 95vw); max-height: 94dvh; padding: 0; overscroll-behavior: contain;
 }
 dialog::backdrop { background: #0a1418ab; backdrop-filter: blur(5px); }
 .panel {
-  display: grid; grid-template-columns: minmax(0, 1fr) 30%; gap: 16px 26px;
-  padding: clamp(18px, 4vw, 30px);
+  display: grid; grid-template-columns: minmax(0, 1fr) 36%; gap: 12px 24px;
+  padding: clamp(16px, 2.25vw, 24px);
 }
 .panel > * { grid-column: 1 / -1; }
-.panel h2 { font-size: 46px; margin-top: -6px; }
-#note { grid-column: 1; font: 18px/1.45 Georgia, serif; color: #e6dfcf; min-height: 5.75em; }
+.panel h2 { font-size: 36px; margin-top: -6px; }
+#note { grid-column: 1; font: 16px/1.35 Georgia, serif; color: #e6dfcf; min-height: 4.05em; }
 .map {
   grid-column: 2; grid-row: 3 / 5; text-align: center; align-self: stretch;
   border-left: 1px solid #e6d6b733; padding-left: 16px;
 }
-.map svg { width: 100%; height: calc(100% - 28px); max-height: 300px; }
-.map .small { font-size: 8px; }
-.buildings { fill: #eacea51c; stroke: #dfc496b5; stroke-width: 1.65; }
-.trail { fill: none; stroke: var(--gold); stroke-width: 2.65; stroke-dasharray: 6 5; }
+.map svg { display: block; width: 100%; height: 308px; margin-bottom: 5px; }
+.map .small { font-size: 9px; }
+.buildings { fill: #eacea51c; stroke: #dfc496b5; stroke-width: 2.2; }
+.boundary { stroke-width: 6; fill: none; }
+.labels { fill: #e5ddca; font: 26px Georgia, serif; }
+.trail { fill: none; stroke: var(--gold); stroke-width: 4; stroke-dasharray: 8 5; }
+.galleries { stroke: #abddce; stroke-width: 7; stroke-dasharray: none; }
+.return { stroke: #f49473; stroke-dasharray: 8 7; }
+.map-key { display: flex; gap: 9px; justify-content: center; flex-wrap: wrap; margin: 5px 0; font-size: 11px; color: var(--gold); }
+.map-key span:nth-child(2), #level { color: #abddce; }
+.map-key span:last-child { color: #ffab89; }
+#level { display: block; font-size: 13px; }
 #pins { fill: #ecd4a7; }
-#you { stroke: #14201f; fill: #99d7c4; }
+#you { stroke: #14201f; fill: #99d7c4; stroke-width: 3; }
+#you path { fill: #fffcf0; }
 #stops { grid-column: 1; display: grid; gap: 1px; }
 #stops button {
   text-align: left; display: grid; grid-template-columns: 32px 1fr auto; gap: .45em;
-  border-top: 1px solid #e6d6b733; align-items: center; padding: .7rem 0; font: 20px Georgia, serif;
+  border-top: 1px solid #e6d6b733; align-items: center; padding: .39rem 0; font: 17px Georgia, serif;
 }
-#stops button > span { color: var(--gold); font: 12px system-ui, sans-serif; letter-spacing: .10em; }
+#stops button > kbd { width: 22px; padding: .1em; text-align: center; }
 #stops button[aria-current] { color: #a6d7c9; }
 #stops button[aria-current]::after { content: 'Here'; font: 11px system-ui, sans-serif; }
 .options { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -138,16 +147,20 @@ a, #photo-open { color: var(--gold); text-underline-offset: .2em; }
   background: #16221ec9; border: 1px solid #f7ecc487; border-radius: 3px;
 }
 @media (pointer: coarse), (max-width: 575px) {
-  header { gap: 8px; }
-  header svg { width: 31px; height: 31px; }
+  header { gap: 8px; max-width: calc(100% - 2 * var(--edge) - 98px); }
+  header svg { width: 31px; height: 31px; flex: none; }
   header h1 { font-size: 19px; }
   header .small { font-size: 8px; }
   #guide { padding: .58rem; }
   #guide kbd { display: none; }
   #directions { font-size: 16px; }
   .panel { grid-template-columns: 1fr; gap: 14px; }
-  .map { display: none; }
+  .map { grid-column: 1; grid-row: 4; padding: 0; border: 0; }
+  .map svg { height: 255px; }
   #note { min-height: auto; }
+  #stops button { min-height: 44px; grid-template-columns: 1fr auto; }
+  #stops kbd { display: none; }
+  #resume { position: sticky; bottom: 0; }
   #controls { gap: 8px; flex-wrap: wrap; }
   .photo-caption { flex-wrap: wrap; justify-content: center; text-align: center; font-size: 12px; }
   .photo-tip { display: none; }
@@ -164,5 +177,6 @@ a, #photo-open { color: var(--gold); text-underline-offset: .2em; }
   #magnify svg { width: 23px; }
 }
 @media (max-height: 440px) {
-  #directions:not([data-detail]) { display: none; }
+  #directions { font-size: 13px; max-width: 70%; bottom: var(--edge); }
+  #touch, #controls { display: none; }
 }

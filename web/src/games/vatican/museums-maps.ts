@@ -4,8 +4,8 @@ import tirreno from './gallery/tirreno.webp';
 import porti from './gallery/porti.webp';
 import { reproduction, type Rect } from './museums-paint';
 
-// Looking towards the chapel: the Alps and Adriatic on the left, Ligurian
-// and Tyrrhenian coasts on the right. The series begins with the two Italies.
+// Danti's series starts at the south end, opposite visitor flow. Looking south,
+// the Alps and Adriatic are on the right, the Belvedere and Tyrrhenian on the left.
 const gardens = [
   'Italia antiqua', 'Pedemontium et Monsferratus', 'Mediolanensis ducatus', 'Transpadana Venetorum ditio',
   'Forum Iulii', 'Mantuae ducatus', 'Placentiae et Parmae ducatus', 'Ferrariae ducatus',

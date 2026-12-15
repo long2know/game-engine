@@ -25,7 +25,7 @@ function subject(uv: THREE.Vector2) {
   const end = Math.min(bay, 6 - bay);
   if (end < .68) {
     if (arc < .16 + .28 * end) return bay < 3 ? 'Jonah' : 'Zechariah';
-    return bay < 3 ? ['Punishment of Haman', 'Brazen Serpent'][side] : ['Judith and Holofernes', 'David and Goliath'][side];
+    return bay < 3 ? ['Punishment of Haman', 'Brazen Serpent'][side] : ['David and Goliath', 'Judith and Holofernes'][side];
   }
   if (arc < .32) {
     const i = Math.round(2 * (bay - 1)), wide = i % 2 === 1;
@@ -67,6 +67,9 @@ export async function loadChapelArt(high: boolean) {
   const loader = new THREE.TextureLoader();
   async function plate(url: string, name: string, caption: (uv: THREE.Vector2) => string) {
     const map = await loader.loadAsync(url);
+    // Decode alongside the other plates, not synchronously on the first
+    // canvas draw of a brocade swatch while assembling the chapel.
+    if (url === registersUrl) await map.image.decode();
     map.name = name;
     map.colorSpace = THREE.SRGBColorSpace;
     map.anisotropy = high ? 8 : 2;
