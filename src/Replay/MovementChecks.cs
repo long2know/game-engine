@@ -11,9 +11,35 @@ internal static class MovementChecks
         CheckSprint(scene);
         CheckDiagonalStep(scene);
         CheckStreetGrade();
+        CheckUnevenGround();
         CheckWalkOffPlinth();
         if (scene.Hydraulics is not null) CheckBasin(scene);
         Console.WriteLine("PASS: queued jump, ceiling and floor contacts, held crouch and sprint, basin entry/exit, camera poses, and movement replay.");
+    }
+
+    private static void CheckUnevenGround()
+    {
+        const string source = """
+            {"version":1,"zone":"street","rules":"exploration","units":"meters","entrance":"foot",
+             "poses":[{"id":"foot","eye":[-2,1.65,1.5],"yaw":1.5707963267948966,"pitch":0}],
+             "objects":[],"terrain":{"minX":-2,"minZ":0,"spacing":2,"columns":2,"heights":[0,0,0,0],
+             "detail":{"tiles":2,"steps":2,"offsets":{"2":[-40],"3":[30]}}}}
+            """;
+        var scene = Scene.Load(source);
+        var world = new World(scene);
+        world.Spawn(scene.Poses[0]);
+        foreach (var expected in new[] { -.02, -.04, -.02, 0, .015, .03, .015, 0 })
+        {
+            world.Move(.25, 0, Dt);
+            Check(world.Grounded && Math.Abs(world.Player.Y - expected) < 1e-8,
+                "The walker did not follow the broken pavement across its shared tile edge");
+        }
+        try
+        {
+            Scene.Load(source.Replace("[-40]", "[-40,1]"));
+            throw new InvalidOperationException("Accepted the wrong number of pavement heights");
+        }
+        catch (InvalidDataException) { }
     }
 
     private static void CheckWalkOffPlinth()

@@ -16,16 +16,18 @@ public sealed class World
     private const double Epsilon = 1e-6;
     private readonly DoorState[] doors;
     private Geometry geometry;
+    private Transform? lastParking;
     private readonly List<WorldEvent> events = [];
     private double fallSpeed;
 
     public EntityId PlayerId { get; }
     public SurveyActivity Activity { get; }
+    public Scooter? Scooter { get; private set; }
     public IReadOnlyList<DoorState> Doors => doors;
     public Transform Player { get; private set; }
     public bool Crouched { get; private set; }
     public bool Grounded { get; private set; }
-    public double CameraHeight => Crouched ? CrouchEyeHeight : EyeHeight;
+    public double CameraHeight => Scooter?.Riding == true ? Scooter.EyeHeight : Crouched ? CrouchEyeHeight : EyeHeight;
     public IReadOnlyList<WorldEvent> Events => events;
     private double BodyHeight => Crouched ? CrouchHeadHeight : HeadHeight;
 
@@ -35,10 +37,12 @@ public sealed class World
         Activity = new(scene);
         doors = scene.Doors?.Select(d => new DoorState(d)).ToArray() ?? [];
         geometry = new(scene, doors);
+        if (scene.Scooter is { } spawn) Scooter = new(this, geometry, spawn);
     }
 
     internal void SwitchGeometry(Scene scene)
     {
+        if (Scooter?.Riding == true) throw new InvalidDataException("Dismount before changing scenery.");
         var next = new Geometry(scene, doors);
         var (x, y, z, _, _) = Player;
         // Compare the floor under a jump, not the player's airborne foot height.
@@ -46,6 +50,9 @@ public sealed class World
         if (!double.IsFinite(floor) || Math.Abs(floor - geometry.GroundBelow(x, y, z)) > Epsilon
             || next.Blocked(x, y, z, BodyHeight))
             throw new InvalidDataException("The player is not in a shared walkable overlap.");
+        var parking = Scooter?.Current ?? lastParking;
+        Scooter = scene.Scooter is { } spawn ? new(this, next, spawn, parking) : null;
+        lastParking = parking;
         geometry = next;
     }
 
@@ -59,7 +66,11 @@ public sealed class World
         fallSpeed = 0;
         events.Clear();
         Activity.Reset();
+        lastParking = null;
+        Scooter?.Reset();
     }
+
+    internal void SetDown(Transform pose) => (Player, Crouched, Grounded, fallSpeed) = (pose, false, true, 0);
 
     public void Look(double yaw, double pitch) => Player = Player with
     {
@@ -71,6 +82,7 @@ public sealed class World
 
     internal int FindDoor()
     {
+        if (Scooter?.Riding == true) return -1;
         var nearest = double.PositiveInfinity;
         var target = -1;
         for (var i = 0; i < doors.Length; i++)
@@ -97,6 +109,7 @@ public sealed class World
     {
         foreach (var door in doors) door.SyncPose();
         Activity.SyncPoses();
+        Scooter?.SyncPose();
     }
 
     internal void UpdateCrouch(bool held) =>
@@ -159,21 +172,23 @@ public sealed class World
                     raised = Math.Max(raised, collider.Top);
             }
         }
-        if (!geometry.Blocked(toX, raised, toZ, BodyHeight))
+        if (!geometry.Blocked(toX, raised, toZ, BodyHeight) && Scooter?.BlocksWalk(toX, raised, toZ, BodyHeight, Radius) != true)
             (x, y, z) = (toX, raised, toZ);
     }
 
     private static int Cell(double coordinate) => (int)Math.Floor(coordinate / 24);
 
-    private sealed class Geometry
+    internal sealed class Geometry
     {
         private readonly Dictionary<(int, int), List<Collider>> cells = [];
         private readonly List<Collider> unindexed = [];
+        private readonly double padding;
         public HeightField? Terrain { get; }
 
         public Geometry(Scene scene, DoorState[] doors)
         {
             Terrain = scene.Terrain;
+            padding = scene.Scooter == null ? Radius : Scooter.Radius;
             foreach (var box in scene.Objects)
                 if (box.Solid) Index(new Collider(box));
             foreach (var door in doors) Index(new Collider(door.Barrier, door));
@@ -182,7 +197,7 @@ public sealed class World
 
         private void Index(Collider collider)
         {
-            var (x0, z0, x1, z1) = collider.Coverage();
+            var (x0, z0, x1, z1) = collider.Coverage(padding);
             // A very large support slab should not allocate a grid across an entire world.
             if (x0 == int.MinValue || x1 == int.MaxValue || z0 == int.MinValue || z1 == int.MaxValue ||
                 (x1 - (double)x0 + 1) * (z1 - (double)z0 + 1) > 4096)
@@ -200,33 +215,40 @@ public sealed class World
 
         public List<Collider> Nearby(double x, double z) => cells.GetValueOrDefault((Cell(x), Cell(z))) ?? unindexed;
 
-        public double GroundBelow(double x, double y, double z)
+        public double GroundBelow(double x, double y, double z, bool road = false)
         {
             var ground = Terrain?.At(x, z) ?? double.NegativeInfinity;
             foreach (var collider in Nearby(x, z))
             {
                 // A drop before the rear of the foot clears a ledge embeds the
                 // player in the same solid that blocks the next horizontal move.
-                if (collider.Top <= y + Epsilon && collider.Overlaps(x, z, Radius))
+                if (collider.Top <= y + Epsilon && (!road || !collider.Step) && collider.Overlaps(x, z, road ? 0 : Radius))
                     ground = Math.Max(ground, collider.Top);
             }
             return ground;
         }
 
-        public bool Blocked(double x, double y, double z, double height)
+        public bool TryRoad(double x, double y, double z, double tolerance, out double ground, double radius = Radius)
+        {
+            // A tire needs support under its contact point. Steps are obstacles, never road.
+            ground = GroundBelow(x, y + tolerance, z, road: true);
+            return Math.Abs(ground - y) <= tolerance && !Blocked(x, ground, z, HeadHeight, radius);
+        }
+
+        public bool Blocked(double x, double y, double z, double height, double radius = Radius)
         {
             if (Terrain != null && Terrain.At(x, z) > y + Epsilon) return true;
             foreach (var collider in Nearby(x, z))
             {
                 if (collider.Top > y + Epsilon && collider.Bottom < y + height - Epsilon
-                    && collider.Overlaps(x, z, Radius))
+                    && collider.Overlaps(x, z, radius))
                     return true;
             }
             return false;
         }
     }
 
-    private sealed class Collider(Placement box, DoorState? door = null)
+    internal sealed class Collider(Placement box, DoorState? door = null)
     {
         private readonly double cosine = Math.Cos(box.Yaw);
         private readonly double sine = Math.Sin(box.Yaw);
@@ -235,11 +257,11 @@ public sealed class World
         public double Bottom => box.At[1] - box.Size[1] / 2;
         public double Top => box.At[1] + box.Size[1] / 2;
 
-        public (int, int, int, int) Coverage()
+        public (int, int, int, int) Coverage(double padding)
         {
-            // Pad both axes by the player radius so each trial needs just its own cell.
-            var dx = (Math.Abs(cosine) * box.Size[0] + Math.Abs(sine) * box.Size[2]) / 2 + Radius + Epsilon;
-            var dz = (Math.Abs(sine) * box.Size[0] + Math.Abs(cosine) * box.Size[2]) / 2 + Radius + Epsilon;
+            // Include the widest body so each trial needs just its own cell.
+            var dx = (Math.Abs(cosine) * box.Size[0] + Math.Abs(sine) * box.Size[2]) / 2 + padding + Epsilon;
+            var dz = (Math.Abs(sine) * box.Size[0] + Math.Abs(cosine) * box.Size[2]) / 2 + padding + Epsilon;
             return (Cell(box.At[0] - dx), Cell(box.At[2] - dz), Cell(box.At[0] + dx), Cell(box.At[2] + dz));
         }
 

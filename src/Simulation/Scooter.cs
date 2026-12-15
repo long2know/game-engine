@@ -1,0 +1,185 @@
+namespace LockNine;
+
+public sealed class Scooter
+{
+    internal const double Radius = .37;
+    internal const double EyeHeight = 1.46;
+    private const double Axle = .63;
+    private const double Reach = 2.6;
+    private const double TopSpeed = 18.5;
+    private const double ReverseSpeed = 2.2;
+    private static readonly (double Side, double Forward)[] Exits = [(-.9, 0), (.9, 0), (0, -1.4), (0, 1.4)];
+    private readonly World world;
+    private readonly World.Geometry geometry;
+    private readonly Transform start;
+    private readonly double minZ;
+    private double reverseDelay;
+
+    public Transform Previous { get; private set; }
+    public Transform Current { get; private set; }
+    public bool Riding { get; private set; }
+    public double Speed { get; private set; }
+    public double Steering { get; private set; }
+    public double Throttle { get; private set; }
+    public bool Braking { get; private set; }
+    public bool CanMount => !Riding && ClearPath(Current.X, Current.Z, out var ground)
+        && Math.Abs(ground - Current.Y) < .01
+        && (world.Doors.Count == 0 || TryPose(Current.X, Current.Y, Current.Z, Current.Yaw, out _));
+    public bool CanDismount => ExitPose() != null;
+
+    internal Scooter(World world, World.Geometry geometry, ScooterSpawn spawn, Transform? parked = null)
+    {
+        this.world = world;
+        this.geometry = geometry;
+        minZ = spawn.MinZ ?? double.NegativeInfinity;
+        if (!TryPose(spawn.At[0], spawn.At[1], spawn.At[2], spawn.Yaw, out start))
+            throw new InvalidDataException("The scooter needs clear, supported ground.");
+        ParkAt(parked is { } p && TryPose(p.X, p.Y, p.Z, p.Yaw, out var saved) ? saved : start);
+    }
+
+    internal void SyncPose() => Previous = Current;
+    internal void Reset() => ParkAt(start);
+
+    private void ParkAt(Transform pose)
+    {
+        Previous = Current = pose;
+        Riding = Braking = false;
+        Speed = Steering = Throttle = reverseDelay = 0;
+    }
+
+    internal bool Park(double x, double z, double yaw)
+    {
+        if (Riding || !double.IsFinite(x) || !double.IsFinite(z) || !double.IsFinite(yaw)
+            || !ClearPath(x, z, out var ground) || !TryPose(x, ground, z, yaw, out var pose)
+            || ChassisDistance(pose, world.Player.X, world.Player.Z) < .65) return false;
+        ParkAt(pose);
+        return true;
+    }
+
+    private static double ChassisDistance(Transform pose, double x, double z)
+    {
+        var (sin, cos) = Math.SinCos(pose.Yaw);
+        var dx = x - pose.X;
+        var dz = z - pose.Z;
+        var along = Math.Clamp(dx * sin - dz * cos, -Axle, Axle);
+        return double.Hypot(dx - along * sin, dz + along * cos);
+    }
+
+    internal bool BlocksWalk(double x, double y, double z, double height, double radius)
+    {
+        var reach = Axle + Radius + radius;
+        if (Riding || Math.Abs(x - Current.X) > reach || Math.Abs(z - Current.Z) > reach
+            || y >= Current.Y + 1.25 || y + height <= Current.Y) return false;
+        var distance = ChassisDistance(Current, x, z);
+        // A walkable scene overlap can put the player inside the parked bounds; always allow an escape.
+        return distance < Radius + radius && distance < ChassisDistance(Current, world.Player.X, world.Player.Z);
+    }
+
+    // Check the whole transfer, not just its endpoints: a nearby seat or
+    // empty patch of pavement may be on the other side of a railing.
+    private bool ClearPath(double x, double z, out double ground)
+    {
+        var p = world.Player;
+        ground = p.Y;
+        var distance = double.Hypot(x - p.X, z - p.Z);
+        if (!world.Grounded || z < minZ || distance > Reach) return false;
+        var steps = Math.Max(1, (int)Math.Ceiling(distance / .14));
+        for (var i = 0; i <= steps; i++)
+        {
+            var t = i / (double)steps;
+            if (!geometry.TryRoad(p.X + (x - p.X) * t, ground, p.Z + (z - p.Z) * t, .08, out ground))
+                return false;
+        }
+        return true;
+    }
+
+    private Transform? ExitPose()
+    {
+        if (!Riding || Speed != 0) return null;
+        var (sin, cos) = Math.SinCos(Current.Yaw);
+        foreach (var (side, forward) in Exits)
+        {
+            var x = Current.X + side * cos + forward * sin;
+            var z = Current.Z + side * sin - forward * cos;
+            if (ClearPath(x, z, out var y)) return world.Player with { X = x, Y = y, Z = z };
+        }
+        return null;
+    }
+
+    internal bool Step(double dt, TickInput input)
+    {
+        SyncPose();
+        var toggle = (input.Buttons & Buttons.Ride) != 0;
+        var look = world.Player;
+        if (!Riding)
+        {
+            if (!toggle || !CanMount) return false;
+            Riding = true;
+            look = Current with { Pitch = -.15 };
+        }
+        else if (toggle && ExitPose() is { } exit)
+        {
+            ParkAt(Current);
+            world.SetDown(exit);
+            return true;
+        }
+
+        Drive(dt, input);
+        // Steering turns the rider too, but looking around doesn't steer.
+        world.SetDown(Current with { Yaw = look.Yaw + (Current.Yaw - Previous.Yaw), Pitch = look.Pitch });
+        return true;
+    }
+
+    private static double Approach(double value, double target, double change) =>
+        value + Math.Clamp(target - value, -change, change);
+
+    private void Drive(double dt, TickInput input)
+    {
+        var pedal = Math.Clamp(input.Forward, -1, 1);
+        var brake = (input.Buttons & Buttons.Jump) != 0;
+        if (pedal >= 0 || brake) reverseDelay = 0;
+        else if (Speed > 0) reverseDelay = .2;
+        else reverseDelay = Math.Max(0, reverseDelay - dt);
+        Braking = brake || pedal * Speed < 0 || reverseDelay > 0;
+        Throttle = Braking ? 0 : Math.Max(0, pedal);
+        var grade = Math.Sin(Current.Pitch);
+        if (Braking) Speed = Approach(Speed, 0, (brake ? 10 : 7.6) * dt);
+        else if (pedal < 0) Speed = Approach(Speed, ReverseSpeed * pedal, 2.1 * dt);
+        else if (pedal > 0) Speed = Approach(Speed, TopSpeed * pedal, (5 - 2 * Speed / TopSpeed - 3 * grade) * dt);
+        else Speed = Approach(Speed, 0, (1.1 + .0065 * Speed * Speed + 2 * grade * Math.Sign(Speed)) * dt);
+
+        Steering = Approach(Steering, Math.Clamp(input.Strafe, -1, 1), 5 * dt);
+        if (Speed == 0) return;
+        var turn = Steering * Math.Clamp(Speed * .5, -1.6, 1.6) / (1 + .0055 * Speed * Speed) * dt;
+        var distance = Speed * Math.Cos(Current.Pitch) * dt;
+        // Bound the travel of both ends of the chassis, including the turn.
+        var steps = (int)Math.Ceiling((Math.Abs(distance) + Axle * Math.Abs(turn)) / .1);
+        for (var i = 0; i < steps; i++)
+        {
+            var yaw = Current.Yaw + turn / steps;
+            var (sin, cos) = Math.SinCos((Current.Yaw + yaw) * .5);
+            if (!TryPose(Current.X + sin * distance / steps, Current.Y, Current.Z - cos * distance / steps, yaw, out var next))
+            {
+                Speed = 0;
+                break;
+            }
+            Current = next;
+        }
+    }
+
+    private bool TryPose(double x, double y, double z, double yaw, out Transform pose)
+    {
+        pose = default;
+        var (sin, cos) = Math.SinCos(yaw);
+        if (z - Axle * Math.Abs(cos) - Radius < minZ || !geometry.TryRoad(x, y, z, .08, out var center, Radius))
+            return false;
+        // Overlapping circles cover the length of the scooter. Allow road
+        // grade and small paving relief, but not a cliff under either wheel.
+        bool Probe(double offset, out double level) => geometry.TryRoad(x + offset * sin, center,
+            z - offset * cos, .06 + .30 * Math.Abs(offset), out level, Radius);
+        if (!Probe(Axle, out var front) || !Probe(-Axle, out var rear) ||
+            !Probe(Axle / 2, out _) || !Probe(-Axle / 2, out _)) return false;
+        pose = new(x, center, z, yaw, Math.Atan2(front - rear, 2 * Axle));
+        return true;
+    }
+}

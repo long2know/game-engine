@@ -43,8 +43,8 @@ export function cityGuide(street: number) {
   }
   const avenue: Site = { x: 0, z: 296, height: 0, turn: 0 };
   const stops = [
-    { ...pose('via', avenue, 0, 0, Math.PI - .031, .082), name: 'Via della Conciliazione', italian: 'Piazza Pio XII', photo: 7,
-      note: 'The obelisk lamps lead east to Piazza Pia and the Tiber. Look back along the avenue for the dome of St. Peter’s.' },
+    { ...pose('via', avenue, 0, 0, Math.PI + .044, -.204), name: 'Via della Conciliazione', italian: 'Piazza Pio XII', photo: 7,
+      note: 'A Vespa waits by the opening to St. Peter’s Square. Ride or walk past the obelisk lamps to Piazza Pia and the Tiber.' },
     { ...pose('castel', castel, -219, 0, half, .163), name: 'Castel Sant’Angelo', italian: 'Ponte Sant’Angelo', photo: 8,
       note: 'The bridge leads to Hadrian’s former mausoleum. On the opposite bank, follow Via di Panico to the antique shops of Via dei Coronari.' },
     { ...pose('navona', navona, 32, 12, -1.226, .298), name: 'Piazza Navona', italian: 'Fontana dei Quattro Fiumi', photo: 9,

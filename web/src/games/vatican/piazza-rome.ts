@@ -189,6 +189,12 @@ function conciliazione({ b, m, s }: Yard, street: THREE.Texture) {
           const slot = (i + j * 2 + k + (side < 0 ? 3 : 0)) % 8;
           const panel = new THREE.PlaneGeometry(w - 1.136, 3.71).rotateY(yaw);
           b.add(shops, inset(panel, slot % 4 * 512, Math.floor(slot / 4) * 512, 512, 512, [2048, 2048]), p(x, 1.918, .242));
+          const lip = .074 + .018 * Math.sin(x * 10.31 + side);
+          box(m.dusk, x, lip * .5 - .038, .178, w - 1.079, lip + .076, .225);
+          for (let stone = -1; stone <= 1; stone++) {
+            const sill = (w - 1.02) / 3;
+            box((slot + stone) % 3 ? m.sand : m.grey, x + stone * sill, lip, .22, sill - .012, .046, .381);
+          }
           box(m.iron, x, 1.502, .266, .057, 2.914, .082);
           if ((i + j + k) % 3 !== 0) {
             b.add((k + i) % 2 ? m.red : m.iron, new THREE.BoxGeometry(w - .49, .16, 1.83)

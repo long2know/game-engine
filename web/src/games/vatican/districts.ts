@@ -4,6 +4,7 @@ import { titleAssetBase } from '../../hosting/title-entry';
 import type { PlacedObject } from '../../scene';
 import { createStudio, position } from './art';
 import { loadTown, type Town } from './rome/plan';
+import { scooter } from './ride';
 import { city, districtAt, level, stops, views } from './route';
 import type { CommonSurfaces } from './surfaces';
 import { avenueVista, vaticanSkyline } from './vistas';
@@ -41,19 +42,19 @@ export interface Scenery {
   root: THREE.Group;
   collision: string;
   town?: Town;
-  update?: (camera: THREE.PerspectiveCamera, seconds: number) => void;
+  update?: (camera: THREE.PerspectiveCamera, seconds: number, frame?: readonly number[], reduced?: boolean) => void;
+  canPark?: (x: number, z: number) => boolean;
 }
 
 export async function buildDistrict(id: District, common: CommonSurfaces, piazza: PlacedObject[],
   camera: THREE.PerspectiveCamera, high: boolean, hdr: boolean, progress: (message: string) => Promise<void>): Promise<Scenery> {
   const { studio, objects } = createStudio(high);
-  let town: Town | undefined, update: Scenery['update'];
+  let town: Town | undefined, update: Scenery['update'], canPark: Scenery['canPark'];
   if (id === 'rome') {
     await progress('Laying out the streets of Rome...');
     const [{ buildCity }, plan] = await Promise.all([import('./rome/city'), loadTown()]);
-    town = plan;
     vaticanSkyline(studio);
-    update = await buildCity(position(studio, [0, level.street, 0]), common, town, hdr);
+    ({ town, update, canPark } = await buildCity(position(studio, [0, level.street, 0]), common, plan, hdr, piazza, objects));
   } else {
     const { buildVatican } = await import('./interiors');
     avenueVista(studio, common);
@@ -64,8 +65,9 @@ export async function buildDistrict(id: District, common: CommonSurfaces, piazza
     version: 1, zone: 'vatican', rules: 'exploration', units: 'meters', entrance: districts[id].entrance.id,
     poses: views, objects: [...piazza, ...objects],
     terrain: town && { ...town.terrain, heights: town.terrain.heights.map(h => h + level.street) },
+    scooter: town && scooter,
   });
-  return { id, root: studio.root, collision, town, update };
+  return { id, root: studio.root, collision, town, update, canPark };
 }
 
 export function releaseDistrict({ root }: Scenery, common: CommonSurfaces) {

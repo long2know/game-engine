@@ -11,6 +11,7 @@ import { followSun, illuminate } from './daylight';
 import { address, buildDistrict, districts, poseDistrict, releaseDistrict, type District, type Scenery } from './districts';
 import { photographViewer } from './photographs';
 import { buildPiazza } from './piazza';
+import { readRide } from './ride';
 import { destinations, districtAt, piazzaExit, place } from './route';
 import { tourSound } from './sound';
 import { loadCommonSurfaces } from './surfaces';
@@ -22,6 +23,7 @@ interface WalkBridge {
   Frame(elapsed: number, x: number, z: number, yaw: number, pitch: number, buttons: number): number[];
   Pause(paused: boolean): void;
   Visit(pose: string): void;
+  ParkScooter(x: number, z: number, yaw: number): boolean;
   LoadReplay(json: string): void;
 }
 
@@ -30,6 +32,7 @@ function snapshot(state: number[]) {
     tick: state[0], x: state[6], y: state[7], z: state[8], yaw: state[9], pitch: state[10],
     area: place(state[6], state[7], state[8]).id, grounded: state[poseFields.grounded] === 1,
     paused: state[12] === 1, sprinting: state[poseFields.sprinting] === 1,
+    scooter: readRide(state),
   };
 }
 
@@ -193,8 +196,17 @@ async function start() {
     resetInput();
     if (!review) address(district, id);
   }
+  function bringScooter() {
+    const x = state[6], z = state[8], yaw = state[9];
+    if (!current.canPark?.(x, z)) return false;
+    for (const angle of [.62, -.62, 0, 1.25, -1.25]) {
+      const u = x + 1.77 * Math.sin(yaw + angle), v = z - 1.77 * Math.cos(yaw + angle);
+      if (current.canPark(u, v) && bridge.ParkScooter(u, v, yaw)) return true;
+    }
+    return false;
+  }
   const photos = review ? null : photographViewer(renderer);
-  const input = photos && controls(view, id => { void visit(id).catch(fail); }, pause, photos);
+  const input = photos && controls(view, id => { void visit(id).catch(fail); }, pause, photos, bringScooter);
   if (review) window.vatican = {
     snapshot: () => snapshot(state), identify: () => identify(camera), visit, pause,
     async playReplay(file) {
@@ -231,7 +243,8 @@ async function start() {
     const a = state[11], yaw = mix(state[4], state[9], a);
     const crouch = state[poseFields.crouched] === 1, grounded = state[poseFields.grounded] === 1;
     const run = state[poseFields.sprinting] === 1;
-    const gait = !input?.motion.body || state[12] ? 'off' :
+    const ride = readRide(state);
+    const gait = ride?.riding || !input?.motion.body || state[12] ? 'off' :
       !grounded ? 'air' : crouch ? 'crouch' : run ? 'run' : 'walk';
     const speed = 60 * Math.hypot(state[6] - state[1], state[8] - state[3]);
     const sway = body.update(dt, speed, gait);
@@ -239,20 +252,27 @@ async function start() {
     camera.position.set(mix(state[1], state[6], a) + Math.cos(yaw) * sway.sway,
       mix(state[2], state[7], a) + height + sway.rise, mix(state[3], state[8], a) + Math.sin(yaw) * sway.sway);
     camera.rotation.set(mix(state[5], state[10], a), -yaw, sway.roll);
-    const target = input?.zoom ? 27 : fov;
+    if (ride?.riding) {
+      const lean = input?.motion.reduced ? 0 : ride.lean;
+      camera.position.x -= .245 * Math.sin(ride.yaw) + lean * .51 * Math.cos(ride.yaw);
+      camera.position.z += .245 * Math.cos(ride.yaw) - lean * .51 * Math.sin(ride.yaw);
+      camera.rotation.x += ride.pitch * .69;
+      camera.rotation.z = lean * .46;
+    }
+    const target = input?.zoom ? 27 : ride?.riding ? 68 : fov;
     if (camera.fov !== target && !state[12]) {
       camera.fov = !input || input.motion.reduced || Math.abs(camera.fov - target) < .025
         ? target : THREE.MathUtils.damp(camera.fov, target, 13, dt);
       camera.updateProjectionMatrix();
     }
     const caption = input?.zoom ? identify(camera) : '';
-    input?.update(state[6], state[7], state[8], state[9], caption, current.town);
+    input?.update(state[6], state[7], state[8], state[9], caption, current.town, ride);
     const seconds = (state[0] + a) / 60;
-    current.update?.(camera, input?.motion.reduced ? seconds * .52 : seconds);
+    current.update?.(camera, input?.motion.reduced ? seconds * .52 : seconds, state, input?.motion.reduced);
     sunlight(camera.position);
     sky(input?.motion.reduced ? 0 : seconds);
     fountains(input?.motion.reduced ? seconds * .52 : seconds);
-    if (!state[12]) sound.active?.update(state[0], state[6], state[7], state[8], yaw, grounded, crouch, run);
+    if (!state[12]) sound.active?.update(state[0], state[6], state[7], state[8], yaw, grounded, crouch, run, ride);
     draw();
     if (replay && state[18]) {
       replay.resolve(snapshot(state));

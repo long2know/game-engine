@@ -1,24 +1,62 @@
 import * as THREE from 'three';
 import type { Studio } from '../art';
 import type { CommonSurfaces } from '../surfaces';
+import type { contactMask } from './edges';
+import { grade, settlement } from './grade';
+import { installPavement } from './pavement';
 import type { Town } from './plan';
 import cover from './ground.webp';
 import turf from './forum/prato.webp';
 
 export type { Town };
+export { grade };
 
-// Same diagonal and sample order as Simulation.HeightField.
-export function grade({ minX, minZ, spacing, columns, heights }: Town['terrain'], x: number, z: number) {
-  const u = THREE.MathUtils.clamp((x - minX) / spacing, 0, columns - 1);
-  const v = THREE.MathUtils.clamp((z - minZ) / spacing, 0, heights.length / columns - 1);
-  const col = Math.min(Math.floor(u), columns - 2);
-  const row = Math.min(Math.floor(v), heights.length / columns - 2);
-  const i = row * columns + col, f = u - col, g = v - row;
-  const a = heights[i], b = heights[i + 1], c = heights[i + columns], d = heights[i + columns + 1];
-  return f + g <= 1 ? a + f * (b - a) + g * (c - a) : d + (1 - f) * (c - d) + (1 - g) * (b - d);
+// Keep a cheap distant index range. Only cells containing a repair need
+// subdivision, and both index ranges end on the exact same DEM edges.
+function groundPatch(t: Town['terrain'], left: number, top: number, nx: number, nz: number) {
+  const { minX, minZ, spacing, columns, heights, detail } = t;
+  const xyz: number[] = [], uv: number[] = [], relief: number[] = [];
+  const far: number[] = [], near: number[] = [];
+  const vertex = (x: number, y: number, z: number, offset: number) => {
+    xyz.push(x, y, z);
+    uv.push(x, z);
+    relief.push(offset);
+  };
+  function quad(indices: number[], k: number, stride: number) {
+    indices.push(k, k + stride, k + 1, k + 1, k + stride, k + stride + 1);
+  }
+  for (let r = top; r <= top + nz; r++) for (let c = left; c <= left + nx; c++)
+    vertex(minX + c * spacing, heights[r * columns + c], minZ + r * spacing, 0);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const k = j * (nx + 1) + i;
+    quad(far, k, nx + 1);
+    if (!detail) continue;
+    const { tiles, steps, offsets } = detail;
+    const width = (columns - 1) * tiles, x0 = (left + i) * tiles, z0 = (top + j) * tiles;
+    let disturbed = false;
+    for (let v = z0; v < z0 + tiles && !disturbed; v++) for (let u = x0; u < x0 + tiles; u++)
+      if (offsets[v * width + u]) { disturbed = true; break; }
+    if (!disturbed) { quad(near, k, nx + 1); continue; }
+    for (let v = z0; v < z0 + tiles; v++) for (let u = x0; u < x0 + tiles; u++) {
+      const n = offsets[v * width + u] ? steps : 1;
+      for (let b = 0; b <= n; b++) for (let a = 0; a <= n; a++) {
+        const x = minX + (u + a / n) * spacing / tiles, z = minZ + (v + b / n) * spacing / tiles;
+        if (a < n && b < n) quad(near, relief.length, n + 1);
+        vertex(x, grade(t, x, z), z, settlement(t, x, z));
+      }
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(xyz, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setAttribute('settlement', new THREE.Float32BufferAttribute(relief, 1));
+  geometry.setIndex(near.length > far.length ? far.concat(near) : far);
+  geometry.computeVertexNormals();
+  geometry.setDrawRange(0, far.length);
+  return { geometry, far: far.length, near: near.length, x: minX + left * spacing, z: minZ + top * spacing };
 }
 
-export async function buildTerrain(s: Studio, { terrain }: Town, art: CommonSurfaces) {
+export async function buildTerrain(s: Studio, { terrain }: Town, art: CommonSurfaces, contact: ReturnType<typeof contactMask>) {
   const { minX, minZ, spacing, columns, heights } = terrain, rows = heights.length / columns;
   const loader = new THREE.TextureLoader();
   const [mask, grass] = await Promise.all([loader.loadAsync(cover), loader.loadAsync(turf)]);
@@ -36,12 +74,19 @@ export async function buildTerrain(s: Studio, { terrain }: Town, art: CommonSurf
   surface.addEventListener('dispose', () => {
     mask.dispose();
     grass.dispose();
+    contact.map.dispose();
   });
   surface.onBeforeCompile = shader => {
     shader.uniforms.landUse = { value: mask };
+    shader.uniforms.wallFoot = { value: contact.map };
+    shader.uniforms.streetOrigin = { value: contact.origin };
     shader.uniforms.turf = { value: grass };
     shader.uniforms.roadScale = { value: new THREE.Vector4(minZ, minX, (rows - 1) * spacing, (columns - 1) * spacing) };
-    shader.fragmentShader = `uniform sampler2D landUse, turf;
+    shader.vertexShader = `attribute float settlement; varying float vSettlement;\n${shader.vertexShader}`
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n vSettlement = settlement;');
+    shader.fragmentShader = `varying float vSettlement;
+      uniform sampler2D landUse, turf, wallFoot;
+      uniform vec2 streetOrigin;
       uniform vec4 roadScale;
       ${shader.fragmentShader}`.replace('#include <map_fragment>', /* glsl */`
         #include <map_fragment>
@@ -53,20 +98,30 @@ export async function buildTerrain(s: Studio, { terrain }: Town, art: CommonSurf
         vec3 road = vec3(.094, .087, .083) * (.51 + .51*speckle + .36*grain.r);
         vec3 stone = diffuseColor.rgb * vec3(1.25, 1.15, 1.07);
         diffuseColor.rgb = mix(mix(stone, road, cover.b), lawn, smoothstep(.02, .85, cover.g)) * cover.r;
+        float hollow = smoothstep(.006, .032, -vSettlement + .006 * (grain.b - .5));
+        diffuseColor.rgb *= mix(vec3(1.), vec3(.48, .42, .36), hollow);
+        diffuseColor.rgb *= 1. + .19 * smoothstep(.004, .016, vSettlement);
+        vec2 footprint = (vMapUv * 2.44 - streetOrigin) / 32.;
+        vec2 delta = abs(footprint - .5);
+        float shadow = texture2D(wallFoot, footprint).r * (1. - smoothstep(.34, .48, max(delta.x, delta.y)));
+        float stain = smoothstep(.43, .69, grain.g * .52 + speckle * .23 + grain.r * .25);
+        diffuseColor.rgb *= mix(vec3(1.), vec3(.27, .24, .19), clamp(shadow * (.98 + .41 * stain), .0, 1.));
         diffuseColor.a = cover.r;
       `);
   };
-  for (let j = 0; j < rows - 1; j += 20) for (let i = 0; i < columns - 1; i += 20) {
-    const nx = Math.min(20, columns - 1 - i), nz = Math.min(20, rows - 1 - j);
-    const patch = new THREE.PlaneGeometry(1, 1, nx, nz);
-    const { position, uv } = patch.attributes;
-    for (let n = 0; n < position.count; n++) {
-      const col = i + n % (nx + 1), row = j + Math.floor(n / (nx + 1));
-      const x = minX + col * spacing, z = minZ + row * spacing;
-      position.setXYZ(n, x, heights[row * columns + col], z);
-      uv.setXY(n, x, z);
-    }
-    patch.computeVertexNormals();
-    s.root.add(new THREE.Mesh(patch, surface));
+  installPavement(surface, s.high);
+  const patches: ReturnType<typeof groundPatch>[] = [], span = 16;
+  for (let j = 0; j < rows - 1; j += span) for (let i = 0; i < columns - 1; i += span) {
+    const patch = groundPatch(terrain, i, j, Math.min(span, columns - 1 - i), Math.min(span, rows - 1 - j));
+    s.root.add(new THREE.Mesh(patch.geometry, surface));
+    if (patch.near > patch.far) patches.push(patch);
   }
+  const range = s.high ? 82 : 49;
+  return (x: number, z: number) => {
+    for (const p of patches) {
+      const near = x >= p.x - range && x <= p.x + span * spacing + range &&
+        z >= p.z - range && z <= p.z + span * spacing + range;
+      p.geometry.setDrawRange(near ? p.far : 0, near ? p.near : p.far);
+    }
+  };
 }

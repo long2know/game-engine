@@ -6,6 +6,7 @@ import { seed } from '../museums-paint';
 import { shutters } from '../piazza-rome';
 import { point } from '../piazza-stone';
 import type { CommonSurfaces } from '../surfaces';
+import { frontageUnits, weatherPlinths } from './block-weather';
 import fronts from './palazzi.webp';
 import doors from './portoni.webp';
 import { grade, type Town } from './terrain';
@@ -53,7 +54,15 @@ async function elevations(s: Studio, art: CommonSurfaces) {
   map.anisotropy = s.high ? 8 : 2;
   const walls = new THREE.MeshStandardMaterial({ name: 'Roma / painted intonaco', map, vertexColors: true, roughness: .84 });
   walls.userData.finish = 'plaster';
+  weatherPlinths(walls);
   return walls;
+}
+
+interface Footing {
+  levels: [number, number, number];
+  run: number;
+  width: number;
+  opening: number;
 }
 
 // Draw the irregular walls in neighbourhood batches. Only cornices, sills
@@ -62,21 +71,37 @@ class BlockBatch {
   private readonly xyz: number[] = [];
   private readonly colors: number[] = [];
   private readonly uv: number[] = [];
+  private readonly footing: number[] = [];
   private readonly triangles: number[] = [];
   private readonly trim: number[] = [];
   private readonly roofs: number[] = [];
   private readonly lids: number[] = [];
 
-  panel(a: Vec3, b: Vec3, c: Vec3, d: Vec3, slot: number, color: THREE.Color) {
-    const start = this.xyz.length / 3;
-    this.xyz.push(...a, ...b, ...c, ...d);
-    this.triangles.push(start, start + 1, start + 2, start + 2, start + 1, start + 3);
+  panel(a: Vec3, b: Vec3, top: number, slot: number, color: THREE.Color, foot?: Footing) {
     const width = slot < 8 ? 1024 : 512;
     const u = slot % (4096 / width) * width, v = slot < 8 ? Math.floor(slot / 4) * 1024 : slot < 16 ? 2048 : 2560;
-    for (let i = 0; i < 4; i++) {
-      this.uv.push((u + (i % 2 ? width - 4 : 4)) / 4096, 1 - (v + (i < 2 ? width - 4 : 4)) / 3072);
-      const shade = i < 2 && slot >= 8 ? .62 : 1;
-      this.colors.push(color.r * shade, color.g * shade, color.b * shade);
+    // The two portoni photographs include a sliver of their original pavement.
+    const crop = slot === 16 ? 14 : slot === 17 ? 12 : 4;
+    const rows = foot ? 3 : 2;
+    const segments = foot && Math.abs(foot.levels[1] - (foot.levels[0] + foot.levels[2]) * .5) > .012 ? 2 : 1;
+    for (let i = 0; i <= segments; i++) {
+      const t = i / segments, ground = foot?.levels[t * 2] ?? 0;
+      const x = a[0] + (b[0] - a[0]) * t, z = a[2] + (b[2] - a[2]) * t;
+      // Keep the photograph square to the sill; only the stone below the
+      // threshold follows the street. Bury its toe past the paving relief.
+      for (let row = 0; row < rows; row++) {
+        const n = this.xyz.length / 3;
+        const y = row === 0 ? top : row === 1 ? a[1] : ground - .18;
+        this.xyz.push(x, y, z);
+        this.uv.push((u + 4 + t * (width - 8)) / 4096, 1 - (v + (row ? width - crop : 4)) / 3072);
+        const shade = row && slot >= 8 ? 158 : 255;
+        this.colors.push(Math.round(color.r * shade), Math.round(color.g * shade), Math.round(color.b * shade));
+        if (foot) this.footing.push(Math.round((foot.run + foot.width * t) * frontageUnits),
+          Math.round((y - ground) * frontageUnits), Math.round((y - a[1]) * frontageUnits),
+          Math.round((2 * t - 1) / foot.opening * frontageUnits));
+        else this.footing.push(0, 10 * frontageUnits, 10 * frontageUnits, 0);
+        if (i && row) this.triangles.push(n - rows, n, n - rows - 1, n - rows - 1, n, n - 1);
+      }
     }
   }
 
@@ -102,8 +127,9 @@ class BlockBatch {
       return g;
     };
     const facade = mesh(this.xyz, this.triangles, walls);
-    facade.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3));
+    facade.setAttribute('color', new THREE.Uint8BufferAttribute(this.colors, 3, true));
     facade.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    facade.setAttribute('footing', new THREE.Int16BufferAttribute(this.footing, 4));
     mesh(this.roofs, this.lids, s.finish('roof', '#ac6945'));
     if (!this.trim.length) return;
     const trim = new THREE.InstancedMesh(cube, s.finish('plaster', '#ffffff'), this.trim.length / 8);
@@ -121,11 +147,12 @@ class BlockBatch {
 
 const colors = [0xf8eee3, 0xefcbad, 0xe4a885, 0xffedce, 0xe3dddb, 0xfce6da, 0xffddc0, 0xd4bbb0];
 const shades = [0xbb8968, 0x8f5844, 0x386353, 0x6d3331, 0xa99c83];
+const thresholds = [0x98846f, 0xaa9c87, 0x887663, 0x998772];
 
 export async function buildBlocks(s: Studio, town: Town, art: CommonSurfaces) {
   const material = await elevations(s, art);
   const batches = new Map<number, BlockBatch>(), cube = new THREE.BoxGeometry();
-  const random = seed(1648), color = new THREE.Color();
+  const random = seed(1648), wear = seed(5161), color = new THREE.Color();
   const ground = (x: number, z: number) => grade(town.terrain, x, z);
   let serial = 0;
   for (const [height, ...outline] of town.blocks) {
@@ -148,33 +175,56 @@ export async function buildBlocks(s: Studio, town: Town, art: CommonSurfaces) {
       const yaw = Math.atan2(end.y - start.y, start.x - end.x);
       const x = (end.x + start.x) / 2, z = (end.y + start.y) / 2;
       const p = point([x, 0, z], yaw);
+      const street = (u: number) => {
+        const [px, , pz] = p(u, 0);
+        return ground(px, pz);
+      };
       s.solid(`Rione ${++serial}`, p(0, (lo + roof - 2) / 2, -.129), [width + .107, roof - lo + 2, .382], yaw);
       b.box(p(0, roof - .12, .114), width + .38, .384, .682, yaw, 0xddc5a1);
       const count = Math.max(1, Math.round(width / 15.82));
       const span = width / count;
       for (let j = 0; j < count; j++) {
         const u = -width / 2 + span * j;
-        const [mx, , mz] = p(u + span * .5, 0);
-        const base = ground(mx, mz);
+        const offset = wear() * 37;
+        const base = street(u + span * .5);
         const sill = Math.min(roof - 1.6, base + 4.13);
         const style = Math.floor(random() * 8);
         const front = z < 771 && Math.abs(x) < 54 ? style % 3 : style;
         color.setHex(colors[Math.floor(random() * colors.length)]);
-        b.panel(p(u, sill), p(u + span, sill), p(u, roof), p(u + span, roof), front, color);
+        b.panel(p(u, sill), p(u + span, sill), roof, front, color);
         b.box(p(u + span * .5, sill, .078), span + .04, .196, .353, yaw, 0xd9c2a7);
-        b.box(p(u, (base + roof) / 2, .033), .164, roof - base + .51, .23, yaw, 0xbfa98e);
+        let left = street(u);
+        const toe = left - .18, shoe = left + .24 + .17 * wear();
+        b.box(p(u, (shoe + roof + .255) / 2, .033), .164, roof + .255 - shoe, .23, yaw, 0xbfa98e);
+        b.box(p(u, (toe + shoe) / 2, .031), .16, shoe - toe, .221, yaw, wear() < .5 ? 0x897564 : 0x98856f);
         const n = Math.max(1, Math.round(span / 4.32)), w = span / n;
-        const venue = random() < .44 || (z > 1040 && z < 1440 && x > -205 && x < -177);
+        const lane = z > 1040 && z < 1440 && x > -205 && x < -177;
+        const venue = random() < (lane ? .68 : .39);
+        if (lane && span > 4.2) {
+          const pipe = u + .16, baseY = street(pipe), height = Math.min(roof - baseY, 9.7);
+          b.box(p(pipe, baseY + height * .5, .08), .087, height, .091, yaw, 0x6f5140);
+          b.box(p(pipe, baseY + .634, .082), .128, 1.31, .128, yaw, 0x4a463d);
+          for (const h of [.14, 1.26, 2.95, 5.7, 8.3])
+            b.box(p(pipe, baseY + h, .077), .154, .057, .16, yaw, 0x292a24);
+        }
         const shade = shades[Math.floor(random() * shades.length)];
         for (let k = 0; k < n; k++) {
           const a = u + w * k, center = a + w / 2;
-          const [px, , pz] = p(center, 0);
-          const bottom = ground(px, pz) - .127;
-          const shop = venue && k < n - 1 && w > 2.2;
+          const middle = street(center), right = street(a + w);
+          const shop = venue && k < n - 1 && w > 2.2 && (!lane || (j + serial + 3 * k) % 5 !== 0);
           const door = shop ? 8 + (serial + j + k) % 6 : k === n - 1 ? 16 + (serial + j) % 2 : k % 3 === 1 ? 14 : 18;
+          const opening = door === 16 ? .60 : door === 17 ? .44 : door === 18 ? .43 : .94;
+          const threshold = Math.max(left, middle, right) + (door === 18 ? .14 + .105 * wear() : .074 + .05 * wear());
           color.setHex(shop ? 0xfff9ed : colors[(serial + j) % colors.length]);
-          b.panel(p(a, bottom), p(a + w, bottom), p(a, sill), p(a + w, sill), door, color);
-          b.box(p(center, bottom - .71, -.09), w + .08, 1.92, .214, yaw, 0xb9aa91);
+          b.panel(p(a, threshold), p(a + w, threshold), sill, door, color, {
+            levels: [left, middle, right], run: offset + w * k, width: w, opening,
+          });
+          left = right;
+          if (door === 16 || door === 17 || shop) {
+            const thickness = .052 + .026 * wear();
+            b.box(p(center, threshold - thickness / 2, .042), w * opening, thickness, .178, yaw,
+              thresholds[Math.floor(wear() * thresholds.length)]);
+          }
           if (!shop) continue;
           b.box(p(center, sill - .101, .094), w, .134, .324, yaw, shade);
           if (k % 2 === 0 && s.high) {
@@ -183,8 +233,7 @@ export async function buildBlocks(s: Studio, town: Town, art: CommonSurfaces) {
           }
         }
         if (span > 6 && random() < .19)
-          b.panel(p(u + .16, 2.71 + base, .185), p(u + 1.42, 2.71 + base, .185),
-            p(u + .16, 4.63 + base, .185), p(u + 1.42, 4.63 + base, .185), 19, color.setHex(0xfff4d9));
+          b.panel(p(u + .16, 2.71 + base, .185), p(u + 1.42, 2.71 + base, .185), 4.63 + base, 19, color.setHex(0xfff4d9));
       }
     }
   }

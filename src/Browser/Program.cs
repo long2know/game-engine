@@ -23,6 +23,9 @@ public static partial class BrowserBridge
     public static void Reset() => Game.Reset(Game.Scene.Entrance);
 
     [JSExport]
+    public static bool ParkScooter(double x, double z, double yaw) => Game.ParkScooter(x, z, yaw);
+
+    [JSExport]
     public static void Visit(string pose)
     {
         if (Game.Scene.Rules != "exploration") throw new InvalidOperationException("This walk has no destination menu.");
@@ -58,8 +61,10 @@ public static partial class BrowserBridge
             game.Mode.Sprinting && !game.Paused && !game.ReplayDone ? 1 : 0,
             game.Mode.DoorTarget, doors.Count,
         };
-        const int doorStride = 3, actorStride = 15;
-        var frame = new double[header.Length + doorStride * doors.Count + actorStride * activity.Bodies.Count];
+        const int doorStride = 3, actorStride = 15, scooterStride = 17;
+        var scooter = game.World.Scooter;
+        var frame = new double[header.Length + doorStride * doors.Count + actorStride * activity.Bodies.Count
+            + (scooter == null ? 0 : scooterStride)];
         header.CopyTo(frame);
         var offset = header.Length;
         foreach (var door in doors)
@@ -78,7 +83,28 @@ public static partial class BrowserBridge
             Pack(frame.AsSpan(offset + 9, 6), actor.Current);
             offset += actorStride;
         }
+        if (scooter != null)
+        {
+            frame[offset] = scooter.Riding ? 1 : 0;
+            frame[offset + 1] = scooter.CanMount ? 1 : 0;
+            frame[offset + 2] = scooter.CanDismount ? 1 : 0;
+            frame[offset + 3] = scooter.Speed;
+            frame[offset + 4] = scooter.Steering;
+            frame[offset + 5] = scooter.Throttle;
+            frame[offset + 6] = scooter.Braking ? 1 : 0;
+            Pack(frame.AsSpan(offset + 7, 5), scooter.Previous);
+            Pack(frame.AsSpan(offset + 12, 5), scooter.Current);
+        }
         return frame;
+    }
+
+    private static void Pack(Span<double> into, Transform pose)
+    {
+        into[0] = pose.X;
+        into[1] = pose.Y;
+        into[2] = pose.Z;
+        into[3] = pose.Yaw;
+        into[4] = pose.Pitch;
     }
 
     private static void Pack(Span<double> into, BodyPose pose)

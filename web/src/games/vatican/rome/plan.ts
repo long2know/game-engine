@@ -10,6 +10,7 @@ export interface Town {
     spacing: number;
     columns: number;
     heights: number[];
+    detail?: { tiles: number; steps: number; offsets: Record<number, number[]> };
   };
   blocks: [height: number, ...outline: number[]][];
   roads: [name: string, ...points: number[]][];

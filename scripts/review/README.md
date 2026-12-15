@@ -132,6 +132,13 @@ and joins, checks magnified labels and black cutout artifacts, measures
 fountain and Tiber motion, checks the opening to Rome in both directions
 and records foreground frame intervals.
 
+The Via dei Coronari check compares a fixed camera before and during a gust,
+then repeats the initial phase. The street scraps must move while the shop
+wall stays still. The separate `scooter.json` trace covers boarding, a
+full-speed run over uneven ground, steering, braking and dismounting.
+The normal page checks the same vehicle with keyboard input and captures
+the parked scooter and the instrument view.
+
 A normal page checks both maps, eighteen destinations, return hints, motion,
 sound and all sixteen photographs, including a turn of the 360-degree panorama.
 The WebP list must match only the starting district and shared outdoor art.
@@ -141,8 +148,8 @@ must not fetch the 3D city. Optional photos are fetched only when opened.
 with the same inputs and endpoint. Allow time for **two** complete walks.
 Results live under `artifacts/review/vatican/<run>/`, not in a W1 packet.
 `smoke:container` also starts each district cold on both mounts. It verifies
-the eighteen starting directions and checks the prefix, URL, tick and footing
-across the old railing in both directions.
+the eighteen starting directions, a short scooter ride and stop, and the
+prefix, URL, tick and footing across the old railing in both directions.
 
 ## Container, independent findings and verification
 

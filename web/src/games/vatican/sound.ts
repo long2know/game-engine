@@ -1,4 +1,6 @@
 import { createFootfalls } from '../../body-motion';
+import type { Ride } from './ride';
+import { createScooterAudio } from './rome/scooter-audio';
 import { createRomeSound } from './rome/sound';
 import { centre, fontana, inRome, place, wing } from './route';
 
@@ -36,6 +38,7 @@ function mix(ctx: AudioContext) {
   source.start();
   const feet = createFootfalls();
   const rome = createRomeSound(ctx);
+  const engine = createScooterAudio(ctx);
   function strike(v: typeof heel, strength: number, decay: number) {
     const t = ctx.currentTime;
     v.level.cancelScheduledValues(t);
@@ -51,17 +54,20 @@ function mix(ctx: AudioContext) {
       lastSpatial = -4;
       feet.reset();
       rome.reset();
+      engine.reset();
       for (const { level } of [heel, stone, ...water]) {
         level.cancelScheduledValues(ctx.currentTime);
         level.setValueAtTime(0, ctx.currentTime);
       }
     },
-    update(tick: number, x: number, y: number, z: number, yaw: number, grounded: boolean, crouched: boolean, running: boolean) {
+    update(tick: number, x: number, y: number, z: number, yaw: number, grounded: boolean, crouched: boolean, running: boolean,
+      ride?: Ride) {
       if (tick === lastTick) return;
       lastTick = tick;
       const { id } = place(x, y, z);
       const outside = id === 'square' || id === 'borgo' || x >= wing.gate || inRome(z);
-      const step = feet.track(tick / 60, x, z, yaw, grounded, crouched, running);
+      engine.update(!!ride?.riding, ride?.speed ?? 0, !!ride?.throttle, !!ride?.braking);
+      const step = feet.track(tick / 60, x, z, yaw, grounded && !ride?.riding, crouched, running);
       if (step) {
         const weight = (crouched ? .4 : running ? 1.24 : 1) * (.9 + .18 * Math.random());
         heel.hz.value = 166 + Math.random() * 30;

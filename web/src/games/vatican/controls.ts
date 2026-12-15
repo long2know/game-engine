@@ -1,6 +1,7 @@
 import { bindMotionSettings } from '../../body-motion';
 import { bindWalkGestures } from '../../engine/walk-gestures';
 import type { photographViewer } from './photographs';
+import { scooter, type Ride } from './ride';
 import { city, directions, inRome, northWalk, place, positionLabel, routeOrder, stops, street, type Stop } from './route';
 import { cityMap } from './rome/map';
 import { loadTown, planUrl, type Town } from './rome/plan';
@@ -18,7 +19,7 @@ export const byId = <T extends HTMLElement = HTMLElement>(id: string) => {
 };
 
 export function controls(view: HTMLCanvasElement, visit: (id: string) => void, pause: (value: boolean) => void,
-  photos: ReturnType<typeof photographViewer>) {
+  photos: ReturnType<typeof photographViewer>, bringScooter: () => boolean) {
   const menu = byId<HTMLDialogElement>('menu');
   const hud = byId('hud'), guide = byId('guide'), resume = byId('resume'), loading = byId('loading');
   const title = byId('location'), hint = byId('directions'), note = byId('note');
@@ -29,6 +30,10 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
   const map = (town: Town) => atlas ??= cityMap(town, byId<HTMLCanvasElement>('plan'), byId<HTMLCanvasElement>('compass'));
   const district = byId('district'), locator = byId('locator'), zoomMap = byId<HTMLButtonElement>('zoom-map');
   const vaticanTab = byId('vatican-tab'), romeTab = byId('rome-tab');
+  const vehicle = byId('vehicle'), speedometer = byId('speed'), brake = byId<HTMLButtonElement>('brake');
+  const ride = byId<HTMLButtonElement>('ride'), bring = byId('bring-ride');
+  const rideLabel = ride.querySelector('span')!;
+  let bike: Ride | undefined, toggle = false, braking = false, noticeUntil = 0;
   let showRome = false, nearby = false, xNow = 0, zNow = 0, heading = 0;
   const trail = [[0, -104], [0, 124], [23.5, 179], northWalk(101), ...street];
   byId('street-trail').setAttribute('d', `M${trail.map(p => p.join(' ')).join('L')}`);
@@ -50,7 +55,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
 
   function clear() {
     keys.clear();
-    jump = false;
+    jump = toggle = braking = false;
     yaw = pitch = 0;
     gestures.clear();
   }
@@ -77,6 +82,8 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     byId('vatican-map').hidden = byId('stops').hidden = rome;
     byId('rome-map').hidden = byId('rome-stops').hidden = !rome;
     byId('guide-title').textContent = rome ? 'Rome' : 'Vatican City';
+    byId('ride-help').hidden = byId('ride-touch').hidden = !rome;
+    bring.hidden = !rome || !bike || bike.riding || bike.canMount;
     if (rome) void showPlan();
     marker.style.display = inRome(zNow) ? 'none' : '';
     level.hidden = inRome(zNow);
@@ -127,6 +134,37 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     if (menu.open) closeGuide();
     else view.focus({ preventScroll: true });
     visit(id);
+  }
+  function bringHere() {
+    if (!bike || bike.riding || bike.canMount) return;
+    if (menu.open) closeGuide();
+    noticeUntil = bringScooter() ? 0 : performance.now() + 4000;
+  }
+  function toggleRide() {
+    if (!bike || !(bike.canMount || bike.canDismount)) return;
+    toggle = true;
+    view.focus({ preventScroll: true });
+  }
+  bring.onclick = bringHere;
+  ride.onclick = toggleRide;
+  brake.onpointerdown = event => {
+    brake.setPointerCapture(event.pointerId);
+    braking = true;
+  };
+  brake.onlostpointercapture = () => { braking = false; };
+  function updateRide(next?: Ride) {
+    bike = next;
+    const riding = !!bike?.riding;
+    vehicle.hidden = !riding && !bike?.canMount;
+    hud.toggleAttribute('data-riding', riding);
+    speedometer.hidden = brake.hidden = !riding;
+    ride.hidden = riding && !bike?.canDismount;
+    const action = riding ? 'Park' : 'Ride Vespa';
+    if (rideLabel.textContent !== action) rideLabel.textContent = action;
+    if (!riding || !bike) return;
+    const value = `${bike.speed < 0 ? 'R ' : ''}${Math.round(Math.abs(bike.speed) * 3.6)} km/h`;
+    if (speedometer.textContent !== value) speedometer.textContent = value;
+    speedometer.toggleAttribute('data-braking', bike.braking);
   }
   const choices = [...routeOrder, ...city.stops].map(stop => {
     const rome = city.stops.includes(stop);
@@ -196,6 +234,8 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
       return;
     }
     if (menu.open || event.target instanceof HTMLButtonElement) return;
+    if (!event.repeat && code === 'KeyE') toggleRide();
+    if (!event.repeat && code === 'KeyV') bringHere();
     if (movement.has(code)) {
       event.preventDefault();
       if (!event.repeat && code === 'Space') jump = true;
@@ -222,18 +262,20 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     input(dt: number) {
       const speed = zoomActive() ? .42 : 1;
       const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || gestures.sprint;
-      const buttons = (run ? 32 : 0) | (keys.has('KeyC') ? 16 : 0) | (jump ? 8 : 0);
+      const stop = bike?.riding ? braking || keys.has('Space') : jump;
+      const buttons = (run ? 32 : 0) | (keys.has('KeyC') ? 16 : 0) | (stop ? 8 : 0) | (toggle ? 64 : 0);
       const input = [
         gestures.strafe ?? axis('KeyD', 'KeyA'), gestures.forward ?? axis('KeyW', 'KeyS'),
         speed * (yaw + axis('ArrowRight', 'ArrowLeft') * dt * 1.35),
         speed * (pitch + axis('ArrowUp', 'ArrowDown') * dt * 1.12), buttons,
       ] as const;
       yaw = pitch = 0;
-      jump = false;
+      jump = toggle = false;
       return input;
     },
-    update(x: number, y: number, z: number, yaw: number, detail: string, town?: Town) {
+    update(x: number, y: number, z: number, yaw: number, detail: string, town?: Town, ride?: Ride) {
       xNow = x; zNow = z; heading = yaw;
+      updateRide(ride);
       const current = place(x, y, z);
       const rome = inRome(z);
       if (area !== current) {
@@ -250,7 +292,11 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
       const label = town ? map(town).update(x, z, yaw, area) : positionLabel(area, x, y, z);
       if (title.textContent !== label) title.textContent = label;
       const forward = gestures.forward ?? axis('KeyW', 'KeyS');
-      const text = detail || (zoomActive() ? '' : directions(area, x, y, z, yaw, forward < -.15));
+      const instruction = bike?.riding && z < scooter.minZ + 2 && (Math.cos(bike.yaw) > 0 || forward < 0)
+        ? 'Stop and park here. Continue into St. Peter’s Square on foot.'
+        : bike && performance.now() < noticeUntil ? 'No space for the Vespa here. Try a clear street.'
+        : bike?.riding && bike.speed === 0 && !bike.canDismount ? 'Move to an open spot to park.' : '';
+      const text = instruction || detail || (zoomActive() ? '' : directions(area, x, y, z, yaw, forward < -.15));
       if (hint.textContent !== text) {
         hint.textContent = text;
         hint.toggleAttribute('data-detail', Boolean(detail));

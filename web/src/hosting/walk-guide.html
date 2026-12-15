@@ -21,16 +21,22 @@
         </button>
         <div id="sight" aria-hidden="true"></div>
         <div id="stick" hidden><span></span></div>
+        <div id="vehicle" hidden>
+          <span id="speed" hidden></span>
+          <button type="button" id="brake" hidden>Brake</button>
+          <button type="button" id="ride"><span>Ride Vespa</span> <kbd>E</kbd></button>
+        </div>
         <div id="directions"></div>
         <div id="locator" hidden>
           <canvas id="compass" width="320" height="320" aria-label="Nearby streets and suggested walk, north up"></canvas>
           <span>© OpenStreetMap</span>
         </div>
         <div id="controls">
-          <span id="look">Click to look</span><span><kbd>WASD</kbd> Walk</span><span><kbd>Shift</kbd> Run</span>
+          <span id="look">Click to look</span><span class="on-foot"><kbd>WASD</kbd> Walk</span><span class="on-foot"><kbd>Shift</kbd> Run</span>
+          <span class="on-bike"><kbd>W</kbd> Accelerate &middot; <kbd>A D</kbd> Steer &middot; <kbd>S</kbd> Brake / reverse &middot; <kbd>Space</kbd> Stop</span>
           <span><kbd>Z</kbd> Magnify</span><span><kbd>P</kbd> Real views</span><span><kbd>H</kbd> Hide</span>
         </div>
-        <div id="touch">Drag left to walk &middot; Drag right to look</div>
+        <div id="touch"><span class="on-foot">Drag left to walk</span><span class="on-bike">Drag left to drive</span> &middot; Drag right to look</div>
       </div>
       <dialog id="menu" aria-labelledby="guide-title">
         <div class="panel">
@@ -87,11 +93,14 @@
           <nav id="rome-stops" aria-label="Go to a Rome landmark" hidden></nav>
           <div class="options">
             <button type="button" id="photo-open" aria-haspopup="dialog">Real views &middot; photos &amp; 360&deg;</button>
+            <button type="button" id="bring-ride" hidden>Bring Vespa</button>
             <button type="button" id="sound" aria-pressed="false">Sound: Off</button>
             <button type="button" id="motion" aria-pressed="false">Reduced motion</button>
           </div>
           <p class="keys">Mouse or arrows to look. WASD to walk. Shift to run. Z to magnify. 1&ndash;9 Vatican &middot; Shift+1&ndash;9 Rome. P for photos. H hides the guide. R restarts.</p>
           <p class="keys mobile">Drag on the left to walk, farther to run. Drag on the right to look. Tap the lens to study maps and frescoes.</p>
+          <p class="keys" id="ride-help" hidden>V brings the Vespa to a clear street. E to ride or park. W accelerates, A/D steer, S brakes then reverses. Hold Space to stop. Continue into the Vatican on foot.</p>
+          <p class="keys mobile" id="ride-touch" hidden>Tap Ride Vespa. Drag the left thumb up to accelerate, sideways to steer or down to reverse. Hold Brake and stop to park. Continue into the Vatican on foot.</p>
           <p class="credit">Selected streets and interiors. Not live visitor directions.
             <a id="credits" target="_blank" rel="noopener">Art &amp; photos</a> &middot;
             <a id="basilica-credits" target="_blank" rel="noopener">Basilica</a> &middot;

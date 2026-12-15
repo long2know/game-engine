@@ -9,8 +9,8 @@ function site(x: number, z: number, turn = 0, height = 0) {
 }
 
 export const castel = site(113, 932, .063);
-export const navona = site(-364, 1492, .062, 2);
-export const pantheon = site(-407, 1802, .075, 2);
+export const navona = site(-364, 1492, .062, -1.5);
+export const pantheon = site(-407, 1802, .075, -1.5);
 export const trevi = site(-130, 2336, -1.22, 5);
 export const venezia = site(-835, 2315, .267, 4);
 export const palatine = site(-1520, 2701, 0, 4);

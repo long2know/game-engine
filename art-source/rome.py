@@ -1,5 +1,4 @@
 """Rebuild the offline Rome map. See ASSETS.md for the source files and licenses."""
-import gzip
 import json
 import math
 import random
@@ -8,14 +7,16 @@ from pathlib import Path
 
 import numpy as np
 import osmium as osm
+import rasterio
 from PIL import Image, ImageDraw, ImageFilter
-from scipy.ndimage import gaussian_filter, percentile_filter
+from rasterio.warp import transform
+from scipy.ndimage import gaussian_filter, map_coordinates
 from shapely import LineString, Point, Polygon, STRtree, box, get_parts, orient_polygons, union_all
 from shapely.affinity import rotate, translate
 
 out = Path(__file__).resolve().parents[1] / 'web/src/games/vatican/rome'
-min_x, min_z, step = -2076, 288, 12
-columns, rows = 234, 281
+min_x, min_z, step = -2080, 288, 10
+columns, rows = 281, 337
 max_x, max_z = min_x + step * (columns - 1), min_z + step * (rows - 1)
 
 
@@ -98,19 +99,24 @@ reserved = [
 
 
 def relief(path):
-    with gzip.open(path) as stream:
-        tile = np.frombuffer(stream.read(), dtype='>i2').reshape((3601, 3601))
-    x = min_x + step * np.arange(columns)
-    z = min_z + step * np.arange(rows)[:, None]
-    heights = tile[np.rint((42 - 41.90223 - x / 111080) * 3600).astype(int),
-                   np.rint((.45727 + (z - 179) / 83000) * 3600).astype(int)].astype(float)
-    # A surface model includes roofs and trees. Suppress individual roof
-    # spikes, retaining the wider slopes of the Quirinal and Oppian hills.
-    heights = np.clip((gaussian_filter(percentile_filter(heights, 14, size=11), 5) - 16) * .69, -1, 32)
-    for a, b, c, d, h, feather in [(-900, 270, 500, 1122, 0, 180),
-                                   (-518, 1340, -204, 1902, 2, 140),
-                                   (-198, 2280, -77, 2402, 5, 116),
-                                   (-1700, 2270, -885, 2947, 4, 159),
+    x, z = np.meshgrid(min_x + step * np.arange(columns), min_z + step * np.arange(rows))
+    # TINITALY uses a single UTM zone, including for Rome east of the zone boundary.
+    with rasterio.open(path) as source:
+        east, north = transform('EPSG:4326', source.crs, (12.45727 + (z.ravel() - 179) / 83000).tolist(),
+                                (41.90223 + x.ravel() / 111080).tolist())
+        col, row = (~source.transform) * (np.array(east), np.array(north))
+        samples = map_coordinates(source.read(1), [row - .5, col - .5], order=1, cval=np.nan)
+        if not np.isfinite(samples).all() or samples.min() < 0:
+            raise ValueError('The source DEM does not cover the Rome walk')
+    # Tie the surveyed slopes to the authored 17 m local datum. Leave the
+    # shared pavement, bridge decks and level monument footprints undisturbed.
+    heights = gaussian_filter(samples.reshape(x.shape).astype(float), 1.3) - 17
+    for a, b, c, d, h, feather in [(-112, 270, 122, 797, 0, 200),
+                                   (-218, 677, 251, 1076, 0, 145),
+                                   (-518, 1420, -204, 1568, -1.5, 68),
+                                   (-468, 1738, -285, 1860, -1.5, 72),
+                                   (-183, 2280, -77, 2402, 5, 118),
+                                   (-1700, 2270, -885, 2947, 4, 167),
                                    (-1491, 2830, -1206, 3240, 4, 130),
                                    (-944, 2180, -690, 2436, 4, 134)]:
         dx = np.maximum(0, np.maximum(a - x, x - c))
@@ -121,7 +127,7 @@ def relief(path):
     ImageDraw.Draw(riverbed).polygon([((u - min_x) / step, (v - min_z) / step)
                                      for u, v in river.buffer(38).exterior.coords], 255)
     quays = np.array(riverbed.filter(ImageFilter.GaussianBlur(3))) / 255
-    heights *= np.minimum(1, (1 - quays) * 1.5) * np.clip((z - 1130) / 174, 0, 1)
+    heights *= np.minimum(1, (1 - quays) * 1.5)
     return dict(minX=min_x, minZ=min_z, spacing=step, columns=columns,
                 heights=np.round(heights, 2).ravel().tolist())
 
@@ -135,7 +141,10 @@ def generate(items, height_source):
         return [(round((z - min_z) * sx), round((x - min_x) * sz)) for x, z in points]
 
     grass = Image.new('L', (w, h))
-    roads = Image.new('L', (w, h))
+    # Draw the centreline buffers above the mask resolution so the boundary
+    # between asphalt and setts doesn't turn into metre-wide stair steps.
+    scale = 3
+    roads = Image.new('L', (w * scale, h * scale))
     shade = Image.new('L', (w, h), 246)
     garden, asphalt, ao = (ImageDraw.Draw(im) for im in [grass, roads, shade])
     buffered = district.buffer(320)
@@ -199,12 +208,17 @@ def generate(items, height_source):
     garden.polygon(path([(-742, 2513), (-681, 2455), (-810, 2395), (-1100, 2762), (-1011, 2769)]), 171)
     for line, width, kind, name in roadlines:
         pts = path(line.coords)
+        lane = [(round((z - min_z) * sx * scale), round((x - min_x) * sz * scale)) for x, z in line.coords]
         if name == 'Via dei Fori Imperiali':
-            asphalt.line(pts, 197, width=round(14 * sx), joint='curve')
+            asphalt.line(lane, 197, width=round(14 * sx * scale), joint='curve')
             garden.line(pts, 0, width=round(26 * sx), joint='curve')
         elif kind not in ('pedestrian', 'service', 'living_street') and name not in ('Piazza Navona', 'Piazza della Rotonda'):
-            asphalt.line(pts, 211 if width >= 6 else 97, width=round(width * sx), joint='curve')
+            asphalt.line(lane, 211 if width >= 6 else 97, width=round(width * sx * scale), joint='curve')
         garden.line(pts, 0, width=round((width + 3) * sx), joint='curve')
+    # The avenue has separate mapped carriageways. Retain the cobbled apron
+    # at the square and the narrower stone margins outside the through lanes.
+    asphalt.line([(round((z - min_z) * sx * scale), round((max(0, z - 324) * .042 - min_x) * sz * scale))
+                  for z in (321, 324, 752)], 202, width=round(9.35 * sx * scale))
     for bank in banks:
         garden.line(path(bank), 0, width=round(31 * sx))
     garden.line(path([(-1300, 2970), (-1385, 2951), (-1459, 2934), (-1461, 2850)]), 0, width=round(24 * sx))
@@ -213,7 +227,7 @@ def generate(items, height_source):
     ao.polygon(path(river.exterior.coords), 0)
     occlusion = shade.filter(ImageFilter.GaussianBlur(2.6))
     ImageDraw.Draw(occlusion).polygon(path(river.buffer(-.8).exterior.coords), 0)
-    mask = Image.merge('RGB', [occlusion, grass, roads])
+    mask = Image.merge('RGB', [occlusion, grass, roads.resize((w, h), Image.Resampling.BILINEAR)])
     mask.save(out / 'ground.webp', lossless=True, method=6)
     terrain = relief(height_source)
     grove = []
@@ -225,6 +239,8 @@ def generate(items, height_source):
             continue
         grove.append([x, z])
     town = dict(credit='© OpenStreetMap contributors, ODbL 1.0 https://www.openstreetmap.org/copyright',
+                elevation='Tarquini et al. (2023), INGV TINITALY 1.1 https://doi.org/10.13127/tinitaly/1.1 '
+                          'CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ Reprojected and locally levelled.',
                 terrain=terrain, blocks=packed, roads=sorted(named), trees=compact(grove),
                 banks=[compact(b) for b in banks],
                 border=[compact(p.coords) for p in get_parts(LineString(border).difference(river))])

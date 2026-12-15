@@ -5,7 +5,7 @@ namespace LockNine;
 
 public sealed record Scene(int Version, string Zone, string Entrance, string Units, Pose[] Poses, Placement[] Objects, Relay? Relay,
     SceneBounds? Bounds = null, ActivityPlan? Activity = null, Hydraulics? Hydraulics = null, SlidingDoor[]? Doors = null,
-    string Rules = "last-shift", HeightField? Terrain = null)
+    string Rules = "last-shift", HeightField? Terrain = null, ScooterSpawn? Scooter = null)
 {
     public static Scene Load(string json)
     {
@@ -23,9 +23,12 @@ public sealed record Scene(int Version, string Zone, string Entrance, string Uni
         {
             if (scene.Relay != null || scene.Hydraulics != null || scene.Activity != null)
                 throw new InvalidDataException("An exploration walk cannot specify pump or survey objectives.");
+            if (scene.Scooter is { } scooter && (!IsVector(scooter.At) || !double.IsFinite(scooter.Yaw) ||
+                scooter.MinZ is double minZ && (!double.IsFinite(minZ) || scooter.At[2] < minZ)))
+                throw new InvalidDataException("Invalid scooter placement.");
             scene.Terrain?.Validate();
         }
-        else if (scene.Terrain != null || scene.Rules != "last-shift" || scene.Relay is not { } relay ||
+        else if (scene.Terrain != null || scene.Scooter != null || scene.Rules != "last-shift" || scene.Relay is not { } relay ||
             !scene.Objects.Any(o => o.Id == relay.Id) || !IsVector(relay.At) ||
             !double.IsFinite(relay.Reach) || relay.Reach <= 0 || string.IsNullOrWhiteSpace(relay.Event))
             throw new InvalidDataException("Invalid scene rules or pump relay.");
@@ -56,6 +59,7 @@ public sealed record Scene(int Version, string Zone, string Entrance, string Uni
 }
 
 public sealed record Pose(string Id, double[] Eye, double Yaw, double Pitch);
+public sealed record ScooterSpawn(double[] At, double Yaw, double? MinZ = null);
 public sealed record Placement(string Id, double[] At, double[] Size, bool Solid, bool Step, double Yaw, bool DynamicSolid = false);
 public sealed record Relay(string Id, double[] At, double Reach, string Event);
 public sealed record SlidingDoor(string Id, double[] At, string Axis, double Width, double Height, double Yaw = 0);
@@ -73,11 +77,13 @@ public sealed record Replay(int Version, string Zone, string Start, double[][] I
     {
         var replay = JsonSerializer.Deserialize(json, GameJson.Default.Replay)
             ?? throw new InvalidDataException("A replay is required.");
+        var buttons = Buttons.Use | Buttons.Light | Buttons.Survey | Buttons.Jump | Buttons.Crouch | Buttons.Sprint;
+        if (scene.Scooter != null) buttons |= Buttons.Ride;
         if (replay.Version != 1 || replay.Zone != scene.Zone || replay.Inputs is null
             || replay.Inputs.Any(run => run is not { Length: 6 } || run.Any(n => !double.IsFinite(n))
                 || run[0] != Math.Truncate(run[0]) || run[0] < 1 || run[0] > 216000
                 || Math.Abs(run[1]) > 1 || Math.Abs(run[2]) > 1 || run[5] != Math.Truncate(run[5])
-                || run[5] < 0 || run[5] > (int)(Buttons.Use | Buttons.Light | Buttons.Survey | Buttons.Jump | Buttons.Crouch | Buttons.Sprint))
+                || run[5] < 0 || run[5] > (int)buttons)
             || replay.Inputs.Sum(run => run[0]) > 216000)
             throw new InvalidDataException("Invalid Lock Nine input replay.");
         scene.FindPose(replay.Start);

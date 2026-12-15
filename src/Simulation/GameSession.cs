@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace LockNine;
 
 [Flags]
-public enum Buttons { None = 0, Use = 1, Light = 2, Survey = 4, Jump = 8, Crouch = 16, Sprint = 32 }
+public enum Buttons { None = 0, Use = 1, Light = 2, Survey = 4, Jump = 8, Crouch = 16, Sprint = 32, Ride = 64 }
 
 public readonly record struct TickInput(double Strafe, double Forward, double Yaw, double Pitch, Buttons Buttons);
 
@@ -70,7 +70,18 @@ public sealed class WalkMode(World world, Relay? relay)
 
     public void Step(int tick, double dt, TickInput input)
     {
+        var byScooter = world.Scooter?.Step(dt, input) == true;
         world.Look(input.Yaw, input.Pitch);
+        if (byScooter) Sprinting = false;
+        else Walk(dt, input);
+
+        if ((input.Buttons & Buttons.Light) != 0) Flashlight = !Flashlight;
+        var consumed = shift?.Step(tick, dt, input) == true;
+        world.StepDoors(tick, !consumed && (input.Buttons & Buttons.Use) != 0);
+    }
+
+    private void Walk(double dt, TickInput input)
+    {
         world.UpdateCrouch((input.Buttons & Buttons.Crouch) != 0);
         var p = world.Player;
         var jump = (input.Buttons & Buttons.Jump) != 0;
@@ -82,10 +93,6 @@ public sealed class WalkMode(World world, Relay? relay)
         world.Move(speed * (input.Strafe * cos + input.Forward * sin),
             speed * (input.Strafe * sin - input.Forward * cos), dt, jump);
         Sprinting = sprint && world.Grounded;
-
-        if ((input.Buttons & Buttons.Light) != 0) Flashlight = !Flashlight;
-        var consumed = shift?.Step(tick, dt, input) == true;
-        world.StepDoors(tick, !consumed && (input.Buttons & Buttons.Use) != 0);
     }
 }
 
@@ -102,6 +109,7 @@ public sealed class GameSession
     private double yawQueue;
     private double pitchQueue;
     private Buttons actionQueue;
+    private bool releasingBrake;
     private string start;
 
     public Scene Scene { get; private set; }
@@ -135,6 +143,8 @@ public sealed class GameSession
         World.SwitchGeometry(next);
         Scene = next;
     }
+
+    public bool ParkScooter(double x, double z, double yaw) => World.Scooter?.Park(x, z, yaw) == true;
 
     public void Reset(string pose)
     {
@@ -200,7 +210,10 @@ public sealed class GameSession
             }
             else
             {
-                Step(input with { Yaw = yaw, Pitch = pitch, Buttons = heldButtons | (index == 0 ? actionQueue : Buttons.None) });
+                // Space is a held brake only while mounted, never an auto-repeat jump.
+                var actions = index == 0 ? actionQueue : Buttons.None;
+                if (World.Scooter?.Riding == true || releasingBrake) actions |= input.Buttons & Buttons.Jump;
+                Step(input with { Yaw = yaw, Pitch = pitch, Buttons = heldButtons | actions });
             }
             accumulator = Math.Max(0, accumulator - Dt);
         }
@@ -212,8 +225,19 @@ public sealed class GameSession
 
     private void Step(TickInput input)
     {
+        if (releasingBrake)
+        {
+            releasingBrake = (input.Buttons & Buttons.Jump) != 0;
+            input = input with { Buttons = input.Buttons & ~Buttons.Jump };
+        }
         SyncPlayerPose();
+        var riding = World.Scooter?.Riding;
         Mode.Step(++Tick, Dt, input);
+        if (World.Scooter?.Riding != riding)
+        {
+            releasingBrake = riding == true && (input.Buttons & Buttons.Jump) != 0;
+            SyncPlayerPose();
+        }
         if (recorded.Count > 0 && recorded[^1] is var last && last[1] == input.Strafe && last[2] == input.Forward
             && last[3] == input.Yaw && last[4] == input.Pitch && last[5] == (int)input.Buttons)
             last[0]++;
@@ -227,5 +251,6 @@ public sealed class GameSession
     {
         accumulator = yawQueue = pitchQueue = 0;
         actionQueue = Buttons.None;
+        releasingBrake = false;
     }
 }

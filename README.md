@@ -6,7 +6,7 @@ Three first-person entries share a .NET WebAssembly simulation, a Three.js rende
 |---|---|---|
 | Lock Nine: Last Shift | `lock-nine/` or the root | Restore a pumping station, wade in the civic baths and cross the canal to Starfall Vale. |
 | Vatican City: A Walk in Rome | `vatican/` | Start in St. Peter’s Square and explore the basilica, museums and Sistine Chapel. |
-| Rome: A Walk Through the Eternal City | `rome/` | Start on Via della Conciliazione, cross the Tiber and walk through central Rome to the Colosseum and Palatine Hill. |
+| Rome: A Walk Through the Eternal City | `rome/` | Walk or ride a scooter from Via della Conciliazione through central Rome. Explore the Colosseum and Palatine Hill on foot. |
 
 ## Play locally
 
@@ -43,6 +43,10 @@ This is a walkable interpretation of the [museum plan’s short itinerary](https
 
 Open **http://127.0.0.1:5173/rome/** or, from St. Peter’s Square, **turn away from the basilica** and walk through the central opening in the bollards. Walk back toward the dome to return. The address changes at the crossing without a page reload or a teleport. The view holds briefly while a new district loads. You can turn straight back without rebuilding it.
 
+**Ride the Vespa.** At `rome/` or **Shift+1**, press **E** beside the turquoise scooter. **W** accelerates to 66.6 km/h, **A/D** steer and releasing the throttle lets you coast. **S** brakes, then reverses slowly if held. Hold **Space** to stop without reversing. Press **E** while stopped with space alongside to park and walk. Look around with the mouse or arrows independently of steering. Turn on **Guide → Sound** for the engine and road noise.
+
+**On a phone**, tap **Ride Vespa**. Drag on the left to accelerate, steer or back up. Hold **Brake**, release the throttle, then tap **Park**. The right thumb still looks around. Away from the scooter, **V** or **Guide → Bring Vespa** looks for a nearby clear street. Use **R** or **Shift+1** to start over on the avenue. Park before the bollards to return to Vatican City on foot.
+
 Follow Via della Conciliazione toward Castel Sant’Angelo. Two bridges cross the Tiber. Take the one lined with angels for Via di Panico and Via dei Coronari. Leave Piazza Navona on the east side, cross to the Pantheon and head through Via dei Pastini to the Trevi Fountain. Turn south along Via del Corso for the steps of the Vittoriano, the Imperial Fora and the ruins along the Via Sacra.
 
 At the Colosseum, **walk through the western opening** and climb to the view over the underground chambers. Outside, pass the Arch of Constantine and turn west off Via di San Gregorio for Palatine Hill. The garden stairs lead up to the stadium and the overlooks.
@@ -55,7 +59,7 @@ At the Colosseum, **walk through the western opening** and climb to the view ove
 | 2 | `#castel` | 5 | `#trevi` | 8 | `#colosseum` |
 | 3 | `#navona` | 6 | `#venezia` | 9 | `#palatine` |
 
-The walk covers a bounded part of central Rome, not all of Italy. Street alignments and building outlines use [OpenStreetMap contributors’ data](https://www.openstreetmap.org/copyright) (ODbL). Terrain is smoothed and landmarks have level approaches. Most buildings are exterior scenery; selected interiors and terraces are accessible. The map and artwork are packaged locally.
+The walk covers a bounded part of central Rome, not all of Italy. Street alignments and building outlines use [OpenStreetMap contributors’ data](https://www.openstreetmap.org/copyright) (ODbL). The terrain uses [INGV’s TINITALY 1.1](https://doi.org/10.13127/tinitaly/1.1) 10 m elevation data, smoothed and levelled at selected landmarks. Smaller ruts and heaves are modeled separately. Feet, wheels and nearby windblown litter follow the same pavement. Try Via dei Coronari for chipped thresholds, weeds and loose leaves. **Reduced motion** freezes wind effects. These are simulated streets, not real traffic or access guidance.
 
 ### Lock Nine: Last Shift
 
@@ -104,7 +108,7 @@ npm run review:vatican -- http://127.0.0.1:5080/rome/ --rome
 
 Lock Nine's `web/public/scene/w1.json` remains the Pump Works bake/replay fixture; the browser adds the connected rooms, gardens, bridge and vale to the managed scene. C# owns door reach, motion and collision in each opening's local coordinates. The renderer interpolates that motion for the glazed leaves, lifting grille, counterweights and shadows. `LastShiftMode` adds the relay and survey.
 
-Swept sphere contacts and mass-weighted impulses govern the survey props. Flight steering is a game rule; this is not a general rigid-body, fluid or aerodynamic solver. Input records use `[ticks, strafe, forward, yawRadiansPerTick, pitchRadiansPerTick, buttons]`; **E**, **F**, **Q**, **Space**, **C**, and **Left Shift** have bit values 1, 2, 4, 8, 16, and 32. Run `dotnet run --project src/Replay -- --replay tests/activity-replay.json --render-hz 144` to reproduce the survey without graphics.
+Swept sphere contacts and mass-weighted impulses govern the survey props. Flight steering is a game rule; this is not a general rigid-body, fluid or aerodynamic solver. Input records use `[ticks, strafe, forward, yawRadiansPerTick, pitchRadiansPerTick, buttons]`; Lock Nine’s **E**, **F**, **Q**, **Space**, **C**, and **Left Shift** have bit values 1, 2, 4, 8, 16, and 32. Only vehicle-enabled exploration scenes accept bit 64 (**E** to mount or park). While mounted, the movement axes steer and control throttle, and bit 8 is a held brake. Run `dotnet run --project src/Replay -- --replay tests/activity-replay.json --render-hz 144` to reproduce the survey without graphics.
 
 The offline baker measures diffuse sky visibility through the actual openings, then transports sky and sun energy through three diffuse bounces. UV1 lightmaps store incident light with local contact occlusion; directional probes from the same solve light curved props and give smooth finishes a broad specular response. The receiver applies its surface color once. `npm run bake` regenerates both the blue runtime and red-donor diagnostic assets. The sun and flashlight shade live. Water separately traces the view and the transmitted sun, with an HDR planar reflection and local floor focusing. Output is tone-mapped SDR; native HDR display output is not claimed.
 
