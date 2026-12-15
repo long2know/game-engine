@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import { pantheon } from './sites';
 
 const features = /* glsl */`
   vec3 viaSeed(vec2 cell) {
@@ -27,7 +28,20 @@ const features = /* glsl */`
 const courses = /* glsl */`
   vec2 via = vMapUv * 2.44;
   vec4 district = texture2D(strata, mat2(.0161, .0077, -.0077, .0161) * via);
-  vec2 settUV = vMapUv + .148 * (district.rg - .5) + .027 * (district.ba - .5);
+  vec2 settUV = vMapUv;
+  vec2 axis = vec2(${Math.cos(pantheon.turn)}, ${Math.sin(pantheon.turn)});
+  vec2 piazza = mat2(axis, -axis.y, axis.x) * (via - vec2(${pantheon.x}, ${pantheon.z}));
+  vec2 limits = vec2(25., 21.) - abs(piazza - vec2(74., .0));
+  float border = min(limits.x, limits.y);
+  float apron = step(.0, border);
+  if (apron > .0) {
+    // Bow the rows between shared spring lines. Both scans follow the same
+    // arc; the two straight courses around the perimeter close the cut ends.
+    float lateral = mod(piazza.y + .854, 1.708) - .854;
+    float rise = sqrt(1.26 - lateral * lateral) - .729;
+    settUV = (piazza + vec2(border > .244 ? rise : .0, .0)) / 2.44;
+  }
+  settUV += mix(.148, .041, apron) * (district.rg - .5) + .027 * (district.ba - .5);
   diffuseColor *= texture2D(map, settUV);
 `;
 
@@ -47,7 +61,7 @@ function wear(high: boolean) {
   if (viaPaved > .0) {
     // Blue distinguishes minor (.38) and arterial (.77+) roads. Old lanes
     // change surface by stretch, rather than showing stone joints through tar.
-    float asphalt = smoothstep(.34, .45, cover.b + .35 * (district.r - .5)
+    float asphalt = (1. - apron) * smoothstep(.34, .45, cover.b + .35 * (district.r - .5)
       + .09 * (district.b - .5) + .052 * (grain.g - .5) + .023 * (grit.r - .5));
     vec2 sett = settUV * 20.;
     vec3 key = viaSeed(floor(sett));
@@ -65,7 +79,7 @@ function wear(high: boolean) {
     vec2 box = abs(q) - vec2(.17 + .39 * work.x, .41 + .76 * work.y);
     float edge = length(max(box, .0)) + min(.0, max(box.x, box.y)) - .033 - .17 * cut.x;
     edge += (.13 + .16 * cut.x) * (grain.g - .5) + .081 * (grain.b - .5) + .034 * (grit.b - .5) + .037 * chip;
-    float cutIn = step(.21, work.z) * (1. - smoothstep(.11, .39, pixel));
+    float cutIn = step(.21 + .61 * apron, work.z) * (1. - smoothstep(.11, .39, pixel));
     float repair = cutIn * (1. - smoothstep(-.012 - .5 * pixel, .012 + .5 * pixel, edge));
     float joint = cutIn * closeUp * (1. - smoothstep(.006, .026 + .4 * pixel, abs(edge)));
 
@@ -107,7 +121,8 @@ function wear(high: boolean) {
     vec3 fill = vec3(.061, .046, .032) * (.55 + .73 * grit.g + 1.24 * fleck + chip)
       * (.48 + .52 * smoothstep(.065, .27, inset));
     vec3 basalt = stone * mix(vec3(.73, .77, .85), vec3(1.26, 1.21, 1.14), mix(.5, key.x, face));
-    basalt *= (.82 + .33 * wear + .05 * crown) * (1. - .22 * joint);
+    basalt *= (.65 + .29 * wear + .14 * crown) * (1. - .22 * joint);
+    basalt *= vec3(1.14, 1.04, .94) * (1. - .34 * (1. - smoothstep(.0, .026, abs(border - .244))));
     basalt *= mix(vec3(1.), mix(vec3(.62, .71, .83), vec3(1.31, 1.19, 1.07), cut.z), repair);
     basalt = mix(basalt, fill, cavity);
     float stoneHeight = mix(.74 * bumpScale * (relief - .37) + .003 * (key.z - .5) * face,
@@ -152,6 +167,8 @@ export function installPavement(surface: THREE.MeshStandardMaterial, high: boole
         #define USE_BUMPMAP
       `)
       .replace('#include <opaque_fragment>', /* glsl */`
+        // Warm light returning from the lime and brick walls of the lanes.
+        outgoingLight += viaPaved * diffuseColor.rgb * vec3(.205, .142, .081);
         if (film > .0) {
           vec3 reflection = inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix);
           float sky = smoothstep(.14, .74, reflection.y + .12 * (grit.r - .5));

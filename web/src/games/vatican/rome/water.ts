@@ -3,8 +3,35 @@ import { Reflector } from 'three/addons/objects/Reflector.js';
 import type { Studio } from '../art';
 import { lightDirection } from '../daylight';
 
+type Basin = 'river' | { eddies: THREE.DataTexture; rx: number; rz: number };
+
+const shallows = /* glsl */`
+  uniform sampler2D eddies;
+  uniform vec2 radii;
+  vec4 field(vec2 p) { return texture2D(eddies, (p + .5) / 128.); }
+
+  vec3 poolFloor(vec3 eye, vec3 normal, vec2 chop, float t) {
+    float rim = length(local / radii);
+    float depth = .64 - .46 * smoothstep(.78, 1., rim);
+    vec3 ray = refract(-eye, normal, .751);
+    vec2 bed = world.xz + ray.xz * depth / max(.35, -ray.y);
+    vec4 stone = field(1.61 * bed);
+    vec4 grit = field(27.2 * bed + .72 * stone.xy);
+    vec2 focus = field(7.3 * bed + 1.84 * chop + stone.ba - vec2(.36, .67) * t).rg;
+    float spread = abs(focus.x - focus.y);
+    float pixel = length(fwidth(bed));
+    float line = (1. - smoothstep(.006, .076 + .77 * pixel, spread)) * (1. - smoothstep(.02, .095, pixel));
+    float sunlit = smoothstep(-4., 1.8, local.x + .36 * (local.y - 13.) + 1.4 * stone.g);
+    vec3 mineral = mix(vec3(.072, .194, .188), vec3(.19, .218, .139), .59 * stone.b + .32 * grit.r);
+    mineral *= .53 + .45 * grit.b + .34 * stone.r + .25 * grit.a;
+    mineral += vec3(.224, .314, .268) * line * (.29 + 1.07 * grit.g) * sunlit;
+    return mineral * (.63 + .37 * sunlit) * (1. - .57 * smoothstep(.957, .989, rim));
+  }
+`;
+
 // Keep one moving surface for the entire river, not a reflection pass per bend.
-export function flowingWater(s: Studio, shape: THREE.BufferGeometry, y: number, river: boolean, hdr: boolean) {
+export function flowingWater(s: Studio, shape: THREE.BufferGeometry, y: number, basin: Basin, hdr: boolean) {
+  const river = basin === 'river';
   const shader = {
     name: river ? 'Tevere / current' : 'Trevi / Aqua Virgo',
     uniforms: {
@@ -30,20 +57,28 @@ export function flowingWater(s: Studio, shape: THREE.BufferGeometry, y: number, 
       uniform float time;
       uniform vec3 sun;
       uniform sampler2D tDiffuse;
+      ${river ? '' : shallows}
       void main() {
-        const bool river = ${river};
-        vec2 q = world.xz * (river ? .63 : 1.32);
-        float t = time * (river ? .82 : 1.54);
+        vec3 view = normalize(cameraPosition - world);
+        ${river ? `
+        vec2 q = world.xz * .63;
+        float t = time * .82;
         float u = dot(q, vec2(3.26, 2.13)) + .41 * sin(q.y * 7.0 - t);
         float v = dot(q, vec2(-.67, 7.22)) + .39 * cos(q.x * 4.3 + 3.2 * t);
         vec2 slope = vec2(.031 * cos(u + 1.9*t) + .026 * sin(v - t),
           .032 * sin(1.87*u + t) - .035 * cos(1.73*v - 1.36*t));
         slope += .012 * sin(6.1 * vec2(v, u) + 2.7 * t) * (1.0 - smoothstep(.17, .45, fwidth(v)));
-        float landing = length((local - vec2(.0, 10.16)) / vec2(1.0, .65)) - 4.05;
-        float spray = river ? .0 : exp(-.87 * abs(landing)) * smoothstep(9.8, 10.3, local.y);
-        slope += spray * .153 * cos(27.0 * landing - 9.0 * t);
+        ` : `
+        float t = time * 1.36;
+        vec4 waves = field(world.xz * 3.37 + vec2(.64, -1.07) * t);
+        vec4 chop = field(world.xz * vec2(12.6, 17.4) + 1.73 * waves.xy + vec2(1.36, .87) * t);
+        vec4 fleck = field(world.xz * 42. + 2.34 * chop.zw - t);
+        float landing = length((local - vec2(.0, 10.16)) / vec2(1., .64)) - 4.09;
+        float spray = exp(-2.6 * abs(landing)) * smoothstep(9.9, 10.72, local.y);
+        vec2 slope = .117 * (waves.zw - .5) + .092 * (chop.xy - .5) + .051 * (fleck.ba - .5);
+        slope += spray * .118 * cos(27. * landing + 4.7 * chop.xy - 9. * t);
+        `}
         vec3 normal = normalize(vec3(slope.x, 1.0, slope.y));
-        vec3 view = normalize(cameraPosition - world);
         vec3 reflected = reflect(-view, normal);
         float f = pow(1.0 - clamp(dot(normal, view), .0, 1.0), 4.35);
         float crest = pow(clamp(dot(reflected, sun), .0, 1.0), 208.0);
@@ -55,10 +90,14 @@ export function flowingWater(s: Studio, shape: THREE.BufferGeometry, y: number, 
         scene = mix(scene, texture2D(tDiffuse, clamp(uv + ripple, .001, .999)).rgb,
           smoothstep(.0, .057, min(edge.x, edge.y)));
         ` : ''}
-        float caustic = .5 + .25*cos(2.97*u + 37.0*slope.y) + .25*sin(1.85*v + 43.0*slope.x);
-        vec3 bed = river ? vec3(.051, .122, .099) : vec3(.103, .439, .364) * (.78 + .37*caustic + .96*pow(caustic, 7.0));
-        vec3 water = mix(bed, scene, (river ? .193 : .074) + .63*f);
-        water += vec3(.87, 1.08, 1.19) * spray * (.35 + caustic) + crest * vec3(4.36, 3.92, 2.96);
+        ${river ? `
+        vec3 water = mix(vec3(.051, .122, .099), scene, .193 + .63*f);
+        ` : `
+        vec3 bed = poolFloor(view, normal, chop.xy, t);
+        vec3 water = mix(bed, scene, .049 + .48*f);
+        water += vec3(.74, .86, .89) * spray * smoothstep(.36, .81, .55 * chop.b + .45 * fleck.r);
+        `}
+        water += crest * vec3(4.36, 3.92, 2.96);
         gl_FragColor = vec4(water, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -71,6 +110,11 @@ export function flowingWater(s: Studio, shape: THREE.BufferGeometry, y: number, 
   surface.rotation.x = -Math.PI / 2;
   surface.position.y = y;
   s.root.add(surface);
-  const time = (surface.material as THREE.ShaderMaterial).uniforms.time;
-  return (seconds: number) => { time.value = seconds; };
+  const uniforms = (surface.material as THREE.ShaderMaterial).uniforms;
+  // Reflector clones its uniforms. Bind the actual spillway texture after that clone.
+  if (!river) {
+    uniforms.eddies = { value: basin.eddies };
+    uniforms.radii = { value: new THREE.Vector2(basin.rx, basin.rz) };
+  }
+  return (seconds: number) => { uniforms.time.value = seconds; };
 }

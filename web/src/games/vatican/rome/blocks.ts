@@ -7,6 +7,7 @@ import { shutters } from '../piazza-rome';
 import { point } from '../piazza-stone';
 import type { CommonSurfaces } from '../surfaces';
 import { frontageUnits, weatherPlinths } from './block-weather';
+import { paintPalazzo, palazzo } from './palazzo';
 import fronts from './palazzi.webp';
 import doors from './portoni.webp';
 import { grade, type Town } from './terrain';
@@ -46,8 +47,9 @@ async function elevations(s: Studio, art: CommonSurfaces) {
   for (let i = 0; i < 8; i++) {
     const size = venues.width / 4;
     g.drawImage(venues, i % 4 * size, Math.floor(i / 4) * size, size, size, i * 512, 2048, 512, 512);
-    g.drawImage(entries, i % 4 * 512, 0, 512, 768, i * 512, 2560, 512, 512);
+    if (i < 4) g.drawImage(entries, i * 512, 0, 512, 768, i * 512, 2560, 512, 512);
   }
+  paintPalazzo(g, art, entries, windows);
   panes.map!.dispose(); panes.dispose(); shops.map!.dispose(); shops.dispose();
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
@@ -94,7 +96,7 @@ class BlockBatch {
         const y = row === 0 ? top : row === 1 ? a[1] : ground - .18;
         this.xyz.push(x, y, z);
         this.uv.push((u + 4 + t * (width - 8)) / 4096, 1 - (v + (row ? width - crop : 4)) / 3072);
-        const shade = row && slot >= 8 ? 158 : 255;
+        const shade = row && slot >= 8 ? (slot >= palazzo.grille ? 221 : 169) : 255;
         this.colors.push(Math.round(color.r * shade), Math.round(color.g * shade), Math.round(color.b * shade));
         if (foot) this.footing.push(Math.round((foot.run + foot.width * t) * frontageUnits),
           Math.round((y - ground) * frontageUnits), Math.round((y - a[1]) * frontageUnits),
@@ -148,6 +150,7 @@ class BlockBatch {
 const colors = [0xf8eee3, 0xefcbad, 0xe4a885, 0xffedce, 0xe3dddb, 0xfce6da, 0xffddc0, 0xd4bbb0];
 const shades = [0xbb8968, 0x8f5844, 0x386353, 0x6d3331, 0xa99c83];
 const thresholds = [0x98846f, 0xaa9c87, 0x887663, 0x998772];
+const limewash = [0xfffbf7, 0xeee9e2, 0xfff8ed, 0xe4d8cd, 0xf6e4d1];
 
 export async function buildBlocks(s: Studio, town: Town, art: CommonSurfaces) {
   const material = await elevations(s, art);
@@ -183,46 +186,64 @@ export async function buildBlocks(s: Studio, town: Town, art: CommonSurfaces) {
       b.box(p(0, roof - .12, .114), width + .38, .384, .682, yaw, 0xddc5a1);
       const count = Math.max(1, Math.round(width / 15.82));
       const span = width / count;
+      const lane = z > 1040 && z < 1440 && x > -205 && x < -177;
+      const residence = span > 8 && z > 770 && (lane ? serial % 3 === 0 : serial % 8 === 1);
+      const bays = Math.max(1, Math.round(span / (residence ? 3.84 : 4.32))), w = span / bays;
+      const entrance = Math.floor(count * bays / 2);
       for (let j = 0; j < count; j++) {
         const u = -width / 2 + span * j;
         const offset = wear() * 37;
         const base = street(u + span * .5);
         const sill = Math.min(roof - 1.6, base + 4.13);
         const style = Math.floor(random() * 8);
-        const front = z < 771 && Math.abs(x) < 54 ? style % 3 : style;
+        const front = residence ? 5 + serial % 3 : z < 771 && Math.abs(x) < 54 ? style % 3 : style;
         color.setHex(colors[Math.floor(random() * colors.length)]);
+        if (residence) color.setHex(limewash[serial % limewash.length]);
         b.panel(p(u, sill), p(u + span, sill), roof, front, color);
         b.box(p(u + span * .5, sill, .078), span + .04, .196, .353, yaw, 0xd9c2a7);
         let left = street(u);
         const toe = left - .18, shoe = left + .24 + .17 * wear();
         b.box(p(u, (shoe + roof + .255) / 2, .033), .164, roof + .255 - shoe, .23, yaw, 0xbfa98e);
         b.box(p(u, (toe + shoe) / 2, .031), .16, shoe - toe, .221, yaw, wear() < .5 ? 0x897564 : 0x98856f);
-        const n = Math.max(1, Math.round(span / 4.32)), w = span / n;
-        const lane = z > 1040 && z < 1440 && x > -205 && x < -177;
-        const venue = random() < (lane ? .68 : .39);
-        if (lane && span > 4.2) {
-          const pipe = u + .16, baseY = street(pipe), height = Math.min(roof - baseY, 9.7);
+        const venue = random() < (lane ? .58 : .39) && !residence;
+        if ((lane || residence) && span > 4.2) {
+          const pipe = u + .16, baseY = street(pipe), height = roof - baseY;
           b.box(p(pipe, baseY + height * .5, .08), .087, height, .091, yaw, 0x6f5140);
           b.box(p(pipe, baseY + .634, .082), .128, 1.31, .128, yaw, 0x4a463d);
           for (const h of [.14, 1.26, 2.95, 5.7, 8.3])
-            b.box(p(pipe, baseY + h, .077), .154, .057, .16, yaw, 0x292a24);
+            if (h < height) b.box(p(pipe, baseY + h, .077), .154, .057, .16, yaw, 0x292a24);
         }
         const shade = shades[Math.floor(random() * shades.length)];
-        for (let k = 0; k < n; k++) {
+        for (let k = 0; k < bays; k++) {
           const a = u + w * k, center = a + w / 2;
           const middle = street(center), right = street(a + w);
-          const shop = venue && k < n - 1 && w > 2.2 && (!lane || (j + serial + 3 * k) % 5 !== 0);
-          const door = shop ? 8 + (serial + j + k) % 6 : k === n - 1 ? 16 + (serial + j) % 2 : k % 3 === 1 ? 14 : 18;
-          const opening = door === 16 ? .60 : door === 17 ? .44 : door === 18 ? .43 : .94;
-          const threshold = Math.max(left, middle, right) + (door === 18 ? .14 + .105 * wear() : .074 + .05 * wear());
-          color.setHex(shop ? 0xfff9ed : colors[(serial + j) % colors.length]);
+          const shop = venue && k < bays - 1 && w > 2.2 && (!lane || (j + serial + 3 * k) % 5 !== 0);
+          let door = shop ? 8 + (serial + j + k) % 6 : k === bays - 1 ? 16 + (serial + j) % 2 : k % 3 === 1 ? 14 : 18;
+          if (residence) door = j * bays + k === entrance ? palazzo.portal :
+            serial % 5 === 0 ? palazzo.shutter : palazzo.grille + (k + j) % 2;
+          const portal = door === palazzo.portal;
+          const opening = portal ? .5 : residence ? .31 : door === 16 ? .60 : door === 17 ? .44 : door === 18 ? .43 : .94;
+          const threshold = Math.max(left, middle, right) +
+            (residence ? .087 : door === 18 ? .14 + .105 * wear() : .074 + .05 * wear());
+          if (!residence) color.setHex(shop ? 0xfff9ed : colors[(serial + j) % colors.length]);
           b.panel(p(a, threshold), p(a + w, threshold), sill, door, color, {
             levels: [left, middle, right], run: offset + w * k, width: w, opening,
           });
           left = right;
-          if (door === 16 || door === 17 || shop) {
+          if (residence && door !== palazzo.shutter) {
+            const h = sill - threshold;
+            const reveal = portal ? .252 : .18;
+            for (const side of [-1, 1]) {
+              const size = h * (portal ? .94 : .49);
+              b.box(p(center + side * w * reveal, sill - h * (portal ? .525 : .341), .03),
+                .091, size, .11, yaw, 0xcbb599);
+            }
+            b.box(p(center, sill - .079 * h, .065), w * (portal ? .61 : .454), .106, .226, yaw, 0xe1cdb0);
+            if (!portal) b.box(p(center, sill - .598 * h, .067), w * .439, .073, .241, yaw, 0xd9c6a9);
+          }
+          if (door === 16 || door === 17 || shop || portal) {
             const thickness = .052 + .026 * wear();
-            b.box(p(center, threshold - thickness / 2, .042), w * opening, thickness, .178, yaw,
+            b.box(p(center, threshold - thickness / 2, .042), w * (portal ? .57 : opening), thickness, .178, yaw,
               thresholds[Math.floor(wear() * thresholds.length)]);
           }
           if (!shop) continue;

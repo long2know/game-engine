@@ -62,6 +62,14 @@ export function cityGuide(street: number) {
     { ...pose('palatine', palatine, 60, 174, 0, .125), name: 'Palatine Hill', italian: 'Palatino · Via di San Gregorio', photo: 15,
       note: 'Climb the garden steps from Via di San Gregorio. The imperial residences, stadium and views over the Forum are on the upper terraces.' },
   ];
+  // Street-height compositions use the game's landmark axes. Keep the nine
+  // Guide starts stable for existing bookmarks, shortcuts and input logs.
+  const viewpoints = [
+    pose('pantheon-front', pantheon, 83, -8, -1.87, .31),
+    pose('pantheon-corner', pantheon, 58, 26, -.89, .47),
+    pose('trevi-pool', trevi, 3, 21.5, -.102, .172),
+    pose('coronari-door', avenue, -187, 754, 4.05, -.184),
+  ];
   const views = [
     pose('pio', avenue, 8, -31, Math.PI + .317, .105),
     pose('avenue', avenue, 10, 210, .03, .127),
@@ -94,5 +102,5 @@ export function cityGuide(street: number) {
     pose('palatine-terrace', palatine, 83, 74, 2.806, -.058, 26.4),
     pose('stadium', palatine, -6.06, 46.392, -.886, -.249, 26.4),
   ];
-  return { stops, views };
+  return { stops, viewpoints, views };
 }

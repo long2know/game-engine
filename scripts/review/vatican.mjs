@@ -68,7 +68,7 @@ export async function smokeDistrict(browser, address) {
   const context = await browser.newContext({ viewport: { width: 640, height: 360 }, reducedMotion: 'reduce' });
   try {
     const { page, errors, district } = await open(context, address, true, true);
-    const destinations = district === 'rome' ? city.stops : stops;
+    const destinations = district === 'rome' ? [...city.stops, ...city.viewpoints] : stops;
     assert.equal(await page.evaluate(() => window.vatican.snapshot().area), destinations[0].id);
     const progress = await page.evaluate(async ids => {
       const api = window.vatican, marks = [];
@@ -80,9 +80,14 @@ export async function smokeDistrict(browser, address) {
       }
       return marks;
     }, destinations.map(stop => stop.id));
-    for (const { start, before, after } of progress) {
+    for (const [i, { start, before, after }] of progress.entries()) {
+      const { eye, yaw, pitch } = destinations[i];
+      assert.ok(Math.hypot(before.x - eye[0], before.z - eye[2]) < .001 &&
+        Math.cos(yaw - before.yaw) > .99999 && Math.abs(pitch - before.pitch) < .001,
+        `Wrong starting view for ${start}: ${JSON.stringify(before)}`);
       const along = (after.x - before.x) * Math.sin(before.yaw) - (after.z - before.z) * Math.cos(before.yaw);
-      assert.ok(after.area === start && after.grounded && along > 1.4,
+      const area = 'name' in destinations[i] ? start : place(...eye).id;
+      assert.ok(after.area === area && after.grounded && along > 1.4,
         `Could not walk in ${start}: ${JSON.stringify(after)}`);
     }
     if (district === 'vatican') await crossDistricts(page);
@@ -359,6 +364,10 @@ async function inspect(page, dir) {
   const trevi = await motion('trevi', { x: 451, y: 496, w: 365, h: 116 });
   const current = await motion('tevere', { x: 410, y: 295, w: 360, h: 66 });
   assert.ok(trevi > 1 && current > 1, `Static water: Trevi ${trevi}, Tiber ${current}`);
+  const poolStart = await spray('trevi-pool', 1), poolLater = await spray('trevi-pool', 36);
+  const pool = difference(poolStart, poolLater, { x: 365, y: 610, w: 545, h: 47 });
+  const palace = difference(poolStart, poolLater, { x: 938, y: 158, w: 113, h: 124 });
+  assert.ok(pool > 1 && palace < .03, `Missing pool movement or drifting facade: pool ${pool}, palace ${palace}`);
   const gust = await streetMotion(page, dir);
   await rideAvenue(page, dir);
   const crossing = await crossDistricts(page);
@@ -406,7 +415,7 @@ async function inspect(page, dir) {
       `Caught on the side rail at ${start}: ${JSON.stringify(escape)}`);
     landings.push(escape);
   }
-  return { fountain, trevi, current, gust, crossing, obelisk, wall, aisle, descent, landings };
+  return { fountain, trevi, pool, palace, current, gust, crossing, obelisk, wall, aisle, descent, landings };
 }
 
 async function photographs(page, dir, resources) {

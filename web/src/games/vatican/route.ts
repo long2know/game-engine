@@ -87,7 +87,7 @@ const [square, basilica, maps, sistine, entry, candelabra, tapestries, library, 
 export const routeOrder = [square, basilica, borgo, entry, candelabra, tapestries, maps, sistine, library];
 
 export const city = cityGuide(level.street);
-export const destinations = [...stops, ...city.stops];
+export const destinations = [...stops, ...city.stops, ...city.viewpoints];
 const forum = city.stops.find(stop => stop.id === 'forum')!;
 const hill = city.stops.find(stop => stop.id === 'palatine')!;
 export const piazzaExit = centre + 44.15 * squareScale * Math.sin(arc.end);

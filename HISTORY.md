@@ -392,3 +392,15 @@ The stamped build (`artifacts/review/c192a341f17491ec1845ce2a5c7e8a2aff53e0149aa
 [Container run 49657585122](https://github.com/long2know/game-engine/actions/runs/49657585122) exercised Lock Nine, all 18 district starts, the crossing and a short ride at `/` and `/games/lock-nine/`. It published the tested image as `ghcr.io/long2know/game-engine:latest` and `:sha-968f0a67774f73ac1d7b61a15b22be5f7dadd07f`. Both tags resolved anonymously to `sha256:e35d1ed374a31159ff9d97978a214ea71487ef687538bd173031a3e4fa7d0451`.
 
 The public service still reported `2d31023c2341` at 22:14 UTC. By 22:21 UTC both `version.json` and the [Rome Guide](https://games.long2know.com/game-engine/rome/) showed `968f0a67774f`. The live city module matched the frozen client byte for byte.
+
+### 2026-12-15 — Comparing Rome from the same camera
+
+> They do have GPS EXIF data, so you should be able to validate their locations...
+>
+> Yes, Rome album open in Chrome. Continue with the improvements as you previously described:
+
+With the owner’s confirmation, four originals were available for private comparison: the Pantheon from two directions, Trevi across the pool, and a cobbled street. The coordinates were useful starting points, not surveyed camera poses. The compass headings disagreed with the subjects. Local alignment used the lens information, column axes, pediments and cornices instead. The street was outside the playable area, so the grilles, stone plinths, vent spacing and paving informed a material study on Via dei Coronari, not a claim to have reconstructed that street. The original images, metadata and comparison sheet stayed out of the repository and image.
+
+Comparing the old and new game from the same viewpoints exposed a shallow-looking portico, overly pink columns, uniform spillway cylinders and overly bright blue water. The second pass darkened the covered porch, cut the cornice and repaired shafts, modeled wet fractured ledges and thin falls, and refracted the water over a mottled bed. In the matched pool crop the median sRGB changed from (124, 183, 171) to (115, 142, 128), against (124, 143, 134) in the daylight reference. This is a color check, not a photorealism score. The foreground obelisk still differs in apparent distance.
+
+`#pantheon-front`, `#pantheon-corner`, `#trevi-pool` and `#coronari-door` are walkable starts alongside the original 97 poses. The photo-only candidate retained all 22,391 colliders, the same terrain and all 85 published media files byte for byte. The independent street routes reproduced the previous inputs and reached all 163 marks. This checkpoint was frozen locally as `c00885e75a30ea9dc0358f2fce38883ac180436cba1a89289bd593cca66114b8` ahead of the requested street-life work.

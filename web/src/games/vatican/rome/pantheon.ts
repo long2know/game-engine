@@ -8,7 +8,7 @@ import type { CommonSurfaces } from '../surfaces';
 import { fontana } from './pantheon-fountain';
 import { interior } from './pantheon-interior';
 import { portico } from './pantheon-portico';
-import { arch, detail, eye, face, origin, polar, radius, sector, stone, type Works } from './pantheon-stone';
+import { arch, brickwork, detail, eye, face, modillion, origin, polar, radius, sector, stone, type Works } from './pantheon-stone';
 
 const drum = 27.76;
 const rim = radius + Math.sqrt(radius * radius - eye * eye);
@@ -68,23 +68,25 @@ function exterior({ b, m, solid }: Works) {
   // Leave the entire junction with the intermediate block open at ground level.
   for (let i = 0; i < 16; i++) {
     const start = (i - .5) * sector / 2;
-    const wall = (y: number, height: number) => sheet(5, 1, (u, v) =>
-      polar(start + (1 - u) * sector / 2, drum, y + v * height));
-    b.add(m.front, detail(m.front, [560, 656, 576, 368], wall(18.375, 10.975)));
+    const wall = (upper: boolean, y: number, height: number) => brickwork(m.front, upper, i, (u, v, depth) =>
+      polar(start + (1 - u) * sector / 2, drum - depth, y + v * height));
+    b.add(m.front, wall(true, 18.375, 10.975));
     if (i < 2 || i === 15) continue;
-    b.add(m.front, detail(m.front, [0, 656, 560, 880], wall(-.05, 18.45)));
+    b.add(m.front, wall(false, -.05, 18.45));
     for (let j = 0; j < 4; j++) {
       const a = start + (j + .5) * sector / 8;
       solid('drum', polar(a, drum - .467, 14.52), [2.772, 29.04, .93], half - a);
     }
   }
   b.turned(m.stone, origin, up, [[drum, 18.17], [28.035, 18.275], [28.05, 18.518], [drum, 18.612]], 80);
-  b.turned(m.cream, origin, up, [[drum, 28.934], [28.04, 29.277], [28.225, 29.32],
+  b.turned(m.shadow, origin, up, [[drum, 28.831], [27.932, 28.889], [27.932, 29.177]], 80);
+  b.turned(m.stone, origin, up, [[drum, 28.934], [28.04, 29.277], [28.225, 29.32],
     [28.226, 29.65], [27.476, 29.715]], 80);
+  const upper = modillion(.355, .393, .457), lower = modillion(.289, .477, .336);
   for (let i = 0; i < 176; i++) {
     const a = i * turn / 176;
-    b.box(m.worn, polar(a, 27.824, 29.051), [.355, .393, .457], 0, half - a);
-    if (i % 8 !== 0) b.box(m.worn, polar(a, 27.81, 18.123), [.289, .477, .336], 0, half - a);
+    b.add(m.worn, upper.clone().rotateY(half - a), polar(a, 27.824, 29.051));
+    if (i % 8 !== 0) b.add(m.worn, lower.clone().rotateY(half - a), polar(a, 27.81, 18.123));
   }
   const steps: Vec2[] = [[27.52, 29.53]];
   for (let i = 0; i < 7; i++) {

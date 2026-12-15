@@ -59,6 +59,8 @@ At the Colosseum, **walk through the western opening** and climb to the view ove
 | 2 | `#castel` | 5 | `#trevi` | 8 | `#colosseum` |
 | 3 | `#navona` | 6 | `#venezia` | 9 | `#palatine` |
 
+Four more bookmarks put you directly in the scene at street height. Try `rome/#pantheon-front` for the portico behind the obelisk, `rome/#pantheon-corner` for the columns against the curved drum, `rome/#trevi-pool` for the spillway and shallow water, or `rome/#coronari-door` for the old stone thresholds. You can move and look around from each one. The numbered Guide stops are unchanged.
+
 The walk covers a bounded part of central Rome, not all of Italy. Street alignments and building outlines use [OpenStreetMap contributors’ data](https://www.openstreetmap.org/copyright) (ODbL). The terrain uses [INGV’s TINITALY 1.1](https://doi.org/10.13127/tinitaly/1.1) 10 m elevation data, smoothed and levelled at selected landmarks. Smaller ruts and heaves are modeled separately. Feet, wheels and nearby windblown litter follow the same pavement. Try Via dei Coronari for chipped thresholds, weeds and loose leaves. **Reduced motion** freezes wind effects. These are simulated streets, not real traffic or access guidance.
 
 ### Lock Nine: Last Shift

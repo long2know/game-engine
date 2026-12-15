@@ -133,8 +133,9 @@ fountain and Tiber motion, checks the opening to Rome in both directions
 and records foreground frame intervals.
 
 The Via dei Coronari check compares a fixed camera before and during a gust,
-then repeats the initial phase. The street scraps must move while the shop
-wall stays still. The separate `scooter.json` trace covers boarding, a
+then repeats the initial phase. The street scraps must move while the wall
+stays still. A separate `trevi-pool` pair checks motion on the water below
+the spillway against a fixed patch of the palace. The `scooter.json` trace covers boarding, a
 full-speed run over uneven ground, steering, braking and dismounting.
 The normal page checks the same vehicle with keyboard input and captures
 the parked scooter and the instrument view.
@@ -148,7 +149,7 @@ must not fetch the 3D city. Optional photos are fetched only when opened.
 with the same inputs and endpoint. Allow time for **two** complete walks.
 Results live under `artifacts/review/vatican/<run>/`, not in a W1 packet.
 `smoke:container` also starts each district cold on both mounts. It verifies
-the eighteen starting directions, a short scooter ride and stop, and the
+the eighteen Guide starts and four Rome viewpoints, a short scooter ride and stop, and the
 prefix, URL, tick and footing across the old railing in both directions.
 
 ## Container, independent findings and verification

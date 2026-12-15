@@ -135,7 +135,7 @@ export function buildTiber(s: Studio, town: Town, hdr: boolean) {
   const outline = new THREE.Shape(points.map(([x, z]) => new THREE.Vector2(x, -z)));
   const river = new THREE.Group();
   s.root.add(river);
-  const water = flowingWater({ ...s, root: river }, new THREE.ShapeGeometry(outline), -9, true, hdr);
+  const water = flowingWater({ ...s, root: river }, new THREE.ShapeGeometry(outline), -9, 'river', hdr);
   return (x: number, z: number, time: number) => {
     river.visible = z > 490 && town.banks.some(bank => bank.some(([a, b]) => (x - a) ** 2 + (z - b) ** 2 < 360 ** 2));
     water(time);

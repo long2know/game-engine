@@ -42,8 +42,12 @@ function basin(w: Works, water: THREE.Material) {
     footprint(edge + offset, y, true);
   }
   b.add(m.worn, outline([[.086, .56], [.079, .676], [-.061, .784], [-.101, .821]]), center);
-  b.add(m.grey, outline([[-.121, .763], [.018, .842], [.032, .93], [-.034, 1.016],
-    [-.03, 1.26], [.053, 1.307], [.091, 1.379], [.054, 1.447], [-.139, 1.46], [-.217, 1.372], [-.21, 1.276]]), center);
+  const coping = outline([[-.121, .763], [.018, .842], [.032, .93], [-.034, 1.016],
+    [-.03, 1.26], [.053, 1.307], [.091, 1.379], [.054, 1.447], [-.139, 1.46], [-.217, 1.372], [-.21, 1.276]]);
+  const uv = coping.getAttribute('uv');
+  for (let i = 0; i < uv.count; i++) uv.setX(i, Math.abs((uv.getX(i) * 8) % 2 - 1));
+  b.add(m.fountain, detail(m.fountain, [256, 1152, 512, 384], coping,
+    (_, v) => 1.46 + 1.55 * Math.exp(-167 * (v - .71) ** 2), new THREE.Color(.86, .94, 1.12)), center);
   footprint(edge + .066, 1.453, false);
   const contour = Array.from({ length: n }, (_, i) => {
     const [x, z] = point(i, edge - .18);
@@ -58,35 +62,37 @@ function pedestal(w: Works) {
     const a = i * turn / 13;
     const rock = new THREE.IcosahedronGeometry(1, 2).scale(.671, .876 + .22 * Math.sin(i * 2), .749)
       .rotateZ(.39 * Math.cos(i)).rotateY(half - a);
-    const p = rock.getAttribute('position');
+    const p = rock.getAttribute('position'), uv = rock.getAttribute('uv');
     for (let j = 0; j < p.count; j++) {
       const x = p.getX(j), y = p.getY(j), z = p.getZ(j);
-      const s = .965 + .131 * Math.cos(21 * x + i) * Math.sin(9 * z - 6 * y + i * 5);
-      p.setXYZ(j, s * x, y * s, z * s);
+      const s = 1 + .2 * Math.cos(21 * x + i) * Math.sin(9 * z - 6 * y + i * 5);
+      p.setXYZ(j, s * x, y * s + .12 * Math.cos(13 * x + i), z * s);
+      uv.setXY(j, .5 + .42 * (z * Math.cos(a) - x * Math.sin(a)), .5 + y * .42);
     }
     rock.computeVertexNormals();
     const [x, , z] = polar(a, 1.427 + .093 * Math.sin(i * 3));
-    b.add(i % 3 ? m.stone : m.cream, rock, [center[0] + x, 1.938 + .139 * Math.cos(i * 4), z]);
+    b.add(m.fountain, detail(m.fountain, [1047, 1228, 489, 308], rock, (_, v) => .42 + 1.02 * v),
+      [center[0] + x, 1.938 + .139 * Math.cos(i * 4), z]);
   }
-  for (const [y, h, size] of [[2.526, .923, 2.864], [3.071, .196, 3.007],
-    [5.386, .198, 2.473], [5.564, .158, 2.706], [5.71, .136, 2.817],
-    [5.883, .231, 1.648], [6.075, .169, 1.464]]) {
-    b.box(m.stone, [center[0], y, 0], [size, h, size]);
-  }
-  const plinth = [[1.98, 3.146], [1.663, 3.887], [1.526, 4.702], [1.543, 5.327]];
-  b.add(m.pale, new THREE.LatheGeometry(plinth.map(([r, y]) => new THREE.Vector2(r, y)), 4, sector), center);
-  for (const x of sides) for (const z of sides) b.box(m.bronze, [center[0] + .487 * x, 6.189, .487 * z], [.263, .142, .263]);
+  // The pedestal flares at the feet of the dolphins and recedes under the stepped cap.
+  const plinth = [[1.44, 2.09], [1.44, 2.84], [1.54, 2.96], [1.55, 3.088], [1.41, 3.16],
+    [1.174, 3.887], [1.076, 4.702], [1.091, 5.287], [1.226, 5.341], [1.229, 5.414],
+    [1.317, 5.49], [1.336, 5.54], [1.313, 5.597], [1.416, 5.664], [1.416, 5.748],
+    [1.358, 5.772], [.91, 5.772], [.843, 5.862], [.784, 5.913], [.767, 6.012],
+    [.682, 6.067], [.685, 6.176], [.647, 6.192], [.646, 6.255], [0, 6.255]];
+  b.add(m.pale, new THREE.LatheGeometry(plinth.map(([r, y]) => new THREE.Vector2(r * Math.SQRT2, y)), 4, sector), center);
 }
 
 function obelisk(w: Works) {
   const { b, m } = w;
   for (let j = 0; j < 4; j++) {
     const f = face(w, center, j * half);
-    const side = sheet(1, 1, (u, v) => {
+    const side = sheet(1, 12, (u, v) => {
       const width = 1.207 - .317 * v;
       return [width * (u - .5), 6.241 + v * 5.72, width * .5];
     });
-    f.add(m.fountain, detail(m.fountain, [0, 0, 256, 1536], side));
+    f.add(m.fountain, detail(m.fountain, [0, 0, 256, 1536], side,
+      (_, v) => .86 + .14 * Math.sin(24 * v + j), new THREE.Color(.88, 1.15, 1.51)));
   }
   b.add(m.porphyry, new THREE.ConeGeometry(.636, .62, 4).rotateY(sector), [center[0], 12.271, 0]);
   b.cylinder(m.bronze, [center[0], 13.482, 0], .052, 2.076, up, 8);
@@ -100,7 +106,7 @@ function obelisk(w: Works) {
 }
 
 function dolphins(f: Face) {
-  const { m, b } = f.w;
+  const { m } = f.w;
   const spine = [[2.53, 2.109, .135], [2.715, 2.041, .344], [3.122, 1.905, .363],
     [3.286, 1.846, .221], [3.669, 1.816, .235], [4.003, 1.856, .26],
     [4.289, 1.748, .149], [4.616, 1.739, .083], [4.866, 1.816, .074]];
@@ -109,8 +115,12 @@ function dolphins(f: Face) {
     return [r * Math.sin(u * turn) + .097 * Math.sin(12 * v), y, reach + r * Math.cos(u * turn)];
   }));
   for (const sign of sides) {
-    f.add(m.cream, new THREE.IcosahedronGeometry(1, 1).scale(.127, .326, .087).rotateZ(-sign * .655),
-      [sign * .127, 4.977, 1.831]);
+    const tail = sheet(10, 6, (u, v) => {
+      const ribs = .026 * Math.cos(10 * u * Math.PI);
+      return [(u - .5) * (.156 + .258 * v) + sign * (.065 + .176 * v),
+        4.704 + .53 * v - .117 * v * Math.cos(Math.PI * u * 2), 1.78 + .162 * Math.sin(Math.PI * v) + ribs];
+    });
+    f.add(m.pale, tail);
     f.add(m.pale, new THREE.IcosahedronGeometry(1, 1).scale(.167, .086, .377).rotateZ(sign * .41),
       [sign * .29, 2.59, 2.041]);
     f.add(m.shadow, new THREE.IcosahedronGeometry(.085), [sign * .23, 2.944, 2.243]);
@@ -123,9 +133,8 @@ function dolphins(f: Face) {
     if (sign > 0) for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
     side.add(m.fountain, detail(m.fountain, [768, 910, 280, 626], veil));
   }
-  for (const y of [2.615, 2.875]) f.add(m.pale,
-    new THREE.IcosahedronGeometry(1, 1).scale(.26, .104, .254), [0, y, 2.258]);
-  b.add(m.shadow, new THREE.IcosahedronGeometry(.147), f.toWorld(0, 2.732, 2.311));
+  f.add(m.pale, new THREE.TorusGeometry(.137, .059, 6, 16).scale(1.32, 1, 1), [0, 2.732, 2.391]);
+  f.add(m.shadow, new THREE.CircleGeometry(.126, 16).scale(1.33, 1, 1), [0, 2.732, 2.39]);
 }
 
 function mask(f: Face, crest: boolean) {
@@ -135,7 +144,8 @@ function mask(f: Face, crest: boolean) {
     const z = 1.089 + .312 * (1 - v) ** 3 + (crest ? .142 + bulge : .045);
     return [(u - .5) * (crest ? 1.684 : 2.061), 3.146 + v * (crest ? 2.542 : 2.111), z];
   });
-  f.add(m.fountain, detail(m.fountain, crest ? [256, 384, 512, 768] : [256, 0, 512, 384], panel));
+  f.add(m.fountain, detail(m.fountain, crest ? [256, 384, 512, 768] : [256, 0, 512, 384], panel,
+    (_, v) => crest ? 1.86 + .36 * Math.sin(v * Math.PI) : 1));
   f.box(m.stone, [0, 1.426, 2.353], [2.065, .386, .741]);
   f.box(m.pale, [0, 1.489, 2.443], [2.235, .16, .86]);
   for (const side of sides) {
@@ -152,7 +162,7 @@ function mask(f: Face, crest: boolean) {
     const z = 2.733 - x * x * .144 + .092 * Math.cos(x * 2.36) + cheek * Math.sin(Math.PI * v);
     return [x, 1.394 + v * 1.244, z];
   });
-  f.add(m.fountain, detail(m.fountain, crop, relief));
+  f.add(m.fountain, detail(m.fountain, crop, relief, (_, v) => 1.13 + .95 * v));
 }
 
 const water = /* glsl */`
@@ -221,6 +231,8 @@ const fragment = /* glsl */`
 
 export function fontana(w: Works) {
   const { b, s } = w;
+  w.m.fountain.vertexColors = true;
+  w.m.fountain.roughness = .55;
   const time = { value: 0 };
   const sun = lightDirection.clone().applyQuaternion(s.root.getWorldQuaternion(new THREE.Quaternion()).invert());
   function material(kind: string) {
@@ -244,7 +256,7 @@ export function fontana(w: Works) {
     const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(...f.toWorld(0, y, start)),
       new THREE.Vector3(...f.toWorld(0, y - .024, (start + landing) / 2)),
       new THREE.Vector3(...f.toWorld(0, poolHeight, landing)));
-    b.add(jets, new THREE.TubeGeometry(curve, 15, dolphin ? .057 : .024, 6));
+    b.add(jets, new THREE.TubeGeometry(curve, 15, dolphin ? .029 : .019, 6));
     for (let j = 0; j < (s.high ? 91 : 36); j++) {
       position.push(...f.toWorld(0, poolHeight, landing));
       uv.push(((j + 1) * .43917 + i * .621) % 1, ((i + j) * .75831) % 1);
