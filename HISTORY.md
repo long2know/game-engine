@@ -234,3 +234,9 @@ The corrected local build is `artifacts/review/b3be59c8a52588b7539a2f334930efbfc
 Independent recheck repeated 27 input sequences. Both original 47-tick falls now stay grounded on the landing; the jump challenges, gates, street perspective and reliefs passed. The remaining issue was a serrated shadow beneath three narrow ledges. Those mouldings are less than two outdoor shadow texels deep, so their contact shadows now project along the same sun vector at the wall's own resolution. The reviewer cleared the last rejection on the exact same camera at (50.8, −3.15, 25), recorded in `artifacts/review/vatican/site-qa-recheck/wall-final.png` alongside `wall-below-N.png` and `before-after.jpg`.
 
 Final local build: `artifacts/review/8f2eede8d28923403ba89e23a081d66b077fa347a3f45b4bb469d81f89bc1fdd/build/`. All 906 serialized solid placements match the rechecked version, as do the 20 return positions. The interior comparison frames remain pixel-identical. The final walkthrough evidence and `comparison.jpg` are in `artifacts/review/vatican/2026-12-15T01-41-29-013Z-21907bdb/`. The changes are confined to the Vatican title, its review and documentation. No deployment or package publication was requested in this pass.
+
+### 2026-12-14 — First two-title GHCR release
+
+> go publish
+
+[Container run 49444917795](https://github.com/long2know/game-engine/actions/runs/49444917795) published `18ad456bf1c5f23c31f18612ed702030e3949a16` after running Lock Nine and all four Vatican destinations at both `/` and `/games/lock-nine/`. The public `ghcr.io/long2know/game-engine:latest` and `:sha-18ad456bf1c5f23c31f18612ed702030e3949a16` tags both resolved anonymously to `sha256:1bf094e962e73a5399dbf6fde86e699e6e70975f61a5a25c7ec3762bf2c40274`. The Linux AMD64 image configuration matched the tested image ID, revision and non-root UID 1654. Publishing did not update the owner's running service.
