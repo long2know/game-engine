@@ -35,7 +35,7 @@ export function flowingWater(s: Studio, shape: THREE.BufferGeometry, y: number, 
   const shader = {
     name: river ? 'Tevere / current' : 'Trevi / Aqua Virgo',
     uniforms: {
-      time: { value: 0 }, color: { value: null }, textureMatrix: { value: new THREE.Matrix4() },
+      time: { value: 0 }, rearView: { value: false }, color: { value: null }, textureMatrix: { value: new THREE.Matrix4() },
       tDiffuse: { value: null }, sun: { value: lightDirection },
     },
     vertexShader: /* glsl */`
@@ -55,6 +55,7 @@ export function flowingWater(s: Studio, shape: THREE.BufferGeometry, y: number, 
       varying vec3 world;
       varying vec2 local;
       uniform float time;
+      uniform bool rearView;
       uniform vec3 sun;
       uniform sampler2D tDiffuse;
       ${river ? '' : shallows}
@@ -84,11 +85,13 @@ export function flowingWater(s: Studio, shape: THREE.BufferGeometry, y: number, 
         float crest = pow(clamp(dot(reflected, sun), .0, 1.0), 208.0);
         vec3 scene = mix(vec3(.41, .32, .21), vec3(.33, .57, .855), smoothstep(.11, .43, reflected.y));
         ${hdr ? `
-        vec2 uv = mirror.xy / max(.001, mirror.w);
-        vec2 edge = min(uv, 1.0 - uv);
-        vec2 ripple = slope * vec2(.165, .67);
-        scene = mix(scene, texture2D(tDiffuse, clamp(uv + ripple, .001, .999)).rgb,
-          smoothstep(.0, .057, min(edge.x, edge.y)));
+        if (!rearView) {
+          vec2 uv = mirror.xy / max(.001, mirror.w);
+          vec2 edge = min(uv, 1.0 - uv);
+          vec2 ripple = slope * vec2(.165, .67);
+          scene = mix(scene, texture2D(tDiffuse, clamp(uv + ripple, .001, .999)).rgb,
+            smoothstep(.0, .057, min(edge.x, edge.y)));
+        }
         ` : ''}
         ${river ? `
         vec3 water = mix(vec3(.051, .122, .099), scene, .193 + .63*f);
@@ -111,6 +114,14 @@ export function flowingWater(s: Studio, shape: THREE.BufferGeometry, y: number, 
   surface.position.y = y;
   s.root.add(surface);
   const uniforms = (surface.material as THREE.ShaderMaterial).uniforms;
+  if (surface instanceof Reflector) {
+    // Use the Low water shading in a mirror instead of triggering a nested city render.
+    const reflect = surface.onBeforeRender;
+    surface.onBeforeRender = function (...args) {
+      uniforms.rearView.value = args[2].userData.rearView === true;
+      if (!uniforms.rearView.value) reflect.apply(this, args);
+    };
+  }
   // Reflector clones its uniforms. Bind the actual spillway texture after that clone.
   if (!river) {
     uniforms.eddies = { value: basin.eddies };

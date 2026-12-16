@@ -148,8 +148,8 @@ export async function buildTraffic(s: Studio, town: Town, pause?: () => Promise<
         steer: (active?.steer ?? 0) * .5, firstPerson: active?.firstPerson, speed: active?.speed,
       });
   }
-  function draw(camera: THREE.Camera, seconds: number) {
-    fleet.begin(camera, range, seconds);
+  function draw(camera: THREE.Camera, seconds: number, rearViews?: readonly THREE.Camera[]) {
+    fleet.begin(camera, range, seconds, rearViews);
     const near = (x: number, z: number) => (x - camera.position.x) ** 2 + (z - camera.position.z) ** 2 < range * range;
     for (let i = 0; i < kinds.length; i++) {
       const k = i * trafficStride, x = traffic[k], z = traffic[k + 2];

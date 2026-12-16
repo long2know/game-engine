@@ -6,6 +6,7 @@ import { titleAssetBase } from '../../hosting/title-entry';
 import type { PlacedObject } from '../../scene';
 import { createStudio, position } from './art';
 import { loadTown, type Town } from './rome/plan';
+import type { rearViews } from './rome/rear-views';
 import type { buildTraffic } from './rome/traffic';
 import type { Footpaths } from './visitors';
 import { scooter, type Ride } from './ride';
@@ -54,6 +55,7 @@ export interface Scenery {
   town?: Town;
   people?: Footpaths;
   traffic?: Awaited<ReturnType<typeof buildTraffic>>;
+  mirrors?: ReturnType<typeof rearViews>;
   beyond?: { vista: THREE.Group; build: () => Promise<Scenery> };
   update?: (camera: THREE.PerspectiveCamera, seconds: number, frame?: readonly number[], reduced?: boolean, ride?: Ride) => void;
   canPark?: (x: number, z: number) => boolean;
@@ -68,6 +70,7 @@ export async function buildDistrict(id: District, common: CommonSurfaces, piazza
   };
   let town: Town | undefined, update: Scenery['update'], canPark: Scenery['canPark'];
   let people: Footpaths | undefined, traffic: Scenery['traffic'];
+  let mirrors: Scenery['mirrors'];
   let beyond: Scenery['beyond'];
   if (id === 'rome') {
     await progress('Laying out the streets of Rome...');
@@ -75,8 +78,8 @@ export async function buildDistrict(id: District, common: CommonSurfaces, piazza
     vaticanSkyline(studio);
     await pause?.();
     const street = position(studio, [0, level.street, 0]);
-    const avenue = await buildAvenue(street, common, plan, piazza, objects, pause);
-    ({ town, traffic } = avenue);
+    const avenue = await buildAvenue(street, common, plan, piazza, objects, hdr, pause);
+    ({ town, traffic, mirrors } = avenue);
     if (pause) {
       const proxy = createStudio(high).studio;
       avenueVista(proxy, common, true);
@@ -116,10 +119,11 @@ export async function buildDistrict(id: District, common: CommonSurfaces, piazza
     parking: traffic?.parking,
     population: people?.population(),
   });
-  return { id, root: studio.root, collision, town, update, people, traffic, canPark, beyond };
+  return { id, root: studio.root, collision, town, update, people, traffic, mirrors, canPark, beyond };
 }
 
-export function releaseDistrict({ root }: Pick<Scenery, 'root'>, common: CommonSurfaces) {
+export function releaseDistrict({ root, mirrors }: Pick<Scenery, 'root' | 'mirrors'>, common: CommonSurfaces) {
+  mirrors?.dispose();
   const meshes = new Set<THREE.BufferGeometry>(), materials = new Set<THREE.Material>();
   const textures = new Set<THREE.Texture>(Object.values(common));
   root.traverse(node => {

@@ -237,7 +237,7 @@ export function buildScooter(s: Studio) {
   const m = finishes(s);
   const fork = pivot(root, [0, radius, -axle], 'Forcella');
   const bars = pivot(root, barPivot, 'Manubrio');
-  const instruments = cockpit(bars, m, s.high);
+  const { update: instruments, mirrors } = cockpit(bars, m, s.high);
   const stand = pivot(root, [0, .154, .087], 'Cavalletto');
   const b = new DressingBatch();
   body(b, m, s.high);
@@ -262,5 +262,5 @@ export function buildScooter(s: Studio) {
     m.amber.emissiveIntensity = riding ? .46 : .08;
   }
   update({ steer: 0, spin: 0, speed: 0, braking: false, riding: false });
-  return { root, update };
+  return { root, update, mirrors };
 }

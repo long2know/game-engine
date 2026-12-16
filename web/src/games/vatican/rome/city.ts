@@ -39,7 +39,7 @@ import { buildWeeds } from './weeds';
 // The square already owns the first street's buildings, curbs and lamps.
 // Bring up the moving scene and its actual road before the distant monuments.
 export async function buildAvenue(s: Studio, art: CommonSurfaces, plan: Town,
-  piazza: PlacedObject[], objects: PlacedObject[], pause?: () => Promise<void>) {
+  piazza: PlacedObject[], objects: PlacedObject[], hdr: boolean, pause?: () => Promise<void>) {
   const town = { ...plan, terrain: streetTerrain(plan) };
   await pause?.();
   const mask = contactMask(s.high);
@@ -52,25 +52,26 @@ export async function buildAvenue(s: Studio, art: CommonSurfaces, plan: Town,
   buildFurnishings(s, town);
   await pause?.();
   const street = await streetEdges(town, [...piazza, ...objects], pause);
-  const vehicle = await motorino(s, street.ground, pause);
+  const vehicle = await motorino(s, street.ground, hdr, pause);
   const trails = skids(s, street.ground), wave = resonance(s);
   function road(camera: THREE.Camera, frame?: readonly number[], ride?: Ride, reduced = false) {
     surface(camera.position.x, camera.position.z);
+    vehicle.update(frame, ride);
     if (frame) {
       const car = ride?.car, tick = frame[0] + frame[11];
-      traffic.draw(camera, reduced ? 0 : tick / 60);
+      const rear = vehicle.mirrors.prepare(camera, tick, !!frame[12] || !!frame[18]);
+      traffic.draw(camera, reduced ? 0 : tick / 60, rear);
       const tyre = car?.driving ? { ...car, axle: car.wheelbase / 2, track: car.width - .37 }
         : ride?.riding ? { ...ride, axle: .63, track: 0 } : undefined;
       trails(tyre, tick, reduced);
       wave(tick, ride?.arcade?.event, reduced);
     }
-    vehicle(frame, ride);
   }
   function update(camera: THREE.Camera, time: number, frame?: readonly number[], reduced?: boolean, ride?: Ride) {
     road(camera, frame, ride, reduced);
     street.shade(camera.position.x, camera.position.z, mask);
   }
-  return { town, street, mask, traffic, road, update, people: pause ? neighbours(street) : undefined };
+  return { town, street, mask, traffic, mirrors: vehicle.mirrors, road, update, people: pause ? neighbours(street) : undefined };
 }
 
 export async function buildCity(s: Studio, art: CommonSurfaces, avenue: Awaited<ReturnType<typeof buildAvenue>>, hdr: boolean,

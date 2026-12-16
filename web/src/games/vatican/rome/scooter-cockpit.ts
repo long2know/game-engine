@@ -61,16 +61,41 @@ function speedometer(bars: THREE.Group, m: ScooterFinishes, n: number) {
   };
 }
 
-function mirror(b: DressingBatch, m: ScooterFinishes, side: number, n: number) {
-  const center: Vec3 = [side * .333, .213, -.008], axis: Vec3 = [-side * .226, .247, .942];
+const glassDepth = .0175;
+
+function mirrorGlass(n: number) {
+  // Keep the convex silvering, but project the image across the disc, not around the lathe.
+  const radius = .05;
+  const profile = [[radius, .012], [.041, .014], [.024, .016], [.009, .0173], [0, glassDepth]];
+  const glass = new THREE.LatheGeometry(profile.map(([r, z]) => new THREE.Vector2(r, z - glassDepth)), n)
+    .rotateX(Math.PI / 2);
+  const { position, normal, uv } = glass.attributes;
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i), y = position.getY(i);
+    uv.setXY(i, .5 + x / (2 * radius), .5 + y / (2 * radius));
+    if (x === 0 && y === 0) normal.setXYZ(i, 0, 0, 1);
+  }
+  return glass;
+}
+
+function mirror(b: DressingBatch, m: ScooterFinishes, side: number, n: number, glass: THREE.BufferGeometry) {
+  const center: Vec3 = [side * .333, .213, -.008], axis: Vec3 = [-side * .092, .061, 1];
   b.cylinder(m.chrome, [side * .188, .039, .024], .015, .023, up, 6);
   b.cylinder(m.rubber, [side * .188, .057, .024], .011, .017, up, 12, .014);
   b.add(m.chrome, strand([[side * .188, .05, .024], [side * .192, .12, .007],
     [side * .225, .184, -.01], [side * .283, .205, -.014], center], .006, 16, 8));
   b.turned(m.chrome, center, axis, [[0, -.024], [.029, -.019], [.05, -.009], [.057, 0],
     [.057, .012], [.054, .016], [.051, .016], [.05, .01]], n);
-  b.turned(m.rubber, center, axis, [[.052, .013], [.049, .013]], n);
-  b.turned(m.mirror, center, axis, [[.05, .012], [.041, .014], [.024, .016], [.009, .0173], [0, .0175]], n);
+  // The gasket turns down over the glass edge to close the seam at oblique angles.
+  b.turned(m.rubber, center, axis, [[.052, .013], [.049, .013], [.049, .011]], n);
+  const face = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(glass, m.mirror);
+  face.name = side < 0 ? 'Specchio sinistro' : 'Specchio destro';
+  face.receiveShadow = true;
+  face.userData.cameraIgnore = true;
+  face.position.set(...center);
+  face.lookAt(new THREE.Vector3(...axis).add(face.position));
+  face.translateZ(glassDepth);
+  return face;
 }
 
 function grip(b: DressingBatch, m: ScooterFinishes, side: number) {
@@ -106,10 +131,13 @@ export function cockpit(bars: THREE.Group, m: ScooterFinishes, high: boolean) {
       return [x, .006 + r * Math.sin(a), -.124 - .02 * r / .074 * Math.cos(a)];
     }), .0008, 10, 4));
   }
-  for (const side of sides) {
+  const glass = mirrorGlass(n);
+  const mirrors = sides.map(side => {
     grip(b, m, side);
-    mirror(b, m, side, n);
-  }
+    const face = mirror(b, m, side, n, glass);
+    bars.add(face);
+    return { side, face };
+  });
   b.finish(bars, 'Faro e comandi');
   const levers: THREE.Group[] = [];
   for (const side of sides) {
@@ -123,9 +151,10 @@ export function cockpit(bars: THREE.Group, m: ScooterFinishes, high: boolean) {
     b.finish(lever, 'Leva');
   }
   const gauge = speedometer(bars, m, n);
-  return (speed: number, braking: boolean, riding: boolean) => {
+  function update(speed: number, braking: boolean, riding: boolean) {
     gauge(speed, riding);
     levers[0].rotation.y = braking ? .23 : 0;
     levers[1].rotation.y = -levers[0].rotation.y;
-  };
+  }
+  return { update, mirrors };
 }

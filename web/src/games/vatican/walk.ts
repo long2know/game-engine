@@ -392,6 +392,7 @@ async function start() {
     fountains(input?.motion.reduced ? seconds * .52 : seconds);
     if (!state[12]) sound.active?.update(state[0], state[6], state[7], state[8], yaw, grounded, crouch, run, ride, cars,
       current.traffic?.movingCount);
+    current.mirrors?.render(renderer, scene);
     draw();
     if (replay && state[18]) {
       replay.resolve(snapshot(state, ride));

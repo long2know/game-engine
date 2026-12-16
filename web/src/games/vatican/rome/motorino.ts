@@ -3,10 +3,12 @@ import { brush, type Studio } from '../art';
 import { scooter, type Ride } from '../ride';
 import { level } from '../route';
 import { buildMotorbike, motorbikeWheelRadius } from './motorbike';
+import { rearViews } from './rear-views';
 import { buildScooter } from './scooter';
 
-export async function motorino(s: Studio, ground: (x: number, z: number) => number, pause?: () => Promise<void>) {
+export async function motorino(s: Studio, ground: (x: number, z: number) => number, hdr: boolean, pause?: () => Promise<void>) {
   const vespa = buildScooter(s);
+  const mirrors = rearViews(vespa, s.high, hdr);
   await pause?.();
   const sport = buildMotorbike(s);
   sport.root.visible = false;
@@ -31,7 +33,7 @@ export async function motorino(s: Studio, ground: (x: number, z: number) => numb
   s.root.add(shadow);
   const vertices = shadow.geometry.attributes.position;
   let time = 0, spin = 0;
-  return (frame?: readonly number[], pose?: Ride) => {
+  function update(frame?: readonly number[], pose?: Ride) {
     if (!pose || !frame) { shadow.visible = false; return; }
     const racing = pose.kind === 'sport';
     sport.root.visible = racing;
@@ -58,5 +60,6 @@ export async function motorino(s: Studio, ground: (x: number, z: number) => numb
       vertices.setY(i, h - shadow.position.y + .006);
     }
     vertices.needsUpdate = true;
-  };
+  }
+  return { update, mirrors };
 }

@@ -154,24 +154,36 @@ async function rideAvenue(page, dir, bike) {
   await writeJson(join(dir, bike === 'sport' ? 'motorbike.json' : 'scooter.json'), ride);
 }
 
-async function riderHands(page, dir) {
-  async function cockpit(brake) {
-    await page.evaluate(brake => {
+async function riderCockpit(page, dir) {
+  async function cockpit(name, inputs) {
+    await page.evaluate(inputs => {
       const api = window.vatican;
       api.setCamera('first');
       return api.playReplay({ version: 1, zone: 'vatican', start: 'via', bike: 'vespa',
-        inputs: [[1, 0, 0, 0, 0, 64], [12, 0, 0, 0, 0, brake ? 8 : 0]] });
-    }, brake);
+        inputs: [[1, 0, 0, 0, 0, 64], ...inputs] });
+    }, inputs);
     await still(page);
-    return PNG.sync.read(await page.screenshot({ path: join(dir, brake ? 'vespa-brake.png' : 'vespa-grips.png') }));
+    return PNG.sync.read(await page.screenshot({ path: join(dir, `vespa-${name}.png`) }));
   }
-  const open = await cockpit(false), closed = await cockpit(true);
+  const open = await cockpit('grips', [[12, 0, 0, 0, 0, 0]]), closed = await cockpit('brake', [[12, 0, 0, 0, 0, 8]]);
   // At the same stopped tick only the fingers move above the chrome levers.
   const fingers = [415, 825].map(x => difference(open, closed, { x, y: 512, w: 40, h: 13 }));
-  const dial = difference(open, closed, { x: 606, y: 474, w: 68, h: 62 });
+  const gauge = { x: 606, y: 474, w: 68, h: 62 };
+  const dial = difference(open, closed, gauge);
   assert.ok(fingers.every(delta => delta > 2) && dial < .03,
     `Check first-person grip contact: left/right ${fingers}, dial ${dial}`);
-  return { fingers, dial };
+
+  // Stop just past the square. A silver hatch crosses behind the rider,
+  // first in the left lens, then on both inside edges, and finally on the right.
+  const at = tick => cockpit(`rear-${tick}`, [[50, 0, 1, 0, 0, 0], [tick - 51, 0, 0, 0, 0, 8]]);
+  const before = await at(316), left = await at(380), middle = await at(410), right = await at(440);
+  const motion = shot => [388, 852].map(x => difference(before, shot, { x, y: 395, w: 40, h: 20 }));
+  const entering = motion(left), leaving = motion(right);
+  const inside = [422, 844].map(x => difference(before, middle, { x, y: 396, w: 14, h: 18 }));
+  assert.ok(entering[0] > 8 && entering[0] > 2 * entering[1] && leaving[1] > 8 && leaving[1] > 2 * leaving[0] &&
+    inside.every(delta => delta > 8) && difference(before, right, gauge) < .03,
+    `Rear traffic did not cross the mirrors: left ${entering}, inside ${inside}, right ${leaving}`);
+  return { hands: { fingers, dial }, mirrors: { entering, inside, leaving } };
 }
 
 async function streetGames(page, dir) {
@@ -190,7 +202,7 @@ async function streetGames(page, dir) {
   const press = (mask, ticks = 1) => [ticks, 0, 0, 0, 0, mask];
   const enter = press(128), fight = press(512), outbreak = press(1024);
   const board = [enter, wait(55)];
-  const hands = await riderHands(page, dir);
+  const { hands, mirrors } = await riderCockpit(page, dir);
   const curb = await shot('sprint-curb', 'via', [[1, 0, 0, -Math.PI / 2 - .044, 0, 0], [183, 0, 1, 0, 0, 32]]);
   assert.ok(curb.x > 12 && Math.abs(curb.y - level.street - .082) < .001, 'Sprint hit the sidewalk lip');
   const across = await shot('vespa-curb', 'via', [press(64), [12, 0, 1, 0, 0, 0],
@@ -210,7 +222,7 @@ async function streetGames(page, dir) {
   assert.ok(pulse.arcade.zombies && pulse.arcade.event.type === 'pulse' && pulse.arcade.cleared > 0);
   const clear = await shot('street-clear', 'car', [...board, outbreak, [355, 0, 0, .038, 0, 256]]);
   assert.ok(clear.car.driving && clear.arcade.result === 'clear' && clear.arcade.cleared === clear.arcade.total);
-  await writeJson(join(dir, 'street-games.json'), { hands, curb, across, open, won, seated, pulse, clear });
+  await writeJson(join(dir, 'street-games.json'), { hands, mirrors, curb, across, open, won, seated, pulse, clear });
   await page.evaluate(() => window.vatican.setCamera('first'));
 }
 

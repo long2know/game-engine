@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { createPerspective } from '../../web/src/games/vatican/perspective.ts';
+import { rearViews } from '../../web/src/games/vatican/rome/rear-views.ts';
 
 function setup(piazza) {
   const camera = new THREE.PerspectiveCamera(63, 16 / 9, .085, 790), view = createPerspective(piazza);
@@ -186,4 +187,83 @@ test('traffic can shorten the static boom or interrupt a sideways sweep without 
   assert.deepEqual(camera.position.toArray(), [1, 1.65, 0]);
   assert.ok(frame(root, { x: 1, reduced: true }));
   assert.equal(frame(root, { x: 1, clip: () => .5 }), false);
+});
+
+function scooterMirrors(high) {
+  const root = new THREE.Group(), bars = new THREE.Group(), silver = new THREE.MeshBasicMaterial();
+  root.position.set(4, -3.15, 325);
+  root.rotation.y = -3.1;
+  root.add(bars);
+  const mirrors = [-1, 1].map(side => {
+    const face = new THREE.Mesh(new THREE.CircleGeometry(.05), silver);
+    face.position.set(side * .33, 1.28, -.44);
+    face.rotation.y = -side * .09;
+    bars.add(face);
+    return { side, face };
+  });
+  const eye = new THREE.PerspectiveCamera(68, 16 / 9, .085, 790);
+  eye.position.copy(root.localToWorld(new THREE.Vector3(0, 1.46, .32)));
+  eye.rotation.y = root.rotation.y;
+  const rig = rearViews({ root, mirrors }, high, high);
+  const draws = [], screen = new THREE.WebGLRenderTarget();
+  const renderer = {
+    shadowMap: { needsUpdate: true }, target: screen,
+    getRenderTarget() { return this.target; },
+    setRenderTarget(t) { this.target = t; },
+    render() {
+      assert.ok(!root.visible && !this.shadowMap.needsUpdate);
+      draws.push(this.target);
+    },
+  };
+  function frame(tick, frozen = false) {
+    draws.length = 0;
+    const cameras = rig.prepare(eye, tick, frozen);
+    rig.render(renderer);
+    assert.ok(root.visible && renderer.shadowMap.needsUpdate && renderer.target === screen);
+    return cameras;
+  }
+  return { eye, root, bars, mirrors, rig, frame, draws, silver };
+}
+
+test('each mirror shows its own lane, upright and reversed relative to a look back', () => {
+  const { root, bars, mirrors, frame, draws } = scooterMirrors(true);
+  const cameras = frame(0);
+  assert.equal(cameras.length, 2);
+  for (const [i, { side, face }] of mirrors.entries()) {
+    const project = (x, y) => root.localToWorld(new THREE.Vector3(x, y, 10)).project(cameras[i]);
+    assert.ok(Math.abs(project(3 * side, 1).x) < .5);
+    assert.ok(Math.abs(project(-3 * side, 1).x) > 1);
+    const image = face.material.map;
+    assert.equal(image, draws[i].texture);
+    image.updateMatrix();
+    const uv = p => image.transformUv(new THREE.Vector2(.5 + .5 * p.x, .5 + .5 * p.y));
+    const middle = uv(project(2 * side, 1));
+    assert.ok(uv(project(2 * side + .5, 1)).x > middle.x && uv(project(2 * side, 2)).y > middle.y);
+  }
+  const before = cameras[0].getWorldDirection(new THREE.Vector3());
+  bars.rotation.y = .25;
+  const after = frame(10, true)[0].getWorldDirection(new THREE.Vector3());
+  assert.ok(before.angleTo(after) > .25, 'Steering did not turn the reflected view');
+});
+
+test('rear passes alternate under load, synchronize on pause and stop when out of view', () => {
+  const { rig, root, eye, mirrors, frame, draws, silver } = scooterMirrors(false);
+  frame(1);
+  const [left, right] = draws;
+  assert.ok(left && right && left !== right);
+  for (const [tick, frozen, expected] of [[2, false, []], [9, false, [left]], [17, false, [right]],
+    [18, true, [left, right]], [18, true, []], [0, false, [left, right]]]) {
+    frame(tick, frozen);
+    assert.deepEqual(draws, expected);
+  }
+  eye.rotation.y += Math.PI;
+  assert.equal(frame(12).length, 0);
+  assert.ok(!draws.length && mirrors.every(({ face }) => face.material === silver));
+  eye.rotation.y -= Math.PI;
+  root.visible = false;
+  assert.equal(rig.prepare(eye, 20, false).length, 0);
+  const disposed = new Set();
+  for (const t of [left, right]) t.addEventListener('dispose', () => disposed.add(t));
+  rig.dispose();
+  assert.equal(disposed.size, 2);
 });

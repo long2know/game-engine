@@ -51,7 +51,7 @@ Open **http://127.0.0.1:5173/rome/** or, from St. Peter’s Square, **turn away 
 
 **Driving and drifting.** **W** accelerates, **A/D** steer, and **S** brakes then reverses. **Space** is the handbrake. Hard turns at speed can break traction; tap **Space** mid-turn to start a stronger slide. Ease off the steering or countersteer to recover. The **Drift** indicator tracks actual sideways movement. Walk, run or drive across low curbs; stairs, walls, lamps and parked cars still stop vehicles.
 
-Look around with the mouse or arrow keys independently of steering. In first person on either bike, your hands stay on the grips and your fingers pull the brake levers. Hold **Space** to stop without reversing, then press **E** to dismount.
+Look around with the mouse or arrow keys independently of steering. In first person on either bike, your hands stay on the grips and your fingers pull the brake levers. The Vespa's two mirrors show live views of the road and traffic behind you, even while stopped. Turn the handlebars to change their angle. Hold **Space** to stop without reversing, then press **E** to dismount.
 
 **On a phone**, tap **Ride** or **Enter car** and drag on the left to accelerate, steer or back up. The right thumb looks around. Tap **Brake** while turning to slide, or release the throttle and hold **Brake** to stop. **Guide → Sound** enables engine and tire noise.
 

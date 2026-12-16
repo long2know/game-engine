@@ -686,19 +686,26 @@ export async function buildAutomobiles(s: Studio, pause?: () => Promise<void>) {
     contactShade(), capacity * 4);
   await pause?.();
   const drivers = createFigures(s.root, s.high, capacity), seat = new THREE.Vector3();
-  const frustum = new THREE.Frustum(), bounds = new THREE.Sphere(), eye = new THREE.Vector3();
+  const frusta: THREE.Frustum[] = [], bounds = new THREE.Sphere(), eye = new THREE.Vector3();
   const matrix = new THREE.Matrix4(), angles = new THREE.Euler(0, 0, 0, 'YXZ'), scale = new THREE.Vector3();
   const colour = new THREE.Color(), detail = (s.high ? 44 : 30) ** 2;
-  let reach = 0;
+  let reach = 0, viewCount = 0;
 
-  function begin(camera: THREE.Camera, range = 180, seconds = 0) {
+  function addView(camera: THREE.Camera) {
+    if (viewCount === frusta.length) frusta.push(new THREE.Frustum());
+    matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(s.root.matrixWorld);
+    frusta[viewCount++].setFromProjectionMatrix(matrix);
+  }
+  function begin(camera: THREE.Camera, range = 180, seconds = 0, rearViews?: readonly THREE.Camera[]) {
     for (const mesh of batches) mesh.count = 0;
     reach = range * range;
     camera.getWorldPosition(eye);
     s.root.worldToLocal(eye);
     drivers.begin(seconds, eye);
-    matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(s.root.matrixWorld);
-    frustum.setFromProjectionMatrix(matrix);
+    // All views share the main eye's range and a single set of instances.
+    viewCount = 0;
+    addView(camera);
+    if (rearViews) for (const view of rearViews) addView(view);
   }
   function place(kind: AutomobileKind, seed: number, x: number, y: number, z: number, yaw: number,
     pitch = 0, roll = 0, distance?: number, braking = false, state?: AutomobileState) {
@@ -707,8 +714,12 @@ export async function buildAutomobiles(s: Studio, pause?: () => Promise<void>) {
     bounds.center.set(x, y + height / 2, z);
     bounds.radius = group.radius + open * .59;
     const d2 = eye.distanceToSquared(bounds.center);
-    if (d2 > reach || !frustum.intersectsSphere(bounds) || group.near.mesh.count + group.far.mesh.count >= capacity) return;
-    const near = d2 < detail;
+    if (d2 > reach || group.near.mesh.count + group.far.mesh.count >= capacity) return;
+    let view = 0;
+    while (view < viewCount && !frusta[view].intersectsSphere(bounds)) view++;
+    if (view === viewCount) return;
+    // In the small mirrors only close cars need modeled cabins.
+    const near = d2 < (view === 0 ? detail : 14 ** 2);
     const { mesh, motor, controls } = near ? group.near : group.far;
     const i = mesh.count++, palette = colours[kind];
     const steer = THREE.MathUtils.clamp(state?.steer ?? 0, -.7, .7);

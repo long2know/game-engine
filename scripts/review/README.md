@@ -147,6 +147,9 @@ back to street level (38 marks). `scooter.json` and `motorbike.json` cover
 boarding, reaching 111.6 and 126 km/h respectively on uneven ground, sliding
 outward, recovering, braking and dismounting. `vespa-grips.png` and
 `vespa-brake.png` compare both hands above the levers against a fixed dial.
+In `vespa-rear-{316,380,410,440}.png`, the Vespa is stopped. Compare the
+empty road behind with the silver hatch in the left glass, on the inner
+edges of both lenses and in the right glass. The dial must not move.
 `street-games.json` also checks a sprint onto the sidewalk, riding over both curb edges, pulling a driver out,
 winning the bout, driving and parking the same car, boarding an empty
 estate and curing a complete local crowd. The normal page checks parked
