@@ -1,4 +1,7 @@
+using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
+using Microsoft.AspNetCore.Http.Extensions;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.FileProviders;
 
@@ -81,6 +84,8 @@ internal sealed record TitleMounts(string DefaultTitle, Dictionary<string, strin
 
     private static void UseBundle(IApplicationBuilder app, StaticFileOptions files)
     {
+        var index = files.FileProvider?.GetFileInfo("index.html");
+        var document = index is { Exists: true, PhysicalPath: { } path } ? File.ReadAllText(path) : null;
         app.Use((context, next) =>
         {
             var request = context.Request;
@@ -93,6 +98,25 @@ internal sealed record TitleMounts(string DefaultTitle, Dictionary<string, strin
                 }
                 if (request.Path == "/")
                     request.Path = "/index.html";
+                if (request.Path == "/index.html" && document != null && request.Host.HasValue)
+                {
+                    // A crawler needs absolute card URLs before any JavaScript runs.
+                    // PathBase already contains both BASE_URL and the selected title.
+                    var scheme = request.Headers["X-Forwarded-Proto"] == "https" ? "https" : request.Scheme;
+                    var entry = UriHelper.BuildAbsolute(scheme, request.Host, request.PathBase, "/");
+                    if (!Uri.TryCreate(entry, UriKind.Absolute, out var uri))
+                        return Results.BadRequest().ExecuteAsync(context);
+                    // Loopback isn't shareable. Keep its frozen, portable file hashes intact.
+                    if (!uri.IsLoopback)
+                    {
+                        var html = document.Replace("content=\"./", $"content=\"{HtmlEncoder.Default.Encode(entry)}");
+                        var response = context.Response;
+                        response.ContentType = "text/html; charset=utf-8";
+                        response.ContentLength = Encoding.UTF8.GetByteCount(html);
+                        response.Headers.CacheControl = "no-store";
+                        return HttpMethods.IsHead(request.Method) ? Task.CompletedTask : response.WriteAsync(html);
+                    }
+                }
             }
             return next(context);
         });

@@ -149,7 +149,7 @@ function deck({ b, m, s }: Masons, art: CommonSurfaces) {
   for (const sign of sides) {
     b.box(m.ashlar, [mid, .035, sign * 4.297], [length, .078, 2.106], 0, 0, [length / 5, .436]);
     b.box(m.limestone, [mid, .039, sign * 3.235], [length, .083, .203]);
-    s.solid(`Ponte / marciapiede ${sign}`, [mid, .037, sign * 4.242], [length, .074, 2.216], 0, true);
+    s.solid(`Ponte / marciapiede ${sign}`, [mid, .037, sign * 4.242], [length, .074, 2.216], 0, 'curb');
     for (let j = -2; j <= 2; j++) {
       const x = mid + j * span;
       b.box(m.iron, [x, .006, sign * 2.977], [.55, .016, .288]);

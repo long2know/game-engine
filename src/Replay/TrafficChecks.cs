@@ -24,11 +24,152 @@ internal static class TrafficChecks
         Reject(street with { Traffic = [lane with { Speed = 0 }] });
         Reject(street with { Traffic = [lane with { Path = [[0, 1], [1, 2], [0, 101]] }] });
         Reject(street with { Traffic = [lane with { Cars = [new(-1, 2, 4)] }] });
+        Reject(street with { Parking = [new(400, 0, 0, new(0, 2, 4))] });
+        Reject(street with { Parking = [new(0, 0, 0, new(0, 0, 4))] });
         CheckLoop(street);
         CheckWalker(street, play);
         CheckScooter(street);
         CheckFastApproach(street, play);
-        Console.WriteLine("PASS: lane interpolation, terrain, queue braking, high-speed bike clearance, reset and 30/144 Hz traffic replay.");
+        CheckTakeover(street, play);
+        CheckParking(street, play);
+        CheckOutbreak(street, play);
+        Console.WriteLine("PASS: lane interpolation, traffic yields, parking, takeovers, drift and arcade encounters at 30/144 Hz.");
+    }
+
+    private static void CheckTakeover(Scene street, Func<Scene, Replay, int, GameSession> play)
+    {
+        var lane = street.Traffic![0] with { Cars = [new(15, 2, 4), new(6, 2, 4)] };
+        var road = street with
+        {
+            Terrain = new(-100, -100, 200, 2, [0, 0, 0, 0]),
+            Poses = [new("cross", [-2.8, 1.65, .35], Math.PI / 2, 0)], Traffic = [lane],
+        };
+        var game = new GameSession(road);
+        var traffic = game.World.Traffic!;
+        var door = new TickInput(0, 0, 0, 0, Buttons.Car);
+        game.Advance(Dt, door);
+        Check(!traffic.InCar && Cars(game)[4] > 0, "Exploration took over an occupied vehicle");
+        foreach (var cancel in new[] { Buttons.Brawl, Buttons.Explore, Buttons.Outbreak })
+        {
+            var aborted = new GameSession(road);
+            aborted.Advance(Dt, door with { Buttons = Buttons.Car | Buttons.Brawl });
+            Repeat(aborted, default, 70);
+            aborted.Advance(Dt, door with { Buttons = cancel });
+            aborted.Advance(Dt, door);
+            Repeat(aborted, default, 55);
+            Check(!aborted.World.Traffic!.Driving, $"Switching modes ({cancel}) bypassed the driver challenge");
+        }
+        game.Advance(Dt, door with { Buttons = Buttons.Car | Buttons.Brawl });
+        Repeat(game, default, 20);
+        var opened = traffic.Controls(game.World);
+        Check(traffic.DoorBusy && opened[5] == 1 && Cars(game)[4] == 0, "Moving driver did not stop and open the door");
+        game.Pause(true);
+        Repeat(game, Forward, 60);
+        Check(traffic.Controls(game.World).SequenceEqual(opened), "Door progressed while paused");
+        game.Pause(false);
+        Repeat(game, default, 50);
+        game.Advance(Dt, door);
+        Check(!traffic.InCar && Cars(game)[9] > 4, "An unfinished challenge allowed entry or the queue ran through the car");
+        Repeat(game, new(0, 0, 0, 0, Buttons.Attack), 66);
+        Check(traffic.Encounter(game.Tick)[3] == 1, "The displaced driver did not finish the bout");
+        game.Advance(Dt, door);
+        Repeat(game, default, 55);
+        Check(traffic.Driving, "The empty cabin was not accessible after the bout");
+        Repeat(game, Forward, 104);
+        var moving = Cars(game);
+        Check(moving[2] < -9 && moving[4] > 10 && moving[9] < 7, "The driver or queue remained locked to the old position");
+        game.Advance(Dt, door);
+        Check(traffic.Driving, "Exit while moving was accepted");
+        Repeat(game, new(0, 0, 0, 0, Buttons.Jump), 80);
+        game.Advance(Dt, door);
+        Repeat(game, default, 55);
+        Check(!traffic.InCar && game.World.Grounded && game.World.Player.X < -1.3 && Cars(game)[4] == 0,
+            "Failed to park and exit beside the original car");
+        var log = game.InputLog();
+        foreach (var hz in new[] { 30, 144 })
+        {
+            var copy = play(road, Replay.Load(log, road), hz);
+            Check(copy.World.Player == game.World.Player && Cars(copy).SequenceEqual(Cars(game)) && copy.InputLog() == log,
+                $"Takeover replay changed at {hz} Hz");
+        }
+        var parked = Cars(game);
+        game.SwitchScene(road with { Traffic = null });
+        game.SwitchScene(road);
+        Check(Cars(game).SequenceEqual(parked), "District return lost the detached car or restarted a queue");
+        game.Reset("cross");
+        Check(Cars(game)[4] == 6 && game.World.Traffic!.Encounter(game.Tick).Length == 0, "Restart kept a takeover");
+    }
+
+    private static void CheckParking(Scene street, Func<Scene, Replay, int, GameSession> play)
+    {
+        var curb = new Placement("low sidewalk", [0, -.02, -7], [30, .2, 4], true, true, .1, Curb: true);
+        var rail = new Placement("rail", [-1.36, 1, 0], [.045, 2, 6], true, false, 0);
+        var road = street with
+        {
+            Terrain = new(-200, -200, 400, 2, [0, 0, 0, 0]), Objects = [curb],
+            Poses = [new("cross", [-3, 1.65, 0], Math.PI / 2, 0)], Traffic = null,
+            Parking = [new(0, 0, 0, new(0, 1.9, 4))],
+        };
+        var door = new TickInput(0, 0, 0, 0, Buttons.Car);
+        var blocked = new GameSession(road with { Objects = [curb, rail] });
+        blocked.Advance(Dt, door);
+        Check(!blocked.World.Traffic!.InCar, "Entered a car through a rail");
+        var game = new GameSession(road);
+        game.Advance(Dt / 2, door);
+        game.Advance(Dt / 2, default);
+        Repeat(game, default, 55);
+        var raised = false;
+        for (var i = 0; i < 274; i++)
+        {
+            game.Advance(Dt, Forward);
+            raised |= Near(game.World.Player.Y, .08);
+        }
+        Check(raised && game.World.Player.Y == 0 && Cars(game)[4] > 24, "A car failed to drive over a low curb");
+        Repeat(game, new(1, 1, 0, 0, Buttons.None), 31);
+        var traffic = game.World.Traffic!;
+        Check(traffic.Controls(game.World)[8] < -1, "A hard car turn did not produce an outward slide");
+        Repeat(game, new(0, 0, 0, 0, Buttons.Jump), 190);
+        Check(game.World.Mounted && Cars(game)[4] == 0 && traffic.Controls(game.World)[8] == 0, "Handbrake left residual motion");
+        var log = game.InputLog();
+        var copy = play(road, Replay.Load(log, road), 30);
+        Check(Cars(copy).SequenceEqual(Cars(game)), "Car drift changed at a different render rate");
+    }
+
+    private static void CheckOutbreak(Scene street, Func<Scene, Replay, int, GameSession> play)
+    {
+        var road = street with
+        {
+            Terrain = new(-100, -100, 200, 2, [0, 0, 0, 0]), Traffic = null,
+            Parking = [new(0, 0, 0, new(0, 2, 4))], Poses = [new("cross", [-2, 1.65, 0], 0, 0)],
+            Population = [new(152, 0, -9, 1, 0, 4, 1, 1, 0)],
+        };
+        var game = new GameSession(road);
+        var start = new TickInput(0, 0, 0, 0, Buttons.Outbreak);
+        game.Advance(Dt, start);
+        var traffic = game.World.Traffic!;
+        var before = traffic.Encounter(game.Tick);
+        Check(before[4] > 0 && before[16] == 152, "The encounter did not convert an existing pedestrian");
+        Repeat(game, default, 1800);
+        Check(traffic.Encounter(game.Tick)[2] == 0, "Unopposed zombies had no effect");
+        game.Advance(Dt, start);
+        Check(traffic.Encounter(game.Tick)[2] == 5, "A new round did not restore stamina");
+        game.Advance(Dt, start);
+        Check(traffic.Encounter(game.Tick).Length == 0, "Leaving outbreak kept the wave active");
+        game.Reset("cross");
+        game.Advance(Dt, start with { Buttons = Buttons.Car });
+        Repeat(game, default, 54);
+        game.Advance(Dt, start);
+        Repeat(game, new(0, 0, .038, 0, Buttons.Attack), 600);
+        var done = traffic.Encounter(game.Tick);
+        Check(done[1] == 1 && done[3] == done[4] && done[2] > 0, "Could not clear the crowd with vehicle pulses");
+        var log = game.InputLog();
+        foreach (var hz in new[] { 30, 144 })
+        {
+            var copy = play(road, Replay.Load(log, road), hz);
+            Check(done.SequenceEqual(copy.World.Traffic!.Encounter(copy.Tick)), $"Outbreak changed at {hz} Hz");
+        }
+        game.Advance(Dt, start with { Buttons = Buttons.Explore });
+        Check(traffic.Driving && traffic.Encounter(game.Tick).Length == 0, "Leaving a completed round lost the vehicle");
     }
 
     private static void CheckLoop(Scene street)
@@ -145,7 +286,7 @@ internal static class TrafficChecks
             Terrain = new(-250, -250, 500, 2, [0, 0, 0, 0]),
             Traffic = [new([[0, -230], [0, 20], [24, 20], [24, -230]], 6.5, [new(15, 2, 4)])],
         };
-        foreach (var (kind, speed) in new[] { ("vespa", 25), ("sport", 35) })
+        foreach (var (kind, speed) in new[] { ("vespa", 31), ("sport", 35) })
         {
             var game = new GameSession(road, kind);
             var bike = game.World.Scooter!;

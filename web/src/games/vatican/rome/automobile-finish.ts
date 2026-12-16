@@ -2,13 +2,12 @@ import * as THREE from 'three';
 import { brush } from '../art';
 import { line, oval, seed, wash, type Brush, type Rect } from '../museums-paint';
 
-// All surfaces share a draw. The finish number selects paint, optics and metal response;
-// the optional rectangle addresses the district's single, procedurally painted atlas.
+// The paint, optics and upholstery share an atlas. Only clear glass needs a second pass.
 export interface Skin { colour: number; finish?: number; tile?: Rect }
 export const skins = {
   enamel: { colour: 0xffffff, finish: 1 },
   chrome: { colour: 0xd5dbdf, finish: 2 },
-  mirror: { colour: 0x8ea6b7, finish: 2 },
+  mirror: { colour: 0x506572, finish: 2 },
   alloy: { colour: 0xa2a4a5, finish: 7 },
   steel: { colour: 0x656972, finish: 7 },
   rubber: { colour: 0x222429 },
@@ -16,10 +15,12 @@ export const skins = {
   black: { colour: 0x0d1014 },
   canvas: { colour: 0x383331 },
   ivory: { colour: 0xe2dcc8, finish: 7 },
-  front: { colour: 0xffffff, finish: 3, tile: [0, 256, 256, 128] },
-  driver: { colour: 0xffffff, finish: 3, tile: [256, 256, 256, 128] },
-  side: { colour: 0xd2d8d9, finish: 3, tile: [512, 256, 256, 128] },
-  rear: { colour: 0xd2d8d9, finish: 3, tile: [768, 256, 256, 128] },
+  front: { colour: 0x344a56, finish: 3 },
+  side: { colour: 0x263b46, finish: 3 },
+  rear: { colour: 0x1c313b, finish: 3 },
+  dials: { colour: 0xffffff, finish: 9, tile: [0, 256, 512, 256] },
+  speedometer: { colour: 0xffffff, finish: 9, tile: [512, 256, 256, 256] },
+  radio: { colour: 0xffffff, finish: 9, tile: [768, 256, 256, 256] },
   plate: { colour: 0xffffff, finish: 6, tile: [0, 512, 256, 64] },
   period: { colour: 0xffffff, finish: 6, tile: [0, 576, 256, 64] },
   trade: { colour: 0xffffff, finish: 8, tile: [0, 640, 256, 128] },
@@ -58,42 +59,41 @@ function reflections(g: Brush) {
   wash(g, 0, 206, 1024, 50, ['#534c43', '#927f6d']);
 }
 
-function cabin(g: Brush, index: number, occupied: boolean) {
-  const side = index === 1 || index === 2;
+function instruments(g: Brush) {
   g.save();
-  g.translate(256 * index, occupied ? 384 : 256);
-  g.beginPath(); g.rect(0, 0, 256, 128); g.clip();
-  wash(g, 0, 0, 256, 128, ['#10171d', '#263c48', '#4c5c61', '#212830']);
-  g.fillStyle = '#171f22';
-  for (const x of side ? [125] : [24, 232]) g.fillRect(x, 0, 9, 108);
-  for (const x of side ? [199] : [61, 195]) {
-    g.fillStyle = '#141c22';
-    g.fillRect(x - 8, 63, 16, 14);
-    g.beginPath(); g.roundRect(x - 21, 32, 42, 37, 9); g.fill();
-    g.beginPath(); g.roundRect(x - 37, 74, 74, 80, 17); g.fill();
-  }
-  if (occupied && index < 2) {
-    const x = side ? 157 : 193;
-    oval(g, x + 2, 105, 44, 37, '#1b2025');
-    g.fillStyle = '#342d29'; g.fillRect(x - 10, 57, 22, 22);
-    oval(g, x, 44, 21, 27, '#52433a');
-    oval(g, x + (side ? 6 : 0), 32, 22, 18, '#231f1d');
-    if (side) {
-      line(g, [[x - 18, 40], [x - 25, 53], [x - 16, 52]], '#52433a', 1, '#52433a');
-      line(g, [[x - 4, 94], [95, 100], [53, 84]], '#26282b', 14);
+  g.translate(0, 256);
+  g.fillStyle = '#101316'; g.fillRect(0, 0, 1024, 256);
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const x of [128, 384, 640]) {
+    const old = x === 640, tach = x === 384, ink = old ? '#443626' : '#f2f8f8';
+    oval(g, x, 128, 119, 119, old ? '#ede1cc' : '#879096');
+    oval(g, x, 128, 115, 115, old ? '#d6c6a9' : '#101619');
+    g.font = 'bold 18px sans-serif';
+    for (let i = 0; i <= 45; i++) {
+      const a = Math.PI * (.75 + i / 30), dx = Math.cos(a), dy = Math.sin(a);
+      const r = i % 5 ? 100 : 88, colour = tach && i > 34 ? '#fc5637' : ink;
+      line(g, [[x + dx * 109, 128 + dy * 109], [x + dx * r, 128 + dy * r]], colour, i % 5 ? 2 : 4);
+      if (!(i % 5)) {
+        g.fillStyle = colour;
+        g.fillText(String(i * (tach ? .2 : 4)), x + dx * 71, 128 + dy * 71);
+      }
     }
+    g.fillStyle = ink; g.font = '13px sans-serif';
+    g.fillText(tach ? '× 1000' : 'km/h', x, 97);
+    g.fillStyle = '#242722'; g.fillRect(x - 38, 177, 76, 20);
+    g.fillStyle = old ? '#e2dbc4' : '#b9e6dc'; g.font = 'bold 16px monospace';
+    g.fillText(tach ? '  19°C ' : '083 216', x, 187);
   }
-  if (index === 0 || index === 1) {
-    g.beginPath(); g.ellipse(side ? 53 : 194, 119, side ? 13 : 38, 33, -.29, 0, Math.PI * 2);
-    g.strokeStyle = '#171a1c'; g.lineWidth = 5; g.stroke();
-    if (!side) {
-      g.fillStyle = '#141719'; g.fillRect(107, 9, 42, 12); g.fillRect(125, 0, 6, 9);
-    }
+  wash(g, 789, 25, 214, 104, ['#244a53', '#152328']);
+  g.fillStyle = '#c4ecdf'; g.font = 'bold 25px sans-serif'; g.fillText('RADIO ROMA', 896, 62);
+  g.font = 'bold 19px monospace'; g.fillText('FM   97.3', 896, 98);
+  for (let i = 0; i < 6; i++) {
+    g.fillStyle = '#3c4346'; g.fillRect(789 + 36 * i, 142, 33, 26);
+    g.fillStyle = '#d4ddd7'; g.fillText(String(i + 1), 805 + 36 * i, 155);
   }
-  wash(g, 0, 96, 256, 32, ['#10192300', '#0f1418']);
-  if (index === 3) {
-    g.fillStyle = '#93643d94';
-    for (let i = 26; i < 122; i += 10) g.fillRect(0, i, 256, .8);
+  for (const x of [823, 896, 969]) {
+    oval(g, x, 211, 29, 29, '#717b7e'); oval(g, x, 211, 24, 24, '#232629');
+    line(g, [[x - 10, 192], [x - 6, 200]], '#ebd7b4', 4);
   }
   g.restore();
 }
@@ -128,9 +128,8 @@ function paintAtlas(high: boolean) {
   g.scale(canvas.width / 1024, canvas.width / 1024);
   g.fillStyle = 'white'; g.fillRect(0, 0, 1024, 1024);
   reflections(g);
-  for (let i = 0; i < 4; i++) {
-    cabin(g, i, false); cabin(g, i, true); lettering(g, i);
-  }
+  instruments(g);
+  for (let i = 0; i < 4; i++) lettering(g, i);
   // Sill dust, vertical wash marks, gravel flecks and the odd parking scuff.
   wash(g, 0, 768, 512, 256, ['white', 'white', '#f8f8f8', '#c1c1c1']);
   for (let i = 0; i < 120; i++) {
@@ -162,6 +161,89 @@ const varyings = /* glsl */`
   varying vec3 vWear;
 `;
 
+// Each moving fitting carries its pivot once in the model, not a matrix per instance.
+export const fitting = { door: 1, wheel: 2, steering: 3, speed: 4, revs: 5 };
+const mechanism = /* glsl */`
+  attribute vec4 mount;
+  attribute vec4 motor;
+  attribute vec4 controls;
+  mat2 turn(float a) { return mat2(cos(a), sin(a), -sin(a), cos(a)); }
+  vec3 articulate(vec3 v) {
+    if (mount.x == ${fitting.door}.) v.xz = mat2(controls.x, controls.y, -controls.y, controls.x) * v.xz;
+    else if (mount.x == ${fitting.wheel}.) {
+      v.yz = mat2(motor.x, motor.y, -motor.y, motor.x) * v.yz;
+      if (mount.w < 0.) v.xz = turn(controls.z) * v.xz;
+    } else if (mount.x == ${fitting.steering}.) {
+      v.yz = turn(.34) * v.yz;
+      v.xy = turn(-2. * controls.z) * v.xy;
+      v.yz = turn(-.34) * v.yz;
+    } else if (mount.x == ${fitting.speed}. || mount.x == ${fitting.revs}.) {
+      float gauge = mount.x == ${fitting.speed}. ? controls.w / 50. : step(.5, motor.z) * (.104 + .015 * controls.w);
+      v.xy = turn(-4.71239 * min(1., gauge)) * v.xy;
+    }
+    return v;
+  }
+`;
+
+const reflection = /* glsl */`
+  vec3 streetLight(sampler2D atlas, vec3 eyeRay, vec3 n, float blur) {
+    vec3 reflected = inverseTransformDirection(reflect(-eyeRay, n), viewMatrix);
+    vec2 scan = vec2(.5 + atan(reflected.x, reflected.z) * .15915494, .198 - .187 * max(-.21, reflected.y));
+    vec3 street = texture2D(atlas, scan, blur).rgb;
+    return mix(street * vec3(.79, .94, 1.), vec3(.127, .186, .24), .19);
+  }
+`;
+
+export function glazing(atlas: THREE.Texture) {
+  return new THREE.ShaderMaterial({
+    name: 'Roma / cristalli', vertexColors: true, uniforms: { atlas: { value: atlas } },
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
+    vertexShader: /* glsl */`
+      ${mechanism}
+      varying vec3 toEye, surface, tint;
+      varying vec3 pane;
+      void main() {
+        mat4 mv = modelViewMatrix * instanceMatrix;
+        vec4 p = mv * vec4(mount.yzw + articulate(position - mount.yzw), 1.);
+        surface = mat3(mv) * articulate(normal);
+        toEye = -p.xyz;
+        tint = color;
+        pane = vec3(uv, normal.z);
+        gl_Position = projectionMatrix * p;
+      }
+    `,
+    fragmentShader: /* glsl */`
+      #include <common>
+      ${reflection}
+      uniform sampler2D atlas;
+      varying vec3 toEye, surface, tint;
+      varying vec3 pane;
+      void main() {
+        vec3 eye = normalize(toEye), n = normalize(surface);
+        float facing = dot(eye, n);
+        float edge = pow(1. - min(1., abs(facing)), 4.);
+        float band = smoothstep(.76, 1., pane.y);
+        vec2 margin = min(pane.xy, 1. - pane.xy);
+        float border = 1. - smoothstep(.0, .024, min(margin.x, margin.y));
+        float tinting = 1. - smoothstep(.011, .034, tint.r);
+        vec3 sky = streetLight(atlas, eye, n, .34) * vec3(.78, .99, 1.09);
+        vec3 glass = mix(tint, sky, .52 + .46 * edge - .29 * tinting);
+        float film = .264 + .24 * tinting + .42 * edge + .087 * band;
+        glass *= 1. - .23 * band - .64 * border;
+        float wire = 13. * pane.y;
+        float width = max(.004, fwidth(wire));
+        float heat = (1. - smoothstep(.0, width, abs(fract(wire) - .5))) * min(1., .013 / width);
+        if (pane.z > .5) glass = mix(glass, vec3(.24, .108, .042), heat);
+        // Inside the car the glass reflects the darker cabin, not a second skyline.
+        if (facing < .0) { film *= .24; glass = tint; }
+        gl_FragColor = vec4(glass, min(.98, film + .22 * border));
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+  });
+}
+
 export function carFinish(high: boolean) {
   const material = new THREE.MeshStandardMaterial({
     name: 'Roma / carrozzeria', vertexColors: true, side: THREE.DoubleSide, map: paintAtlas(high),
@@ -169,16 +251,14 @@ export function carFinish(high: boolean) {
   material.userData.noShadow = true;
   material.userData.movingShadow = true;
   material.onBeforeCompile = shader => {
-    // coach.yz is the axle in local space, or zero on fixed parts. Keep normals,
-    // rims and tread turning together without a separate draw per wheel.
     shader.vertexShader = `${varyings}
-      attribute vec3 coach;
-      attribute vec4 motor;
+      ${mechanism}
+      attribute float coach;
     ${shader.vertexShader}`.replace('#include <color_vertex>', /* glsl */`
       vColor = vec4(color, 1.);
       vFinish = vec4(.78, 0., 0., 0.);
       vWear = vec3(.25 + .081 * position.z + .035 * position.x, .985 - .219 * min(1., position.y), 0.);
-      float part = coach.x;
+      float part = coach;
       if (part == 1. || (part == 8. && mod(motor.w, 5.) < 2.)) {
         vMapUv = vec2(.875);
         vColor.rgb *= instanceColor;
@@ -186,22 +266,21 @@ export function carFinish(high: boolean) {
         vWear.z = (.2 + .073 * mod(motor.w, 7.)) * (1. - .88 * smoothstep(.35, .98, position.y));
         vFinish = vec4(.24 + .18 * vWear.z, .17, .039, 0.);
       } else if (part == 2.) vFinish = vec4(.16, .78, .44, 0.);
-      else if (part == 3.) {
-        vMapUv.y += step(.5, motor.z) * .125;
-        vFinish = vec4(.14, .08, .176, 0.);
-      } else if (part == 4.) vFinish = vec4(.21, .23, .17, .87 * step(.5, motor.z));
+      else if (part == 3.) vFinish = vec4(.14, .08, .176, 0.);
+      else if (part == 4.) vFinish = vec4(.21, .23, .17, .87 * step(.5, motor.z));
       else if (part == 5.) vFinish = vec4(.22, .06, .023, .065 * motor.z + 1.86 * step(1.5, motor.z));
       else if (part == 6. || part == 8.) vMapUv.x += mod(motor.w, 4.) * .25;
       else if (part == 7.) vFinish = vec4(.38, .42, .041, 0.);
-      mat2 turnWheel = mat2(motor.x, motor.y, -motor.y, motor.x);
+      else if (part == 9.) vFinish = vec4(.57, .08, .012, .61 * step(.5, motor.z));
     `).replace('#include <beginnormal_vertex>', /* glsl */`
       #include <beginnormal_vertex>
-      if (coach.y > 0.) objectNormal.yz = turnWheel * objectNormal.yz;
+      objectNormal = articulate(objectNormal);
     `).replace('#include <begin_vertex>', /* glsl */`
-      #include <begin_vertex>
-      if (coach.y > 0.) transformed.yz = coach.yz + turnWheel * (position.yz - coach.yz);
+      vec3 transformed = mount.yzw + articulate(position - mount.yzw);
     `);
-    shader.fragmentShader = varyings + shader.fragmentShader.replace('#include <metalnessmap_fragment>', /* glsl */`
+    shader.fragmentShader = varyings + shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${reflection}`)
+      .replace('#include <metalnessmap_fragment>', /* glsl */`
       #include <metalnessmap_fragment>
       float dirt = vWear.z > .0 ? vWear.z * (1. - texture2D(map, vWear.xy).g) : .0;
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.084, .064, .044), dirt);
@@ -210,12 +289,8 @@ export function carFinish(high: boolean) {
     `).replace('#include <opaque_fragment>', /* glsl */`
       if (vFinish.z > .0) {
         vec3 eyeRay = normalize(vViewPosition);
-        vec3 reflected = inverseTransformDirection(reflect(-eyeRay, normal), viewMatrix);
-        vec2 scan = vec2(.5 + atan(reflected.x, reflected.z) * .15915494, .198 - .187 * max(-.21, reflected.y));
         float edge = pow(1. - clamp(dot(normal, eyeRay), .0, 1.), 3.);
-        vec3 street = texture2D(map, scan, 1.15).rgb;
-        street = mix(street * vec3(.79, .94, 1.), vec3(.127, .186, .24), .19);
-        outgoingLight += street * (1. + 1.43 * edge) * vFinish.z * (1. - dirt);
+        outgoingLight += streetLight(map, eyeRay, normal, 1.15) * (1. + 1.43 * edge) * vFinish.z * (1. - dirt);
       }
       outgoingLight += vFinish.w * diffuseColor.rgb;
       #include <opaque_fragment>

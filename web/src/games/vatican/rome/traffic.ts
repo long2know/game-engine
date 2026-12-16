@@ -3,17 +3,17 @@ import type { Vec2 } from '../../../scene';
 import type { Studio } from '../art';
 import { seed } from '../museums-paint';
 import type { PerspectiveClip } from '../perspective';
-import { trafficStride } from '../ride';
-import { level } from '../route';
-import { automobileSize, buildAutomobiles, type AutomobileKind } from './automobiles';
+import { trafficStride, type Ride } from '../ride';
+import { automobileSeat, automobileSize, buildAutomobiles, type AutomobileKind } from './automobiles';
 import { circuits } from './circuits';
+import { streetGround } from './edges';
 import { avenueAxis } from './sites';
-import { grade, type Town } from './terrain';
+import type { Town } from './plan';
 
 export interface TrafficLane {
   path: Vec2[];
   speed: number;
-  cars: { offset: number; width: number; length: number }[];
+  cars: { offset: number; width: number; length: number; height: number }[];
 }
 
 const models: AutomobileKind[] = ['hatch', 'estate', 'classic', 'hatch', 'van', 'hatch', 'classic'];
@@ -40,23 +40,26 @@ function boulevard() {
 
 export async function buildTraffic(s: Studio, town: Town, pause?: () => Promise<void>) {
   const random = seed(1948);
-  const parked: { kind: AutomobileKind; x: number; y: number; z: number; yaw: number }[] = [];
-  const ground = (x: number, z: number) => grade(town.terrain, x, z);
-  function park(x: number, z: number, yaw: number) {
+  const parking: { x: number; z: number; yaw: number; occupied: boolean; size: TrafficLane['cars'][number] }[] = [];
+  const parked: AutomobileKind[] = [];
+  const ground = (x: number, z: number) => streetGround(town, x, z);
+  function park(x: number, z: number, yaw: number, occupied = false) {
     const kind = models[Math.floor(random() * models.length)];
     const { width, length, height } = automobileSize[kind];
     const turn = yaw + .053 * (random() - .5);
-    const y = ground(x, z);
-    parked.push({ kind, x, y: y + level.street, z, yaw: turn });
-    s.solid(`Roma / parked ${parked.length}`, [x, y + height * .46, z],
-      [width - .13, height + .12, length], -turn);
+    parked.push(kind);
+    parking.push({ x, z, yaw: turn, occupied, size: { width, height, length, offset: 0 } });
   }
   for (const [side, ...stations] of [
     [-1, 307, 313, 325, 343, 352, 406, 413, 437, 444, 453, 489, 495, 525, 532, 586, 592, 598, 649, 686, 692, 714],
     [1, 307, 320, 326, 348, 354, 390, 396, 418, 424, 447, 453, 483, 492, 514, 521, 547, 587, 593, 612, 637, 698, 706],
   ]) {
-    for (const z of stations) park(avenueAxis(z) + side * (9.19 + random() * .28), z,
-      (side === 1 ? 0 : Math.PI) - (z < 324 ? 0 : .042));
+    for (const z of stations) {
+      const waiting = side === 1 && z === 307;
+      const outward = waiting || side === 1 && z === 354;
+      park(avenueAxis(z) + side * (9.19 + random() * .28), z,
+        (side === 1 && !outward ? 0 : Math.PI) - (z < 324 ? 0 : .042), waiting);
+    }
   }
   // Short runs on wide kerbs, kept out of pedestrian squares and bridge approaches.
   for (const [x, z, yaw, count] of [
@@ -79,18 +82,25 @@ export async function buildTraffic(s: Studio, town: Town, pause?: () => Promise<
       : [28, 96, 149, 264, 348, 417, 480, 527, 618, 672, 747, 826];
     const cars = offsets.map((offset, i) => {
       const kind = j ? (i % 3 === 1 ? 'classic' : 'hatch') : models[(i + 2) % models.length];
-      const { width, length } = automobileSize[kind];
+      const { width, length, height } = automobileSize[kind];
       moving.push(kind);
-      return { offset, width, length };
+      return { offset, width, length, height };
     });
     return { path, speed: j ? 5.4 : 6.5, cars };
   });
   const fleet = await buildAutomobiles(s, pause);
+  const kinds = [...moving, ...parked];
+  function info(id: number) {
+    const kind = kinds[id];
+    return { kind, ...automobileSize[kind], seat: automobileSeat(kind) };
+  }
   const range = s.high ? 195 : 127;
   let traffic: readonly number[] = [];
-  function sync(frame: readonly number[]) {
-    if (frame.length !== moving.length * trafficStride) throw new Error('Unexpected traffic frame.');
+  let ride: Ride | undefined;
+  function sync(frame: readonly number[], current?: Ride) {
+    if (frame.length !== kinds.length * trafficStride) throw new Error('Unexpected traffic frame.');
     traffic = frame;
+    ride = current;
   }
   const ray = new THREE.Ray(), box = new THREE.Box3(), hit = new THREE.Vector3();
   // The car meshes share changing instance buffers. Sweep against their current
@@ -111,32 +121,41 @@ export async function buildTraffic(s: Studio, town: Town, pause?: () => Promise<
       if (box.containsPoint(ray.origin)) clear = 0;
       else if (ray.intersectBox(box, hit)) clear = Math.min(clear, ray.origin.distanceTo(hit));
     }
-    for (const p of parked) test(p.kind, p.x, p.y, p.z, p.yaw);
-    for (let i = 0, k = 0; i < moving.length; i++, k += trafficStride)
-      test(moving[i], traffic[k], traffic[k + 1], traffic[k + 2], traffic[k + 3]);
+    for (let i = 0, k = 0; i < kinds.length; i++, k += trafficStride) {
+      if (ride?.car?.id === i && (ride.car.driving || ride.car.busy)) continue;
+      test(kinds[i], traffic[k], traffic[k + 1], traffic[k + 2], traffic[k + 3]);
+    }
     return clear;
   };
-  function vehicle(kind: AutomobileKind, id: number, x: number, z: number, yaw: number, distance?: number, braking?: boolean) {
+  function vehicle(kind: AutomobileKind, id: number, x: number, z: number, yaw: number, distance: number, braking: boolean) {
     const { wheelbase, width } = automobileSize[kind];
     const sn = Math.sin(yaw), cs = Math.cos(yaw);
     const u = wheelbase * .5, v = (width - .37) * .5;
     const front = ground(x + sn * u, z - cs * u), rear = ground(x - sn * u, z + cs * u);
     const right = ground(x + cs * v, z + sn * v), left = ground(x - cs * v, z - sn * v);
-    fleet.place(kind, id, x, (front + rear) / 2, z, yaw,
-      Math.atan2(front - rear, wheelbase), Math.atan2(right - left, 2 * v), distance, braking);
+    const parkedId = id - moving.length;
+    const active = ride?.car?.id === id ? ride.car : undefined;
+    const occupied = (parkedId < 0 || parking[parkedId].occupied) && !ride?.taken.includes(id);
+    const taking = active?.phase === 'pulling' && active.progress < .25;
+    const seated = active?.driving || active?.phase === 'entering' && active.progress >= .7 ||
+      active?.phase === 'exiting' && active.progress < .3;
+    // Keep paint, trim and wheel phase with the same car when it leaves its lane.
+    fleet.place(kind, parkedId < 0 ? id + parked.length : parkedId, x, (front + rear) / 2, z, yaw,
+      Math.atan2(front - rear, wheelbase), Math.atan2(right - left, 2 * v),
+      parkedId < 0 || ride?.taken.includes(id) ? distance : undefined, braking, {
+        door: active?.door, driver: seated ? 'player' : occupied || taking ? 'npc' : 'none',
+        driverId: 2000 + id, zombie: ride?.arcade?.zombies && !seated && ride.arcade.result === 'playing',
+        steer: (active?.steer ?? 0) * .5, firstPerson: active?.firstPerson, speed: active?.speed,
+      });
   }
-  function draw(camera: THREE.Camera) {
-    fleet.begin(camera, range);
+  function draw(camera: THREE.Camera, seconds: number) {
+    fleet.begin(camera, range, seconds);
     const near = (x: number, z: number) => (x - camera.position.x) ** 2 + (z - camera.position.z) ** 2 < range * range;
-    for (let i = 0; i < parked.length; i++) {
-      const { x, z, kind, yaw } = parked[i];
-      if (near(x, z)) vehicle(kind, i, x, z, yaw);
-    }
-    for (let i = 0; i < moving.length; i++) {
+    for (let i = 0; i < kinds.length; i++) {
       const k = i * trafficStride, x = traffic[k], z = traffic[k + 2];
-      if (near(x, z)) vehicle(moving[i], i + parked.length, x, z, traffic[k + 3], traffic[k + 6], traffic[k + 5] === 1);
+      if (near(x, z)) vehicle(kinds[i], i, x, z, traffic[k + 3], traffic[k + 6], traffic[k + 5] === 1);
     }
     fleet.finish();
   }
-  return { lanes, sync, draw, clip };
+  return { lanes, parking, sync, draw, clip, info, movingCount: moving.length };
 }

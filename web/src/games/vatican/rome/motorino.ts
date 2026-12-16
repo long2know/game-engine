@@ -44,6 +44,8 @@ export async function motorino(s: Studio, ground: (x: number, z: number) => numb
     const c = Math.cos(yaw), sin = Math.sin(yaw);
     const front = ground(x + .63 * sin, z - .63 * c), rear = ground(x - .63 * sin, z + .63 * c);
     root.position.set(x, (front + rear) / 2, z);
+    // The axle midpoint can differ from the ground at the centre on a curb.
+    pose.chassisY = level.street + root.position.y;
     root.rotation.set(pitch, -yaw, lean);
     update({ steer, spin, speed, braking, riding });
     if (shadow.visible && shadow.position.x === x && shadow.position.z === z && shadow.rotation.y === -yaw) return;

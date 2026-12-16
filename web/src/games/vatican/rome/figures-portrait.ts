@@ -144,3 +144,44 @@ export function portrait(cut: Cut, detail: number) {
   coiffure(b, cut);
   return b.geometry();
 }
+
+/** Painted carnival shell, worn over the existing face, glasses and hair. */
+export function zombieMask(detail: number) {
+  const b = new Pattern(detail);
+  b.bind(head);
+  const rim = [[-.115, .024], [-.097, .054], [-.064, .068], [-.019, .085],
+    [.018, .088], [.051, .069], [.063, .035]];
+  const clay = (x: number, y: number) => -.134 + 9.3 * x * x + 1.8 * (y + .024) ** 2;
+  const ink = 0x272235;
+  b.grid(0x93c868, b.n(20, 14, 8), rim.length - 1, (u, _, j) => {
+    const [y, w] = rim[j], t = 2 * u - 1, x = w * t;
+    return [x, y, clay(x, y), .96 + 2.6 * y - .31 * t * t];
+  }, false);
+  for (const s of [-1, 1]) {
+    const eye = (color: number, w: number, h: number, inset: number) => {
+      b.grid(color, b.n(16, 10, 7), 1, (u, v) => {
+        const dx = w * v * sin(turn * u), x = .035 * s + dx;
+        const y = .001 - .005 * s + h * v * cos(turn * u) + .19 * s * dx;
+        return [x, y, clay(x, y) - inset];
+      });
+    };
+    eye(ink, .031, s > 0 ? .022 : .027, .002);
+    eye(0xffdb50, .016, s > 0 ? .011 : .017, .005);
+    if (detail) {
+      eye(ink, .006, .008, .007);
+      b.line(0x455632, .003, [[.005 * s, .023, -.134], [.037 * s, .037, -.118], [.061 * s, .036, -.094]]);
+      b.line(ink, .007, [[.081 * s, -.01, -.069], [.093 * s, .006, -.024], [.089 * s, .01, .027]]);
+      b.oval(0xf2bb53, [.078 * s, -.008, -.079], .006, .007, .006);
+    }
+  }
+  const grin = (x: number) => -.072 + 5 * x * x - .14 * x;
+  b.grid(ink, b.n(14, 10, 6), 1, (u, v) => {
+    const x = .102 * (u - .5), y = grin(x) + (v - .5) * (.027 - 4 * x * x);
+    return [x, y, clay(x, y) - .003];
+  }, false);
+  for (const tooth of [-.032, -.011, .025]) b.grid(0xffefba, 1, 1, (u, v) => {
+    const x = tooth + .013 * (u - .5), y = grin(x) + .012 * v - .002;
+    return [x, y, clay(x, y) - .005];
+  }, false);
+  return b.geometry();
+}

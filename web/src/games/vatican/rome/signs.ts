@@ -9,7 +9,7 @@ import { grade, type Town } from './terrain';
 // to that view, so the return direction can differ on the opposite face.
 const east = Math.PI, north = Math.PI / 2;
 const signs: [Vec2, number, string, number, string, number][] = [
-  [[9, 312], east, 'Castel Sant’Angelo', 0, 'San Pietro', 0],
+  [[14.68, 312], east, 'Castel Sant’Angelo', 0, 'San Pietro', 0],
   [[2, 469], east, 'Piazza Pia', 0, 'San Pietro', 0],
   [[27, 771], east, 'Castel Sant’Angelo', 0, 'San Pietro', 0],
   [[31, 923], east, 'Ponte Sant’Angelo', 1, 'San Pietro', 0],

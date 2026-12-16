@@ -4,6 +4,7 @@ import type { Vec3 } from '../../../scene';
 import type { Finish, Studio } from '../art';
 import { sheet, strand, turn } from '../basilica-masonry';
 import { plaque, sides, stem, up } from '../piazza-stone';
+import { barPivot, barYaw } from '../ride';
 import { cockpit } from './scooter-cockpit';
 
 export interface ScooterState {
@@ -230,12 +231,12 @@ function kickstand(b: DressingBatch, m: ScooterFinishes) {
   stem(b, m.alloy, [-.146, -.118, -.02], [-.224, -.126, -.044], .01);
 }
 
-// Metres; -Z forwards. Ground origin between the axles. Rider's eye [0, 1.46, .245], pitch -.17 at 68°.
+// Metres; -Z forwards. Ground origin between the axles.
 export function buildScooter(s: Studio) {
   const root = pivot(s.root, [0, 0, 0], 'Roma / motorino');
   const m = finishes(s);
   const fork = pivot(root, [0, radius, -axle], 'Forcella');
-  const bars = pivot(root, [0, 1.065, -.432], 'Manubrio');
+  const bars = pivot(root, barPivot, 'Manubrio');
   const instruments = cockpit(bars, m, s.high);
   const stand = pivot(root, [0, .154, .087], 'Cavalletto');
   const b = new DressingBatch();
@@ -252,7 +253,7 @@ export function buildScooter(s: Studio) {
   root.add(rear);
 
   function update({ steer, spin, speed, braking, riding }: ScooterState) {
-    fork.rotation.y = bars.rotation.y = -.52 * steer;
+    fork.rotation.y = bars.rotation.y = barYaw(steer);
     forward.rotation.x = rear.rotation.x = -spin;
     stand.rotation.x = riding ? -1.38 : 0;
     instruments(speed, braking, riding);

@@ -4,5 +4,22 @@
     "lock-nine": ".",
     "vatican": "vatican",
     "rome": "rome"
+  },
+  "previews": {
+    "lock-nine": {
+      "title": "Lock Nine: Last Shift",
+      "description": "Explore a canal pumping station, public baths and waterside gardens in 3D. Open the bridge gate and cross to Starfall Vale.",
+      "alt": "Sunlight through stained glass reflects in the pool at Cypress Baths."
+    },
+    "vatican": {
+      "title": "Vatican City | A Walk in Rome",
+      "description": "Walk through Vatican City and central Rome in 3D, from the Sistine Chapel across the Tiber to the Pantheon, Colosseum and Palatine Hill.",
+      "alt": "Visitors cross St. Peter's Square toward the basilica in the 3D walk."
+    },
+    "rome": {
+      "title": "Rome | A Walk Through the Eternal City",
+      "description": "Explore central Rome in 3D. Walk, ride or drive from the Tiber to the Pantheon, Trevi Fountain, Roman Forum, Colosseum and Palatine Hill.",
+      "alt": "The Colosseum above visitors and pigeons in the streets of virtual Rome."
+    }
   }
 }

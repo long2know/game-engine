@@ -18,7 +18,7 @@ function vittorio({ b, m, s }: Yard) {
   const span = length / 3;
   for (const side of sides) {
     b.box(m.pale, bridge(side * 8.688, -.031, length / 2), [3.58, .235, length], 0, bearing);
-    s.solid(`Vittorio / pavement ${side}`, bridge(side * 8.688, -.06, length / 2), [3.58, .28, length], bearing, true);
+    s.solid(`Vittorio / pavement ${side}`, bridge(side * 8.688, -.06, length / 2), [3.58, .28, length], bearing, 'curb');
     b.box(m.limestone, bridge(side * 10.04, .46, length / 2), [.631, .92, length + 1.4], 0, bearing);
     b.box(m.white, bridge(side * 10.04, 1.12, length / 2), [.732, .24, length + 1.4], 0, bearing);
     s.solid(`Vittorio / parapet ${side}`, bridge(side * 10.04, .61, length / 2), [.7, 1.28, length + 1.4], bearing);

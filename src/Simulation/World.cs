@@ -12,6 +12,8 @@ public sealed class World
     private const double CrouchHeadHeight = 1.15;
     internal const double Radius = 0.245;
     private const double MaxStep = 0.18;
+    private const double MaxCurb = .12;
+    private const double CurbContact = .015;
     private const double JumpSpeed = 3.5;
     private const double Epsilon = 1e-6;
     private readonly DoorState[] doors;
@@ -26,11 +28,14 @@ public sealed class World
     internal BikeProfile Bike { get; set; } = BikeProfile.Vespa;
     public Scooter? Scooter { get; private set; }
     public RoadTraffic? Traffic => geometry.Traffic;
+    internal Geometry Streets => geometry;
+    public bool Mounted => Scooter?.Riding == true || Traffic?.Driving == true;
     public IReadOnlyList<DoorState> Doors => doors;
     public Transform Player { get; private set; }
     public bool Crouched { get; private set; }
     public bool Grounded { get; private set; }
-    public double CameraHeight => Scooter?.Riding == true ? Scooter.EyeHeight : Crouched ? CrouchEyeHeight : EyeHeight;
+    public double CameraHeight => Traffic is { Driving: true } car ? car.EyeHeight :
+        Scooter?.Riding == true ? Scooter.EyeHeight : Crouched ? CrouchEyeHeight : EyeHeight;
     public IReadOnlyList<WorldEvent> Events => events;
     private double BodyHeight => Crouched ? CrouchHeadHeight : HeadHeight;
 
@@ -45,7 +50,7 @@ public sealed class World
 
     internal Geometry SwitchGeometry(Scene scene, Geometry? prepared)
     {
-        if (Scooter?.Riding == true) throw new InvalidDataException("Dismount before changing scenery.");
+        if (Mounted || Traffic?.DoorBusy == true) throw new InvalidDataException("Dismount before changing scenery.");
         var traffic = Traffic?.Capture() ?? lastTraffic;
         var next = prepared ?? new Geometry(scene, doors);
         if (prepared != null || traffic != null) next.Traffic?.Reset(traffic);
@@ -154,7 +159,10 @@ public sealed class World
             }
         }
         var ground = geometry.GroundBelow(x, y, z);
-        Grounded = fallSpeed >= 0 && nextY <= ground;
+        // Follow a low sidewalk back down without an airborne tick that drops
+        // sprint or prevents a shallow turn back onto the same kerb.
+        var stepDown = Grounded && nextY > ground && Player.Y - ground <= MaxCurb + Epsilon && geometry.OnCurb(Player);
+        Grounded = fallSpeed >= 0 && (nextY <= ground || stepDown);
         if (Grounded)
         {
             nextY = ground;
@@ -181,7 +189,7 @@ public sealed class World
             }
             foreach (var collider in geometry.Nearby(toX, toZ))
             {
-                if (collider.Step && collider.Top <= limit && collider.Overlaps(toX, toZ, Radius))
+                if (collider.Step && collider.Top <= limit && collider.SupportsFeet(toX, toZ))
                     raised = Math.Max(raised, collider.Top);
             }
         }
@@ -196,16 +204,19 @@ public sealed class World
     {
         private readonly Dictionary<(int, int), List<Collider>> cells = [];
         private readonly List<Collider> unindexed = [];
-        private readonly double padding;
+        private readonly double walkPadding;
+        private readonly double indexPadding;
         public HeightField? Terrain { get; }
         public RoadTraffic? Traffic { get; }
 
         public Geometry(Scene scene, DoorState[] doors)
         {
             Terrain = scene.Terrain;
-            if (scene.Traffic is { Length: > 0 } lanes)
-                Traffic = new(lanes, Terrain ?? throw new InvalidDataException("Traffic requires street terrain."), null);
-            padding = scene.Scooter == null ? Radius : Scooter.Radius;
+            if (scene.Traffic is { Length: > 0 } || scene.Parking is { Length: > 0 })
+                Traffic = new(scene.Traffic ?? [], Terrain ?? throw new InvalidDataException("Traffic requires street terrain."),
+                    scene.Parking ?? []);
+            walkPadding = scene.Scooter == null ? Radius : Scooter.Radius;
+            indexPadding = scene.Parking == null && scene.Traffic == null ? walkPadding : TrafficCar.MaxWidth / 2;
             foreach (var box in scene.Objects)
                 if (box.Solid) Index(new Collider(box));
             foreach (var door in doors) Index(new Collider(door.Barrier, door));
@@ -220,7 +231,7 @@ public sealed class World
             {
                 if (!box.Solid) continue;
                 var collider = new Collider(box);
-                if (collider.Overlaps(player.X, player.Z, padding + Scooter.Axle))
+                if (collider.Overlaps(player.X, player.Z, walkPadding + Scooter.Axle))
                     throw new InvalidDataException("Scenery would intersect the active walk.");
                 additions.Add(collider);
             }
@@ -229,7 +240,7 @@ public sealed class World
 
         private void Index(Collider collider)
         {
-            var (x0, z0, x1, z1) = collider.Coverage(padding);
+            var (x0, z0, x1, z1) = collider.Coverage(indexPadding);
             // A very large support slab should not allocate a grid across an entire world.
             if (x0 == int.MinValue || x1 == int.MaxValue || z0 == int.MinValue || z1 == int.MaxValue ||
                 (x1 - (double)x0 + 1) * (z1 - (double)z0 + 1) > 4096)
@@ -249,14 +260,22 @@ public sealed class World
 
         public List<Collider> Nearby(double x, double z) => cells.GetValueOrDefault((Cell(x), Cell(z))) ?? unindexed;
 
-        public double GroundBelow(double x, double y, double z, bool road = false)
+        public bool OnCurb(Transform foot)
+        {
+            foreach (var collider in Nearby(foot.X, foot.Z))
+                if (collider.Curb && Math.Abs(collider.Top - foot.Y) <= Epsilon && collider.SupportsFeet(foot.X, foot.Z))
+                    return true;
+            return false;
+        }
+
+        public double GroundBelow(double x, double y, double z)
         {
             var ground = Terrain?.At(x, z) ?? double.NegativeInfinity;
             foreach (var collider in Nearby(x, z))
             {
                 // A drop before the rear of the foot clears a ledge embeds the
                 // player in the same solid that blocks the next horizontal move.
-                if (collider.Top <= y + Epsilon && (!road || !collider.Step) && collider.Overlaps(x, z, road ? 0 : Radius))
+                if (collider.Top <= y + Epsilon && collider.SupportsFeet(x, z))
                     ground = Math.Max(ground, collider.Top);
             }
             return ground;
@@ -264,8 +283,24 @@ public sealed class World
 
         public bool TryRoad(double x, double y, double z, double tolerance, out double ground, double radius = Radius)
         {
-            // A tire needs support under its contact point. Steps are obstacles, never road.
-            ground = GroundBelow(x, y + tolerance, z, road: true);
+            // The body may straddle the edge, but only a tyre on the paving
+            // gains height. Keep the usual grade limit everywhere else.
+            ground = Terrain?.At(x, z) ?? double.NegativeInfinity;
+            var sidewalk = double.NegativeInfinity;
+            var leaving = false;
+            foreach (var collider in Nearby(x, z))
+            {
+                if (collider.Curb)
+                {
+                    if (collider.Overlaps(x, z, CurbContact)) sidewalk = Math.Max(sidewalk, collider.Top);
+                    else if (Math.Abs(collider.Top - y) <= Epsilon && collider.Overlaps(x, z, radius)) leaving = true;
+                }
+                else if (!collider.Step && collider.Top <= y + tolerance + Epsilon && collider.Overlaps(x, z, 0))
+                    ground = Math.Max(ground, collider.Top);
+            }
+            var onCurb = sidewalk > ground && sidewalk <= ground + MaxCurb + Epsilon;
+            if (onCurb) ground = sidewalk;
+            if (onCurb || leaving && y > ground) tolerance = Math.Max(tolerance, MaxCurb + Epsilon);
             return Math.Abs(ground - y) <= tolerance && !Blocked(x, ground, z, HeadHeight, radius);
         }
 
@@ -275,7 +310,7 @@ public sealed class World
             foreach (var collider in Nearby(x, z))
             {
                 if (collider.Top > y + Epsilon && collider.Bottom < y + height - Epsilon
-                    && collider.Overlaps(x, z, radius))
+                    && collider.Overlaps(x, z, collider.Curb && collider.Top <= y + MaxCurb + Epsilon ? CurbContact : radius))
                     return true;
             }
             return false;
@@ -288,8 +323,12 @@ public sealed class World
         private readonly double sine = Math.Sin(box.Yaw);
 
         public bool Step => box.Step;
+        public bool Curb => box.Curb;
         public double Bottom => box.At[1] - box.Size[1] / 2;
         public double Top => box.At[1] + box.Size[1] / 2;
+
+        // A small contact patch spans paving joints, not the whole body radius.
+        public bool SupportsFeet(double x, double z) => Overlaps(x, z, Curb ? CurbContact : Radius);
 
         public (int, int, int, int) Coverage(double padding)
         {

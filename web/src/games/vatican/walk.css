@@ -92,7 +92,7 @@ kbd {
   position: absolute; top: calc(var(--edge) + 88px); left: var(--edge); display: flex;
   align-items: center; gap: 6px; font-size: 14px;
 }
-#vehicle button, #speed {
+#vehicle button, #speed, #drift, #encounter {
   padding: 10px 14px; border-radius: 3px; border: 1px solid #eed49a99;
   color: #fff9e9; background: #172220ed;
 }
@@ -101,6 +101,20 @@ kbd {
 #vehicle kbd { margin-left: 6px; }
 #speed { font-variant-numeric: tabular-nums; font-weight: 650; }
 #brake { display: none; }
+#drift { color: var(--gold); text-transform: uppercase; font-size: .83em; letter-spacing: .13em; }
+#encounter {
+  position: absolute; left: var(--edge); top: calc(var(--edge) + 144px);
+  display: grid; grid-template-columns: 1fr auto; gap: 3px 14px; align-items: center; font-size: 14px;
+}
+#hearts { width: 100%; height: 12px; accent-color: #a6d7c9; }
+#encounter[data-stun] { border-color: #ffae7a; color: #ffcfaa; }
+#attack {
+  grid-column: 2; grid-row: 1 / 3; pointer-events: auto; touch-action: none;
+  min-width: 70px; min-height: 44px; padding: 8px; border-radius: 3px;
+  color: var(--ink); background: var(--gold); font-weight: 650;
+}
+#attack::after { content: '  Q'; opacity: .75; font-size: 11px; }
+#attack:active { background: #b8efe0; }
 dialog {
   border: 1px solid #ddc28c8f; color: #fff9e9; background: #19221ff7;
   width: min(840px, 95vw); max-height: 94dvh; padding: 0; overscroll-behavior: contain;
@@ -158,7 +172,10 @@ dialog::backdrop { background: #0a1418ab; backdrop-filter: blur(5px); }
 .options button { padding: 7px 10px; border: 1px solid #e6d6b755; border-radius: 2px; font-size: 12px; }
 .options button[aria-pressed="true"] { border-color: var(--gold); color: var(--gold); }
 #garage { align-items: center; padding-top: 10px; border-top: 1px solid #e6d6b733; }
-#garage button { min-height: 44px; }
+#garage button, #arcade button { min-height: 44px; }
+#arcade { align-items: center; }
+#arcade span { color: #e6dfcf; font-size: 12px; }
+#arcade kbd { margin-left: 5px; }
 #garage button[aria-pressed="true"] { background: #e6c78a19; }
 #garage button:disabled { cursor: default; opacity: .7; }
 #bike-status { font-size: 12px; color: #e6dfcf; }
@@ -195,6 +212,9 @@ a, #photo-open { color: var(--gold); text-underline-offset: .2em; }
   background: #16221ec9; border: 1px solid #f7ecc487; border-radius: 3px;
 }
 @media (pointer: coarse), (max-width: 575px) {
+  #encounter { top: calc(var(--edge) + 122px); max-width: 55vw; display: flex; flex-direction: column; font-size: 12px; gap: 2px; }
+  #encounter #attack { position: fixed; bottom: calc(var(--edge) + 188px); right: var(--edge); min-height: 55px; }
+  #attack::after, #arcade kbd { display: none; }
   #vehicle { top: calc(var(--edge) + 67px); font-size: 13px; gap: 4px; }
   #vehicle button, #speed { padding: 9px 11px; }
   #vehicle kbd { display: none; }
@@ -247,6 +267,7 @@ a, #photo-open { color: var(--gold); text-underline-offset: .2em; }
 }
 @media (max-width: 400px) and (pointer: coarse) {
   #hud[data-riding] #vehicle { top: calc(var(--edge) + 108px); flex-wrap: wrap; max-width: 143px; }
+  #hud[data-riding] #encounter { top: calc(var(--edge) + 210px); }
 }
 @media (max-height: 440px) {
   #vehicle { top: calc(var(--edge) + 55px); }
@@ -256,4 +277,6 @@ a, #photo-open { color: var(--gold); text-underline-offset: .2em; }
   #hud:has(#locator:not([hidden])) #directions { max-width: calc(100% - var(--edge) * 2 - 105px); }
   #directions { font-size: 13px; max-width: 70%; bottom: var(--edge); }
   #touch, #controls { display: none; }
+  #encounter { top: calc(var(--edge) + 108px); }
+  #encounter #attack { right: calc(var(--edge) + 104px); bottom: calc(var(--edge) + 113px); }
 }

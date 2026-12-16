@@ -180,30 +180,38 @@ export function createPerspective(piazza?: THREE.Object3D): Perspective {
     },
     reset,
     update(camera, current, dt, ride, reduced = false, magnified = false, clip) {
-      if (mode === 'first' || magnified) {
+      const car = ride?.car;
+      if (mode === 'first' && !car?.busy || magnified) {
         if (district) reset();
         return false;
       }
-      const riding = !!ride?.riding, overhead = mode === 'overhead';
+      const vehicle = car?.driving ? car : ride?.riding ? ride : undefined;
+      const riding = !!vehicle, overhead = mode === 'overhead';
       if (district !== current.root || mounted !== riding || pivot.distanceToSquared(camera.position) > 25) reset();
       const initial = !district, snap = reduced || initial;
       district = current.root;
       mounted = riding;
       pivot.copy(camera.position);
-      if (riding) {
-        pivot.x = ride.x;
-        pivot.z = ride.z;
+      if (vehicle) {
+        pivot.x = vehicle.x;
+        pivot.z = vehicle.z;
+      } else if (car?.busy) {
+        pivot.x = car.x - Math.cos(car.yaw) * car.width * .62;
+        pivot.z = car.z - Math.sin(car.yaw) * car.width * .62;
+        pivot.y = car.y + 1.5;
       }
       pivot.y -= .3;
       const { clamp, damp } = THREE.MathUtils, step = dt > 0 ? dt : 0;
       // The rider can look independently of the handlebars. Damping angles
       // rather than Cartesian camera positions keeps the player in the frame.
-      const look = camera.rotation.y, turn = look - yaw, pitch = camera.rotation.x;
+      const look = car?.busy ? -car.yaw - .91 : camera.rotation.y, turn = look - yaw;
+      const pitch = car?.busy ? -.23 : camera.rotation.x;
       const angle = overhead ? clamp(1.34 - pitch * .21, 1.07, 1.54) : clamp(.32 - pitch * .78, -.22, 1.14);
       yaw = snap ? look : damp(yaw, yaw + Math.atan2(Math.sin(turn), Math.cos(turn)), 18, step);
       elevation = snap ? angle : damp(elevation, angle, 15, step);
       height = snap ? pivot.y : clamp(damp(height, pivot.y, 16, step), pivot.y - .18, pivot.y + .18);
-      const reach = (overhead ? 7.8 : 4.1) + (riding ? 1.1 + Math.min(Math.abs(ride.speed), 19) * .05 : 0);
+      const reach = (overhead ? 7.8 : 4.1) +
+        (vehicle ? (car?.driving ? 2.52 : 1.1) + Math.min(Math.abs(vehicle.speed), 27) * .05 : 0);
       const back = reach * Math.cos(elevation);
       target.set(pivot.x + back * Math.sin(yaw), height + reach * Math.sin(elevation), pivot.z + back * Math.cos(yaw));
       const nearHeight = camera.near * Math.tan(camera.getEffectiveFOV() * Math.PI / 360);
@@ -212,7 +220,7 @@ export function createPerspective(piazza?: THREE.Object3D): Perspective {
       const limit = geometry.clearLength(pivot, target, radius, clip), full = pivot.distanceTo(target);
       // Retract immediately against masonry; ease back out after a doorway.
       distance = Math.min(limit, snap ? full : damp(distance, full, 8, step));
-      const minimum = (riding ? 2.2 : 1.8) + (initial || avatarVisible ? 0 : .18);
+      const minimum = (car?.driving ? 3.15 : riding ? 2.2 : 1.8) + (initial || avatarVisible ? 0 : .18);
       if (distance < minimum) return avatarVisible = false;
       target.lerpVectors(pivot, target, distance / full);
       // A quick turn or a long frame on the scooter can cross a pier even

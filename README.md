@@ -6,7 +6,7 @@ Three entries share a .NET WebAssembly simulation, a Three.js renderer and an AS
 |---|---|---|
 | Lock Nine: Last Shift | `lock-nine/` or the root | Restore a pumping station, wade in the civic baths and cross the canal to Starfall Vale. |
 | Vatican City: A Walk in Rome | `vatican/` | Start in St. Peter’s Square and explore the basilica, museums and Sistine Chapel. |
-| Rome: A Walk Through the Eternal City | `rome/` | Walk, ride a Vespa or take a sport motorcycle through central Rome. Explore the Trevi Fountain, Castel Sant’Angelo, the Pantheon, the Colosseum and Palatine Hill on foot. |
+| Rome: A Walk Through the Eternal City | `rome/` | Walk, ride a scooter or sport motorcycle, or drive a car through central Rome. Visit landmarks on foot or opt into two arcade street games. |
 
 ## Play locally
 
@@ -27,7 +27,7 @@ Cross the glass-roofed court and turn right at the **Four Gates**. Beyond the sc
 
 Use **WASD** and the mouse or arrow keys. Hold **Shift** to run or **Z** to magnify and identify artwork. **H** hides the interface and **R** returns to the current district’s start: the square or the avenue. On touchscreens, drag on the left to move, farther forward to run and on the right to look. Tap the lens to magnify. Touch-first devices start on Low; use `?preset=High` for more detail or `?preset=Low` for lighter rendering on desktop.
 
-**Camera in Rome and Vatican City:** press **B** or tap the camera button to cycle through first person, third person and overhead. This works on foot and on either bike. The camera pulls in near walls and returns to eye level in tight passages or while magnifying. Your selected view returns when there is room.
+**Camera in Rome and Vatican City:** press **B** or tap the camera button to cycle through first person, third person and overhead. This works on foot, on either bike and in a car. The camera pulls in near walls and returns to eye level in tight passages or while magnifying. Your selected view returns when there is room.
 
 **Esc** or **Guide** opens the two north-up maps, destinations, sound and motion controls, and art credits. Jump to any Vatican stop by key or URL, for example `vatican/#entrance`:
 
@@ -45,11 +45,22 @@ This is a walkable interpretation of the [museum plan’s short itinerary](https
 
 Open **http://127.0.0.1:5173/rome/** or, from St. Peter’s Square, **turn away from the basilica** and walk through the central opening in the bollards. Walk back toward the dome to return. The address changes at the crossing without a page reload or a teleport. The avenue now loads as you approach. You can turn straight back without rebuilding the square. On a slow connection you may still see a loading message before entering an unfinished area.
 
-**Choose a bike.** At `rome/` or **Shift+1**, open **Guide → Rome** while parked. Choose the turquoise **Vespa** (90 km/h) or the red **Sport bike** (126 km/h). The selection changes the parked bike in place and survives a restart or visit during the walk.
+**Choose a bike.** At `rome/` or **Shift+1**, open **Guide → Rome** while parked. Choose the turquoise **Vespa** (111.6 km/h, displayed as 112) or the red **Sport bike** (126 km/h). The selection changes the parked bike in place and survives a restart or visit during the walk. **E** rides or parks the bike. **V** or the **Bring** button looks for a clear spot on the street.
 
-**Ride or park** with **E** beside the bike. **W** accelerates, **A/D** steer and releasing the throttle lets you coast. **S** brakes, then reverses slowly if held. Hold **Space** to stop without reversing. Press **E** when stopped with room alongside to dismount. Look around with the mouse or arrows independently of steering. Turn on **Guide → Sound** for the engine and road noise.
+**Drive a car.** Try **Guide → Rome → Parked car** (`rome/#car`). Stand beside the front left door and press **F** or tap **Enter car**. Stop with room on the driver’s side, then press **F** or tap **Exit car**. You can walk back and get into the same car. Visits and **R** reset the street. Park before the bollards to enter Vatican City on foot.
 
-**On a phone**, tap **Ride** beside your chosen bike. Drag on the left to accelerate, steer or back up. Hold **Brake**, release the throttle, then tap **Park**. The right thumb still looks around. Away from the bike, **V** or the **Bring** button in the Guide looks for a clear street. Use **R** or **Shift+1** to start over on the avenue. Park before the bollards to return to Vatican City on foot.
+**Driving and drifting.** **W** accelerates, **A/D** steer, and **S** brakes then reverses. **Space** is the handbrake. Hard turns at speed can break traction; tap **Space** mid-turn to start a stronger slide. Ease off the steering or countersteer to recover. The **Drift** indicator tracks actual sideways movement. Walk, run or drive across low curbs; stairs, walls, lamps and parked cars still stop vehicles.
+
+Look around with the mouse or arrow keys independently of steering. In first person on either bike, your hands stay on the grips and your fingers pull the brake levers. Hold **Space** to stop without reversing, then press **E** to dismount.
+
+**On a phone**, tap **Ride** or **Enter car** and drag on the left to accelerate, steer or back up. The right thumb looks around. Tap **Brake** while turning to slide, or release the throttle and hold **Brake** to stop. **Guide → Sound** enables engine and tire noise.
+
+**Optional street games.** Start in **Explore** for normal sightseeing. **Guide → Rome → Explore** ends a round without moving you. Switching games or abandoning a bout does not award the car.
+
+| Game | How to play |
+|---|---|
+| Street brawl (**G**) | Try **Waiting driver** (`rome/#driver`). From the driver’s door, **F** pulls the driver out. Face the rival, use **Q** or **Punch**, and step away to dodge. After winning, press **F** to drive. Occupied cars on the traffic routes also participate. |
+| Zombie rush (**N**) | A local crowd turns into zombies. Cure them before your stamina runs out. Face a zombie and use **Q** for a close punch on foot or a turquoise cure pulse from a car or bike. On touch, use **Punch** or **Pulse**. With mouse look captured, the left button works too. |
 
 Follow Via della Conciliazione toward Castel Sant’Angelo. Two bridges cross the Tiber. Take the one lined with angels for Via di Panico and Via dei Coronari. Leave Piazza Navona on the east side, cross to the Pantheon and head through Via dei Pastini to the Trevi Fountain. Turn south along Via del Corso for the steps of the Vittoriano, the Imperial Fora and the ruins along the Via Sacra.
 
@@ -71,7 +82,7 @@ The **Rome** map also has shortcuts to the castle gate, Hall of Urns, Angel Terr
 
 Try `rome/#pantheon-front` for the portico behind the obelisk, `rome/#pantheon-corner` for the columns against the curved drum or `rome/#coronari-door` for the old stone thresholds. For Trevi, use `#trevi-square`, `#trevi-steps`, `#trevi-pool`, `#trevi-right` or `#trevi-seats` under `rome/`. You can move and look around from each one.
 
-Watch cars queue and yield on Via della Conciliazione, or visit `rome/#navona-cafe` for the occupied terraces and a wandering cat. Traffic follows four local circuits; street parking and moving cars block both the rider and walker. The cars are not player-controlled. Pedestrians, café patrons, cats and pigeons are ambient characters, not quest givers or traffic obstacles. High adds a local moving shadow pass. Low keeps contact shadows and draws fewer visitors.
+Watch cars queue and yield on Via della Conciliazione, or visit `rome/#navona-cafe` for the occupied terraces and a wandering cat. Traffic follows four local circuits. Taking a car removes it from the queue; its parking place is no longer an obstacle. In Explore, pedestrians, café patrons, cats and pigeons are ambient characters. High adds a local moving shadow pass. Low keeps contact shadows and draws fewer visitors.
 
 The walk covers a bounded part of central Rome, not all of Italy. Street alignments and building outlines use [OpenStreetMap contributors’ data](https://www.openstreetmap.org/copyright) (ODbL). The terrain uses [INGV’s TINITALY 1.1](https://doi.org/10.13127/tinitaly/1.1) 10 m elevation data, smoothed and levelled at selected landmarks. Smaller ruts and heaves are modeled separately. Feet, wheels and nearby windblown litter follow the same pavement. Try Via dei Coronari for chipped thresholds, weeds and loose leaves. **Reduced motion** freezes wind effects. These are simulated streets, not real traffic or access guidance.
 
@@ -177,6 +188,8 @@ docker run --rm -p 127.0.0.1:8081:8080 -e BASE_URL=/game-engine \
 ```
 
 A reverse proxy must preserve the configured prefix. `-p` can choose any available host port; the container listens on 8080. With the prefix above the linked entries are **`/game-engine/vatican/`** and **`/game-engine/rome/`**. A previously published image does not pick up new entries from the repository.
+
+**Link previews.** Each title serves an Open Graph and Twitter card, gameplay image and PNG icon without running the game. Preserve the public `Host` header and set `X-Forwarded-Proto: https` when the proxy terminates TLS. Kestrel includes the prefix and title in public preview URLs; loopback builds keep relative links. Messaging apps may cache an earlier preview.
 
 **Which image is running?** Open **Pause** in Lock Nine or **Guide** in Vatican City / Rome. **Build** shows the first 12 characters of the Git revision embedded in the page. Hover for the full revision. To check the host independently of the game or GPU, open `BASE_URL/version.json` (for example `/game-engine/version.json`). The `revision` matches the image’s `org.opencontainers.image.revision` label and the `:sha-<full-commit>` tag. A different page and host revision means you’re viewing an older page or different backend. Development and unversioned local builds show `local`; pass `--build-arg BUILD_REVISION="$(git rev-parse HEAD)"` to `docker build` to stamp a clean checkout.
 

@@ -2,7 +2,7 @@ import { bindMotionSettings } from '../../body-motion';
 import { bindWalkGestures } from '../../engine/walk-gestures';
 import type { photographViewer } from './photographs';
 import type { Perspective } from './perspective';
-import { bikes, scooter, type Bike, type Ride } from './ride';
+import { bikes, scooter, streetKeys, type Bike, type Ride } from './ride';
 import { city, directions, inRome, level as floor, northWalk, place, positionLabel, routeOrder, stops, street, type Stop } from './route';
 import { cityMap } from './rome/map';
 import { loadTown, planUrl, type Town } from './rome/plan';
@@ -19,6 +19,22 @@ export const byId = <T extends HTMLElement = HTMLElement>(id: string) => {
   if (!element) throw new Error(`Missing tour control: ${id}.`);
   return element as T;
 };
+
+function zombieHint(actors: NonNullable<Ride['arcade']>['actors'], x: number, z: number, yaw: number, mounted: boolean) {
+  let nearest = Infinity, turn = 0;
+  for (const actor of actors) {
+    if (!actor.stamina) continue;
+    const dx = actor.x - x, dz = actor.z - z;
+    const distance = Math.hypot(dx, dz);
+    if (distance >= nearest) continue;
+    nearest = distance;
+    const delta = Math.atan2(dx, -dz) - yaw;
+    turn = Math.atan2(Math.sin(delta), Math.cos(delta));
+  }
+  const direction = Math.abs(turn) > 2.44 ? 'behind you' : Math.abs(turn) < .57 ? 'ahead' : turn < 0 ? 'to your left' : 'to your right';
+  const action = mounted ? 'Use Pulse to cure the crowd.' : 'Punch up close or use a vehicle for a cure pulse.';
+  return `Nearest zombie: ${Math.max(1, Math.round(nearest))} m ${direction}. ${action}`;
+}
 
 export function controls(view: HTMLCanvasElement, visit: (id: string) => void, pause: (value: boolean) => void,
   photos: ReturnType<typeof photographViewer>, bringScooter: () => boolean, selectBike: (kind: Bike) => boolean,
@@ -37,10 +53,16 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
   const vehicle = byId('vehicle'), speedometer = byId('speed'), brake = byId<HTMLButtonElement>('brake');
   const ride = byId<HTMLButtonElement>('ride'), bring = byId('bring-ride');
   const rideLabel = ride.querySelector('span')!;
+  const take = byId<HTMLButtonElement>('take-car'), takeLabel = take.querySelector('span')!, drift = byId('drift');
+  const arcade = byId('arcade'), brawl = byId<HTMLButtonElement>('brawl'), zombies = byId<HTMLButtonElement>('zombies');
+  const explore = byId<HTMLButtonElement>('explore');
+  const encounter = byId('encounter'), round = byId('round'), hearts = byId<HTMLMeterElement>('hearts');
+  const attack = byId<HTMLButtonElement>('attack');
+  let streetAction = 0, attacking = false, restart = false;
   const garage = byId('garage'), bikeStatus = byId('bike-status');
   const garageButtons = (['vespa', 'sport'] as const).map(kind => {
     const button = byId<HTMLButtonElement>(kind);
-    button.textContent = `${bikes[kind].name} · ${bikes[kind].speed * 3.6} km/h`;
+    button.textContent = `${bikes[kind].name} · ${Math.round(bikes[kind].speed * 3.6)} km/h`;
     button.onclick = () => {
       if (!selectBike(kind)) {
         bikeStatus.textContent = 'Park your bike before switching.';
@@ -57,7 +79,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
   const motion = bindMotionSettings(byId<HTMLButtonElement>('motion'), 'vatican');
   const keys = new Set<string>();
   const movement = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyZ', 'ShiftLeft', 'ShiftRight',
-    'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyC', 'Space']);
+    'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyC', 'KeyQ', 'Space']);
   let yaw = 0, pitch = 0, jump = false, locked = false;
   let area: Stop | undefined;
   const gestures = bindWalkGestures(view, byId('stick'), () => !menu.open && !photos.open && loading.hidden,
@@ -87,7 +109,8 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
 
   function clear() {
     keys.clear();
-    jump = toggle = braking = false;
+    jump = toggle = braking = attacking = restart = false;
+    streetAction = 0;
     yaw = pitch = 0;
     gestures.clear();
   }
@@ -107,15 +130,21 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     if (showRome) atlas?.draw(xNow, zNow, heading, nearby);
   }
   function showBikes(selected?: Bike) {
-    garage.hidden = !showRome || !bike;
+    garage.hidden = arcade.hidden = !showRome || !bike;
     if (!bike || !selected) return;
+    const car = !!bike.car?.driving || !!bike.car?.busy;
+    explore.setAttribute('aria-pressed', String(!bike.arcade));
+    brawl.setAttribute('aria-pressed', String(bike.arcade?.zombies === false));
+    zombies.setAttribute('aria-pressed', String(!!bike.arcade?.zombies));
+    explore.disabled = brawl.disabled = zombies.disabled = !!bike.car?.busy;
     for (const { button, kind } of garageButtons) {
       button.setAttribute('aria-pressed', String(kind === selected));
-      button.disabled = bike.riding;
+      button.disabled = bike.riding || car;
     }
-    bring.hidden = bike.riding || bike.canMount;
+    bring.hidden = bike.riding || car || bike.canMount;
     bring.textContent = `Bring ${bikes[selected].name}`;
-    bikeStatus.textContent = bike.riding ? 'Park to change bikes.' : bike.canMount ? 'Ready to ride' : '';
+    bikeStatus.textContent = car ? 'Exit the car to choose a bike.' : bike.riding ? 'Park to change bikes.' :
+      bike.canMount ? 'Ready to ride' : '';
   }
   function region(rome: boolean) {
     showRome = rome;
@@ -179,17 +208,49 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     visit(id);
   }
   function bringHere() {
-    if (!bike || bike.riding || bike.canMount) return;
+    if (!bike || bike.riding || bike.canMount || bike.car?.driving || bike.car?.busy) return;
     if (menu.open) closeGuide();
     noticeUntil = bringScooter() ? 0 : performance.now() + 4000;
   }
   function toggleRide() {
-    if (!bike || !(bike.canMount || bike.canDismount)) return;
+    if (!bike || bike.car?.driving || bike.car?.busy || !(bike.canMount || bike.canDismount)) return;
     toggle = true;
     view.focus({ preventScroll: true });
   }
   bring.onclick = bringHere;
   ride.onclick = toggleRide;
+  function gameMode(mode: number) {
+    if (!bike || bike.car?.busy) return;
+    if (menu.open) closeGuide();
+    streetAction |= mode;
+    if (mode !== streetKeys.explore && !bike.arcade && perspective.mode === 'first') cycleCamera();
+    view.focus({ preventScroll: true });
+  }
+  explore.onclick = () => gameMode(streetKeys.explore);
+  brawl.onclick = () => gameMode(streetKeys.brawl);
+  zombies.onclick = () => gameMode(streetKeys.zombies);
+  function handleCar() {
+    if (!bike?.car || bike.car.busy || bike.riding) return;
+    if (bike.car.occupied && !bike.arcade) return gameMode(streetKeys.brawl);
+    if (bike.car.available) streetAction |= streetKeys.car;
+    view.focus({ preventScroll: true });
+  }
+  take.onclick = handleCar;
+  attack.onpointerdown = event => {
+    event.preventDefault();
+    restart = bike?.arcade?.result !== 'playing';
+    if (restart) return;
+    attack.setPointerCapture(event.pointerId);
+    streetAction |= streetKeys.attack;
+    attacking = true;
+  };
+  attack.onlostpointercapture = () => { attacking = false; };
+  attack.onclick = event => {
+    if ((restart || event.detail === 0) && bike?.arcade && bike.arcade.result !== 'playing')
+      gameMode(bike.arcade.zombies ? streetKeys.zombies : streetKeys.brawl);
+    else if (event.detail === 0) streetAction |= streetKeys.attack;
+    restart = false;
+  };
   brake.onpointerdown = event => {
     brake.setPointerCapture(event.pointerId);
     braking = true;
@@ -197,17 +258,38 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
   brake.onlostpointercapture = () => { braking = false; };
   function updateRide(next?: Ride) {
     bike = next;
-    const riding = !!bike?.riding;
-    vehicle.hidden = !riding && !bike?.canMount;
+    const { car, arcade } = bike ?? {};
+    const mount = car?.driving ? car : bike?.riding ? bike : undefined;
+    const riding = !!mount;
+    const challenge = car?.occupied && !arcade;
+    const duel = arcade?.actors.find(actor => actor.id < 0 && actor.stamina > 0);
+    ride.hidden = !!car?.driving || !!car?.busy || !(bike?.canMount || bike?.canDismount);
+    take.hidden = !car || car.busy || !(car.available || challenge);
+    const label = challenge ? 'Street brawl' : car?.driving ? 'Exit car' : car?.occupied ? 'Pull driver out' : 'Enter car';
+    if (takeLabel.textContent !== label) takeLabel.textContent = label;
+    vehicle.hidden = !riding && ride.hidden && take.hidden;
     hud.toggleAttribute('data-riding', riding);
     speedometer.hidden = brake.hidden = !riding;
-    ride.hidden = riding && !bike?.canDismount;
+    drift.hidden = !mount || Math.abs(mount.slip) < .68;
     const action = riding ? 'Park' : bike ? `Ride ${bikes[bike.kind].name}` : '';
     if (rideLabel.textContent !== action) rideLabel.textContent = action;
-    if (!riding || !bike) return;
-    const value = `${bike.speed < 0 ? 'R ' : ''}${Math.round(Math.abs(bike.speed) * 3.6)} km/h`;
+    encounter.hidden = !arcade;
+    if (arcade) {
+      const done = arcade.result !== 'playing';
+      const game = arcade.zombies ? `Cured ${arcade.cleared}/${arcade.total}` : duel ?
+        `Rival · ${duel.stamina}/3` : arcade.cleared ? `Bouts won · ${arcade.cleared}` : 'Street brawl';
+      const text = { playing: game, clear: 'Crowd cured!', dazed: 'Out of stamina', 'no-room': 'Find an open street' }[arcade.result];
+      if (round.textContent !== text) round.textContent = text;
+      if (hearts.value !== arcade.hearts) hearts.value = arcade.hearts;
+      const verb = done ? 'Play again' : riding ? 'Pulse' : 'Punch';
+      attack.hidden = !!car?.busy || !done && riding && !arcade.zombies;
+      if (attack.textContent !== verb) attack.textContent = verb;
+      encounter.toggleAttribute('data-stun', arcade.stun > 0);
+    }
+    if (!mount) return;
+    const value = `${mount.speed < 0 ? 'R ' : ''}${Math.round(Math.abs(mount.speed) * 3.6)} km/h`;
     if (speedometer.textContent !== value) speedometer.textContent = value;
-    speedometer.toggleAttribute('data-braking', bike.braking);
+    speedometer.toggleAttribute('data-braking', mount.braking);
   }
   const choices = [...routeOrder, ...city.stops].map(stop => {
     const rome = city.stops.includes(stop);
@@ -279,12 +361,18 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
       return;
     }
     if (menu.open || event.target instanceof HTMLButtonElement) return;
-    if (!event.repeat && code === 'KeyE') toggleRide();
+    if (!event.repeat && (code === 'KeyF' || code === 'KeyE')) {
+      if (bike?.riding || bike?.canMount && !bike.car?.driving && (code === 'KeyE' || !bike.car)) toggleRide();
+      else handleCar();
+    }
+    if (!event.repeat && code === 'KeyG') gameMode(streetKeys.brawl);
+    if (!event.repeat && code === 'KeyN') gameMode(streetKeys.zombies);
     if (!event.repeat && code === 'KeyV') bringHere();
     if (!event.repeat && code === 'KeyB') cycleCamera();
     if (movement.has(code)) {
       event.preventDefault();
       if (!event.repeat && code === 'Space') jump = true;
+      if (!event.repeat && code === 'KeyQ' && bike?.arcade) streetAction |= streetKeys.attack;
       keys.add(code);
     } else if (!event.repeat) {
       if (code === 'KeyR') go(inRome(zNow) ? 'via' : 'square');
@@ -296,6 +384,13 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
   view.addEventListener('click', event => {
     if (!menu.open && !locked && event.pointerType === 'mouse') capture();
   });
+  view.addEventListener('mousedown', event => {
+    if (locked && event.button === 0 && bike?.arcade) {
+      attacking = true;
+      streetAction |= streetKeys.attack;
+    }
+  });
+  window.addEventListener('mouseup', event => { if (event.button === 0) attacking = false; });
   window.addEventListener('mousemove', event => {
     if (!locked || menu.open || !loading.hidden) return;
     yaw += event.movementX * .0019;
@@ -308,14 +403,17 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     input(dt: number) {
       const speed = zoomActive() ? .42 : 1;
       const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || gestures.sprint;
-      const stop = bike?.riding ? braking || keys.has('Space') : jump;
-      const buttons = (run ? 32 : 0) | (keys.has('KeyC') ? 16 : 0) | (stop ? 8 : 0) | (toggle ? 64 : 0);
+      const stop = bike?.riding || bike?.car?.driving ? braking || keys.has('Space') : jump;
+      const punch = bike?.arcade && (attacking || keys.has('KeyQ'));
+      const buttons = (run ? 32 : 0) | (keys.has('KeyC') ? 16 : 0) | (stop ? 8 : 0) | (toggle ? 64 : 0)
+        | streetAction | (punch ? streetKeys.attack : 0);
       const input = [
         gestures.strafe ?? axis('KeyD', 'KeyA'), gestures.forward ?? axis('KeyW', 'KeyS'),
         speed * (yaw + axis('ArrowRight', 'ArrowLeft') * dt * 1.35),
         speed * (pitch + axis('ArrowUp', 'ArrowDown') * dt * 1.12), buttons,
       ] as const;
       yaw = pitch = 0;
+      streetAction = 0;
       jump = toggle = false;
       return input;
     },
@@ -340,15 +438,28 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
       const label = castleLevel(x, y - floor.street, z) ?? streetName;
       if (title.textContent !== label) title.textContent = label;
       const forward = gestures.forward ?? axis('KeyW', 'KeyS');
-      const instruction = bike?.riding && z < scooter.minZ + 2 && (Math.cos(bike.yaw) > 0 || forward < 0)
+      const { car, arcade } = bike ?? {};
+      const mounted = car?.driving ? car : bike?.riding ? bike : undefined;
+      const rival = arcade?.actors.some(person => person.id < 0 && person.stamina > 0);
+      const instruction = mounted && z < scooter.minZ + 4 && (Math.cos(mounted.yaw) > 0 || forward < 0)
         ? 'Stop and park here. Continue into St. Peter’s Square on foot.'
         : bike && performance.now() < noticeUntil ? 'No room for your bike here. Try a clear street.'
+        : car?.driving && !car.speed && !car.available ? 'Move to an open spot with space on the driver’s side.'
+        : car?.phase === 'entering' ? 'Getting in...'
+        : car?.phase === 'exiting' ? 'Getting out...'
+        : car?.phase === 'pulling' ? 'Challenging the driver...'
+        : arcade && arcade.result !== 'playing' ? 'Play again, or choose Explore in the Guide to end the round.'
+        : arcade?.zombies ? zombieHint(arcade.actors, x, z, yaw, !!mounted)
+        : rival ? 'Face the driver and punch. Step out of reach to dodge.'
+        : car?.occupied ? arcade ? 'Pull the driver out and win the bout to take the car.' : 'Switch on Street brawl to challenge this driver.'
+        : arcade && !mounted ? car?.available ? 'The car is yours. Get in at the driver’s door.' : 'Find an occupied car and approach the driver’s door.'
         : bike?.riding && bike.speed === 0 && !bike.canDismount ? 'Move to an open spot to park.' : '';
       const text = instruction || detail || (zoomActive() ? '' : directions(area, x, y, z, yaw, forward < -.15));
       if (hint.textContent !== text) {
         hint.textContent = text;
         hint.toggleAttribute('data-detail', Boolean(detail));
       }
+
       if (menu.open && !showRome) {
         const position = `translate(${x} ${z}) rotate(${yaw * 180 / Math.PI})`;
         if (marker.getAttribute('transform') !== position) {

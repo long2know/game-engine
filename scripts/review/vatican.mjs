@@ -96,6 +96,12 @@ export async function smokeDistrict(browser, address) {
         version: 1, zone: 'vatican', start: 'trevi', inputs: [[64, 0, 1, 0, 0, 32]],
       }));
       assert.ok(lower.grounded && Math.abs(lower.y - (level.street + 3.5)) < .001, 'Trevi stairs are not walkable');
+      const car = await page.evaluate(() => window.vatican.playReplay({
+        version: 1, zone: 'vatican', start: 'car', inputs: [
+          [1, 0, 0, 0, 0, 128], [55, 0, 0, 0, 0, 0], [65, 0, 1, 0, 0, 0], [44, 0, 0, 0, 0, 8],
+        ],
+      }));
+      assert.ok(car.car?.driving && car.car.speed === 0 && car.z > 359 && car.grounded, 'Car did not enter, drive and stop');
       for (const bike of ['vespa', 'sport']) {
         const parked = await page.evaluate(bike => window.vatican.playReplay({
           version: 1, zone: 'vatican', start: 'via', bike,
@@ -120,12 +126,11 @@ async function rideAvenue(page, dir, bike) {
       samples.push(api.snapshot());
       requestAnimationFrame(sample);
     }
-    // At 126 km/h the rightward line catches the hatchback near z=495.
     // Brake on the clear side so collision cannot stand in for stopping.
-    const [drive, turn, steer] = bike === 'sport' ? [420, 26, -1] : [565, 17, 1];
+    const drive = bike === 'sport' ? 430 : 540;
     const end = api.playReplay({ version: 1, zone: 'vatican', start: 'via', bike, inputs: [
-      [1, 0, 0, 0, 0, 64], [drive, 0, 1, 0, 0, 0], [turn, steer, 0, 0, 0, 0],
-      [160, 0, 0, 0, 0, 8], [20, 0, 0, 0, 0, 0], [1, 0, 0, 0, 0, 64],
+      [1, 0, 0, 0, 0, 64], [drive, 0, 1, 0, 0, 0], [25, -1, 0, 0, 0, 0],
+      [180, 0, 0, 0, 0, 8], [20, 0, 0, 0, 0, 0], [1, 0, 0, 0, 0, 64],
     ] });
     requestAnimationFrame(sample);
     const parked = await end;
@@ -134,19 +139,79 @@ async function rideAvenue(page, dir, bike) {
   }, bike);
   const { parked, samples } = ride;
   const riders = samples.filter(p => p.scooter?.riding);
-  const atSpeed = riders.find(p => p.scooter.speed === (bike === 'sport' ? 35 : 25));
+  const atSpeed = riders.find(p => p.scooter.speed === (bike === 'sport' ? 35 : 31));
   assert.ok(atSpeed && riders.every(p => p.grounded && p.scooter.kind === bike), `No supported full-speed ${bike} ride`);
+  assert.ok(riders.some(p => p.scooter.slip > 1.5) && parked.scooter?.slip === 0, `${bike} did not slide and recover`);
   assert.ok(riders.some(p => p.y < level.street - .005), `${bike} missed the road surface depressions`);
   assert.ok(riders.some(p => p.scooter.braking && p.scooter.speed > 1 && p.scooter.speed < 10),
     `${bike} failed to slow under braking`);
   const braking = riders.filter(p => p.scooter.braking && p.scooter.speed > 0);
   assert.ok(braking.at(-1).tick - braking[0].tick > 120 && braking.at(-1).scooter.speed < 1,
     `${bike} did not brake continuously to a stop`);
-  const steering = (parked.yaw - atSpeed.yaw) * (bike === 'sport' ? -1 : 1);
-  assert.ok(parked.z > 490 && steering > .09 && parked.grounded &&
+  assert.ok(parked.z > 510 && atSpeed.yaw - parked.yaw > .19 && parked.grounded &&
     parked.scooter?.canMount && !parked.scooter.riding && parked.scooter.speed === 0,
     `Could not steer, stop and dismount: ${JSON.stringify(parked)}`);
   await writeJson(join(dir, bike === 'sport' ? 'motorbike.json' : 'scooter.json'), ride);
+}
+
+async function riderHands(page, dir) {
+  async function cockpit(brake) {
+    await page.evaluate(brake => {
+      const api = window.vatican;
+      api.setCamera('first');
+      return api.playReplay({ version: 1, zone: 'vatican', start: 'via', bike: 'vespa',
+        inputs: [[1, 0, 0, 0, 0, 64], [12, 0, 0, 0, 0, brake ? 8 : 0]] });
+    }, brake);
+    await still(page);
+    return PNG.sync.read(await page.screenshot({ path: join(dir, brake ? 'vespa-brake.png' : 'vespa-grips.png') }));
+  }
+  const open = await cockpit(false), closed = await cockpit(true);
+  // At the same stopped tick only the fingers move above the chrome levers.
+  const fingers = [415, 825].map(x => difference(open, closed, { x, y: 512, w: 40, h: 13 }));
+  const dial = difference(open, closed, { x: 606, y: 474, w: 68, h: 62 });
+  assert.ok(fingers.every(delta => delta > 2) && dial < .03,
+    `Check first-person grip contact: left/right ${fingers}, dial ${dial}`);
+  return { fingers, dial };
+}
+
+async function streetGames(page, dir) {
+  const shot = async (name, start, inputs, mode = 'chase') => {
+    const result = await page.evaluate(async ({ start, inputs, mode }) => {
+      const api = window.vatican;
+      api.setCamera(mode);
+      return api.playReplay({ version: 1, zone: 'vatican', start, inputs });
+    }, { start, inputs, mode });
+    await still(page);
+    await page.screenshot({ path: join(dir, `${name}.png`) });
+    assert.ok(result.grounded, `Unsupported ${name}`);
+    return result;
+  };
+  const wait = n => [n, 0, 0, 0, 0, 0];
+  const press = (mask, ticks = 1) => [ticks, 0, 0, 0, 0, mask];
+  const enter = press(128), fight = press(512), outbreak = press(1024);
+  const board = [enter, wait(55)];
+  const hands = await riderHands(page, dir);
+  const curb = await shot('sprint-curb', 'via', [[1, 0, 0, -Math.PI / 2 - .044, 0, 0], [183, 0, 1, 0, 0, 32]]);
+  assert.ok(curb.x > 12 && Math.abs(curb.y - level.street - .082) < .001, 'Sprint hit the sidewalk lip');
+  const across = await shot('vespa-curb', 'via', [press(64), [12, 0, 1, 0, 0, 0],
+    [78, -1, 1, 0, 0, 0], [68, 0, 1, 0, 0, 0]]);
+  assert.ok(across.scooter.riding && across.x > 15 && across.scooter.speed > 12 &&
+    Math.abs(across.y - level.street) < .001, 'Bike failed to clear both curb edges');
+  const open = await shot('driver-door', 'driver', [fight, enter, wait(33)]);
+  assert.equal(open.car.phase, 'pulling');
+  assert.equal(open.car.door, 1);
+  const won = await shot('driver-exit', 'driver', [fight, enter, wait(71), press(256, 71), ...board,
+    [68, 0, 1, 0, 0, 0], press(8, 50), ...board]);
+  assert.ok(won.arcade.cleared === 1 && won.car.id === open.car.id && won.car.phase === 'walking' &&
+    !won.car.occupied && won.z > 313, 'Failed to claim, drive and leave the same car');
+  const seated = await shot('car-cockpit', 'car', board, 'first');
+  assert.ok(seated.car.driving && !seated.arcade, 'An empty parked car required combat');
+  const pulse = await shot('outbreak', 'car', [...board, outbreak, wait(22), press(256, 12)]);
+  assert.ok(pulse.arcade.zombies && pulse.arcade.event.type === 'pulse' && pulse.arcade.cleared > 0);
+  const clear = await shot('street-clear', 'car', [...board, outbreak, [355, 0, 0, .038, 0, 256]]);
+  assert.ok(clear.car.driving && clear.arcade.result === 'clear' && clear.arcade.cleared === clear.arcade.total);
+  await writeJson(join(dir, 'street-games.json'), { hands, curb, across, open, won, seated, pulse, clear });
+  await page.evaluate(() => window.vatican.setCamera('first'));
 }
 
 async function streetMotion(page, dir) {
@@ -460,6 +525,7 @@ async function inspect(page, dir) {
   await writeJson(join(dir, 'trevi-walk.json'), await play(page, treviItinerary()));
   await rideAvenue(page, dir, 'vespa');
   await rideAvenue(page, dir, 'sport');
+  await streetGames(page, dir);
   const crossing = await crossDistricts(page);
   const obelisk = await page.evaluate(() => window.vatican.playReplay({
     version: 1, zone: 'vatican', start: 'obelisk', inputs: [[530, 0, 1, 0, 0, 32]],

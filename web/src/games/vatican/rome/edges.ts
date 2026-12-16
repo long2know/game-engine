@@ -3,6 +3,7 @@ import type { PlacedObject, Vec2 } from '../../../scene';
 import { brush } from '../art';
 import { seed } from '../museums-paint';
 import { level } from '../route';
+import { sidewalkHeight } from './curbs';
 import { grade } from './grade';
 import type { Town } from './plan';
 import { streetSurface } from './roadbed';
@@ -20,6 +21,15 @@ export function inside(ring: Vec2[], x: number, z: number) {
 interface Edge {
   x: number; z: number; c: number; s: number;
   w: number; d: number; top: number; bottom: number; curb: boolean; street: boolean;
+}
+
+const key = (x: number, z: number) => Math.floor(x / 12) + Math.floor(z / 12) * 2048;
+// The bike keeps its original ground callback while the bridges stream in.
+// Replace the small pavement index for that town without retaining its old walls.
+const sidewalks = new WeakMap<Town, Map<number, Edge[]>>();
+
+export function streetGround(town: Town, x: number, z: number) {
+  return sidewalkHeight(grade(town.terrain, x, z), x, z, sidewalks.get(town)?.get(key(x, z)));
 }
 
 // A moving 32 m contact mask resolves the last few centimetres at the wall,
@@ -57,49 +67,46 @@ export function contactMask(high: boolean) {
 // Debris lives in street coordinates. Index the same oriented walls, kerbs,
 // bollards, parapets and furniture used by the managed walker.
 export async function streetEdges(town: Town, boxes: PlacedObject[], pause?: () => Promise<void>) {
-  const grid = new Map<number, Edge[]>(), anchors: WeedAnchor[] = [];
+  const grid = new Map<number, Edge[]>(), paving = new Map<number, Edge[]>(), anchors: WeedAnchor[] = [];
   const border = town.border.flat(), water = town.banks[0].concat(town.banks[1].slice().reverse());
   const random = seed(1478);
-  const key = (x: number, z: number) => Math.floor(x / 12) + Math.floor(z / 12) * 2048;
+  function index(grid: Map<number, Edge[]>, k: number, edge: Edge) {
+    const group = grid.get(k);
+    if (group) group.push(edge);
+    else grid.set(k, [edge]);
+  }
   function anchor(x: number, z: number, nx: number, nz: number) {
     if (streetSurface(x, z) && inside(border, x, z)) anchors.push({ x, z, nx, nz, seed: anchors.length + 1 });
   }
-  for (const [index, { id, at: [x, y, z], yaw = 0, size, solid }] of boxes.entries()) {
-    if (pause && index % 512 === 0) await pause();
+  for (const [serial, { id, at: [x, y, z], yaw = 0, size, solid, curb = false }] of boxes.entries()) {
+    if (pause && serial % 512 === 0) await pause();
     if (!solid || z < 280) continue;
     const c = Math.cos(yaw), s = Math.sin(yaw), w = size[0] / 2, d = size[2] / 2;
     const dx = Math.abs(w * c) + Math.abs(d * s) + .45, dz = Math.abs(w * s) + Math.abs(d * c) + .45;
-    const wall = id.startsWith('Rione '), shop = id.startsWith('Conciliazione '), curb = id.startsWith('Via / marciapiede');
+    const wall = id.startsWith('Rione '), shop = id.startsWith('Conciliazione '), island = id.startsWith('Via / marciapiede ');
     const edge = { x, z, c, s, w, d, curb, top: y + size[1] / 2 - level.street, bottom: y - size[1] / 2 - level.street,
       street: wall || shop || curb || id.startsWith('Via / lamp') || id.startsWith('Piazza Pio XII') };
     for (let j = Math.floor((z - dz) / 12); j <= Math.floor((z + dz) / 12); j++)
       for (let i = Math.floor((x - dx) / 12); i <= Math.floor((x + dx) / 12); i++) {
         const k = i + j * 2048;
-        let group = grid.get(k);
-        if (!group) grid.set(k, group = []);
-        group.push(edge);
+        index(grid, k, edge);
+        if (curb) index(paving, k, edge);
       }
     if (wall || shop) {
       const front = shop ? d + .17 : .129;
       for (let u = -w + .34 + random() * 2; u < w - .23; u += 1.4 + random() * (shop ? 3 : 6.5))
         anchor(x + c * u + s * front, z - s * u + c * front, s, c);
-    } else if (curb) {
+    } else if (island) {
       for (const side of [-1, 1]) for (let v = -d + .4 + random() * 3; v < d; v += 3 + random() * 7)
         anchor(x + s * v + side * w * c, z + c * v - side * w * s, side * c, -side * s);
     }
   }
+  sidewalks.set(town, paving);
   function overlaps(e: Edge, x: number, z: number, pad: number) {
     const u = x - e.x, v = z - e.z;
     return Math.abs(u * e.c - v * e.s) < e.w + pad && Math.abs(u * e.s + v * e.c) < e.d + pad;
   }
-  function ground(x: number, z: number) {
-    const y = grade(town.terrain, x, z);
-    if (z >= 293 && z < 758 && Math.abs(x) < 34) {
-      const list = grid.get(key(x, z));
-      if (list) for (const e of list) if (e.curb && overlaps(e, x, z, 0)) return Math.max(y, e.top);
-    }
-    return y;
-  }
+  const ground = (x: number, z: number) => streetGround(town, x, z);
   function blocked(x: number, z: number, y: number, pad = .107, height = .071) {
     const list = grid.get(key(x, z));
     if (list) for (const e of list)

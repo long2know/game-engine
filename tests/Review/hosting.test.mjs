@@ -3,8 +3,9 @@ import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { createServer as createHttpServer } from 'node:http';
+import { createServer as createHttpServer, get } from 'node:http';
 import { join } from 'node:path';
+import { text } from 'node:stream/consumers';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -65,6 +66,35 @@ function checkEntry(html, slug, revision) {
   assert.ok(html.includes(`aria-label="First-person walk in ${district}"`));
   assert.ok(html.includes(`<h1>${district}</h1>`));
   assert.match(html, /<dialog id="menu"/);
+}
+
+async function checkPreview(entry, slug) {
+  const url = new URL(entry);
+  const publicEntry = `https://games.example${url.pathname}`;
+  // A link unfurler behind the TLS proxy reads the initial response, not the DOM.
+  const headers = { Host: 'games.example', 'X-Forwarded-Proto': 'https' };
+  const page = await new Promise((resolve, reject) =>
+    get(`${entry}?preset=High`, { headers }, resolve).on('error', reject));
+  assert.equal(page.statusCode, 200);
+  const html = await text(page);
+  const tags = Object.fromEntries([...html.matchAll(/<meta (?:property|name)="([^"]+)" content="([^"]+)"/g)]
+    .map(([, key, value]) => [key, value]));
+  assert.equal(tags['og:url'], publicEntry);
+  assert.equal(tags['og:title'], titles[slug]);
+  assert.equal(tags['og:description'], tags.description);
+  assert.ok(tags['og:image:alt']);
+  assert.equal(tags['twitter:image'], tags['og:image']);
+  assert.ok(tags['og:image'].startsWith(`${publicEntry}assets/${slug}-`), tags['og:image']);
+  const icon = html.match(/<link rel="icon" [^>]*href="([^"]+)"/)?.[1];
+  assert.ok(icon && html.includes(`rel="apple-touch-icon" type="image/png" sizes="180x180" href="${icon}"`));
+  for (const [path, type] of [[tags['og:image'].slice(publicEntry.length), 'image/jpeg'], [icon, 'image/png']]) {
+    const asset = new URL(path, entry);
+    assert.ok(asset.href.startsWith(`${entry}assets/${slug}-`), asset.href);
+    const response = await request(asset);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('content-type'), type);
+    assert.ok((await response.arrayBuffer()).byteLength > 0);
+  }
 }
 
 before(async () => {
@@ -146,6 +176,7 @@ for (const mount of ['/', '/game-engine', '/games/lock-nine/']) {
       const html = await page.text();
       checkEntry(html, slug, revision);
       assert.equal(await (await request(`${entry}index.html`)).text(), html);
+      await checkPreview(entry, slug);
 
       const assets = [...html.matchAll(/\b(?:src|href)="([^"]+\.(?:js|css))"/g)].map(([, asset]) => asset);
       assert.ok(assets.some(asset => asset.endsWith('.js')) && assets.some(asset => asset.endsWith('.css')));

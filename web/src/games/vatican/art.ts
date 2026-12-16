@@ -8,7 +8,7 @@ export interface Studio {
   root: THREE.Group;
   high: boolean;
   finish(kind: Finish, color?: string): THREE.MeshStandardMaterial;
-  solid(id: string, at: Vec3, size: Vec3, yaw?: number, step?: boolean): void;
+  solid(id: string, at: Vec3, size: Vec3, yaw?: number, step?: boolean | 'curb'): void;
 }
 
 // These canvases are painted once and read back into WebGL, never composited on screen.
@@ -75,7 +75,7 @@ export function createStudio(high: boolean) {
       return m;
     },
     solid(id, at, size, yaw = 0, step = false) {
-      objects.push({ id, at, size, yaw, step, solid: true, material: 'stone' });
+      objects.push({ id, at, size, yaw, step: !!step, curb: step === 'curb' || undefined, solid: true, material: 'stone' });
     },
   };
   return { studio, objects };

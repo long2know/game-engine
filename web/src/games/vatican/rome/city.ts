@@ -21,8 +21,10 @@ import { neighbours } from './neighbours';
 import { buildPalatine } from './palatine';
 import { buildPantheon } from './pantheon';
 import { promenade } from './promenade';
+import { resonance } from './resonance';
 import { streetTerrain } from './roadbed';
 import { signposts } from './signs';
+import { skids } from './skids';
 import { castel, colosseum, constantine, navona, palatine, pantheon, trevi, venezia, type Site } from './sites';
 import { buildTerrain, type Town } from './terrain';
 import { buildTiber } from './tiber';
@@ -51,13 +53,21 @@ export async function buildAvenue(s: Studio, art: CommonSurfaces, plan: Town,
   await pause?.();
   const street = await streetEdges(town, [...piazza, ...objects], pause);
   const vehicle = await motorino(s, street.ground, pause);
-  function road(camera: THREE.Camera, frame?: readonly number[], ride?: Ride) {
+  const trails = skids(s, street.ground), wave = resonance(s);
+  function road(camera: THREE.Camera, frame?: readonly number[], ride?: Ride, reduced = false) {
     surface(camera.position.x, camera.position.z);
-    if (frame) traffic.draw(camera);
+    if (frame) {
+      const car = ride?.car, tick = frame[0] + frame[11];
+      traffic.draw(camera, reduced ? 0 : tick / 60);
+      const tyre = car?.driving ? { ...car, axle: car.wheelbase / 2, track: car.width - .37 }
+        : ride?.riding ? { ...ride, axle: .63, track: 0 } : undefined;
+      trails(tyre, tick, reduced);
+      wave(tick, ride?.arcade?.event, reduced);
+    }
     vehicle(frame, ride);
   }
   function update(camera: THREE.Camera, time: number, frame?: readonly number[], reduced?: boolean, ride?: Ride) {
-    road(camera, frame, ride);
+    road(camera, frame, ride, reduced);
     street.shade(camera.position.x, camera.position.z, mask);
   }
   return { town, street, mask, traffic, road, update, people: pause ? neighbours(street) : undefined };
@@ -109,7 +119,7 @@ export async function buildCity(s: Studio, art: CommonSurfaces, avenue: Awaited<
   await pause?.();
   function update(camera: THREE.Camera, time: number, frame?: readonly number[], reduced?: boolean, ride?: Ride) {
     const { x, z } = camera.position;
-    road(camera, frame, ride);
+    road(camera, frame, ride, reduced);
     edges.shade(x, z, mask);
     if (frame) {
       animals(frame[6], frame[8], (frame[0] + frame[11]) / 60, !!reduced);

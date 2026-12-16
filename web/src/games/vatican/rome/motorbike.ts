@@ -4,6 +4,7 @@ import type { Vec3 } from '../../../scene';
 import type { Finish, Studio } from '../art';
 import { sheet, strand, turn } from '../basilica-masonry';
 import { plaque, sides, stem, up } from '../piazza-stone';
+import { barPivot, barYaw } from '../ride';
 import { cockpit } from './motorbike-cockpit';
 import { suspension, wheel } from './motorbike-wheels';
 import type { ScooterState } from './scooter';
@@ -164,7 +165,7 @@ export function buildMotorbike(s: Studio) {
   fork.name = 'Forcella';
   fork.position.set(0, motorbikeWheelRadius, -axle);
   bars.name = 'Manubrio';
-  bars.position.set(0, 1.065, -.432);
+  bars.position.set(...barPivot);
   stand.name = 'Cavalletto';
   stand.position.set(-.109, .199, .119);
   const m = finishes(s), b = new DressingBatch();
@@ -183,7 +184,7 @@ export function buildMotorbike(s: Studio) {
   root.add(rear);
 
   function update(state: ScooterState) {
-    fork.rotation.y = bars.rotation.y = -.52 * state.steer;
+    fork.rotation.y = bars.rotation.y = barYaw(state.steer);
     front.rotation.x = rear.rotation.x = -state.spin;
     stand.rotation.x = state.riding ? -1.41 : 0;
     instruments(state);

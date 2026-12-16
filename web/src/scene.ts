@@ -26,6 +26,7 @@ export interface PlacedObject {
   solid?: boolean;
   dynamicSolid?: boolean;
   step?: boolean;
+  curb?: boolean;
   visible?: boolean;
   bake?: boolean;
 }

@@ -1,6 +1,7 @@
 import type { Vec3 } from '../../../scene';
 import { seed } from '../museums-paint';
 import { point, sides, stem, up, type Yard } from '../piazza-stone';
+import { bayLength, islandHeight, islandSpan, islandWidth } from './curbs';
 import { avenueAxis } from './sites';
 
 export function avenue(w: Yard) {
@@ -19,7 +20,7 @@ export function avenue(w: Yard) {
       s.solid(`Piazza Pio XII side ${side}/${z}`, [x, .492, z + 2], [.143, 1.448, 4.159]);
     }
     for (let i = 0; i < 27; i++) {
-      const z = 302 + 17.17 * i;
+      const z = 302 + bayLength * i;
       const foot: Vec3 = [avenueAxis(z) + side * (i < 4 ? 14.22 : 12.27), 0, z];
       const island = ![4, 10, 15, 21].includes(i);
       if (island) {
@@ -38,16 +39,19 @@ export function avenue(w: Yard) {
       const stone = () => flags[Math.floor(random() * flags.length)];
       // Raised islands beside the carriageway, interrupted at side streets.
       if (island) {
-        const x = side * 12.11;
-        b.box(gutter, p(x, -.036), [2.68, .168, 17.15], 0, yaw);
-        s.solid(`Via / marciapiede ${side}/${i}`, p(x, -.026), [2.68, .216, 17.16], yaw, true);
+        const span = islandSpan(side, z);
+        const q = point([span.x, 0, z], span.yaw);
+        const tile = span.length / 16;
+        const bed = q(0, islandHeight - .108, span.offset);
+        b.box(gutter, bed, [islandWidth, .2, span.depth], 0, span.yaw);
+        s.solid(`Via / marciapiede ${side}/${i}`, bed, [islandWidth, .216, span.depth], span.yaw, 'curb');
         for (let k = 0; k < 16; k++) {
-          const dz = (k - 7.5) * 17.17 / 16;
-          b.box(stone(), p(x, .059, dz), [2.16, .035, 1.065], 0, yaw);
+          const dz = (k - 7.5) * tile;
+          b.box(stone(), q(0, islandHeight - .02, dz), [2.16, .04, tile - .008], 0, span.yaw);
           for (const edge of sides) {
             const height = random() < .075 ? .045 : .076 + random() * .017;
-            b.box(stone(), p(x + edge * 1.208, height / 2, dz + .008 * random()),
-              [.238 + random() * .023, height, 1.044 + random() * .02], 0, yaw + .017 * (random() - .5));
+            b.box(stone(), q(edge * 1.208, height / 2, dz + .008 * random()),
+              [.238 + random() * .023, height, tile - .029 + random() * .02], 0, span.yaw + .017 * (random() - .5));
           }
         }
         if (i % 2 === 0) {
@@ -60,7 +64,7 @@ export function avenue(w: Yard) {
         }
       }
       for (let k = 0; k < 12; k++) {
-        const dz = (k - 5.5) * 17.17 / 12;
+        const dz = (k - 5.5) * bayLength / 12;
         b.box(random() < .1 ? stone() : m.pale, p(side * 4.71, .004, dz),
           [.16 + random() * .025, .016, 1.39 + random() * .036], 0, yaw);
       }

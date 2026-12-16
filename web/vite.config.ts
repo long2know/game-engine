@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { defineConfig, normalizePath, type Plugin } from 'vite';
+import { defineConfig, normalizePath, type HtmlTagDescriptor, type Plugin } from 'vite';
 import catalog from './titles.json';
 
 const mounts = Object.entries(catalog.titles).map(([slug, directory]) => ({
@@ -35,6 +35,29 @@ function imageVersion(revision = 'local'): Plugin {
   };
 }
 
+function titleTags(slug: string): HtmlTagDescriptor[] {
+  const previews: Record<string, { title: string; description: string; alt: string }> = catalog.previews;
+  const { title, description, alt } = previews[slug];
+  const image = `/src/hosting/share/${slug}.jpg`, icon = `/src/hosting/share/${slug}.png`;
+  const graph = { type: 'website', site_name: 'Game Engine', title, description, url: './', image,
+    'image:type': 'image/jpeg', 'image:width': '1200', 'image:height': '630', 'image:alt': alt };
+  const card = { card: 'summary_large_image', title, description, image, 'image:alt': alt };
+  return [
+    { tag: 'meta', attrs: { name: 'title-slug', content: slug } },
+    { tag: 'title', children: title, injectTo: 'head' },
+    { tag: 'meta', attrs: { name: 'description', content: description }, injectTo: 'head' },
+    ...Object.entries(graph).map(([key, content]) => ({
+      tag: 'meta', attrs: { property: `og:${key}`, content }, injectTo: 'head' as const,
+    })),
+    ...Object.entries(card).map(([key, content]) => ({
+      tag: 'meta', attrs: { name: `twitter:${key}`, content }, injectTo: 'head' as const,
+    })),
+    ...['icon', 'apple-touch-icon'].map(rel => ({
+      tag: 'link', attrs: { rel, type: 'image/png', sizes: '180x180', href: icon }, injectTo: 'head' as const,
+    })),
+  ];
+}
+
 function titleMounts(): Plugin {
   return {
     name: 'title-mounts',
@@ -49,7 +72,7 @@ function titleMounts(): Plugin {
         }
         return {
           html: html.replace('%TITLE_SLUG%', mount.slug),
-          tags: [{ tag: 'meta', attrs: { name: 'title-slug', content: mount.slug } }],
+          tags: titleTags(mount.slug),
         };
       },
     },

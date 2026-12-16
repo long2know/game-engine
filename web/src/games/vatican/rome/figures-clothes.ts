@@ -90,8 +90,9 @@ function sleeves(b: Pattern, style: Outfit) {
       }
     }
     b.bind(hand, [fingers, -.072, -.099], [elbow, -.033, .009]);
+    // Continue the wrist inside long cuffs, even when the palm turns across the forearm.
     b.loft('skin', [[-.116, .012, .025, .003, -.008 * s], [-.092, .021, .037, 0, -.004 * s],
-      [-.062, .025, .042], [-.034, .025, .036], [.01, .024, .03]], b.n(9, 7, 5));
+      [-.062, .025, .042], [-.034, .025, .036], [rolled ? .01 : .047, .024, .03]], b.n(9, 7, 5));
     if (b.detail) {
       b.loft('skin', [[-.097, .007, .009, -.041, -.023 * s], [-.069, .012, .016, -.041, -.015 * s],
         [-.037, .015, .016, -.025, -.01 * s]], 6);
@@ -246,6 +247,46 @@ function luggage(b: Pattern, style: Outfit) {
     b.line(0x39373a, .031, [[0, .206, -.161], [0, .206, -.217]], 12);
     b.oval(0x283a45, [0, .206, -.216], .026, .026, .006);
   }
+}
+
+export function ridingArms(detail: number) {
+  const b = new Pattern(detail);
+  const palm = [
+    [.081, .001, .04, .001], [.073, .022, .04, .02], [.062, .029, .041, .023], [.052, .035, .036, .025],
+    [.03, .042, .036, .021], [.011, .043, .037, .017], [-.004, .04, .035, .014], [-.013, .023, .032, .006],
+  ];
+  for (const { s, elbow, hand, fingers } of sides) {
+    b.bind(elbow);
+    b.loft('coat', [[-.26, .035, .038], [-.226, .046, .048], [-.192, .043, .045, 0, 0, .86],
+      [-.166, .048, .049], [-.107, .054, .055], [-.084, .053, .054, 0, 0, .8],
+      [-.05, .058, .06], [.045, .061, .065], [.19, .065, .07]], 14, .036);
+    b.loft('coat', [[-.262, .001, .001, 0, 0, .38], [-.261, .035, .037, 0, 0, .61],
+      [-.26, .042, .044], [-.235, .047, .049, 0, 0, 1.16],
+      [-.23, .045, .048, 0, 0, .67]], 14, .013);
+    b.bind(hand);
+    b.grid('skin', 16, palm.length - 1, (u, _, j) => {
+      const [z, width, y, h] = palm[j];
+      return [width * sin(turn * u), y - h * cos(turn * u), z, .9 - .1 * cos(turn * u)];
+    });
+    b.oval('skin', [-.026 * s, .024, .033], .017, .021, .019, 10);
+    b.line('skin', .012, [[-.025 * s, .031, .037], [-.036 * s, .021, .032],
+      [-.041 * s, .002, .029], [-.038 * s, -.014, .022], [-.029 * s, -.024, .004]], 10);
+    b.oval('skin', [-.029 * s, -.024, .004], .012, .011, .012, 8);
+    // Ring and little fingers wrap the rubber. The other two follow the lever.
+    for (let i = 0; i < 4; i++) {
+      const x = s * (.021 * i - .0315), r = i === 3 ? .009 : .0105;
+      b.bind(hand);
+      b.oval('skin', [x, .042 - .001 * i, .009], r, .012, .018, 10);
+      if (i < 2) b.bind(fingers);
+      const curve = i < 2
+        ? [[.04, .012], [.039, -.011], [.032, -.046], [.019, -.075], [.002, -.095], [-.012, -.091], [-.018, -.077]]
+        : [[.04, .012], [.035, -.006], [.026, -.02], [.009, -.032], [-.01, -.031], [-.025, -.02], [-.032, -.003]];
+      const points: Point[] = curve.map(([y, z]) => [x, y, z]);
+      b.line('skin', r, points, 10);
+      b.oval('skin', points[points.length - 1], r, r, r, 8);
+    }
+  }
+  return b.geometry();
 }
 
 export function clothes(style: Outfit, detail: number) {

@@ -2,7 +2,7 @@ namespace LockNine;
 
 internal sealed record BikeProfile(string Id, double TopSpeed, double Acceleration, double Brake)
 {
-    public static readonly BikeProfile Vespa = new("vespa", 25, 5.5, 11);
+    public static readonly BikeProfile Vespa = new("vespa", 31, 5.5, 11);
     public static readonly BikeProfile Sport = new("sport", 35, 9, 14);
 
     public static BikeProfile? Find(string id) => id == Vespa.Id ? Vespa : id == Sport.Id ? Sport : null;
@@ -29,6 +29,7 @@ public sealed class Scooter
     public Transform Current { get; private set; }
     public bool Riding { get; private set; }
     public double Speed { get; private set; }
+    public double Slip { get; private set; }
     public double Steering { get; private set; }
     public double Throttle { get; private set; }
     public bool Braking { get; private set; }
@@ -57,7 +58,7 @@ public sealed class Scooter
     {
         Previous = Current = pose;
         Riding = Braking = false;
-        Speed = Steering = Throttle = reverseDelay = 0;
+        Speed = Slip = Steering = Throttle = reverseDelay = 0;
     }
 
     internal bool Park(double x, double z, double yaw)
@@ -165,19 +166,26 @@ public sealed class Scooter
             (bike.Acceleration * (1 - .4 * Speed / bike.TopSpeed) - 3 * grade) * dt);
         else Speed = Approach(Speed, 0, (1.1 + .005 * Speed * Speed + 2 * grade * Math.Sign(Speed)) * dt);
 
-        Steering = Approach(Steering, Math.Clamp(input.Strafe, -1, 1), 5 * dt);
+        var steer = Math.Clamp(input.Strafe, -1, 1);
+        Steering = Approach(Steering, steer, (steer * Slip > 0 ? 8 : 5) * dt);
+        var yawRate = Steering * Math.Clamp(Speed * .5, -1.6, 1.6) / (1 + .0055 * Speed * Speed);
+        var motion = PlanarGrip.Step(dt, Speed, Steering, yawRate, brake && steer * Steering > 0, Slip);
+        Speed = motion.Speed;
+        Slip = motion.Slip;
         if (Speed == 0) return;
-        var turn = Steering * Math.Clamp(Speed * .5, -1.6, 1.6) / (1 + .0055 * Speed * Speed) * dt;
-        var distance = Speed * Math.Cos(Current.Pitch) * dt;
+        var distance = motion.Forward * Math.Cos(Current.Pitch) * dt;
+        var drift = Slip * dt;
         // Bound the travel of both ends of the chassis, including the turn.
-        var steps = (int)Math.Ceiling((Math.Abs(distance) + Axle * Math.Abs(turn)) / .1);
+        var steps = (int)Math.Ceiling((Math.Abs(Speed) * dt + Axle * Math.Abs(motion.Turn)) / .1);
         for (var i = 0; i < steps; i++)
         {
-            var yaw = Current.Yaw + turn / steps;
+            var yaw = Current.Yaw + motion.Turn / steps;
             var (sin, cos) = Math.SinCos((Current.Yaw + yaw) * .5);
-            if (!TryPose(Current.X + sin * distance / steps, Current.Y, Current.Z - cos * distance / steps, yaw, out var next))
+            var x = Current.X + (sin * distance + cos * drift) / steps;
+            var z = Current.Z + (sin * drift - cos * distance) / steps;
+            if (!TryPose(x, Current.Y, z, yaw, out var next))
             {
-                Speed = 0;
+                Speed = Slip = 0;
                 break;
             }
             Current = next;

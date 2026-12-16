@@ -23,6 +23,13 @@ export class Footpaths {
 
   constructor(private readonly streets?: StreetEdges) {}
 
+  // Pass paths, not a render-frame snapshot: the same people take part even
+  // if the outbreak starts between frames or the renderer culls distant faces.
+  population() {
+    return this.people.map(({ id, homeX: x, homeZ: z, dx, dz, run, pace, delay, phase }) =>
+      ({ id, x, z, dx, dz, run, pace, delay, phase }));
+  }
+
   private add(x: number, z: number, yaw: number, run: number, phase: number, seat?: number) {
     const dx = Math.sin(yaw), dz = -Math.cos(yaw);
     if (this.streets && seat === undefined) {
@@ -143,13 +150,14 @@ export function visitors(scene: THREE.Scene, high: boolean) {
   const player: FigurePose = { id: 0, x: 0, y: 0, z: 0, yaw: 0, player: true, distance: 0 };
   let travelled = 0, last = -1, facing = 0;
   return (camera: THREE.Camera, frame: readonly number[], visible: boolean, ride?: Ride, city?: Footpaths, reduced?: boolean) => {
+    const { car, arcade } = ride ?? {};
     const alpha = frame[11], now = frame[0] + alpha;
     const x = lerp(frame[1], frame[6], alpha), z = lerp(frame[3], frame[8], alpha);
     const y = lerp(frame[2], frame[7], alpha), seconds = reduced ? 0 : now / 60;
     const speed = Math.hypot(frame[6] - frame[1], frame[8] - frame[3]) * 60;
     const look = lerp(frame[4], frame[9], alpha);
     const heading = speed > .05 && !ride?.riding ? Math.atan2(frame[6] - frame[1], frame[3] - frame[8]) : look;
-    if (last < 0 || now <= 0 || now < last || ride?.riding) {
+    if (last < 0 || now <= 0 || now < last || ride?.riding || car?.driving || car?.busy) {
       travelled = 0;
       facing = heading;
     } else if (frame[poseFields.grounded]) travelled += speed * (now - last) / 60;
@@ -157,21 +165,66 @@ export function visitors(scene: THREE.Scene, high: boolean) {
     facing += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-.24 * Math.max(0, now - last)));
     last = now;
     figures.begin(seconds, camera.position);
-    if (visible) {
-      player.x = x; player.y = y; player.z = z;
+    const transfer = car?.phase === 'exiting' ? 1 - car.progress : car?.phase === 'entering' ? car.progress : 0;
+    if ((visible || ride?.riding) && !car?.driving && transfer < .7) {
+      player.firstPerson = !visible;
+      player.x = ride?.riding ? ride.x : x;
+      player.y = ride?.riding ? ride.chassisY : y;
+      player.z = ride?.riding ? ride.z : z;
       player.pose = ride?.riding ? 'ride' : 'stand';
-      player.yaw = ride?.riding ? ride.yaw : facing;
+      player.yaw = ride?.riding ? ride.yaw : arcade ? look : facing;
       player.pitch = ride?.pitch; player.lean = ride?.lean; player.steer = ride?.steer;
+      player.braking = ride?.braking;
       player.crouch = frame[poseFields.crouched]; player.distance = travelled; player.speed = speed;
+      player.pull = undefined;
+      player.punch = arcade?.punch;
+      player.stun = arcade?.stun;
+      if (car?.busy) {
+        const s = Math.sin(car.yaw), c = Math.cos(car.yaw);
+        const moving = car.phase === 'pulling' ? 0 : smoothstep(transfer, .2, .76);
+        const across = lerp(-car.width / 2 - .755, car.seat.x, moving);
+        const along = lerp(-.35, -car.seat.z - .11, moving);
+        player.x = car.x + c * across + s * along;
+        player.z = car.z + s * across - c * along;
+        player.y = lerp(car.y, car.y + car.seat.y - 1.24, moving);
+        player.crouch = moving;
+        player.yaw = car.yaw + (1 - moving) * Math.PI / 2;
+        player.speed = 0;
+        if (car.phase === 'pulling' && car.progress >= .25) {
+          const t = smoothstep(car.progress, .25, .84);
+          const u = lerp(car.seat.x, across, t), v = lerp(-car.seat.z - .11, .82, t);
+          const dx = c * (u - across) + s * (v - along), dz = s * (u - across) - c * (v - along);
+          player.yaw = Math.atan2(dx, -dz);
+          player.pull = (car.progress - .25) / .75;
+          figures.place({ id: 2000 + car.id, x: player.x + dx, y: player.y, z: player.z + dz,
+            yaw: player.yaw + Math.PI, pulled: player.pull, zombie: arcade?.zombies });
+        }
+      }
       figures.place(player);
     }
     nearby.length = 0;
     const reach = high ? 110 : 68;
-    if (z < 258 + reach) square.collect(nearby, x, z, seconds, reach, ride);
-    city?.collect(nearby, x, z, seconds, reach, ride);
-    if (nearby.length > capacity) nearby.sort((a, b) => a.range - b.range);
-    const count = Math.min(nearby.length, capacity);
-    for (let i = 0; i < count; i++) figures.place(nearby[i]);
+    let count = car?.phase === 'pulling' && car.progress >= .25 ? 1 : 0;
+    if (arcade) for (const actor of arcade.actors) {
+      const distance = Math.hypot(actor.x - x, actor.z - z);
+      if (distance > reach || distance < .54 || !actor.stamina && !actor.stun && !arcade.zombies ||
+          car?.driving && distance < 2.46 && !actor.stamina) continue;
+      const chase = actor.stamina && distance > (car?.driving || ride?.riding ? 1.56 : 1.12);
+      figures.place({ ...actor, id: actor.id < 0 ? 1999 - actor.id : actor.id,
+        speed: chase ? 1.25 : 0, zombie: arcade.zombies && actor.stamina > 0 });
+      count++;
+    }
+    if (!arcade?.zombies || arcade.result === 'no-room') {
+      if (z < 258 + reach) square.collect(nearby, x, z, seconds, reach, ride);
+      city?.collect(nearby, x, z, seconds, reach, ride);
+    }
+    if (nearby.length > capacity - count) nearby.sort((a, b) => a.range - b.range);
+    for (const person of nearby) {
+      if (count === capacity) break;
+      if (car && (car.driving || car.busy) && Math.hypot(person.x - car.x, person.z - car.z) < 2.68) continue;
+      figures.place(person);
+      count++;
+    }
     figures.end();
     return count;
   };

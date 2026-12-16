@@ -83,7 +83,8 @@ export async function buildDistrict(id: District, common: CommonSurfaces, piazza
           const city = await buildCity(position(far.studio, [0, level.street, 0]), common, avenue,
             hdr, [...piazza, ...objects], far.objects, pause);
           await pause();
-          return { id, root: far.studio.root, collision: JSON.stringify({ ...contract, objects: far.objects }), ...city };
+          const collision = JSON.stringify({ ...contract, objects: far.objects, population: city.people.population() });
+          return { id, root: far.studio.root, collision, ...city };
         },
       };
     } else {
@@ -104,6 +105,8 @@ export async function buildDistrict(id: District, common: CommonSurfaces, piazza
       : { ...grid, heights: grid.heights.map(h => h + level.street) }),
     scooter: town && scooter,
     traffic: traffic?.lanes,
+    parking: traffic?.parking,
+    population: people?.population(),
   });
   return { id, root: studio.root, collision, town, update, people, traffic, canPark, beyond };
 }

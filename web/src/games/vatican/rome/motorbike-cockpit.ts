@@ -3,6 +3,7 @@ import { DressingBatch } from '../../../dressing-geometry';
 import type { Vec2, Vec3 } from '../../../scene';
 import { half, sheet, strand } from '../basilica-masonry';
 import { plaque, sides, stem, up } from '../piazza-stone';
+import { handleGrip } from '../ride';
 import type { MotorbikeFinishes } from './motorbike';
 import type { ScooterState } from './scooter';
 
@@ -170,7 +171,7 @@ export function cockpit(root: THREE.Group, bars: THREE.Group, fixed: DressingBat
     b.cylinder(m.steel, [side * .057, .001, .019], .009, .009, up, 6);
     b.cylinder(m.rubber, [side * .057, .006, .019], .005, .002, up, 6);
     stem(b, m.dark, [x, -.012, 0], [side * .232, .009, .056], .022, .014, 12);
-    const base: Vec3 = [side * .214, .009, .053], axis: Vec3 = [side, 0, .149];
+    const { base, axis } = handleGrip(side);
     const grip: Vec2[] = [[.027, 0], [.027, .036], [.021, .04]];
     for (let i = 0; i < 9; i++) grip.push([.022, .046 + .012 * i], [.02, .052 + .012 * i]);
     grip.push([.022, .154], [.019, .157]);

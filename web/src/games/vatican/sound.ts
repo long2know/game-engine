@@ -34,7 +34,7 @@ function mix(ctx: AudioContext) {
     stereo.connect(send);
     return { pan: stereo.pan, level: gain.gain, hz: band.frequency };
   }
-  const heel = voice(185), stone = voice(1370);
+  const heel = voice(185), stone = voice(1370), latch = voice(384), spark = voice(1080);
   const water = [voice(985), voice(1310)];
   source.start();
   const feet = createFootfalls();
@@ -47,22 +47,24 @@ function mix(ctx: AudioContext) {
     v.level.linearRampToValueAtTime(strength, t + .007);
     v.level.setTargetAtTime(0, t + .007, decay);
   }
-  let lastTick = -1, lastSpatial = -4;
+  let lastTick = -1, lastSpatial = -4, lastEffect = -1, opening = false;
   return {
     ctx,
     reset() {
       lastTick = -1;
       lastSpatial = -4;
+      lastEffect = -1;
+      opening = false;
       feet.reset();
       rome.reset();
       engine.reset();
-      for (const { level } of [heel, stone, ...water]) {
+      for (const { level } of [heel, stone, latch, spark, ...water]) {
         level.cancelScheduledValues(ctx.currentTime);
         level.setValueAtTime(0, ctx.currentTime);
       }
     },
     update(tick: number, x: number, y: number, z: number, yaw: number, grounded: boolean, crouched: boolean, running: boolean,
-      ride?: Ride, cars?: readonly number[]) {
+      ride?: Ride, cars?: readonly number[], movingCount = 0) {
       if (tick === lastTick) return;
       lastTick = tick;
       const { id } = place(x, y, z);
@@ -70,7 +72,19 @@ function mix(ctx: AudioContext) {
       const outside = castle ? castle === 'Terrazza dell’Angelo' || castle === 'Cortile dell’Angelo' :
         id === 'square' || id === 'borgo' || x >= wing.gate || inRome(z);
       engine.update(ride);
-      const step = feet.track(tick / 60, x, z, yaw, grounded && !ride?.riding, crouched, running);
+      const { car, arcade } = ride ?? {};
+      if (opening !== !!car?.busy) {
+        opening = !!car?.busy;
+        latch.hz.value = opening ? 610 : 238;
+        strike(latch, .28, .088);
+      }
+      const event = arcade?.event;
+      if (event && event.tick !== lastEffect && tick - event.tick < 12) {
+        lastEffect = event.tick;
+        spark.hz.value = event.type === 'pulse' ? 2150 : event.type === 'cure' ? 1330 : 463;
+        strike(spark, event.hit ? .26 : .11, event.type === 'pulse' ? .13 : .058);
+      }
+      const step = feet.track(tick / 60, x, z, yaw, grounded && !ride?.riding && !car?.driving && !car?.busy, crouched, running);
       if (step) {
         const weight = (crouched ? .4 : running ? 1.24 : 1) * (.9 + .18 * Math.random());
         heel.hz.value = 166 + Math.random() * 30;
@@ -80,7 +94,7 @@ function mix(ctx: AudioContext) {
       }
       if (tick - lastSpatial < 4) return;
       lastSpatial = tick;
-      rome.update(tick, x, y, z, yaw, cars);
+      rome.update(tick, x, y, z, yaw, cars, movingCount, ride?.taken);
       for (const [i, spring] of water.entries()) {
         const dx = (i ? fontana : -fontana) - x, dz = centre - z;
         const distance = Math.hypot(dx, dz);

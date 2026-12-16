@@ -3,9 +3,10 @@ import { DressingBatch } from '../../../dressing-geometry';
 import type { Vec2, Vec3 } from '../../../scene';
 import { sheet, strand, turn } from '../basilica-masonry';
 import { plaque, sides, up } from '../piazza-stone';
+import { handleGrip } from '../ride';
 import type { ScooterFinishes } from './scooter';
 
-const sweep = 2.34, limit = 100;
+const sweep = 2.34, limit = 120;
 const back: Vec3 = [0, 0, 1], origin: Vec3 = [0, 0, 0];
 
 function speedometer(bars: THREE.Group, m: ScooterFinishes, n: number) {
@@ -15,11 +16,11 @@ function speedometer(bars: THREE.Group, m: ScooterFinishes, n: number) {
     c.translate(256, 256);
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    c.font = 'bold 38px sans-serif';
+    c.font = 'bold 34px sans-serif';
     for (let i = 0; i <= limit; i += 2) {
       const a = sweep * (2 * i / limit - 1), x = Math.sin(a), y = -Math.cos(a);
       const major = i % 10 === 0, r = major ? 191 : 213;
-      c.strokeStyle = c.fillStyle = i >= 86 ? '#b22a17' : '#163635';
+      c.strokeStyle = c.fillStyle = i >= 100 ? '#b22a17' : '#163635';
       c.lineWidth = major ? 10 : 5;
       c.beginPath();
       c.moveTo(r * x, r * y);
@@ -73,7 +74,7 @@ function mirror(b: DressingBatch, m: ScooterFinishes, side: number, n: number) {
 }
 
 function grip(b: DressingBatch, m: ScooterFinishes, side: number) {
-  const base: Vec3 = [side * .214, .009, .053], axis: Vec3 = [side, 0, .149];
+  const { base, axis } = handleGrip(side);
   const profile: Vec2[] = [[.03, 0], [.03, .034], [.024, .038], [.026, .044], [.021, .047]];
   for (let i = 0; i < 10; i++) profile.push([.022, .05 + i * .01], [.02, .055 + i * .01]);
   profile.push([.024, .15], [.024, .155], [.017, .16]);

@@ -55,6 +55,14 @@ public static partial class BrowserBridge
 
     [JSExport]
     [return: JSMarshalAs<JSType.Array<JSType.Number>>]
+    public static double[] Driving() => Game.World.Traffic?.Controls(Game.World) ?? [];
+
+    [JSExport]
+    [return: JSMarshalAs<JSType.Array<JSType.Number>>]
+    public static double[] Encounter() => Game.World.Traffic?.Encounter(Game.Tick) ?? [];
+
+    [JSExport]
+    [return: JSMarshalAs<JSType.Array<JSType.Number>>]
     public static double[] Frame(double elapsed, double strafe, double forward, double yaw, double pitch, int buttons)
     {
         var game = Game;

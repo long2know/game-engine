@@ -246,7 +246,8 @@ export function createRomeSound(ctx: AudioContext) {
       group.active = undefined;
     }
   }
-  function update(tick: number, x: number, y: number, z: number, yaw: number, cars?: readonly number[]) {
+  function update(tick: number, x: number, y: number, z: number, yaw: number, cars?: readonly number[],
+    movingCount = 0, taken?: readonly number[]) {
     if (tick < last || (x - px) ** 2 + (z - pz) ** 2 > 16 ** 2) reset();
     if (tick - last < 4) return;
     last = tick;
@@ -255,7 +256,8 @@ export function createRomeSound(ctx: AudioContext) {
     // Only the closest engine needs a moving point source. The distant bed
     // remains available on side streets, without a source per vehicle.
     let closest = 34, at = -1;
-    if (cars) for (let i = 0; i < cars.length; i += trafficStride) {
+    if (cars) for (let i = 0; i < movingCount * trafficStride; i += trafficStride) {
+      if (taken?.includes(i / trafficStride)) continue;
       const distance = Math.hypot(cars[i] - x, cars[i + 1] - y, cars[i + 2] - z);
       if (distance < closest) { closest = distance; at = i; }
     }

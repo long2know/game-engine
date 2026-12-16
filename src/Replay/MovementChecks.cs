@@ -10,12 +10,13 @@ internal static class MovementChecks
         CheckCrouch(scene);
         CheckSprint(scene);
         CheckDiagonalStep(scene);
+        CheckSidewalks();
         CheckStreetGrade();
         CheckUnevenGround();
         CheckSunkenCourt();
         CheckWalkOffPlinth();
         if (scene.Hydraulics is not null) CheckBasin(scene);
-        Console.WriteLine("PASS: queued jump, ceiling and floor contacts, held crouch and sprint, basin entry/exit, camera poses, and movement replay.");
+        Console.WriteLine("PASS: queued jump, ceiling and floor contacts, held crouch and sprint, sidewalk crossings on foot and both bikes, basin entry/exit, camera poses, and movement replay.");
     }
 
     private static void CheckSunkenCourt()
@@ -71,6 +72,80 @@ internal static class MovementChecks
         for (var i = 0; i < 60; i++) world.Move(0, -2.45 * Dt, Dt);
         Check(world.Grounded && world.Player.Y == 0 && world.Player.Z < -2.4,
             "Walking off a jumpable plinth trapped the player inside its side");
+    }
+
+    private static void CheckSidewalks()
+    {
+        // A rotated lamp island from Via della Conciliazione. The street is
+        // only 82 mm lower even though the slab extends 134 mm underground.
+        const double street = -3.15, top = street + .082;
+        var slab = new Placement("Via / marciapiede 1/2", [12.6176, -3.176, 335.83153],
+            [2.68, .216, 17.16], true, true, .042, Curb: true);
+        var (s, c) = Math.SinCos(slab.Yaw);
+        var terrain = new HeightField(-20, 300, 80, 2, [street, street, street, street]);
+        var forward = new TickInput(0, 1, 0, 0, Buttons.None);
+        var ride = new TickInput(0, 0, 0, 0, Buttons.Ride);
+
+        foreach (var angle in new[] { Math.PI / 2, Math.PI / 4, Math.PI / 9 })
+        foreach (var mode in new[] { "walk", "sprint", "vespa", "sport" })
+        {
+            var heading = Math.PI - angle - slab.Yaw;
+            var length = 2.6 / Math.Sin(angle);
+            var x = slab.At[0] - length * Math.Sin(heading);
+            var z = slab.At[2] + length * Math.Cos(heading);
+            var start = new Pose("street", [x, street + World.EyeHeight, z], heading, 0);
+            var bike = mode is "vespa" or "sport";
+            var game = new GameSession(new Scene(1, "via", start.Id, "meters", [start], [slab], null,
+                Rules: "exploration", Terrain: terrain, Scooter: bike ? new([x, street, z], heading) : null),
+                bike ? mode : null);
+            if (bike) game.Advance(Dt, ride);
+            var input = mode == "sprint" ? forward with { Buttons = Buttons.Sprint } : forward;
+            var crossed = false;
+            var across = -2.6;
+            for (var tick = 0; tick < 400 && across < 2.5; tick++)
+            {
+                game.Advance(Dt, input);
+                var p = game.World.Player;
+                across = (p.X - slab.At[0]) * c - (p.Z - slab.At[2]) * s;
+                Check(game.World.Grounded && (mode != "sprint" || game.Mode.Sprinting),
+                    $"{mode} lost contact stepping off the sidewalk");
+                if (Math.Abs(across) < 1.3)
+                {
+                    crossed = true;
+                    Check(Math.Abs(p.Y - top) < 1e-6, $"{mode} passed through the raised island");
+                }
+                if (Math.Abs(across) > 1.38)
+                    Check(Math.Abs(p.Y - street) < 1e-6, $"{mode} floated beside the curb");
+            }
+            Check(crossed && across >= 2.5 && (!bike || game.World.Scooter is { Riding: true, Speed: > 0 }),
+                $"{mode} was caught on the sidewalk at {angle} radians");
+        }
+
+        var foot = new Pose("street", [10, street + World.EyeHeight, 319], 0, 0);
+        var via = new Scene(1, "via", foot.Id, "meters", [foot], [
+            slab with { Id = "Via / marciapiede 1/0", At = [12.11, -3.176, 302], Yaw = 0 },
+            slab with { Id = "Via / marciapiede 1/1", At = [12.11, -3.176, 319.17], Yaw = 0 },
+            slab with { Id = "church stair", At = [18, -3.176, 319], Yaw = 0, Curb = false },
+        ], null, Rules: "exploration", Terrain: terrain, Parking: []);
+        var parked = new GameSession(via with { Scooter = new([11.2, top, 319], 0) });
+        parked.Advance(Dt, ride);
+        Check(parked.World.Scooter!.Riding, "Could not board across the curb");
+        parked.Advance(Dt, default);
+        parked.Advance(Dt, ride);
+        Check(!parked.World.Scooter.Riding && parked.World.Grounded && parked.World.Player.Y == street,
+            "Leaving the bike on the sidewalk did not put the player on clear street ground");
+
+        var pavement = new World.Geometry(via, []);
+        Check(pavement.TryRoad(12.11, top, 310.585, .08, out var joint) && Math.Abs(joint - top) < 1e-6,
+            "A tire dropped into the centimetre joint between adjacent slabs");
+        Check(pavement.TryRoad(13.53, top, 319, .08, out var ground, 1.1) && ground == street,
+            "A car probe could not leave the raised island");
+        Check(!pavement.TryRoad(18, street, 319, .16, out _, 1.1),
+            "An equally low stair was mistaken for road paving");
+        pavement.AddScenery([new("rail", [24.6, -2.65, 319], [.02, 1, 5], true, false, 0)],
+            new(23.1, street, 319, 0, 0));
+        Check(!pavement.TryRoad(23.6, street, 319, .08, out _, 1.1),
+            "The wide car probe missed a thin rail across a cell boundary");
     }
 
     private static void CheckStreetGrade()

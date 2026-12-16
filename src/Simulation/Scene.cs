@@ -6,7 +6,8 @@ namespace LockNine;
 
 public sealed record Scene(int Version, string Zone, string Entrance, string Units, Pose[] Poses, Placement[] Objects, Relay? Relay,
     SceneBounds? Bounds = null, ActivityPlan? Activity = null, Hydraulics? Hydraulics = null, SlidingDoor[]? Doors = null,
-    string Rules = "last-shift", HeightField? Terrain = null, ScooterSpawn? Scooter = null, TrafficLane[]? Traffic = null)
+    string Rules = "last-shift", HeightField? Terrain = null, ScooterSpawn? Scooter = null, TrafficLane[]? Traffic = null,
+    ParkedCar[]? Parking = null, StreetWalker[]? Population = null)
 {
     public static Scene Load(string json) => Validate(JsonSerializer.Deserialize(json, GameJson.Default.Scene));
 
@@ -38,7 +39,8 @@ public sealed record Scene(int Version, string Zone, string Entrance, string Uni
         var ids = new HashSet<string>(scene.Objects.Length);
         foreach (var o in scene.Objects)
             if (string.IsNullOrWhiteSpace(o.Id) || !ids.Add(o.Id) || !IsVector(o.At) || !IsVector(o.Size)
-                || o.Size[0] <= 0 || o.Size[1] <= 0 || o.Size[2] <= 0 || !double.IsFinite(o.Yaw))
+                || o.Size[0] <= 0 || o.Size[1] <= 0 || o.Size[2] <= 0 || !double.IsFinite(o.Yaw)
+                || o.Curb && (!o.Solid || !o.Step || o.DynamicSolid || scene.Rules != "exploration"))
                 throw new InvalidDataException("Invalid walk scene contract.");
         if (scene.Rules == "exploration")
         {
@@ -50,8 +52,13 @@ public sealed record Scene(int Version, string Zone, string Entrance, string Uni
             scene.Terrain?.Validate();
             if (scene.Traffic?.Any(lane => lane is null || !lane.Valid(scene.Terrain)) == true)
                 throw new InvalidDataException("Invalid exploration traffic lane or car.");
+            if (scene.Parking?.Any(car => car is null || !car.Valid(scene.Terrain)) == true)
+                throw new InvalidDataException("Invalid street parking.");
+            if (scene.Population is { } people && (people.Any(p => p is not { Valid: true }) ||
+                people.Select(p => p.Id).Distinct().Count() != people.Length))
+                throw new InvalidDataException("Invalid pedestrian paths.");
         }
-        else if (scene.Terrain != null || scene.Scooter != null || scene.Traffic != null ||
+        else if (scene.Terrain != null || scene.Scooter != null || scene.Traffic != null || scene.Parking != null || scene.Population != null ||
             scene.Rules != "last-shift" || scene.Relay is not { } relay ||
             !scene.Objects.Any(o => o.Id == relay.Id) || !IsVector(relay.At) ||
             !double.IsFinite(relay.Reach) || relay.Reach <= 0 || string.IsNullOrWhiteSpace(relay.Event))
@@ -81,9 +88,9 @@ public sealed record Scene(int Version, string Zone, string Entrance, string Uni
     {
         if (Rules != "exploration" || extra.Rules != Rules || extra.Zone != Zone || Doors is { Length: > 0 }
             || extra.Doors is { Length: > 0 } || extra.Terrain != null || extra.Scooter != null || extra.Traffic != null
-            || extra.Objects.Any(o => o.DynamicSolid))
+            || extra.Parking != null || extra.Objects.Any(o => o.DynamicSolid))
             throw new InvalidDataException("Only static scenery can be added to a walk.");
-        return Validate(this with { Objects = [.. Objects, .. extra.Objects] });
+        return Validate(this with { Objects = [.. Objects, .. extra.Objects], Population = extra.Population ?? Population });
     }
 
     private static bool IsVector(double[]? numbers) => numbers is { Length: 3 }
@@ -94,7 +101,8 @@ public sealed record Scene(int Version, string Zone, string Entrance, string Uni
 
 public sealed record Pose(string Id, double[] Eye, double Yaw, double Pitch);
 public sealed record ScooterSpawn(double[] At, double Yaw, double? MinZ = null);
-public sealed record Placement(string Id, double[] At, double[] Size, bool Solid, bool Step, double Yaw, bool DynamicSolid = false);
+public sealed record Placement(string Id, double[] At, double[] Size, bool Solid, bool Step, double Yaw,
+    bool DynamicSolid = false, bool Curb = false);
 public sealed record Relay(string Id, double[] At, double Reach, string Event);
 public sealed record SlidingDoor(string Id, double[] At, string Axis, double Width, double Height, double Yaw = 0);
 public sealed record SceneBounds(double[] Min, double[] Max);
@@ -116,12 +124,14 @@ public sealed record Replay(int Version, string Zone, string Start, double[][] I
         var replay = JsonSerializer.Deserialize(json, GameJson.Default.Replay)
             ?? throw new InvalidDataException("A replay is required.");
         var buttons = Buttons.Use | Buttons.Light | Buttons.Survey | Buttons.Jump | Buttons.Crouch | Buttons.Sprint;
-        if (scene.Scooter != null) buttons |= Buttons.Ride;
+        if (scene.Scooter != null || scene.Rules == "exploration" && scene.Zone == "vatican") buttons |= Buttons.Ride;
+        if (scene.Rules == "exploration" && (scene.Traffic != null || scene.Parking != null || scene.Zone == "vatican"))
+            buttons |= Buttons.Car | Buttons.Attack | Buttons.Brawl | Buttons.Outbreak | Buttons.Explore;
         if (replay.Version != 1 || replay.Zone != scene.Zone || replay.Inputs is null
             || replay.Inputs.Any(run => run is not { Length: 6 } || run.Any(n => !double.IsFinite(n))
                 || run[0] != Math.Truncate(run[0]) || run[0] < 1 || run[0] > 216000
                 || Math.Abs(run[1]) > 1 || Math.Abs(run[2]) > 1 || run[5] != Math.Truncate(run[5])
-                || run[5] < 0 || run[5] > (int)buttons))
+                || run[5] < 0 || run[5] > (int)buttons || ((int)run[5] & ~(int)buttons) != 0))
             throw new InvalidDataException("Invalid Lock Nine input replay.");
         var ticks = replay.Inputs.Sum(run => run[0]);
         if (ticks > 216000 || replay.Bike != null && (scene.Rules != "exploration" || BikeProfile.Find(replay.Bike) == null))

@@ -7,6 +7,7 @@ internal static class ScooterChecks
     private static readonly TickInput Ride = new(0, 0, 0, 0, Buttons.Ride);
     private static readonly TickInput Forward = new(0, 1, 0, 0, Buttons.None);
     private static readonly TickInput Brake = new(0, 0, 0, 0, Buttons.Jump);
+    private static readonly (string Kind, int Speed, int ThrottleTicks)[] Profiles = [("vespa", 31, 495), ("sport", 35, 400)];
 
     public static void Run(Scene shift, Func<Scene, Replay, int, GameSession> play)
     {
@@ -23,10 +24,11 @@ internal static class ScooterChecks
         CheckParking(street);
         CheckControls(street, play);
         CheckAvenue(street, play);
+        CheckSlides(street, play);
         CheckBikeReplay(street, play);
         CheckStreaming(street);
         CheckRoad();
-        Console.WriteLine("PASS: Vespa and sport speeds, parked selection, braking, reverse, grade, barriers, district limits and 30/144 Hz replay.");
+        Console.WriteLine("PASS: Vespa and sport speeds, slides, countersteer, braking, parking, reverse, grade, impacts and 30/144 Hz replay.");
     }
 
     private static void CheckParking(Scene street)
@@ -84,22 +86,22 @@ internal static class ScooterChecks
         Check(scooter.Speed is > .5 and < 1.5 && !game.Mode.Sprinting && !game.World.Crouched && scooter.Current.Yaw == heading
             && Math.Abs(game.World.Player.Yaw - heading - .38) < 1e-8, "Riding reused walk physics or mouse look steered the vehicle");
         game.Advance(Dt, Ride);
-        Repeat(game, Forward, 360);
+        Repeat(game, Forward, 450);
         var top = scooter.Speed;
-        Check(scooter.Riding && !scooter.CanDismount && top * 3.6 is > 89 and < 91, "Exit while moving or invalid top speed");
+        Check(scooter.Riding && !scooter.CanDismount && Math.Abs(top * 3.6 - 111.6) < .01, "Exit while moving or invalid top speed");
         game.Pause(true);
         game.Advance(.2, Brake);
         Check(scooter.Previous == scooter.Current && scooter.Speed == top, "Pausing moved the scooter");
         game.Pause(false);
         game.Advance(.2, default);
-        Check(scooter.Speed > top - 1 && scooter.Speed < top, "The scooter did not coast");
+        Check(scooter.Speed > top - 1.5 && scooter.Speed < top, "The scooter did not coast");
         game.Advance(.2, Forward with { Strafe = 1 });
         Check(scooter.Current.Yaw - heading is > .02 and < .25 && scooter.Steering > 0
             && Math.Abs(game.World.Player.Yaw - scooter.Current.Yaw - .38) < 1e-8, "Steering lost the rider's view offset");
         var before = scooter.Speed;
         game.Advance(.2, Brake);
         Check(scooter.Braking && scooter.Speed < before - 1.8 && game.World.Grounded, "Space was not held for all ticks");
-        Repeat(game, Forward with { Forward = -1 }, 230);
+        Repeat(game, Forward with { Forward = -1 }, 245);
         Check(scooter.Speed is < -1 and > -3, "S did not brake to slow reverse");
         Repeat(game, Brake, 20);
         Check(scooter.CanDismount && scooter.Speed == 0, "Braking failed to stop reverse");
@@ -126,7 +128,7 @@ internal static class ScooterChecks
     private static void CheckAvenue(Scene street, Func<Scene, Replay, int, GameSession> play)
     {
         var avenue = street with { Scooter = street.Scooter! with { At = [-.87, -3.15, 298.34] } };
-        foreach (var (kind, speed, throttle, turn) in new[] { ("vespa", 25, 565, 17), ("sport", 35, 400, 26) })
+        foreach (var (kind, speed, throttle) in Profiles)
         {
             var game = new GameSession(avenue);
             var scooter = game.World.Scooter!;
@@ -145,12 +147,12 @@ internal static class ScooterChecks
             var metres = double.Hypot(scooter.Current.X - from.X, scooter.Current.Z - from.Z);
             Check(Math.Abs(metres - speed) < .01 && scooter.Speed == speed && !scooter.CanDismount,
                 $"{kind} did not sustain {speed * 3.6} km/h on the road");
-            Repeat(game, new(-1, 0, 0, 0, Buttons.None), turn);
+            Repeat(game, new(-1, 0, 0, 0, Buttons.None), 15);
             from = scooter.Current;
-            Repeat(game, Brake, 160);
+            Repeat(game, Brake, 180);
             var stopping = double.Hypot(scooter.Current.X - from.X, scooter.Current.Z - from.Z);
-            Check(scooter.Braking && scooter.Speed == 0 && scooter.CanDismount &&
-                (kind == "sport" ? stopping is > 32 and < 42 : stopping is > 20 and < 30), $"{kind} stopped in {stopping} m");
+            Check(scooter.Braking && scooter.Speed == 0 && scooter.CanDismount && stopping is > 36 and < 42,
+                $"{kind} stopped in {stopping} m");
             Repeat(game, default, 20);
             game.Advance(Dt, Ride);
             Check(!scooter.Riding && scooter.CanMount && game.World.Grounded && game.World.Player.Z is > 490 and < 510
@@ -161,6 +163,88 @@ internal static class ScooterChecks
                 var copy = play(avenue, Replay.Load(log, avenue), hz);
                 Check(copy.World.Player == game.World.Player && copy.World.Scooter?.Current == scooter.Current &&
                     copy.Bike == kind && copy.InputLog() == log, $"{kind} avenue replay changed at {hz} Hz");
+            }
+        }
+    }
+
+    private static void CheckSlides(Scene street, Func<Scene, Replay, int, GameSession> play)
+    {
+        var course = street with { Scooter = street.Scooter! with { Yaw = Math.PI } };
+        var right = Forward with { Strafe = 1 };
+        var left = Forward with { Strafe = -1 };
+        foreach (var (kind, speed, throttle) in Profiles)
+        {
+            var game = new GameSession(course, kind);
+            var bike = game.World.Scooter!;
+            game.Advance(Dt, Ride);
+            Repeat(game, right, 42);
+            Check(bike.Speed is > 2 and < 7 && bike.Slip == 0 && bike.Current.Yaw > Math.PI, $"{kind} slid at low speed");
+            game.Reset(course.Entrance);
+            game.Advance(Dt, Ride);
+            Repeat(game, Forward, throttle);
+            Repeat(game, right, 6);
+            Repeat(game, Forward, 12);
+            Check(bike.Slip == 0 && bike.Speed == speed && bike.Current.Yaw - Math.PI is > 0 and < .025,
+                $"{kind} overreacted to a steering tap");
+
+            Repeat(game, right, 45);
+            var slip = bike.Slip;
+            var (sin, cos) = Math.SinCos((bike.Previous.Yaw + bike.Current.Yaw) / 2);
+            var dx = bike.Current.X - bike.Previous.X;
+            var dz = bike.Current.Z - bike.Previous.Z;
+            Check(slip is < -3 and > -8 && Math.Abs((dx * cos + dz * sin) / Dt - slip) < .01
+                && double.Hypot(dx, dz) <= speed * Dt, $"{kind} did not carry momentum to the outside of a fast turn");
+            CheckReplay(game);
+            Repeat(game, Forward, 12);
+            var easing = bike.Slip;
+            Check(easing > slip && easing < -1, $"{kind} snapped straight or kept sliding on release");
+            Repeat(game, Forward, 40);
+            Check(bike.Slip == 0 && bike.Speed == speed, $"{kind} failed to regain grip");
+            CheckReplay(game);
+
+            Repeat(game, right, 45);
+            Repeat(game, left, 12);
+            Check(Math.Abs(bike.Slip) < Math.Abs(easing), $"{kind} did not respond to countersteering");
+            Repeat(game, left, 45);
+            Check(bike.Slip > 3, $"{kind} could not transfer a slide into the opposite turn");
+            Repeat(game, Forward, 50);
+            var skid = Brake with { Strafe = 1 };
+            Repeat(game, skid, 45);
+            Check(bike.Slip < 1.5 * slip && bike.Speed > 15 && bike.Braking, $"{kind} did not skid under deliberate braking");
+            for (var i = 0; i < 150 && bike.Speed > 0; i++)
+            {
+                var previous = bike.Slip;
+                game.Advance(Dt, skid);
+                Check(Math.Abs(bike.Slip - previous) < .75, $"{kind} snapped out of its skid at {bike.Speed} m/s");
+            }
+            Check(bike.Speed == 0 && bike.Slip == 0 && bike.CanDismount, $"{kind} could not stop after skidding");
+            game.Advance(Dt, Ride);
+            Check(!bike.Riding && bike.CanMount, $"{kind} could not park after skidding");
+            CheckReplay(game);
+
+            var wall = new Placement("side", [-4, -2, 470], [.005, 3, 70], true, false, 0);
+            var impact = new GameSession(course with { Objects = [wall] }, kind);
+            var sliding = impact.World.Scooter!;
+            impact.Advance(Dt, Ride);
+            Repeat(impact, Forward, throttle);
+            Repeat(impact, right, 30);
+            Check(sliding.Slip < -2, $"{kind} did not slide into the wall");
+            for (var i = 0; i < 30 && sliding.Speed > 0; i++) impact.Advance(Dt, right);
+            var edge = sliding.Current.X - Scooter.Radius - Scooter.Axle * Math.Abs(Math.Sin(sliding.Current.Yaw));
+            Check(edge is > -4 and < -3.9 && sliding.Speed == 0 && sliding.Slip == 0, $"{kind} slid through a thin wall");
+            CheckReplay(impact);
+        }
+
+        void CheckReplay(GameSession game)
+        {
+            var replay = Replay.Load(game.InputLog(), game.Scene);
+            var bike = game.World.Scooter!;
+            foreach (var hz in new[] { 30, 144 })
+            {
+                var copy = play(game.Scene, replay, hz);
+                var other = copy.World.Scooter!;
+                Check(copy.World.Player == game.World.Player && other.Current == bike.Current
+                    && other.Speed == bike.Speed && other.Slip == bike.Slip, $"{game.Bike} slide changed at {hz} Hz");
             }
         }
     }
@@ -238,7 +322,7 @@ internal static class ScooterChecks
         Check(!side.World.Scooter.Riding && side.World.Grounded && side.World.Player.X > .7,
             "Dismount crossed the rail instead of using the clear side");
 
-        foreach (var (kind, speed) in new[] { ("vespa", 25), ("sport", 35) })
+        foreach (var (kind, speed, throttle) in Profiles)
         foreach (var obstacle in new[] {
             new Placement("wall", [0, 1, -150], [8, 2, .005], true, false, .39),
             new Placement("stair", [0, .035, -150], [8, .07, .3], true, true, 0),
@@ -246,7 +330,7 @@ internal static class ScooterChecks
         {
             var game = new GameSession(road with { Objects = [deck, obstacle] }, kind);
             game.Advance(Dt, Ride);
-            Repeat(game, Forward, 360);
+            Repeat(game, Forward, throttle - 60);
             Check(game.World.Scooter!.Speed == speed, $"The {kind} did not reach full speed before the barrier");
             Repeat(game, Forward, 240);
             Check(game.World.Scooter.Speed == 0 && game.World.Player.Z is > -149.2 and < -148.5 && game.World.Player.Y == 0,

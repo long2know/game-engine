@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { clothes, outfits } from './figures-clothes';
+import { clothes, outfits, ridingArms } from './figures-clothes';
 import { createGait } from './figures-gait';
 import { paletteOffset, pigments, rowWidth } from './figures-mesh';
-import { cuts, portrait } from './figures-portrait';
+import { cuts, portrait, zombieMask } from './figures-portrait';
 
 /** Local metres from the root. Yaw 0 faces -Z, positive turns towards +X. */
 export interface FigurePose {
@@ -18,9 +18,23 @@ export interface FigurePose {
   /** Blend from standing (0) to the low walking pose (1). */
   crouch?: number;
   player?: boolean;
-  /** Y at the soles; seats at Y + .45. For a rider use the motorino's road origin and angles. */
-  pose?: 'stand' | 'sit' | 'ride';
+  /** Add a costume mask and a reaching, uneven stride on foot. */
+  zombie?: boolean;
+  /** Punch progress, 0 to 1; full extension at .4. */
+  punch?: number;
+  /** Recoil strength, decaying from 1 to 0. */
+  stun?: number;
+  /** Helper progress (0 to 1). Face the recipient about 1 m away on foot. */
+  pull?: number;
+  /** Recipient's matching progress, from crouched to standing. Omit when not being helped. */
+  pulled?: number;
+  /** Y at the soles; sit and drive seats at Y + .45. Riders use the motorino's road origin and angles. */
+  pose?: 'stand' | 'sit' | 'ride' | 'drive';
+  /** Omit the driver's head or draw just the rider's arms inside the cockpit. */
+  firstPerson?: boolean;
+  /** For drive, the steering input in radians, positive to the right. */
   steer?: number;
+  braking?: boolean;
   lean?: number;
   pitch?: number;
 }
@@ -131,7 +145,7 @@ function hash(id: number) {
 }
 
 /** Submit the visible people between begin and end on each frame.
- * Includes shoe and body contact shadows. Riders share the motorino's own shadow. */
+ * Includes shoe and body contact shadows. Riders and drivers share the vehicle's shadow. */
 export function createFigures(root: THREE.Object3D, high: boolean, capacity: number): Figures {
   const data = new Float32Array(capacity * rowWidth * 4);
   const swatches = new Float64Array(capacity).fill(NaN);
@@ -153,9 +167,11 @@ export function createFigures(root: THREE.Object3D, high: boolean, capacity: num
     batches.push({ mesh, ids });
     return (index: number) => ids.setX(geometry.instanceCount++, index);
   }
+  const arms = batch('manubrio', ridingArms(high ? 2 : 1));
   const levels = [0, high ? 2 : 1].map(detail => ({
     suits: outfits.map(style => batch(style, clothes(style, detail))),
     heads: cuts.map(style => batch(style, portrait(style, detail))),
+    mask: batch('maschera', zombieMask(detail)),
   }));
   for (const mesh of group.children) {
     mesh.frustumCulled = false;
@@ -171,8 +187,12 @@ export function createFigures(root: THREE.Object3D, high: boolean, capacity: num
     const style = p.pose === 'ride' ? cuts.length - 1 : p.player ? 0 : c % (cuts.length - 1);
     const d2 = (p.x - ex) ** 2 + (p.y + .9 - ey) ** 2 + (p.z - ez) ** 2;
     const level = levels[Number(p.player || d2 < (high ? 144 : 64))];
-    level.suits[suit](count);
-    level.heads[style](count);
+    if (p.firstPerson && p.pose === 'ride') arms(count);
+    else level.suits[suit](count);
+    if (!p.firstPerson) {
+      level.heads[style](count);
+      if (p.zombie) level.mask(count);
+    }
     const key = p.player ? -Infinity : p.id;
     if (swatches[count] !== key) {
       const palette = p.player ? traveller : [0xffffff, skin[b >> 8 & 7], hair[c >> 12 & 7],
@@ -186,7 +206,7 @@ export function createFigures(root: THREE.Object3D, high: boolean, capacity: num
       swatches[count] = key;
     }
     const slim = cuts[style] === 'bun' || cuts[style] === 'bob' || cuts[style] === 'straw';
-    const height = p.player ? 1 : (slim ? .904 : .94) + .141 * seed;
+    const height = p.player || p.pose === 'drive' ? 1 : (slim ? .904 : .94) + .141 * seed;
     const build = p.player ? 1 : (slim ? .83 : .916) + .236 * (c >>> 24) / 255;
     const hips = p.player ? 1 : (slim ? .83 : .735) + .17 * build + .154 * (b >>> 24) / 255;
     animate(p, count++, seconds, height, build, hips, seed, p.player ? undefined : outfits[suit]);
