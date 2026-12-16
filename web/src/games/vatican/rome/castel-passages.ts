@@ -22,12 +22,14 @@ export function rooms(w: Masons) {
 
   // Bake the small wall lights and light wells once into the indoor batches.
   // They must neither light the river nor acquire moving outdoor sun patches.
-  function enclose() {
+  async function enclose(pause?: () => Promise<void>) {
     const root = new THREE.Group();
     b.finish(root, 'Castel / Mausoleo e scale');
-    root.traverse(mesh => {
-      if (!(mesh instanceof THREE.Mesh) || !(mesh.material instanceof THREE.MeshStandardMaterial)
-        || mesh.material.userData.finish === 'glass') return;
+    const meshes: THREE.Mesh[] = [];
+    root.traverse(node => { if (node instanceof THREE.Mesh) meshes.push(node); });
+    let lit = 0;
+    for (const mesh of meshes) {
+      if (!(mesh.material instanceof THREE.MeshStandardMaterial) || mesh.material.userData.finish === 'glass') continue;
       const mat = mesh.material = mesh.material.clone();
       mat.vertexColors = true;
       mat.userData.noShadow = true;
@@ -53,9 +55,10 @@ export function rooms(w: Masons) {
           else warm += intensity;
         }
         rgb.setXYZ(i, warm + .74 * daylight, .64 * warm + .89 * daylight, .34 * warm + 1.09 * daylight);
+        if (++lit % 32768 === 0) await pause?.();
       }
       mesh.geometry.setAttribute('color', rgb);
-    });
+    }
     s.root.add(root);
   }
   return { ...w, hit, light, lamp, enclose, sky };

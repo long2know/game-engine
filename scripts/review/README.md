@@ -141,10 +141,13 @@ and records foreground frame intervals.
 The Via dei Coronari check compares a fixed camera before and during a gust,
 then repeats the initial phase. The street scraps must move while the wall
 stays still. A separate `trevi-pool` pair checks motion on the water below
-the spillway against a fixed patch of the palace. The `scooter.json` trace covers boarding, a
-full-speed run over uneven ground, steering, braking and dismounting.
-The normal page checks the same vehicle with keyboard input and captures
-the parked scooter, chase, overhead and instrument views. The street-life
+the spillway against a fixed patch of the palace. `trevi-walk.json` records
+a continuous descent, both curved walks, both side stairs and the ascent
+back to street level (38 marks). `scooter.json` and `motorbike.json` cover
+boarding, reaching 90 and 126 km/h respectively on uneven ground, steering,
+braking and dismounting. The normal page checks parked selection, the
+mounted lockout and restart, and captures both bikes, chase, overhead and
+instrument views. The street-life
 check compares traffic travel at fixed ticks, then switches camera around a
 frozen player, checks that no car moved and repeats the first tick.
 
@@ -157,7 +160,7 @@ must not fetch the 3D city. Optional photos are fetched only when opened.
 with the same inputs and endpoint. Allow time for **two** complete walks.
 Results live under `artifacts/review/vatican/<run>/`, not in a W1 packet.
 `smoke:container` also starts each district cold on both mounts. It verifies
-the eighteen Guide starts and eleven Rome viewpoints, a short scooter ride and stop, and the
+the eighteen Guide starts and fifteen Rome viewpoints, the Trevi descent, both bikes’ acceleration and parking, and the
 prefix, URL, tick and footing across the old railing in both directions.
 
 ## Container, independent findings and verification

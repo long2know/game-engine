@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { sheet } from '../basilica-masonry';
 import { seed } from '../museums-paint';
-import type { Yard } from '../piazza-stone';
+import { sides, up, type Yard } from '../piazza-stone';
 import { skin, turn } from './navona-carving';
+import { contour, copingRadius, court, sections, station } from './trevi-plan';
 import { flowingWater } from './water';
 
 const { sin, cos, PI } = Math;
@@ -109,24 +110,34 @@ function cascades(time: { value: number }, eddies: THREE.DataTexture) {
   return material;
 }
 
-function travertine(stone: THREE.MeshStandardMaterial, eddies: THREE.DataTexture) {
+function travertine(stone: THREE.MeshStandardMaterial, eddies: THREE.DataTexture, plate: THREE.Texture) {
   const rock = stone.clone();
   rock.name = 'Trevi / wet outcrops';
-  rock.color.set('#9b8a74');
+  rock.color.set('#b8b3ae');
   rock.onBeforeCompile = shader => {
     shader.uniforms.fissures = { value: eddies };
+    shader.uniforms.travertine = { value: plate };
     shader.vertexShader = 'varying vec3 ledgePoint;\n' + shader.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\n ledgePoint = position;');
-    shader.fragmentShader = 'varying vec3 ledgePoint;\nuniform sampler2D fissures;\n' +
+    shader.fragmentShader = 'varying vec3 ledgePoint;\nuniform sampler2D fissures, travertine;\n' +
       shader.fragmentShader.replace('#include <map_fragment>', /* glsl */`
         #include <map_fragment>
-        vec2 bed = vec2(ledgePoint.x + .41 * ledgePoint.z, ledgePoint.y + .13 * ledgePoint.x - .18 * ledgePoint.z);
+        vec3 slope = abs(normalize(cross(dFdx(ledgePoint), dFdy(ledgePoint))));
+        slope *= slope;
+        vec2 bed = vec2(ledgePoint.x + .67 * ledgePoint.z, ledgePoint.y + .13 * ledgePoint.x - .35 * ledgePoint.z);
         vec3 vein = texture2D(fissures,bed * vec2(.023,.095)).rgb;
         vec3 grit = texture2D(fissures,bed * vec2(.16,.35) + .016 * vein.rg).rgb;
-        float fissure = 1. - smoothstep(.013,.057,abs(vein.b + .096 * grit.g - .55));
+        vec3 survey = abs(fract(.253 * ledgePoint + .036 * vein) * 2. - 1.);
+        vec2 origin = vec2(208., 139.) / vec2(1280., 777.);
+        vec2 size = vec2(84., 55.) / vec2(1280., 777.);
+        vec3 grain = texture2D(travertine, origin + size * survey.zy).rgb * slope.x
+          + texture2D(travertine, origin + size * survey.xz).rgb * slope.y
+          + texture2D(travertine, origin + size * survey.xy).rgb * slope.z;
+        float fissure = 1. - smoothstep(.009,.067,abs(vein.b + .147 * grit.g - .55));
         float dry = smoothstep(.48,1.32,ledgePoint.y + .33 * (vein.g - .5));
         diffuseColor.rgb *= mix(vec3(.32,.39,.34),vec3(1.),dry);
-        diffuseColor.rgb *= .58 + .49 * vein.r + .36 * grit.r - .34 * fissure;
+        diffuseColor.rgb *= .58 + .44 * vein.r + .29 * grit.r - .26 * fissure;
+        diffuseColor.rgb *= vec3(.42) + grain * vec3(1.72,1.99,2.51);
       `).replace('#include <roughnessmap_fragment>', /* glsl */`
         #include <roughnessmap_fragment>
         roughnessFactor = .37 + .36 * dry + .105 * grit.b;
@@ -135,10 +146,39 @@ function travertine(stone: THREE.MeshStandardMaterial, eddies: THREE.DataTexture
   return rock;
 }
 
-export function basin({ s, b }: Yard, hdr: boolean) {
-  const rx = 21.73, rz = 19.1;
+// The small twin drinking jets to the right of the great basin.
+function lovers({ s, b, m }: Yard, spillway: THREE.ShaderMaterial) {
+  const x = 17.13, z = 5.45;
+  b.box(m.dusk, [x, .9, z - .28], [1.59, 1.84, .65], .089);
+  b.box(m.limestone, [x, 1.31, z + .064], [1.5, .87, .15], .038);
+  b.box(m.pale, [x, 1.751, z - .034], [1.72, .16, .52], .032);
+  b.box(m.limestone, [x, .307, z + .32], [1.46, .638, .804], .093);
+  b.box(m.sand, [x, .618, z + .31], [1.56, .157, .845], .037);
+  b.box(s.finish('paint', '#4e756b'), [x, .702, z + .43], [1.27, .016, .494], .006);
+  for (const side of sides) {
+    const u = x + side * .263;
+    b.cylinder(m.bronze, [u, 1.369, z + .173], .087, .17, [0, 0, 1], 12);
+    b.cylinder(m.iron, [u, 1.369, z + .288], .034, .156, [0, 0, 1], 12);
+    const flow: number[] = [];
+    const stream = sheet(4, 13, (a, v) => {
+      const t = 1 - v;
+      flow.push(u + a * .46, .379 * t, 0);
+      return [u + (a - .5) * .064 - side * t * .213, 1.38 - .715 * t * t, z + .35 + .262 * t];
+    });
+    b.add(spillway, stream.setAttribute('current', new THREE.Float32BufferAttribute(flow, 3)));
+  }
+  b.turned(m.limestone, [x, 1.803, z - .14], up, [[.25, 0], [.213, .123], [.137, .186],
+    [.221, .249], [.219, .34], [0, .438]], 12);
+  s.solid('Fontanella degli Innamorati', [x, .93, z + .08], [1.58, 1.86, 1.31]);
+}
+
+export function basin(yard: Yard, hdr: boolean, plate: THREE.Texture) {
+  const { s, b } = yard;
   const time = { value: 0 }, eddies = eddyTexture(), spillway = cascades(time, eddies);
-  const water = flowingWater(s, new THREE.CircleGeometry(1, 68, PI, PI).scale(rx, rz, 1), level, { eddies, rx, rz }, hdr);
+  lovers(yard, spillway);
+  const outline = new THREE.Shape(contour(copingRadius).map(([x, z]) => new THREE.Vector2(x, -z)));
+  const water = flowingWater(s, new THREE.ShapeGeometry(outline), level,
+    { eddies, half: court.half, straight: court.straight, radius: copingRadius }, hdr);
   const stone = s.finish('plaster', '#c9bdac').clone();
   stone.name = 'Trevi / travertino';
   stone.vertexColors = true;
@@ -153,20 +193,18 @@ export function basin({ s, b }: Yard, hdr: boolean) {
     [.267, .55, .46], [.267, .577, .39], [.319, .602, .72], [.337, .652, .92], [.322, .713, .97],
     [.27, .749, .96], [-.274, .749, .9], [-.333, .702, .78], [-.31, .552, .53], [-.306, .365, .29]];
   const tones: number[] = [];
-  carve(sheet(192, coping.length - 1, (u, v) => {
-    const i = Math.round(192 * u), block = Math.floor(i / 4), joint = i % 4 === 0;
-    const a = PI * (1 - (block + [0, .012, .5, .988][i % 4]) / 48);
+  carve(sheet(sections * 4, coping.length - 1, (u, v) => {
+    const i = Math.round(sections * 4 * u), block = Math.floor(i / 4), joint = i % 4 === 0;
     const [r, y, tint] = coping[Math.round(v * (coping.length - 1))];
     const k = tint * (joint ? .55 : 1 + .047 * sin(13.73 * block));
     tones.push(k, k * .97, k * .91);
-    const offset = (r - (joint ? Math.sign(r) * .006 : 0)) / Math.hypot(rz * cos(a), rx * sin(a));
-    return [(rx + offset * rz) * cos(a), y - (joint ? .006 : 0), (rz + offset * rx) * sin(a)];
+    const [x, z] = station(copingRadius + r - (joint ? Math.sign(r) * .006 : 0), block + [0, .012, .5, .988][i % 4]);
+    return [x, y - (joint ? .006 : 0), z];
   }), tones);
-  for (let i = 0; i < 48; i++) {
-    const a = PI * (i + .5) / 48, x = rx * cos(a), z = rz * sin(a);
-    const yaw = Math.atan2(rz * cos(a), rx * sin(a));
-    const length = Math.hypot(rx * sin(a), rz * cos(a)) * PI / 48;
-    s.solid(`Trevi rim ${i}`, [x, .396, z], [length + .05, .792, .67], yaw);
+  for (let i = 0; i < sections; i++) {
+    const [x, z] = station(copingRadius, i), [u, v] = station(copingRadius, i + 1);
+    s.solid(`Trevi rim ${i}`, [(x + u) / 2, .375, (z + v) / 2],
+      [Math.hypot(u - x, v - z) + .05, .75, .67], Math.atan2(z - v, u - x));
   }
 
   function contact(x: number, z: number, w: number, d: number, yaw: number, strength: number) {
@@ -177,19 +215,20 @@ export function basin({ s, b }: Yard, hdr: boolean) {
   }
   contact(0, 10.16, 6.71, 4.32, 0, .63);
 
-  const rock = travertine(stone, eddies);
-  const courses = [[0, .97], [.47, 1], [.72, .89], [.93, .81], [1, .004]];
+  const rock = travertine(stone, eddies, plate);
+  const courses = [[0, .84], [.27, .88], [.45, .83], [.57, .99], [.72, 1], [.79, .92],
+    [.83, .97], [.92, .81], [.97, .57], [1, .24], [.99, .004]];
   function ledge(x: number, z: number, h: number, w: number, d: number, tilt: number, yaw: number) {
     const colors: number[] = [];
-    const edge = (n: number) => Math.sign(n) * Math.abs(n) ** .57;
+    const edge = (n: number) => Math.sign(n) * Math.abs(n) ** .81;
     const phase = 3.14 * z + 1.87 * x;
-    const block = skin(courses.length, s.high ? 15 : 10, (i, u) => {
+    const block = skin(courses.length, s.high ? 30 : 17, (i, u) => {
       const [lift, r] = courses[i], a = u * turn + .073 * sin(4 * u * turn + phase);
-      const cleft = .137 * sin(3 * a + phase) + .097 * cos(7 * a - phase);
-      const radius = r * (.95 + cleft + .083 * cos(11 * a + phase * i));
-      const dx = w * edge(sin(a)) * radius, dz = d * edge(cos(a)) * radius;
-      const y = .04 + lift * (h - .04 + .75 * tilt * dx + .17 * dz * cos(phase) + .56 * cleft * r);
-      const k = .51 + .31 * lift + .53 * cleft + .129 * sin(phase);
+      const cleft = .147 * sin(3 * a + phase + lift) + .089 * cos(7 * a - phase);
+      const radius = r * (.95 + cleft + .074 * cos(11 * a + phase * i));
+      const dx = w * (edge(sin(a)) * radius + lift * .18 * sin(phase)), dz = d * edge(cos(a)) * radius;
+      const y = -.12 + lift * (h + .12 + .87 * tilt * dx + .27 * dz * cos(phase) + .88 * cleft * r);
+      const k = .36 + .54 * lift + .79 * cleft + .126 * sin(phase) + .1 * cos(i + phase);
       colors.push(k, k, k * .95);
       return [x + dx * cos(yaw) + dz * sin(yaw), y, z + dz * cos(yaw) - dx * sin(yaw)];
     });
@@ -199,24 +238,33 @@ export function basin({ s, b }: Yard, hdr: boolean) {
     chipped.computeVertexNormals();
     const facets = chipped.getAttribute('normal'), face = new THREE.Vector3(), corner = new THREE.Vector3();
     for (let i = 0; i < facets.count; i++) {
-      face.fromBufferAttribute(facets, i).lerp(corner.fromBufferAttribute(smooth, i), .21).normalize();
+      face.fromBufferAttribute(facets, i).lerp(corner.fromBufferAttribute(smooth, i), .68).normalize();
       facets.setXYZ(i, face.x, face.y, face.z);
     }
     b.add(rock, chipped);
-    contact(x, z, w + 1.06, d + .97, yaw, .48);
+    if (Math.abs(x) + w < court.half + copingRadius) contact(x, z, w + 1.06, d + .97, yaw, .48);
   }
-  // Keep the seeded collision sequence, but leave the rear ledges to the
-  // registered relief: isolated tips would poke through its sloping face.
+  // Terminate the relief in solid, broken masses. The outer spurs sit
+  // against the palace, not across the two narrow lower walks.
   const random = seed(1762);
-  for (let j = 0; j < 122; j++) {
-    const x = (6 + random() * 16.5) * (j % 2 ? 1 : -1);
-    const z = 1.2 + (1 - (x / 24) ** 2) * random() * 10.1;
-    const h = (1 - z * .056) * (1.17 + random() * 2.59);
-    const w = .52 + 1.6 * random(), d = .63 + random(), tilt = random() * .93 - .4;
-    if (z > 8.8) ledge(x, z, .59 * h + .2, .78 * w, .88 * d, tilt, x);
-    if (j % 4 === 0) s.solid(`Trevi ledge ${j}`, [x, .79, z], [2.12, 1.58, 1.968]);
+  for (const side of [-1, 1]) {
+    for (let j = 0; j < 14; j++) {
+      const x = 7.9 + random() * 6.8, z = 11.03 - .32 * (x - 8) - random() * 1.84;
+      ledge(x * side, z, .57 + random() * .68, .63 + random(), .46 + random() * .83, random() - .5, x);
+    }
+    for (const [x, z, h, w, d] of [[13.7, 6.7, 2.82, 1.74, 1.75], [14.86, 5.27, 3.13, 1.49, 2.03],
+      [15.3, 3.2, 3.64, 1.79, 1.63], [14.44, 8.19, 1.07, 1.53, 1.29], [17.2, 1.95, 2.72, 2.84, 2.41],
+      [19.8, 2.48, 3.65, 2.41, 2.5], [21.98, 1.23, 5.13, 1.95, 1.62], [21.74, 3.16, 3.12, 1.71, 1.36],
+      [20.8, 4.55, 2.58, 1.48, 1.07], [19.37, 4.87, 2.02, 1.37, .86], [22.69, 2.51, 2.59, 1.32, 1.52]])
+      ledge(x * side, z, h + .34 * random(), w, d, side * (random() - .63), side * (.84 * random() - .42));
+    for (const [x, z, h, w, d] of [[11.77, 7.04, 2.47, 2.84, 1.55], [12.48, 4.19, 3.63, 2.86, 1.91],
+      [8.67, 4.56, 3.75, 1.56, 1.92], [7.18, 4.07, 3.21, 1.28, 1.41], [3.34, 4.41, 3.61, 1.35, 1.53]])
+      ledge(x * side, z, h, w, d, side * .28, side * -.26);
+    s.solid(`Trevi spur ${side}`, [side * 20.79, 1.79, 2.27], [5.94, 3.58, 4.68]);
+    s.solid(`Trevi bank ${side}`, [side * 20, 1.18, 4.85], [4.51, 2.36, 1.03]);
+    s.solid(`Trevi grotto ${side}`, [side * 15.63, 1.26, 5.05], [1.81, 2.52, 3.46]);
   }
-  s.solid('Trevi cliff', [0, 1.86, 2.36], [43, 3.72, 4.86]);
+  s.solid('Trevi cliff', [0, 1.86, 1.96], [36, 3.72, 4.06]);
   ledge(-9.63, 9.07, 1.55, 1.48, 1.1, .13, -.17);
   ledge(9.04, 9.47, 1.65, 1.27, .92, -.19, .13);
   ledge(-4.93, 10.73, 1.34, 1.19, .88, .22, -.19);

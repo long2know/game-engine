@@ -76,7 +76,7 @@ function exedra(q: Works, y: number, low: number) {
 }
 
 // Dimensions, portico, exedra and late oval: https://colosseo.it/en/marvels/palatine-stadium/
-function stadium(q: Works, y: number, low: number) {
+async function stadium(q: Works, y: number, low: number, pause?: () => Promise<void>) {
   const { m, rand } = q, { a, b } = courtyards[0];
   const h = y - low;
   for (const side of sides) {
@@ -103,6 +103,7 @@ function stadium(q: Works, y: number, low: number) {
       if (i % 3) rubble(q, [u, low, z + 1.22 * side], 0);
     }
   }
+  await pause?.();
   path(q, [-84, -27.5], [84, -27.5], y, 5.2);
   path(q, [84, 27.5], [18, 27.5], y, 4.6);
   path(q, [-84, 27.5], [-23, 27.5], y, 4.6);
@@ -224,11 +225,14 @@ function flavia(q: Works, y: number) {
   q.b.finish(q.s.root, 'Palatino / Domus Flavia · Aula Regia e triclinio');
 }
 
-export function palaces(site: Works, y: number, low: number) {
+export async function palaces(site: Works, y: number, low: number, pause?: () => Promise<void>) {
   const q = { ...site, s: position(site.s, origin, 1, 1, orientation) };
-  stadium(q, y, low);
+  await stadium(q, y, low, pause);
+  await pause?.();
   augustana(q, y, low);
+  await pause?.();
   flavia(q, y);
+  await pause?.();
   for (const [x, z, length, height, yaw] of [
     [-123, -65, 32, 7.7, half], [-108, -83, 19, 4.4, 0], [-113, -62, 16, 4.9, 0],
     [-102, -43, 21, 5.8, 0], [-101, -28, 14, 2.6, half], [-79, -105, 18, 5.8, 0],

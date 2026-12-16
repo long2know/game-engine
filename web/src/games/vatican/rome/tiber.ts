@@ -58,7 +58,7 @@ function vittorio({ b, m, s }: Yard) {
   b.finish(s.root, 'Roma / Ponte Vittorio Emanuele II');
 }
 
-function boundary(w: Yard, town: Town) {
+async function boundary(w: Yard, town: Town, pause?: () => Promise<void>) {
   const { b, m, s } = w;
   let serial = 0;
   // Break railings along the slope. Only the masonry continues under a
@@ -108,6 +108,7 @@ function boundary(w: Yard, town: Town) {
     const end = offset(castel, q, 5.183), start = offset(castel, q, -5.183);
     const approach = offset(castel, q, 16);
     for (let j = 1; j < bank.length; j++) {
+      if (pause && j % 28 === 0) await pause();
       const from = bank[j - 1], to = bank[j];
       if (Math.hypot(from[0] - approach[0], from[1] - approach[1]) < .1) {
         wall(from, end, true);
@@ -122,15 +123,21 @@ function boundary(w: Yard, town: Town) {
     }
   }
   b.finish(s.root, 'Tevere / muraglioni');
-  for (const line of town.border) for (let i = 1; i < line.length; i++) wall(line[i - 1], line[i], false);
-  for (const side of sides) wall([34 * side, 272], [34 * side, 288], false);
+  await pause?.();
+  for (const line of town.border) for (let i = 1; i < line.length; i++) {
+    if (line[i][1] <= 300 && line[i - 1][1] <= 300) continue; // Shared with the avenue.
+    if (pause && i % 28 === 0) await pause();
+    wall(line[i - 1], line[i], false);
+  }
   b.finish(s.root, 'Roma / limite della passeggiata');
 }
 
-export function buildTiber(s: Studio, town: Town, hdr: boolean) {
+export async function buildTiber(s: Studio, town: Town, hdr: boolean, pause?: () => Promise<void>) {
   const w = workshop(s);
   vittorio(w);
-  boundary(w, town);
+  await pause?.();
+  await boundary(w, town, pause);
+  await pause?.();
   const points = town.banks[0].concat(town.banks[1].slice().reverse());
   const outline = new THREE.Shape(points.map(([x, z]) => new THREE.Vector2(x, -z)));
   const river = new THREE.Group();

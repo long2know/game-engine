@@ -27,7 +27,8 @@ internal static class TrafficChecks
         CheckLoop(street);
         CheckWalker(street, play);
         CheckScooter(street);
-        Console.WriteLine("PASS: lane interpolation, terrain, queue braking, walking and scooter clearance, reset and 30/144 Hz traffic replay.");
+        CheckFastApproach(street, play);
+        Console.WriteLine("PASS: lane interpolation, terrain, queue braking, high-speed bike clearance, reset and 30/144 Hz traffic replay.");
     }
 
     private static void CheckLoop(Scene street)
@@ -44,10 +45,15 @@ internal static class TrafficChecks
         game.Pause(true);
         game.Advance(.2, Forward);
         Check(game.World.Traffic.Interpolate(game.Alpha).SequenceEqual(frozen), "Pause left a stale traffic pose");
-        game.SwitchScene(street with { Traffic = null });
+        var foot = street with { Traffic = null };
+        game.PrepareNeighbour(foot);
+        game.SwitchScene(foot);
         Check(game.Paused && game.World.Traffic == null && game.Tick == 1, "A district change kept traffic or resumed the clock");
-        game.SwitchScene(Scene.Load(JsonSerializer.Serialize(street, GameJson.Default.Scene)));
+        game.SwitchScene(street);
         Check(game.World.Traffic!.Interpolate(game.Alpha).SequenceEqual(frozen), "Returning restarted traffic");
+        game.SwitchScene(foot);
+        game.SwitchScene(Scene.Load(JsonSerializer.Serialize(street, GameJson.Default.Scene)));
+        Check(game.World.Traffic!.Interpolate(game.Alpha).SequenceEqual(frozen), "Reloading restarted traffic");
         game.Reset("watch");
         Check(Cars(game).SequenceEqual(initial), "Reset retained traffic travel");
 
@@ -129,6 +135,56 @@ internal static class TrafficChecks
         game.SwitchScene(ride);
         Check(game.World.Scooter?.Current.X == 3.5 && Cars(game).SequenceEqual(passing),
             "A car passing over the original scooter spawn disturbed the saved parking place");
+    }
+
+    private static void CheckFastApproach(Scene street, Func<Scene, Replay, int, GameSession> play)
+    {
+        var road = street with
+        {
+            Entrance = "ride", Scooter = new([0, 0, 0], 0),
+            Terrain = new(-250, -250, 500, 2, [0, 0, 0, 0]),
+            Traffic = [new([[0, -230], [0, 20], [24, 20], [24, -230]], 6.5, [new(15, 2, 4)])],
+        };
+        foreach (var (kind, speed) in new[] { ("vespa", 25), ("sport", 35) })
+        {
+            var game = new GameSession(road, kind);
+            var bike = game.World.Scooter!;
+            game.Advance(Dt, Ride);
+            var brakedEarly = false;
+            double approach = 0;
+            for (var i = 0; i < 720; i++)
+            {
+                game.Advance(Dt, Forward);
+                var car = Cars(game);
+                var gap = bike.Current.Z - car[2];
+                Check(gap >= 3, $"The {kind} and oncoming car overlapped");
+                brakedEarly |= car[5] == 1 && gap > 20;
+                if (bike.Speed == 0) break;
+                approach = bike.Speed;
+            }
+            var stopped = Cars(game);
+            Check(brakedEarly && approach == speed && bike.Speed == 0 && stopped[4] == 0 && bike.Current.Z - stopped[2] < 3.1,
+                $"Traffic failed to anticipate the {kind}, or failed to stop at full-speed contact");
+            var log = game.InputLog();
+            foreach (var hz in new[] { 30, 144 })
+            {
+                var copy = play(road, Replay.Load(log, road), hz);
+                Check(copy.World.Scooter?.Current == bike.Current && Cars(copy).SequenceEqual(stopped),
+                    $"{kind} traffic contact changed at {hz} Hz");
+            }
+        }
+
+        var crossing = new GameSession(road with
+        {
+            Traffic = [new([[-100, -187], [100, -187], [100, -165], [-100, -165]], 6.5, [new(50.8, 2, 4)])],
+        }, "sport");
+        crossing.Advance(Dt, Ride);
+        Repeat(crossing, Forward, 430);
+        var waiting = Cars(crossing);
+        Check(waiting[0] < -2.4 && waiting[4] == 0 && waiting[5] == 1, "Cross traffic didn't yield to the approaching rider");
+        Repeat(crossing, Forward, 60);
+        Check(crossing.World.Scooter!.Speed == 35 && crossing.World.Player.Z < -200 && Cars(crossing)[4] > 0,
+            "The bike hit the crossing car or the car stayed stopped after it passed");
     }
 
     private static double[] Cars(GameSession game) => game.World.Traffic!.Interpolate(1);

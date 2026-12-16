@@ -210,11 +210,14 @@ function terraces(w: Site) {
   }
 }
 
-export function buildVittoriano(s: Studio, art: CommonSurfaces) {
+export async function buildVittoriano(s: Studio, art: CommonSurfaces, pause?: () => Promise<void>) {
   const w = site(s, art);
+  await pause?.();
   terraces(w);
+  await pause?.();
   gardens(w);
   fountains(w, art);
+  await pause?.();
   const cloth = ['#068752', '#fffcf6', '#d11e32'].map(color => {
     const mat = s.finish('cloth', color).clone();
     mat.side = THREE.DoubleSide;
@@ -223,6 +226,8 @@ export function buildVittoriano(s: Studio, art: CommonSurfaces) {
   for (const side of sides) standard(w, side, cloth);
   buildAltar(w);
   equestrian(w);
+  await pause?.();
   buildOrders(w);
+  await pause?.();
   w.b.finish(s.root, 'Vittoriano · Piazza Venezia');
 }

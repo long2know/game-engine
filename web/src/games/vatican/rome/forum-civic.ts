@@ -199,9 +199,10 @@ function caesar(p: Plot) {
   p.mesh(m.bronze, new THREE.BoxGeometry(11.356, .212, 8.73).rotateX(.039), 0, 3.918, 9.284);
 }
 
-export function civicForum(p: Plot) {
+export async function civicForum(p: Plot, pause?: () => Promise<void>) {
   curia(p.at(43.89, 38.43, -half - .327, 'Curia Iulia'));
   forumSquare(p);
+  await pause?.();
   julia(p.at(-83.18, 57.64, half + .104, 'Basilica Giulia'));
   aemilia(p.at(33.196, 111.83, -half, 'Basilica Emilia'));
   caesar(p.at(-21.281, 144.66, Math.PI + .123, 'Tempio del Divo Giulio'));

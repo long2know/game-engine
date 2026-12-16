@@ -140,8 +140,9 @@ function pace(p: Site) {
   p.finish();
 }
 
-export function east(p: Site) {
+export async function east(p: Site, pause?: () => Promise<void>) {
   augusto(p.on(0, 0, 0, 'Foro di Augusto'));
+  await pause?.();
   nerva(p.on(0, 0, 0, 'Foro di Nerva'));
   pace(p.on(0, 0, 0, 'Templum Pacis'));
 }

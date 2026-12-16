@@ -2,7 +2,7 @@ import { bindMotionSettings } from '../../body-motion';
 import { bindWalkGestures } from '../../engine/walk-gestures';
 import type { photographViewer } from './photographs';
 import type { Perspective } from './perspective';
-import { scooter, type Ride } from './ride';
+import { bikes, scooter, type Bike, type Ride } from './ride';
 import { city, directions, inRome, level as floor, northWalk, place, positionLabel, routeOrder, stops, street, type Stop } from './route';
 import { cityMap } from './rome/map';
 import { loadTown, planUrl, type Town } from './rome/plan';
@@ -21,7 +21,8 @@ export const byId = <T extends HTMLElement = HTMLElement>(id: string) => {
 };
 
 export function controls(view: HTMLCanvasElement, visit: (id: string) => void, pause: (value: boolean) => void,
-  photos: ReturnType<typeof photographViewer>, bringScooter: () => boolean, perspective: Perspective) {
+  photos: ReturnType<typeof photographViewer>, bringScooter: () => boolean, selectBike: (kind: Bike) => boolean,
+  perspective: Perspective) {
   const menu = byId<HTMLDialogElement>('menu');
   const hud = byId('hud'), guide = byId('guide'), resume = byId('resume'), loading = byId('loading');
   const title = byId('location'), hint = byId('directions'), note = byId('note');
@@ -36,6 +37,19 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
   const vehicle = byId('vehicle'), speedometer = byId('speed'), brake = byId<HTMLButtonElement>('brake');
   const ride = byId<HTMLButtonElement>('ride'), bring = byId('bring-ride');
   const rideLabel = ride.querySelector('span')!;
+  const garage = byId('garage'), bikeStatus = byId('bike-status');
+  const garageButtons = (['vespa', 'sport'] as const).map(kind => {
+    const button = byId<HTMLButtonElement>(kind);
+    button.textContent = `${bikes[kind].name} · ${bikes[kind].speed * 3.6} km/h`;
+    button.onclick = () => {
+      if (!selectBike(kind)) {
+        bikeStatus.textContent = 'Park your bike before switching.';
+        return;
+      }
+      showBikes(kind);
+    };
+    return { button, kind };
+  });
   let bike: Ride | undefined, toggle = false, braking = false, noticeUntil = 0;
   let showRome = false, nearby = false, xNow = 0, zNow = 0, heading = 0;
   const trail = [[0, -104], [0, 124], [23.5, 179], northWalk(101), ...street];
@@ -92,6 +106,17 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     zoomMap.textContent = nearby ? 'Full route' : 'Nearby streets';
     if (showRome) atlas?.draw(xNow, zNow, heading, nearby);
   }
+  function showBikes(selected?: Bike) {
+    garage.hidden = !showRome || !bike;
+    if (!bike || !selected) return;
+    for (const { button, kind } of garageButtons) {
+      button.setAttribute('aria-pressed', String(kind === selected));
+      button.disabled = bike.riding;
+    }
+    bring.hidden = bike.riding || bike.canMount;
+    bring.textContent = `Bring ${bikes[selected].name}`;
+    bikeStatus.textContent = bike.riding ? 'Park to change bikes.' : bike.canMount ? 'Ready to ride' : '';
+  }
   function region(rome: boolean) {
     showRome = rome;
     nearby = false;
@@ -101,7 +126,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     byId('rome-map').hidden = byId('rome-stops').hidden = !rome;
     byId('guide-title').textContent = rome ? 'Rome' : 'Vatican City';
     byId('ride-help').hidden = byId('ride-touch').hidden = !rome;
-    bring.hidden = !rome || !bike || bike.riding || bike.canMount;
+    showBikes(bike?.kind);
     if (rome) void showPlan();
     marker.style.display = inRome(zNow) ? 'none' : '';
     level.hidden = inRome(zNow);
@@ -177,7 +202,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     hud.toggleAttribute('data-riding', riding);
     speedometer.hidden = brake.hidden = !riding;
     ride.hidden = riding && !bike?.canDismount;
-    const action = riding ? 'Park' : 'Ride Vespa';
+    const action = riding ? 'Park' : bike ? `Ride ${bikes[bike.kind].name}` : '';
     if (rideLabel.textContent !== action) rideLabel.textContent = action;
     if (!riding || !bike) return;
     const value = `${bike.speed < 0 ? 'R ' : ''}${Math.round(Math.abs(bike.speed) * 3.6)} km/h`;
@@ -317,7 +342,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
       const forward = gestures.forward ?? axis('KeyW', 'KeyS');
       const instruction = bike?.riding && z < scooter.minZ + 2 && (Math.cos(bike.yaw) > 0 || forward < 0)
         ? 'Stop and park here. Continue into St. Peter’s Square on foot.'
-        : bike && performance.now() < noticeUntil ? 'No space for the Vespa here. Try a clear street.'
+        : bike && performance.now() < noticeUntil ? 'No room for your bike here. Try a clear street.'
         : bike?.riding && bike.speed === 0 && !bike.canDismount ? 'Move to an open spot to park.' : '';
       const text = instruction || detail || (zoomActive() ? '' : directions(area, x, y, z, yaw, forward < -.15));
       if (hint.textContent !== text) {

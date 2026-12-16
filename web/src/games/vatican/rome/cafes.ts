@@ -377,9 +377,10 @@ export const cafeSeats: Placement[] = terraces.flatMap(({ at, yaw, seats }) => {
   return seats.map(seat => ({ at: p(...seat.at), yaw: yaw + seat.yaw }));
 });
 
-export function buildCafes(s: Studio) {
+export async function buildCafes(s: Studio, pause?: () => Promise<void>) {
   const m = finishes(s.high), chairs = new Map<Shop, THREE.BufferGeometry>();
   for (const [i, { at, yaw, name, shop, bays, seats, wall }] of terraces.entries()) {
+    await pause?.();
     const place = position(s, at, 1, 1, yaw);
     const b = new DressingBatch(), f = new Frame({ s: place, shop, b, m, name, serial: 0 });
     if (wall) awning(f.local([wall[0], 0, wall[1]]));

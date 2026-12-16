@@ -69,7 +69,7 @@ function mix(ctx: AudioContext) {
       const castle = castleLevel(x, y - level.street, z);
       const outside = castle ? castle === 'Terrazza dell’Angelo' || castle === 'Cortile dell’Angelo' :
         id === 'square' || id === 'borgo' || x >= wing.gate || inRome(z);
-      engine.update(!!ride?.riding, ride?.speed ?? 0, !!ride?.throttle, !!ride?.braking);
+      engine.update(ride);
       const step = feet.track(tick / 60, x, z, yaw, grounded && !ride?.riding, crouched, running);
       if (step) {
         const weight = (crouched ? .4 : running ? 1.24 : 1) * (.9 + .18 * Math.random());

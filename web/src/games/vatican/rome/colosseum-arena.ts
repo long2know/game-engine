@@ -220,9 +220,10 @@ function hypogeum(g: Masonry) {
   for (let j = -12; j <= 12; j++) g.block(m.oak, axis, j / 12 * w, floor + .54, 18.12, .11, 1.42, .17);
 }
 
-export function arena(g: Masonry) {
+export async function arena(g: Masonry, pause?: () => Promise<void>) {
   cavea(g);
   g.finish('Cavea');
+  await pause?.();
   podium(g);
   hypogeum(g);
   g.finish('Ipogei');

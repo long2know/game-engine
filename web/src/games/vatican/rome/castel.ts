@@ -221,20 +221,28 @@ function terrace(w: Masons) {
   stem(b, m.iron, [x + 1.26, 40.136, 0], [x + 1.26, 60.417, 0], .074, .029);
 }
 
-export function buildCastel(s: Studio, art: CommonSurfaces) {
-  const work = masons(s);
-  ponte(work, art);
+export async function buildCastel(s: Studio, art: CommonSurfaces, pause?: () => Promise<void>) {
+  const work = await masons(s, pause);
+  await pause?.();
+  await ponte(work, art, pause);
   work.b.finish(s.root, 'Ponte Sant’Angelo');
-  ramparts(work);
+  await pause?.();
+  await ramparts(work, pause);
+  await pause?.();
   mausoleum(work);
   gallery(work);
+  await pause?.();
   const visit = rooms(work);
   residence(visit);
+  await pause?.();
   terrace(work);
   belvedere(visit);
   cortile(visit);
   work.b.finish(s.root, 'Castel Sant’Angelo');
-  mausoleumVisit(visit);
+  await pause?.();
+  await mausoleumVisit(visit, pause);
+  await pause?.();
   ascent(visit);
-  visit.enclose();
+  await pause?.();
+  await visit.enclose(pause);
 }

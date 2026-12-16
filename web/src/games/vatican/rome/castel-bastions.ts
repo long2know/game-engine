@@ -178,7 +178,7 @@ function entrance(w: Masons) {
     p(j * .181, 15.746, -5.53), .068, .062, 5);
 }
 
-export function ramparts(w: Masons) {
+export async function ramparts(w: Masons, pause?: () => Promise<void>) {
   const { b, m, s } = w;
   for (const [i, yaw] of [south, 0, -south, Math.PI].entries()) {
     const p = point(point([0, 0, 0], yaw)(0, 0, edge + .02), yaw);
@@ -218,6 +218,7 @@ export function ramparts(w: Masons) {
       }
     }
   }
+  await pause?.();
   salients(w, -.375 * turn, 'SW');
   salients(w, .375 * turn, 'NW');
   salients(w, .125 * turn, 'NE');

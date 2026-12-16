@@ -6,7 +6,7 @@ import { createStudio, position } from './art';
 import { loadTown, type Town } from './rome/plan';
 import type { buildTraffic } from './rome/traffic';
 import type { Footpaths } from './visitors';
-import { scooter } from './ride';
+import { scooter, type Ride } from './ride';
 import { city, districtAt, level, stops, views } from './route';
 import type { CommonSurfaces } from './surfaces';
 import { avenueVista, vaticanSkyline } from './vistas';
@@ -45,38 +45,70 @@ export interface Scenery {
   collision: string;
   town?: Town;
   people?: Footpaths;
-  traffic?: ReturnType<typeof buildTraffic>;
-  update?: (camera: THREE.PerspectiveCamera, seconds: number, frame?: readonly number[], reduced?: boolean) => void;
+  traffic?: Awaited<ReturnType<typeof buildTraffic>>;
+  beyond?: { vista: THREE.Group; build: () => Promise<Scenery> };
+  update?: (camera: THREE.PerspectiveCamera, seconds: number, frame?: readonly number[], reduced?: boolean, ride?: Ride) => void;
   canPark?: (x: number, z: number) => boolean;
 }
 
 export async function buildDistrict(id: District, common: CommonSurfaces, piazza: PlacedObject[],
-  camera: THREE.PerspectiveCamera, high: boolean, hdr: boolean, progress: (message: string) => Promise<void>): Promise<Scenery> {
+  camera: THREE.PerspectiveCamera, high: boolean, hdr: boolean, progress: (message: string) => Promise<void>,
+  pause?: () => Promise<void>): Promise<Scenery> {
   const { studio, objects } = createStudio(high);
+  const contract = {
+    version: 1, zone: 'vatican', rules: 'exploration', units: 'meters', entrance: districts[id].entrance.id, poses: views,
+  };
   let town: Town | undefined, update: Scenery['update'], canPark: Scenery['canPark'];
   let people: Footpaths | undefined, traffic: Scenery['traffic'];
+  let beyond: Scenery['beyond'];
   if (id === 'rome') {
     await progress('Laying out the streets of Rome...');
-    const [{ buildCity }, plan] = await Promise.all([import('./rome/city'), loadTown()]);
+    const [{ buildCity, buildAvenue }, plan] = await Promise.all([import('./rome/city'), loadTown()]);
     vaticanSkyline(studio);
-    ({ town, update, canPark, people, traffic } = await buildCity(position(studio, [0, level.street, 0]), common, plan, hdr, piazza, objects));
+    await pause?.();
+    const street = position(studio, [0, level.street, 0]);
+    const avenue = await buildAvenue(street, common, plan, piazza, objects, pause);
+    ({ town, traffic } = avenue);
+    if (pause) {
+      const proxy = createStudio(high).studio;
+      avenueVista(proxy, common, true);
+      studio.root.add(proxy.root);
+      update = avenue.update;
+      people = avenue.people;
+      canPark = avenue.street.open;
+      beyond = {
+        vista: proxy.root,
+        async build() {
+          const far = createStudio(high);
+          const city = await buildCity(position(far.studio, [0, level.street, 0]), common, avenue,
+            hdr, [...piazza, ...objects], far.objects, pause);
+          await pause();
+          return { id, root: far.studio.root, collision: JSON.stringify({ ...contract, objects: far.objects }), ...city };
+        },
+      };
+    } else {
+      ({ update, people, canPark } = await buildCity(street, common, avenue, hdr, piazza, objects));
+    }
   } else {
     const { buildVatican } = await import('./interiors');
     avenueVista(studio, common);
     update = await buildVatican(studio, common, camera, hdr, progress);
   }
+  await pause?.();
   // Keep the original replay zone and start poses across both sides of the shared pavement.
+  const grid = town?.terrain;
   const collision = JSON.stringify({
-    version: 1, zone: 'vatican', rules: 'exploration', units: 'meters', entrance: districts[id].entrance.id,
-    poses: views, objects: [...piazza, ...objects],
-    terrain: town && { ...town.terrain, heights: town.terrain.heights.map(h => h + level.street) },
+    ...contract, objects: [...piazza, ...objects],
+    terrain: grid && (beyond
+      ? { ...grid, heights: [], detail: grid.detail && { ...grid.detail, offsets: {} } }
+      : { ...grid, heights: grid.heights.map(h => h + level.street) }),
     scooter: town && scooter,
     traffic: traffic?.lanes,
   });
-  return { id, root: studio.root, collision, town, update, people, traffic, canPark };
+  return { id, root: studio.root, collision, town, update, people, traffic, canPark, beyond };
 }
 
-export function releaseDistrict({ root }: Scenery, common: CommonSurfaces) {
+export function releaseDistrict({ root }: Pick<Scenery, 'root'>, common: CommonSurfaces) {
   const meshes = new Set<THREE.BufferGeometry>(), materials = new Set<THREE.Material>();
   const textures = new Set<THREE.Texture>(Object.values(common));
   root.traverse(node => {

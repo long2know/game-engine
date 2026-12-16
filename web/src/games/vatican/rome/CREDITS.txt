@@ -47,9 +47,19 @@ CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0/
 CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/
 
 trevi.webp — Wilfredo Rodríguez (Wilfredor), Fontaine Trevi - Rome, CC0.
-Masked, resized, sharpened and projected onto the fountain's relief.
+Masked, resized and sharpened. Separate projections for Palazzo Poli,
+the figures, the horses, the shell and the travertine outcrops.
   https://commons.wikimedia.org/?curid=146711122
   https://www.turismoroma.it/en/places/trevi-fountain (reference)
+The sunken promenade, steps, seats and surrounding houses are modeled
+interpretations. The ten central risers use an estimated height, not
+surveyed elevations or a reproduction of current visitor barriers.
+  https://www.openstreetmap.org/relation/13448560
+  https://www.openstreetmap.org/way/474068522
+  https://www.openstreetmap.org/way/1003417119
+  https://www.comune.roma.it/web/it/notizia.page?contentId=NWS179856
+  https://www.comune.roma.it/web/it/notizia/biglietto-dingresso-fontana-di-trevi.page
+  https://www.turismoroma.it/it/luoghi/fontana-di-trevi
 
 constantine.webp — CC BY-SA 4.0. Rectified, cropped, tone-adjusted and
 reassembled fragments of the inscription, medallions and attic reliefs.

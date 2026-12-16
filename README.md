@@ -6,7 +6,7 @@ Three entries share a .NET WebAssembly simulation, a Three.js renderer and an AS
 |---|---|---|
 | Lock Nine: Last Shift | `lock-nine/` or the root | Restore a pumping station, wade in the civic baths and cross the canal to Starfall Vale. |
 | Vatican City: A Walk in Rome | `vatican/` | Start in St. Peter’s Square and explore the basilica, museums and Sistine Chapel. |
-| Rome: A Walk Through the Eternal City | `rome/` | Walk or ride a scooter through central Rome. Explore Castel Sant’Angelo, the Pantheon, the Colosseum and Palatine Hill on foot. |
+| Rome: A Walk Through the Eternal City | `rome/` | Walk, ride a Vespa or take a sport motorcycle through central Rome. Explore the Trevi Fountain, Castel Sant’Angelo, the Pantheon, the Colosseum and Palatine Hill on foot. |
 
 ## Play locally
 
@@ -27,7 +27,7 @@ Cross the glass-roofed court and turn right at the **Four Gates**. Beyond the sc
 
 Use **WASD** and the mouse or arrow keys. Hold **Shift** to run or **Z** to magnify and identify artwork. **H** hides the interface and **R** returns to the current district’s start: the square or the avenue. On touchscreens, drag on the left to move, farther forward to run and on the right to look. Tap the lens to magnify. Touch-first devices start on Low; use `?preset=High` for more detail or `?preset=Low` for lighter rendering on desktop.
 
-**Camera in Rome and Vatican City:** press **B** or tap the camera button to cycle through first person, third person and overhead. This works on foot and on the Vespa. The camera pulls in near walls and returns to eye level in tight passages or while magnifying. Your selected view returns when there is room.
+**Camera in Rome and Vatican City:** press **B** or tap the camera button to cycle through first person, third person and overhead. This works on foot and on either bike. The camera pulls in near walls and returns to eye level in tight passages or while magnifying. Your selected view returns when there is room.
 
 **Esc** or **Guide** opens the two north-up maps, destinations, sound and motion controls, and art credits. Jump to any Vatican stop by key or URL, for example `vatican/#entrance`:
 
@@ -43,13 +43,17 @@ This is a walkable interpretation of the [museum plan’s short itinerary](https
 
 ### Rome
 
-Open **http://127.0.0.1:5173/rome/** or, from St. Peter’s Square, **turn away from the basilica** and walk through the central opening in the bollards. Walk back toward the dome to return. The address changes at the crossing without a page reload or a teleport. The view holds briefly while a new district loads. You can turn straight back without rebuilding it.
+Open **http://127.0.0.1:5173/rome/** or, from St. Peter’s Square, **turn away from the basilica** and walk through the central opening in the bollards. Walk back toward the dome to return. The address changes at the crossing without a page reload or a teleport. The avenue now loads as you approach. You can turn straight back without rebuilding the square. On a slow connection you may still see a loading message before entering an unfinished area.
 
-**Ride the Vespa.** At `rome/` or **Shift+1**, press **E** beside the turquoise scooter. **W** accelerates to 66.6 km/h, **A/D** steer and releasing the throttle lets you coast. **S** brakes, then reverses slowly if held. Hold **Space** to stop without reversing. Press **E** while stopped with space alongside to park and walk. Look around with the mouse or arrows independently of steering. Turn on **Guide → Sound** for the engine and road noise.
+**Choose a bike.** At `rome/` or **Shift+1**, open **Guide → Rome** while parked. Choose the turquoise **Vespa** (90 km/h) or the red **Sport bike** (126 km/h). The selection changes the parked bike in place and survives a restart or visit during the walk.
 
-**On a phone**, tap **Ride Vespa**. Drag on the left to accelerate, steer or back up. Hold **Brake**, release the throttle, then tap **Park**. The right thumb still looks around. Away from the scooter, **V** or **Guide → Bring Vespa** looks for a nearby clear street. Use **R** or **Shift+1** to start over on the avenue. Park before the bollards to return to Vatican City on foot.
+**Ride or park** with **E** beside the bike. **W** accelerates, **A/D** steer and releasing the throttle lets you coast. **S** brakes, then reverses slowly if held. Hold **Space** to stop without reversing. Press **E** when stopped with room alongside to dismount. Look around with the mouse or arrows independently of steering. Turn on **Guide → Sound** for the engine and road noise.
+
+**On a phone**, tap **Ride** beside your chosen bike. Drag on the left to accelerate, steer or back up. Hold **Brake**, release the throttle, then tap **Park**. The right thumb still looks around. Away from the bike, **V** or the **Bring** button in the Guide looks for a clear street. Use **R** or **Shift+1** to start over on the avenue. Park before the bollards to return to Vatican City on foot.
 
 Follow Via della Conciliazione toward Castel Sant’Angelo. Two bridges cross the Tiber. Take the one lined with angels for Via di Panico and Via dei Coronari. Leave Piazza Navona on the east side, cross to the Pantheon and head through Via dei Pastini to the Trevi Fountain. Turn south along Via del Corso for the steps of the Vittoriano, the Imperial Fora and the ruins along the Via Sacra.
+
+**Trevi Fountain:** from **Shift+5**, walk straight down ten travertine steps to the cobbled promenade. Follow either curve around the pool and take the side stairs back to street level. The little two-spout fountain is on the right as you face Palazzo Poli. Try **Guide → Rome → Trevi steps** for the view across the pool or **Poolside walk** to start below street level.
 
 **Castel Sant’Angelo:** from **Shift+2**, walk toward the castle along the bridge, enter the open gate and turn right at the scale model. Take the spiral ramp to the Hall of Urns. Continue through the chamber and up to the Angel Courtyard. The passage beside the angel and three switchback flights lead to the rooftop terrace. Look west for St. Peter’s, then take the fenced stairs back down. The approach and upper connections are condensed, not a complete floor plan.
 
@@ -65,9 +69,9 @@ The **Rome** map also has shortcuts to the castle gate, Hall of Urns, Angel Terr
 | 2 | `#castel` | 5 | `#trevi` | 8 | `#colosseum` |
 | 3 | `#navona` | 6 | `#venezia` | 9 | `#palatine` |
 
-Four more bookmarks put you directly in the scene at street height. Try `rome/#pantheon-front` for the portico behind the obelisk, `rome/#pantheon-corner` for the columns against the curved drum, `rome/#trevi-pool` for the spillway and shallow water, or `rome/#coronari-door` for the old stone thresholds. You can move and look around from each one. The numbered Guide stops are unchanged.
+Try `rome/#pantheon-front` for the portico behind the obelisk, `rome/#pantheon-corner` for the columns against the curved drum or `rome/#coronari-door` for the old stone thresholds. For Trevi, use `#trevi-square`, `#trevi-steps`, `#trevi-pool`, `#trevi-right` or `#trevi-seats` under `rome/`. You can move and look around from each one.
 
-Watch cars queue and yield on Via della Conciliazione, or visit `rome/#navona-cafe` for the occupied terraces and a wandering cat. Traffic follows four local circuits; street parking and moving cars block both the rider and walker. Only the Vespa is player-controlled. Pedestrians, café patrons, cats and pigeons are ambient characters, not quest givers or traffic obstacles. High adds a local moving shadow pass. Low keeps contact shadows and draws fewer visitors.
+Watch cars queue and yield on Via della Conciliazione, or visit `rome/#navona-cafe` for the occupied terraces and a wandering cat. Traffic follows four local circuits; street parking and moving cars block both the rider and walker. The cars are not player-controlled. Pedestrians, café patrons, cats and pigeons are ambient characters, not quest givers or traffic obstacles. High adds a local moving shadow pass. Low keeps contact shadows and draws fewer visitors.
 
 The walk covers a bounded part of central Rome, not all of Italy. Street alignments and building outlines use [OpenStreetMap contributors’ data](https://www.openstreetmap.org/copyright) (ODbL). The terrain uses [INGV’s TINITALY 1.1](https://doi.org/10.13127/tinitaly/1.1) 10 m elevation data, smoothed and levelled at selected landmarks. Smaller ruts and heaves are modeled separately. Feet, wheels and nearby windblown litter follow the same pavement. Try Via dei Coronari for chipped thresholds, weeds and loose leaves. **Reduced motion** freezes wind effects. These are simulated streets, not real traffic or access guidance.
 
@@ -107,7 +111,7 @@ Run the last two commands separately. Both serve a production build with Kestrel
 
 The title catalog in `web/titles.json` maps each slug to its entry directory. Lock Nine keeps the web-root bundle and `/` alias. Each document loads its scripts, CSS, artwork and shared `_framework` from beneath its own entry. `BASE_URL` prefixes all entries and the host’s `/healthz`; requests outside the prefix return 404. Entry URLs without the final slash redirect with their query intact; unknown titles, nested titles, API routes and missing assets do not fall back to a game.
 
-Vatican City and Rome share one walking shell and the outdoor square. `web/src/games/vatican/districts.ts` loads either `interiors.ts` or `rome/city.ts` on demand. A lightweight view of the other side preserves the sightline. Crossing replaces the active scene and its collision index on shared pavement; it keeps the player, view, input and replay clock. The previous district’s detached geometry, textures and reflection targets are released beyond 32 m from the crossing. The Rome map can open without constructing the city.
+Vatican City and Rome share one walking shell and the outdoor square. `web/src/games/vatican/districts.ts` loads `interiors.ts` or `rome/city.ts` on demand. A lightweight view preserves the sightline. Approaching the opening from the Vatican prepares the road, vehicles and a second collision index first. Distant geometry and collision arrive in batches while the street stays playable. The switch preserves the player, view, controls and replay clock. Only one neighbouring district is retained for reversal; after preparation, moving 32 m into Rome or 54 m back into the Vatican releases its graphics and collision. The Rome map can still open without constructing the city.
 
 `WalkMode` advances movement and collision at 60 Hz. In `exploration` scenes no relay, survey or basin is loaded. Vatican City uses direct sun through architectural openings, local window lighting and animated fountains. High adds polished floor reflections, screen-space contact shading and light shafts when floating-point render targets are available. To capture a production walk, serve the build and run:
 

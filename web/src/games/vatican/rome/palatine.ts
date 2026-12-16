@@ -127,7 +127,7 @@ function banks(q: Works) {
 
 // Massive northern service arcades under the Farnese gardens.
 // https://colosseo.it/en/area/domus-tiberiana/
-function substructures(q: Works) {
+async function substructures(q: Works, pause?: () => Promise<void>) {
   const { m, rand } = q;
   for (const [z, bays, span] of [[-149.5, 4, 9.8], [-49.2, 7, 9.55]]) {
     block(q, m.soot, [86.1, 15.7, z], [.28, 20.5, bays * span + 2.4], 0, 'Domus Tiberiana');
@@ -152,12 +152,14 @@ function substructures(q: Works) {
       leaf(q, 3, [x + .17 * d, summit - h * .46, z], 7.4, h, d * half);
     }
   }
+  await pause?.();
   for (let i = 0; i < 22; i++) {
     const x = -142 + 10.38 * i;
     if (x < -98 || x > 9) ruin(q, [x, 5.55, -172.5], 3.1, 12 + rand() * 7, 3.33);
     leaf(q, 3, [x - 1.71, 22.78, -171.09], 8.4, 7.75, Math.PI);
     if (i % 2) pine(q, [x, 3.54, -184], 12 + rand() * 4.5);
   }
+  await pause?.();
   for (const z of [-157, -79, -48, -13, 9, 34, 55, 94, 113])
     pine(q, [98, 3.43, z], 12.5 + 4.7 * rand());
   q.b.finish(q.s.root, 'Palatino / Sostruzioni e Domus Tiberiana');
@@ -205,7 +207,7 @@ function gate(q: Works) {
   q.b.finish(q.s.root, 'Palatino / Via di San Gregorio');
 }
 
-function approach(q: Works) {
+async function approach(q: Works, pause?: () => Promise<void>) {
   const { rand } = q;
   const h = elevation(129) - .68;
   arcade(q, [-46, h, 129], 0, 4, 10.34, 3.74, 7.39, 12.68, 2.73);
@@ -214,12 +216,14 @@ function approach(q: Works) {
     [-89, 94, 11.8, 3.1], [-79, 94, 4.5, 2.41], [-26, 105, 14.4, 5.34], [4, 112, 10.28, 4.49],
     [44, 99, 5.44, 2.17], [73, 126, 8.66, 3.17], [-120, 140, 6.74, 2.87],
   ]) ruin(q, [x, elevation(z) - .52, z], length, height, 1.94);
+  await pause?.();
   for (const [x, z, height] of [[75, 144, 17], [50, 145, 16], [22, 147, 19], [9, 134, 15], [78, 110, 17],
     [46, 119, 19], [49, 97, 15], [12, 111, 16], [4, 89, 14], [-32, 89, 19], [-55, 103, 16], [-97, 104, 20],
     [-120, 84, 15], [-132, 127, 18], [-89, 141, 17], [-61, 147, 18], [-18, 140, 19]])
     pine(q, [x, elevation(z), z], height);
   for (const x of [54.5, 65.5]) for (const z of [88, 105, 123, 138])
     pine(q, [x, elevation(z), z], 9.4 + rand() * 3.1, true);
+  await pause?.();
   for (let i = 0; i < 920; i++) {
     const z = 80 + 68 * rand(), x = i < 620 ? -144.5 + 227 * rand() :
       (i % 2 ? track(z) : 60) + (i % 4 < 2 ? 1 : -1) * (3.49 + rand() * 1.1);
@@ -233,13 +237,19 @@ function approach(q: Works) {
   q.b.finish(q.s.root, 'Palatino / Arcate e sentiero');
 }
 
-export function buildPalatine(s: Studio, art: CommonSurfaces) {
-  const q = palatineWorks(s, art);
+export async function buildPalatine(s: Studio, art: CommonSurfaces, pause?: () => Promise<void>) {
+  const q = await palatineWorks(s, art, pause);
+  await pause?.();
   plateau(q);
   banks(q);
-  substructures(q);
+  await pause?.();
+  await substructures(q, pause);
+  await pause?.();
   gate(q);
-  approach(q);
-  gardens(q, summit, lower);
-  palaces(q, summit, lower);
+  await pause?.();
+  await approach(q, pause);
+  await pause?.();
+  await gardens(q, summit, lower, pause);
+  await pause?.();
+  await palaces(q, summit, lower, pause);
 }

@@ -105,9 +105,10 @@ function pedestal(p: Site) {
 
 // Wilson Jones / Coarelli measurements, after R. B. Ulrich:
 // https://www.trajans-column.org/?page_id=100
-export function colonna(p: Site) {
+export async function colonna(p: Site, pause?: () => Promise<void>) {
   const { m, yard } = p;
   pedestal(p);
+  await pause?.();
   const h = 26.92, foot = 6.975, n = yard.s.high ? 40 : 28, bands = 23;
   const rise = (v: number) => h * v * (.834 + .166 * v);
   const radius = (y: number) => 1.8475 - .2475 * y / h;

@@ -354,9 +354,10 @@ function cupola(w: Yard, lead: THREE.Material) {
   finial(c.local(0, 53.698, 0, 0, 1.39));
 }
 
-export function agnese(w: Yard) {
+export async function agnese(w: Yard, pause?: () => Promise<void>) {
   const lead = leadwork();
   facade(w);
+  await pause?.();
   for (const sign of sides) campanile(w, sign, lead);
   cupola(w, lead);
 }

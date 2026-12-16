@@ -130,7 +130,7 @@ export function buildFauna(s: Studio, edges: StreetEdges) {
     flock(path(navona, 25, 9, 14.6, 5.3), 3.9),
     flock(path(navona, -77, -4, -63, -5.6), 4, count - 2),
     flock(path(pantheon, 81, 9.4, 67, 11.5), 2.4),
-    flock(path(trevi, -2.3, 23.5, -15.7, 24.5), 1.76, count - 2),
+    flock(path(trevi, -2.3, 27.21, -15.7, 26.45), 1.32, count - 2),
     flock(path(colosseum, 1.7, -134, 6, -118), 4.2),
   ];
 

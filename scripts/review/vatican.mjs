@@ -12,7 +12,7 @@ import {
   street, views, wing,
 } from '../../web/src/games/vatican/route.ts';
 import { corso, muratte, pilgrimage, sacra } from '../../web/src/games/vatican/rome/route.ts';
-import { castel, colosseum, offset, palatine, pantheon, venezia } from '../../web/src/games/vatican/rome/sites.ts';
+import { castel, colosseum, offset, palatine, pantheon, trevi, venezia } from '../../web/src/games/vatican/rome/sites.ts';
 
 const still = page => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 const assets = (await readdir(new URL('../../web/src/games/vatican/', import.meta.url), { recursive: true }))
@@ -92,20 +92,27 @@ export async function smokeDistrict(browser, address) {
     }
     if (district === 'vatican') await crossDistricts(page);
     else {
-      const parked = await page.evaluate(() => window.vatican.playReplay({
-        version: 1, zone: 'vatican', start: 'via',
-        inputs: [[1, 0, 0, 0, 0, 64], [90, 0, 1, 0, 0, 0], [46, 0, 0, 0, 0, 8], [1, 0, 0, 0, 0, 64]],
+      const lower = await page.evaluate(() => window.vatican.playReplay({
+        version: 1, zone: 'vatican', start: 'trevi', inputs: [[64, 0, 1, 0, 0, 32]],
       }));
-      assert.ok(parked.z > 305 && parked.grounded && parked.scooter?.canMount && parked.scooter.speed === 0,
-        `Scooter did not accelerate, brake and park: ${JSON.stringify(parked)}`);
+      assert.ok(lower.grounded && Math.abs(lower.y - (level.street + 3.5)) < .001, 'Trevi stairs are not walkable');
+      for (const bike of ['vespa', 'sport']) {
+        const parked = await page.evaluate(bike => window.vatican.playReplay({
+          version: 1, zone: 'vatican', start: 'via', bike,
+          inputs: [[1, 0, 0, 0, 0, 64], [90, 0, 1, 0, 0, 0], [64, 0, 0, 0, 0, 8], [1, 0, 0, 0, 0, 64]],
+        }), bike);
+        assert.ok(parked.z > (bike === 'sport' ? 312 : 305) && parked.grounded && parked.scooter?.canMount &&
+          parked.scooter.kind === bike && parked.scooter.speed === 0,
+          `${bike} did not accelerate, brake and park: ${JSON.stringify(parked)}`);
+      }
     }
     assert.deepEqual(errors, []);
     console.log(`PASS ${new URL(address).pathname}: shared WASM, local artwork and movement at all ${destinations.length} destinations.`);
   } finally { await context.close(); }
 }
 
-async function rideAvenue(page, dir) {
-  const ride = await page.evaluate(async () => {
+async function rideAvenue(page, dir, bike) {
+  const ride = await page.evaluate(async bike => {
     const api = window.vatican, samples = [];
     let running = true;
     function sample() {
@@ -113,26 +120,33 @@ async function rideAvenue(page, dir) {
       samples.push(api.snapshot());
       requestAnimationFrame(sample);
     }
-    const end = api.playReplay({ version: 1, zone: 'vatican', start: 'via', inputs: [
-      [1, 0, 0, 0, 0, 64], [735, 0, 1, 0, 0, 0], [17, 1, 0, 0, 0, 0],
-      [122, 0, 0, 0, 0, 8], [20, 0, 0, 0, 0, 0], [1, 0, 0, 0, 0, 64],
+    // At 126 km/h the rightward line catches the hatchback near z=495.
+    // Brake on the clear side so collision cannot stand in for stopping.
+    const [drive, turn, steer] = bike === 'sport' ? [420, 26, -1] : [565, 17, 1];
+    const end = api.playReplay({ version: 1, zone: 'vatican', start: 'via', bike, inputs: [
+      [1, 0, 0, 0, 0, 64], [drive, 0, 1, 0, 0, 0], [turn, steer, 0, 0, 0, 0],
+      [160, 0, 0, 0, 0, 8], [20, 0, 0, 0, 0, 0], [1, 0, 0, 0, 0, 64],
     ] });
     requestAnimationFrame(sample);
     const parked = await end;
     running = false;
     return { parked, samples };
-  });
+  }, bike);
   const { parked, samples } = ride;
   const riders = samples.filter(p => p.scooter?.riding);
-  const atSpeed = riders.find(p => p.scooter.speed > 18);
-  assert.ok(atSpeed && riders.every(p => p.grounded), 'No supported full-speed ride');
-  assert.ok(riders.some(p => p.y < level.street - .005), 'Scooter missed the road surface depressions');
+  const atSpeed = riders.find(p => p.scooter.speed === (bike === 'sport' ? 35 : 25));
+  assert.ok(atSpeed && riders.every(p => p.grounded && p.scooter.kind === bike), `No supported full-speed ${bike} ride`);
+  assert.ok(riders.some(p => p.y < level.street - .005), `${bike} missed the road surface depressions`);
   assert.ok(riders.some(p => p.scooter.braking && p.scooter.speed > 1 && p.scooter.speed < 10),
-    'Scooter failed to slow under braking');
-  assert.ok(parked.z > 490 && parked.yaw > atSpeed.yaw + .09 && parked.grounded &&
+    `${bike} failed to slow under braking`);
+  const braking = riders.filter(p => p.scooter.braking && p.scooter.speed > 0);
+  assert.ok(braking.at(-1).tick - braking[0].tick > 120 && braking.at(-1).scooter.speed < 1,
+    `${bike} did not brake continuously to a stop`);
+  const steering = (parked.yaw - atSpeed.yaw) * (bike === 'sport' ? -1 : 1);
+  assert.ok(parked.z > 490 && steering > .09 && parked.grounded &&
     parked.scooter?.canMount && !parked.scooter.riding && parked.scooter.speed === 0,
     `Could not steer, stop and dismount: ${JSON.stringify(parked)}`);
-  await writeJson(join(dir, 'scooter.json'), ride);
+  await writeJson(join(dir, bike === 'sport' ? 'motorbike.json' : 'scooter.json'), ride);
 }
 
 async function streetMotion(page, dir) {
@@ -327,6 +341,28 @@ export function romeItinerary() {
   return finish();
 }
 
+export function treviItinerary() {
+  const { walk, finish } = travel(views.find(v => v.id === 'trevi'));
+  function go(name, x, z, height = 0) {
+    walk(name, 'trevi', ...offset(trevi, x, z), height ? -.18 : .097, level.street + trevi.height + height);
+  }
+  const bend = Array.from({ length: 7 }, (_, i) => {
+    const a = i * Math.PI / 12;
+    return [8.8 + 8.1 * Math.sin(a), 13.55 + 8.1 * Math.cos(a)];
+  });
+  go('bottom of the ten steps', 0, 21.65, -1.5);
+  for (const side of [1, -1]) {
+    for (const [x, z] of bend) go(`lower curve ${side}/${x.toFixed(1)}`, side * x, z, -1.5);
+    go('beside the rocks', side * 16.9, 9.26, -1.5);
+    go('side stair head', side * 22.4, 9.26);
+    go('side stair foot', side * 16.9, 9.26, -1.5);
+    for (const [x, z] of bend.toReversed()) go(`return ${side}/${x.toFixed(1)}`, side * x, z, -1.5);
+    go('front promenade', 0, 21.65, -1.5);
+  }
+  go('return to the street', 0, 26);
+  return finish();
+}
+
 export function castleItinerary() {
   const { walk, look, add, finish } = travel(city.stops.find(p => p.id === 'castel'));
   const r = Math.hypot(20, 3), start = Math.atan2(3, 20);
@@ -394,7 +430,7 @@ async function inspect(page, dir) {
     await still(page);
     if (captions[id]) assert.match(await page.evaluate(() => window.vatican.identify()), captions[id], id);
     const frame = await page.screenshot({ path: join(dir, `${id}.png`) });
-    const cityEdge = ['tevere', 'angels', 'trevi', 'stadium'].includes(id);
+    const cityEdge = ['tevere', 'angels', 'trevi', 'stadium'].includes(id) || id.startsWith('trevi-');
     if (cityEdge || ['portal', 'basilica', 'crossing'].includes(id)) {
       const { data } = PNG.sync.read(frame);
       let black = 0;
@@ -421,7 +457,9 @@ async function inspect(page, dir) {
   assert.ok(pool > 1 && palace < .03, `Missing pool movement or drifting facade: pool ${pool}, palace ${palace}`);
   const gust = await streetMotion(page, dir);
   const life = await streetLife(page, dir);
-  await rideAvenue(page, dir);
+  await writeJson(join(dir, 'trevi-walk.json'), await play(page, treviItinerary()));
+  await rideAvenue(page, dir, 'vespa');
+  await rideAvenue(page, dir, 'sport');
   const crossing = await crossDistricts(page);
   const obelisk = await page.evaluate(() => window.vatican.playReplay({
     version: 1, zone: 'vatican', start: 'obelisk', inputs: [[530, 0, 1, 0, 0, 32]],
@@ -588,8 +626,18 @@ async function guide(browser, url, dir) {
     await page.locator('#location').filter({ hasText: city.stops[0].name }).waitFor();
     await page.locator('#ride').waitFor();
     await page.screenshot({ path: join(dir, 'vespa.png') });
+    await page.keyboard.press('Escape');
+    await menu.locator('#sport').click();
+    assert.equal(await menu.locator('#sport').getAttribute('aria-pressed'), 'true');
+    await menu.locator('#resume').click();
+    await page.locator('#ride').filter({ hasText: /Sport bike/ }).waitFor();
+    await page.screenshot({ path: join(dir, 'sport.png') });
     await page.keyboard.press('KeyE');
     await page.locator('#speed').waitFor();
+    await page.keyboard.press('Escape');
+    await menu.waitFor();
+    assert.ok(await menu.locator('#vespa').isDisabled(), 'Allowed a bike change while mounted');
+    await menu.locator('#resume').click();
     await page.keyboard.press('KeyB');
     await page.locator('#hud[data-external] #camera[data-mode="chase"]').waitFor();
     await page.screenshot({ path: join(dir, 'ride-chase.png') });
@@ -608,6 +656,12 @@ async function guide(browser, url, dir) {
     finally { await page.keyboard.up('Space'); }
     await page.keyboard.press('KeyE');
     await page.locator('#speed').waitFor({ state: 'hidden' });
+    await page.keyboard.press('KeyR');
+    await page.locator('#ride').filter({ hasText: /Sport bike/ }).waitFor();
+    await page.keyboard.press('Escape');
+    await menu.locator('#vespa').click();
+    await menu.locator('#resume').click();
+    await page.locator('#ride').filter({ hasText: /Vespa/ }).waitFor();
     await page.keyboard.press('Digit1');
     await page.locator('#location').filter({ hasText: stops[0].name }).waitFor();
     assert.equal(new URL(page.url()).pathname, new URL(url).pathname);

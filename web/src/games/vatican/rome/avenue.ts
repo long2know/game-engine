@@ -10,6 +10,14 @@ export function avenue(w: Yard) {
   const gutter = s.finish('stone', '#554f44');
   const grating = s.finish('bronze', '#443c32'), hole = s.finish('paint', '#211e1a');
   for (const side of sides) {
+    // Continue the shared rail past the gap as far as the first palazzi.
+    const x = side * 34;
+    for (let z = 272; z < 300; z += 4) {
+      b.box(m.iron, [x, 0, z], [.129, 2.47, .129]);
+      b.box(m.iron, [x, 1.091, z + 2], [.117, .13, 4.125]);
+      b.box(m.iron, [x, .48, z + 2], [.108, .083, 4.125]);
+      s.solid(`Piazza Pio XII side ${side}/${z}`, [x, .492, z + 2], [.143, 1.448, 4.159]);
+    }
     for (let i = 0; i < 27; i++) {
       const z = 302 + 17.17 * i;
       const foot: Vec3 = [avenueAxis(z) + side * (i < 4 ? 14.22 : 12.27), 0, z];

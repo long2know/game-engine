@@ -23,6 +23,7 @@ public sealed class World
 
     public EntityId PlayerId { get; }
     public SurveyActivity Activity { get; }
+    internal BikeProfile Bike { get; set; } = BikeProfile.Vespa;
     public Scooter? Scooter { get; private set; }
     public RoadTraffic? Traffic => geometry.Traffic;
     public IReadOnlyList<DoorState> Doors => doors;
@@ -42,11 +43,12 @@ public sealed class World
         if (scene.Scooter is { } spawn) Scooter = new(this, geometry, spawn);
     }
 
-    internal void SwitchGeometry(Scene scene)
+    internal Geometry SwitchGeometry(Scene scene, Geometry? prepared)
     {
         if (Scooter?.Riding == true) throw new InvalidDataException("Dismount before changing scenery.");
         var traffic = Traffic?.Capture() ?? lastTraffic;
-        var next = new Geometry(scene, doors, traffic);
+        var next = prepared ?? new Geometry(scene, doors);
+        if (prepared != null || traffic != null) next.Traffic?.Reset(traffic);
         var (x, y, z, _, _) = Player;
         // Compare the floor under a jump, not the player's airborne foot height.
         var floor = next.GroundBelow(x, y, z);
@@ -57,8 +59,12 @@ public sealed class World
         Scooter = scene.Scooter is { } spawn ? new(this, next, spawn, parking) : null;
         lastParking = parking;
         lastTraffic = next.Traffic == null ? traffic : null;
+        var previous = geometry;
         geometry = next;
+        return previous;
     }
+
+    internal void AddScenery(Placement[] objects) => geometry.AddScenery(objects, Player);
 
     public void Spawn(Pose pose)
     {
@@ -194,16 +200,31 @@ public sealed class World
         public HeightField? Terrain { get; }
         public RoadTraffic? Traffic { get; }
 
-        public Geometry(Scene scene, DoorState[] doors, RoadTraffic.Snapshot? saved = null)
+        public Geometry(Scene scene, DoorState[] doors)
         {
             Terrain = scene.Terrain;
             if (scene.Traffic is { Length: > 0 } lanes)
-                Traffic = new(lanes, Terrain ?? throw new InvalidDataException("Traffic requires street terrain."), saved);
+                Traffic = new(lanes, Terrain ?? throw new InvalidDataException("Traffic requires street terrain."), null);
             padding = scene.Scooter == null ? Radius : Scooter.Radius;
             foreach (var box in scene.Objects)
                 if (box.Solid) Index(new Collider(box));
             foreach (var door in doors) Index(new Collider(door.Barrier, door));
-            foreach (var cell in cells.Values) cell.AddRange(unindexed);
+        }
+
+        // The road and its vehicles are already live. Index only the incoming
+        // static layer; do not respawn or resample any moving body.
+        public void AddScenery(Placement[] objects, Transform player)
+        {
+            var additions = new List<Collider>(objects.Length);
+            foreach (var box in objects)
+            {
+                if (!box.Solid) continue;
+                var collider = new Collider(box);
+                if (collider.Overlaps(player.X, player.Z, padding + Scooter.Axle))
+                    throw new InvalidDataException("Scenery would intersect the active walk.");
+                additions.Add(collider);
+            }
+            foreach (var collider in additions) Index(collider);
         }
 
         private void Index(Collider collider)
@@ -214,12 +235,14 @@ public sealed class World
                 (x1 - (double)x0 + 1) * (z1 - (double)z0 + 1) > 4096)
             {
                 unindexed.Add(collider);
+                foreach (var cell in cells.Values) cell.Add(collider);
                 return;
             }
             for (var x = x0; x <= x1; x++)
                 for (var z = z0; z <= z1; z++)
                 {
-                    if (!cells.TryGetValue((x, z), out var bucket)) cells[(x, z)] = bucket = [];
+                    if (!cells.TryGetValue((x, z), out var bucket))
+                        cells[(x, z)] = bucket = [.. unindexed];
                     bucket.Add(collider);
                 }
         }

@@ -1,14 +1,20 @@
 import * as THREE from 'three';
 import { brush, type Studio } from '../art';
-import { readRide, scooter } from '../ride';
+import { scooter, type Ride } from '../ride';
 import { level } from '../route';
+import { buildMotorbike, motorbikeWheelRadius } from './motorbike';
 import { buildScooter } from './scooter';
 
-export function motorino(s: Studio, ground: (x: number, z: number) => number) {
-  const { root, update } = buildScooter(s);
-  root.position.set(scooter.at[0], scooter.at[1] - level.street, scooter.at[2]);
-  root.rotation.order = 'YXZ';
-  root.rotation.y = -scooter.yaw;
+export async function motorino(s: Studio, ground: (x: number, z: number) => number, pause?: () => Promise<void>) {
+  const vespa = buildScooter(s);
+  await pause?.();
+  const sport = buildMotorbike(s);
+  sport.root.visible = false;
+  for (const { root } of [vespa, sport]) {
+    root.position.set(scooter.at[0], scooter.at[1] - level.street, scooter.at[2]);
+    root.rotation.order = 'YXZ';
+    root.rotation.y = -scooter.yaw;
+  }
   // The street shadow atlas is static. Drape the vehicle's contact patch
   // on the live road instead of leaving a baked shadow where it was parked.
   const canvas = document.createElement('canvas');
@@ -25,12 +31,15 @@ export function motorino(s: Studio, ground: (x: number, z: number) => number) {
   s.root.add(shadow);
   const vertices = shadow.geometry.attributes.position;
   let time = 0, spin = 0;
-  return (frame?: readonly number[]) => {
-    const pose = frame && readRide(frame);
+  return (frame?: readonly number[], pose?: Ride) => {
     if (!pose || !frame) { shadow.visible = false; return; }
+    const racing = pose.kind === 'sport';
+    sport.root.visible = racing;
+    vespa.root.visible = !racing;
+    const { root, update } = racing ? sport : vespa;
     const { x, y, z, yaw, pitch, lean, steer, speed, braking, riding } = pose;
     const now = (frame[0] + frame[11]) / 60;
-    spin = riding && now >= time ? spin + speed * Math.min(.2, now - time) / .23 : 0;
+    spin = riding && now >= time ? spin + speed * Math.min(.2, now - time) / (racing ? motorbikeWheelRadius : .23) : 0;
     time = now;
     const c = Math.cos(yaw), sin = Math.sin(yaw);
     const front = ground(x + .63 * sin, z - .63 * c), rear = ground(x - .63 * sin, z + .63 * c);

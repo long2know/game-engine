@@ -86,7 +86,7 @@ function tesserae(high: boolean) {
   return floor;
 }
 
-function helix(g: Rooms) {
+async function helix(g: Rooms, pause?: () => Promise<void>) {
   const { b, m, hit } = g;
   const length = radius * sweep;
   // Trim both ends on the flat vestibule walls z=±3, rather than letting
@@ -112,6 +112,7 @@ function helix(g: Rooms) {
       [(radius + d) * delta / walls + .12, 3.9, .282], south + a + t * delta);
   }
   b.add(tesserae(g.s.high), sheet(8, 2 * n, (u, v) => p(v * length, 0, halfRamp * (2 * u - 1)), [1, 18]));
+  await pause?.();
   tunnel(g, p, length, halfRamp, 4.26, halfRamp, m.brick, [.24, .5, .76].map(t => length * t));
 
   const station = (z: number): Vec3 => [atrium, upper, z];
@@ -204,8 +205,9 @@ function chamber(g: Rooms) {
   plaqueAt(g, [4.104, cella + 1.68, -2.99], south, 'Cortile dell’Angelo  ↑');
 }
 
-export function mausoleumVisit(g: Rooms) {
+export async function mausoleumVisit(g: Rooms, pause?: () => Promise<void>) {
   dromos(g);
-  helix(g);
+  await pause?.();
+  await helix(g, pause);
   chamber(g);
 }

@@ -38,7 +38,7 @@ function boulevard() {
   return path;
 }
 
-export function buildTraffic(s: Studio, town: Town) {
+export async function buildTraffic(s: Studio, town: Town, pause?: () => Promise<void>) {
   const random = seed(1948);
   const parked: { kind: AutomobileKind; x: number; y: number; z: number; yaw: number }[] = [];
   const ground = (x: number, z: number) => grade(town.terrain, x, z);
@@ -85,7 +85,7 @@ export function buildTraffic(s: Studio, town: Town) {
     });
     return { path, speed: j ? 5.4 : 6.5, cars };
   });
-  const fleet = buildAutomobiles(s);
+  const fleet = await buildAutomobiles(s, pause);
   const range = s.high ? 195 : 127;
   let traffic: readonly number[] = [];
   function sync(frame: readonly number[]) {

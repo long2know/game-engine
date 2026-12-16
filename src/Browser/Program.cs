@@ -11,7 +11,12 @@ public static partial class BrowserBridge
     public static void Main() { }
 
     [JSExport]
-    public static void Load(string data) => session = new GameSession(Scene.Load(data));
+    public static void Load(string data)
+    {
+        var scene = Scene.Load(data);
+        var bike = session?.Scene.Zone == scene.Zone ? session.Bike : null;
+        session = new GameSession(scene, bike);
+    }
 
     [JSExport]
     public static void SwitchScene(string data) => Game.SwitchScene(Scene.Load(data));
@@ -24,6 +29,12 @@ public static partial class BrowserBridge
 
     [JSExport]
     public static bool ParkScooter(double x, double z, double yaw) => Game.ParkScooter(x, z, yaw);
+
+    [JSExport]
+    public static bool SelectBike(string kind) => Game.SelectBike(kind);
+
+    [JSExport]
+    public static string Bike() => Game.Bike;
 
     [JSExport]
     public static void Visit(string pose)

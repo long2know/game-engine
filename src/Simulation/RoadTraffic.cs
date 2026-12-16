@@ -27,12 +27,14 @@ public sealed class RoadTraffic
     private double nearX, nearZ;
 
     // One capsule for either a pedestrian or the scooter, including both axles.
-    private readonly record struct Body(double X, double Y, double Z, double Radius, double AxleX = 0, double AxleZ = 0)
+    private readonly record struct Body(double X, double Y, double Z, double Radius, double AxleX = 0, double AxleZ = 0,
+        double TravelX = 0, double TravelZ = 0)
     {
-        public static Body Bike(Transform pose)
+        public static Body Bike(Transform pose, double travel = 0)
         {
             var (sin, cos) = Math.SinCos(pose.Yaw);
-            return new(pose.X, pose.Y, pose.Z, Scooter.Radius, Scooter.Axle * sin, -Scooter.Axle * cos);
+            return new(pose.X, pose.Y, pose.Z, Scooter.Radius, Scooter.Axle * sin, -Scooter.Axle * cos,
+                travel * sin, -travel * cos);
         }
 
         public double Extent(double x, double z) => Math.Abs(x * AxleX + z * AxleZ);
@@ -109,10 +111,16 @@ public sealed class RoadTraffic
                 var dx = body.X - s.X;
                 var dz = body.Z - s.Z;
                 var along = dx * s.Dx + dz * s.Dz;
-                var side = Math.Abs(dx * s.Dz - dz * s.Dx);
+                // Project the rider's next half-second onto this lane for braking only.
+                // Keep the current centre for the front/back test: don't brake for a bike behind.
+                var travel = body.TravelX * s.Dx + body.TravelZ * s.Dz;
+                var nearest = along + Math.Min(0, travel);
+                var across = (body.TravelX * s.Dz - body.TravelZ * s.Dx) / 2;
+                var side = Math.Abs(dx * s.Dz - dz * s.Dx + across);
                 var width = halfWidth + body.Extent(s.Dz, -s.Dx) + body.Radius + .3;
-                if (ahead + along >= 0 && along >= -width && along <= s.Length + width && side < width)
-                    return Math.Max(0, ahead + along - halfLength - body.Extent(s.Dx, s.Dz) - body.Radius - 1.4);
+                if (ahead + along >= 0 && along + Math.Max(0, travel) >= -width && nearest <= s.Length + width
+                    && side < width + Math.Abs(across))
+                    return Math.Max(0, ahead + nearest - halfLength - body.Extent(s.Dx, s.Dz) - body.Radius - 1.4);
                 ahead += s.Length;
                 i = (i + 1) % segments.Length;
             }
@@ -141,7 +149,7 @@ public sealed class RoadTraffic
             return Math.Abs(x - Current.Pose.X) <= reach && Math.Abs(z - Current.Pose.Z) <= reach;
         }
 
-        private double Room(Body body) => Near(body.X, body.Z, look)
+        private double Room(Body body) => Near(body.X, body.Z, look + Math.Max(Math.Abs(body.TravelX), Math.Abs(body.TravelZ)))
             ? lane.Room(Current.Distance, look, halfWidth, halfLength, body) : double.PositiveInfinity;
 
         public double Separation(Transform pose, Body body)
@@ -229,7 +237,7 @@ public sealed class RoadTraffic
             var dz = .8 * (player.Z - before.Z) / dt;
             crossing = foot with { X = foot.X + dx, Z = foot.Z + dz, AxleX = dx, AxleZ = dz };
         }
-        Body? bike = scooter == null ? null : Body.Bike(scooter.Current);
+        Body? bike = scooter == null ? null : Body.Bike(scooter.Current, .5 * scooter.Speed);
         SyncPoses();
         foreach (var car in cars) car.Step(dt, walker, crossing, bike);
         nearX = double.PositiveInfinity;

@@ -12,9 +12,28 @@ internal static class MovementChecks
         CheckDiagonalStep(scene);
         CheckStreetGrade();
         CheckUnevenGround();
+        CheckSunkenCourt();
         CheckWalkOffPlinth();
         if (scene.Hydraulics is not null) CheckBasin(scene);
         Console.WriteLine("PASS: queued jump, ceiling and floor contacts, held crouch and sprint, basin entry/exit, camera poses, and movement replay.");
+    }
+
+    private static void CheckSunkenCourt()
+    {
+        var court = new SteppedCourt(12, 1, Math.PI / 2, 2, 3, 4, .4, .15, 10);
+        var terrain = new HeightField(-10, -10, 40, 2, [0, 0, 0, 0], Court: court);
+        var start = new Pose("landing", [23, World.EyeHeight, 1], 0, 0);
+        var world = new World(new Scene(1, "court", start.Id, "meters", [start], [], null,
+            Rules: "exploration", Terrain: terrain));
+        world.Spawn(start);
+        for (var i = 0; i < 80; i++)
+        {
+            world.Move(i < 40 ? -.12 : .12, 0, Dt);
+            Check(world.Grounded, "Lost footing on a courtyard stair");
+            if (i == 39) Check(Math.Abs(world.Player.Y + 1.5) < 1e-6, "The lower walk is not below the street");
+        }
+        Check(world.Player.Y == 0 && terrain.At(11, 1) == 0, "The court did not rejoin street grade");
+        Check(Math.Abs(terrain.At(18, 7) + 1.05) < 1e-6, "The curved treads do not match the straight flight");
     }
 
     private static void CheckUnevenGround()

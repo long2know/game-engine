@@ -19,16 +19,23 @@ function retain([, ...xy]: Town['blocks'][number]) {
 
 // Pass the returned plan to buildBlocks. All other mapped blocks, streets,
 // heights and the original Town remain intact.
-export function buildImperial(s: Studio, town: Town): Town {
+export async function buildImperial(s: Studio, town: Town, pause?: () => Promise<void>): Promise<Town> {
   const x = -713.25, z = 2420.275;
   // The pedestal is the survey origin. U follows the long nave of Basilica
   // Ulpia to the NE; V points through the bronze doors to the SE.
-  const forum = new Site(workshop(s, town), [x, grade(town.terrain, x, z), z], -.858, 'Colonna Traiana');
-  colonna(forum);
-  churches(forum);
+  const yard = await workshop(s, town, pause);
+  const forum = new Site(yard, [x, grade(town.terrain, x, z), z], -.858, 'Colonna Traiana');
+  await pause?.();
+  await colonna(forum, pause);
+  await pause?.();
+  await churches(forum, pause);
+  await pause?.();
   mercati(forum);
-  traiano(forum);
-  east(forum);
+  await pause?.();
+  await traiano(forum, pause);
+  await pause?.();
+  await east(forum, pause);
+  await pause?.();
   velia(forum);
   return { ...town, blocks: town.blocks.filter(retain) };
 }

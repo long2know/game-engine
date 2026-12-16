@@ -211,7 +211,8 @@ function piazza(p: Site) {
   p.finish();
 }
 
-export function traiano(p: Site) {
+export async function traiano(p: Site, pause?: () => Promise<void>) {
   ulpia(p.on(0, 0, 0, 'Basilica Ulpia'));
+  await pause?.();
   piazza(p.on(0, 0, 0, 'Foro di Traiano'));
 }

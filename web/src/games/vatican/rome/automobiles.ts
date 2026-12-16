@@ -505,7 +505,8 @@ function bodywork(kind: AutomobileKind, high: boolean, distant: boolean) {
 
 // Submit a fresh visible set each frame. Yaw follows motorino (+ towards +X); positive
 // pitch raises the nose. Omit distance for parking, otherwise pass signed travel in metres.
-export function buildAutomobiles(s: Studio, capacity = 64) {
+export async function buildAutomobiles(s: Studio, pause?: () => Promise<void>) {
+  const capacity = 64;
   const finish = carFinish(s.high);
   const batches: THREE.InstancedMesh[] = [];
   function instances(name: string, g: THREE.BufferGeometry, m: THREE.Material, count: number) {
@@ -528,11 +529,12 @@ export function buildAutomobiles(s: Studio, capacity = 64) {
     mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
     return { mesh, motor };
   }
-  function fleet(kind: AutomobileKind) {
+  async function fleet(kind: AutomobileKind) {
+    await pause?.();
     const { width, height, length } = automobileSize[kind];
     return { near: batch(kind, false), far: batch(kind, true), radius: Math.hypot(width, height, length) / 2 + .12 };
   }
-  const cars = { classic: fleet('classic'), hatch: fleet('hatch'), estate: fleet('estate'), van: fleet('van') };
+  const cars = { classic: await fleet('classic'), hatch: await fleet('hatch'), estate: await fleet('estate'), van: await fleet('van') };
   const shades = instances('sottoscocca', new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, .008, 0),
     contactShade(), capacity * 4);
   const frustum = new THREE.Frustum(), bounds = new THREE.Sphere(), eye = new THREE.Vector3();

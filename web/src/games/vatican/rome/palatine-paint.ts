@@ -10,11 +10,13 @@ function seed(value: number) {
 }
 
 // Periodic value noise, from broad bleached patches down to individual grains.
-function grain(c: Brush, random: () => number, strength: number) {
+async function grain(c: Brush, random: () => number, strength: number, pause?: () => Promise<void>) {
+  await pause?.();
   const n = c.canvas.width, image = c.getImageData(0, 0, n, n);
   const light = new Float32Array(n * n);
   for (let k = 4; k <= n; k *= 2) {
-    const field = Float32Array.from({ length: k * k }, () => (random() - .5) * strength);
+    const field = new Float32Array(k * k);
+    for (let i = 0; i < field.length; i++) field[i] = (random() - .5) * strength;
     for (let y = 0; y < n; y++) {
       const t = y * k / n, v = t - Math.floor(t), a = Math.floor(t) * k, b = (a + k) % field.length;
       for (let x = 0; x < n; x++) {
@@ -24,16 +26,26 @@ function grain(c: Brush, random: () => number, strength: number) {
       }
     }
     strength *= .93;
+    if (n >= 512) await pause?.();
   }
   for (let i = 0; i < light.length; i++) {
+    if (i && i % (512 * 512) === 0) await pause?.();
     const d = light[i] + 26 * (random() - .5);
     for (let j = 0; j < 3; j++) image.data[i * 4 + j] += d;
   }
   c.putImageData(image, 0, 0);
 }
 
-function tile(name: string, n: number, metres: number, draw: (c: Brush) => void) {
-  const m = plaque(`Palatino / ${name}`, n, n, draw);
+// Keep plaque's canvas and texture settings, but finish painting before exposing the material.
+async function paint(name: string, n: number, draw: (c: Brush) => Promise<void>) {
+  let context!: Brush;
+  const m = plaque(`Palatino / ${name}`, n, n, c => { context = c; });
+  await draw(context);
+  return m;
+}
+
+async function tile(name: string, n: number, metres: number, draw: (c: Brush) => Promise<void>) {
+  const m = await paint(name, n, draw);
   m.userData = { finish: 'plaster', metres };
   m.map!.wrapS = m.map!.wrapT = THREE.RepeatWrapping;
   m.roughness = .94;
@@ -41,9 +53,9 @@ function tile(name: string, n: number, metres: number, draw: (c: Brush) => void)
   return m;
 }
 
-function laterizio(high: boolean) {
+async function laterizio(high: boolean, pause?: () => Promise<void>) {
   const random = seed(92), n = high ? 1024 : 512;
-  const brick = tile('opus latericium', n, 4.8, c => {
+  const brick = await tile('opus latericium', n, 4.8, async c => {
     c.scale(n / 1024, n / 1024);
     c.fillStyle = '#be9c7e';
     c.fillRect(0, 0, 1024, 1024);
@@ -63,25 +75,26 @@ function laterizio(high: boolean) {
         x += w;
       }
     }
-    grain(c, random, 23);
+    await grain(c, random, 23, pause);
   });
   brick.bumpMap = brick.map;
   brick.bumpScale = .026;
   return brick;
 }
 
-function ground(art: CommonSurfaces, grass: boolean) {
+async function ground(art: CommonSurfaces, grass: boolean, pause?: () => Promise<void>) {
   const random = seed(grass ? 77 : 406);
   const n = grass ? 1024 : 512;
-  const m = tile(grass ? 'prato' : 'sterrato', n, grass ? 14 : 3.5, c => {
+  const m = await tile(grass ? 'prato' : 'sterrato', n, grass ? 14 : 3.5, async c => {
     c.fillStyle = grass ? '#707c3d' : '#c5af8b';
     c.fillRect(0, 0, n, n);
     for (let i = 0; i < n * 45; i++) {
+      if (i && i % 8192 === 0) await pause?.();
       const x = n * random(), y = n * random(), r = random() * 2.4;
       c.fillStyle = random() > .56 ? '#fff3c94d' : '#37261444';
       c.fillRect(x, y, r, grass ? r * 2.4 : r * .77);
     }
-    grain(c, random, grass ? 24 : 20);
+    await grain(c, random, grass ? 24 : 20, pause);
   });
   m.userData.noShadow = true;
   m.bumpMap = art.plaster;
@@ -89,9 +102,9 @@ function ground(art: CommonSurfaces, grass: boolean) {
   return m;
 }
 
-function bark() {
+async function bark(pause?: () => Promise<void>) {
   const rand = seed(204);
-  const m = tile('corteccia', 256, 1, c => {
+  const m = await tile('corteccia', 256, 1, async c => {
     c.fillStyle = '#42352d'; c.fillRect(0, 0, 256, 256);
     for (let j = 0; j < 28; j++) for (let y = -14; y < 256;) {
       const x = j * 9.2, h = 5 + rand() * 27;
@@ -100,16 +113,16 @@ function bark() {
       c.lineTo(x + 9, y + h - 2); c.lineTo(x, y + h); c.fill();
       y += h + 1.4;
     }
-    grain(c, rand, 15);
+    await grain(c, rand, 15, pause);
   });
   m.bumpMap = m.map;
   m.bumpScale = .011;
   return m;
 }
 
-function scars() {
+async function scars(pause?: () => Promise<void>) {
   const rand = seed(180);
-  const m = plaque('Palatino / nucleo in cementizio', 512, 512, c => {
+  const m = await paint('nucleo in cementizio', 512, async c => {
     c.fillStyle = '#96755e';
     c.fillRect(0, 0, 512, 512);
     for (let i = 0; i < 6100; i++) {
@@ -128,7 +141,7 @@ function scars() {
       }
     }
     c.fill();
-    grain(c, rand, 32);
+    await grain(c, rand, 32, pause);
   });
   m.bumpMap = m.map;
   m.bumpScale = .026;
@@ -152,9 +165,9 @@ function fence() {
 }
 
 // A tuft of stone pine, a cypress, roadside flowers, and a cascade of ivy.
-function plants(high: boolean) {
+async function plants(high: boolean, pause?: () => Promise<void>) {
   const n = high ? 1024 : 512, random = seed(1731);
-  const leaves = plaque('Palatino / macchia', n, n, c => {
+  const leaves = await paint('macchia', n, async c => {
     c.scale(n / 1024, n / 1024);
     function dab(x: number, y: number, w: number, h: number, a: number, color: string) {
       c.fillStyle = color;
@@ -172,6 +185,7 @@ function plants(high: boolean) {
           dab(x + d * Math.cos(b), y + d * Math.sin(b), 4 + random() * 7, 3 + random() * 3,
             t ? b / 4 + 1.38 : b, tones[Math.max(0, tone)]);
         }
+        if ((j + 1) % 38 === 0) await pause?.();
       }
     }
     for (let i = 0; i < 165; i++) {
@@ -228,21 +242,26 @@ function signage() {
   });
 }
 
-export function palatineWorks(studio: Studio, art: CommonSurfaces) {
+export async function palatineWorks(studio: Studio, art: CommonSurfaces, pause?: () => Promise<void>) {
   let serial = 0;
   const s: Studio = {
     ...studio,
     solid(id, ...args) { studio.solid(`Palatino / ${id} ${++serial}`, ...args); },
   };
   const { b, m } = workshop(s);
-  const brick = laterizio(s.high);
+  const brick = await laterizio(s.high, pause);
   const soot = brick.clone();
   soot.color.set('#8e776e');
+  await pause?.();
+  const grass = await ground(art, true, pause);
+  await pause?.();
+  const gravel = await ground(art, false, pause);
+  await pause?.();
   return {
     s, b, rand: seed(753), m: {
-      ...m, brick, soot, grass: ground(art, true), gravel: ground(art, false), plants: plants(s.high), signs: signage(),
-      earth: s.finish('plaster', '#9b775f'), bark: bark(), needles: s.finish('cloth', '#405434'),
-      grille: fence(), scars: scars(),
+      ...m, brick, soot, grass, gravel, plants: await plants(s.high, pause), signs: signage(),
+      earth: s.finish('plaster', '#9b775f'), bark: await bark(pause), needles: s.finish('cloth', '#405434'),
+      grille: fence(), scars: await scars(pause),
       hedge: s.finish('plaster', '#48592a'), ochre: s.finish('plaster', '#cc8c54'), roof: s.finish('roof', '#994e38'),
       pitch: s.finish('paint', '#2d211e'), water: new THREE.MeshStandardMaterial({
         color: '#477c72', bumpMap: art.plaster, bumpScale: .033, roughness: .19, metalness: .26,
@@ -251,4 +270,4 @@ export function palatineWorks(studio: Studio, art: CommonSurfaces) {
   };
 }
 
-export type Works = ReturnType<typeof palatineWorks>;
+export type Works = Awaited<ReturnType<typeof palatineWorks>>;

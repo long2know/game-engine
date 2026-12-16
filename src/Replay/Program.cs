@@ -143,6 +143,7 @@ static void CheckSceneSwitch(Scene walk)
     var control = new GameSession(street);
     var action = new TickInput(0, 0, .05, -.07, Buttons.Jump | Buttons.Light);
     var sprint = new TickInput(0, 1, 0, 0, Buttons.Sprint);
+    game.PrepareNeighbour(street);
     game.Advance(dt / 2, action);
     control.Advance(dt / 2, action);
 
@@ -167,6 +168,7 @@ static void CheckSceneSwitch(Scene walk)
     Reject(game, street with { Objects = [rail with { At = [0, .5, 3] }] });
 
     game.SwitchScene(street);
+    Check(game.Neighbour == court, "The old walk is not ready for immediate reversal");
     for (var tick = 1; tick <= 110; tick++)
     {
         var input = tick == 1 ? sprint with { Buttons = Buttons.Crouch } : sprint;
@@ -181,6 +183,8 @@ static void CheckSceneSwitch(Scene walk)
             $"Scene change disturbed the queued jump, fall or interpolation at tick {tick}");
     }
     var player = game.World.Player;
+    game.PrepareNeighbour(null);
+    Check(game.Neighbour == null, "Retained the old walk after leaving the shared pavement");
     var log = control.InputLog();
     Check(game.World.Grounded && player.Z is > -1.23 and < -1.1 && Math.Abs(player.Y - player.Z / 10) < 1e-6 &&
         game.InputLog() == log, "The new slope and rail did not replace the old floor and rail");

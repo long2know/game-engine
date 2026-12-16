@@ -4,6 +4,7 @@ import { Footpaths } from '../visitors';
 import { cafeSeats } from './cafes';
 import type { StreetEdges } from './edges';
 import { avenueAxis, castel, colosseum, constantine, navona, offset, pantheon, trevi, venezia, type Site } from './sites';
+import { court, drop, sections, station } from './trevi-plan';
 
 export function neighbours(edges: StreetEdges) {
   const crowd = new Footpaths(edges), random = seed(715);
@@ -40,9 +41,18 @@ export function neighbours(edges: StreetEdges) {
     path(pantheon, [55, side * 13], [55, side * 3], 3, .81);
     for (const x of [53, 59, 66, 76]) group(pantheon, x, side * (2.5 + 5.3 * random()), 47, 0, 2 + (x % 3));
     group(pantheon, 72, side * 6.54, 72, 0, 3);
-    path(trevi, [side * 6.6, 23], [side * 17.6, 21], 4);
-    for (const angle of [.21, .39, .55, .81, 1, 1.32]) {
-      group(trevi, side * 23.33 * Math.sin(angle), 20.4 * Math.cos(angle), 0, 5, 2 + Number(angle < .6));
+    path(trevi, [side * 16.87, 7.54], [side * 16.87, 14.02], 3, .34);
+    path(trevi, [side * 8.45, 27.8], [side * 15.87, 26.77], 5, .57);
+    group(trevi, side * 5.42, 20.93, 0, 5, 3);
+    for (const i of [11, 13, 15.6, 18.3, 20, 22.2, 24.6, 26.6]) {
+      const [x, z] = station(7.66 + .53 * random(), side < 0 ? i : sections - i);
+      crowd.watch(offset(trevi, x, z), Math.atan2(-x, z - 5.91) - trevi.turn + .51 * (random() - .5));
+    }
+    for (const [i, step] of [[16.8, 4], [17.56, 4], [18.23, 1], [18.99, 1], [20.3, 7], [22.1, 4],
+      [23.6, 7], [24.32, 7], [24.7, 1], [25.48, 1]]) {
+      const [x, z] = station(court.radius + step * court.tread + .139, side < 0 ? i : sections - i);
+      crowd.watch(offset(trevi, x, z), Math.atan2(-x + side * court.half, z - court.straight) - trevi.turn,
+        trevi.height - drop + step * court.rise);
     }
     path(venezia, [102, side * 8], [102, side * 46], 7);
     group(venezia, 94, side * 15, 0, 0, 4);
@@ -53,6 +63,7 @@ export function neighbours(edges: StreetEdges) {
     path(constantine, [side * 18, -21], [side * 18, 19], 6);
     group(constantine, side * 6, 20, 0, 0, 3);
   }
+  path(trevi, [-8.97, 21.89], [8.97, 21.89], 6, .286);
   crowd.walk([-187.8, 1063], [-188.7, 1122], 6);
   crowd.walk([-190, 1157], [-194, 1221], 5);
   crowd.walk([-194.5, 1233], [-194.7, 1378], 11);

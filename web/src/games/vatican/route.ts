@@ -241,7 +241,7 @@ export function directions(area: Stop, x: number, y: number, z: number, yaw: num
       case 'via': return 'Via dei Coronari runs east from the bridge district to Piazza Navona.';
       case 'navona': return 'Take Corsia Agonale on the east side of the square towards the Pantheon.';
       case 'pantheon': return 'Enter the Pantheon from the north, or head east on Via dei Pastini towards Trevi.';
-      case 'trevi': return 'Via delle Muratte leads west to Via del Corso. Turn south there for Piazza Venezia.';
+      case 'trevi': return 'Descend the steps to the pool. For Piazza Venezia, return west along Via delle Muratte to Via del Corso.';
       case 'venezia': return 'Climb the Vittoriano or follow Via dei Fori Imperiali southeast towards the Colosseum.';
       case 'forum': return 'Follow the Via Sacra east from the Forum through the Arch of Titus.';
       case 'colosseum': return 'Enter the Colosseum on the west side and climb to the arena overlook.';

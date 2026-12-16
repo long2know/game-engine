@@ -12,21 +12,30 @@ import { paintPalazzo, palazzo } from './palazzo';
 import fronts from './palazzi.webp';
 import doors from './portoni.webp';
 import { grade, type Town } from './terrain';
+import { treviFront } from './trevi-houses';
+import { trevi } from './sites';
 
-async function elevations(s: Studio, art: CommonSurfaces) {
+async function elevations(s: Studio, art: CommonSurfaces, pause?: () => Promise<void>) {
   const image = new THREE.ImageLoader();
   const [houses, entries] = await Promise.all([image.loadAsync(fronts), image.loadAsync(doors)]);
+  await Promise.all([houses.decode(), entries.decode(), art.street.image.decode()]);
+  await pause?.();
   const canvas = document.createElement('canvas'), scale = s.high ? 1 : .5;
   canvas.width = 4096 * scale;
   canvas.height = 3072 * scale;
   const g = brush(canvas);
   g.scale(scale, scale);
-  const panes = shutters(), shops = transfers(s.high);
+  const panes = shutters();
+  await pause?.();
+  const shops = transfers(s.high);
+  await pause?.();
   const windows = panes.map?.image, venues = shops.map?.image;
   if (!(windows instanceof HTMLCanvasElement && venues instanceof HTMLCanvasElement))
     throw new Error('Could not prepare the street elevations.');
+  const shopsImage = await createImageBitmap(venues);
   const random = seed(386);
   for (let i = 0; i < 8; i++) {
+    if (pause) await pause();
     const x = i % 4 * 1024, y = Math.floor(i / 4) * 1024;
     g.fillStyle = ['#c38f67', '#ddac79', '#c29978', '#cd8d71', '#e1bea0', '#dbbd9a', '#cc9362', '#d0a074'][i];
     g.fillRect(x, y, 1024, 1024);
@@ -46,13 +55,20 @@ async function elevations(s: Studio, art: CommonSurfaces) {
     }
   }
   for (let i = 0; i < 8; i++) {
+    if (pause) await pause();
     const size = venues.width / 4;
-    g.drawImage(venues, i % 4 * size, Math.floor(i / 4) * size, size, size, i * 512, 2048, 512, 512);
+    g.drawImage(shopsImage, i % 4 * size, Math.floor(i / 4) * size, size, size, i * 512, 2048, 512, 512);
     if (i < 4) g.drawImage(entries, i * 512, 0, 512, 768, i * 512, 2560, 512, 512);
   }
+  shopsImage.close();
+  await pause?.();
   paintPalazzo(g, art, entries, windows);
   panes.map!.dispose(); panes.dispose(); shops.map!.dispose(); shops.dispose();
-  const map = new THREE.CanvasTexture(canvas);
+  await pause?.();
+  const bitmap = await createImageBitmap(canvas, { imageOrientation: 'flipY' });
+  const map = new THREE.Texture(bitmap);
+  map.addEventListener('dispose', () => bitmap.close());
+  map.needsUpdate = true;
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = s.high ? 8 : 2;
   const walls = new THREE.MeshStandardMaterial({ name: 'Roma / painted intonaco', map, vertexColors: true, roughness: .84 });
@@ -71,6 +87,7 @@ interface Footing {
 // Draw the irregular walls in neighbourhood batches. Only cornices, sills
 // and door reveals use the instanced cube; the plan itself is not a box grid.
 class BlockBatch {
+  detailedFront = false;
   private readonly xyz: number[] = [];
   private readonly colors: number[] = [];
   private readonly uv: number[] = [];
@@ -110,7 +127,7 @@ class BlockBatch {
   }
 
   box(at: Vec3, w: number, h: number, d: number, yaw: number, color: number) {
-    this.trim.push(...at, w, h, d, yaw, color);
+    if (!this.detailedFront) this.trim.push(...at, w, h, d, yaw, color);
   }
 
   roof(outline: THREE.Vector2[], y: number) {
@@ -177,15 +194,16 @@ const shades = [0xbb8968, 0x8f5844, 0x386353, 0x6d3331, 0xa99c83];
 const thresholds = [0x98846f, 0xaa9c87, 0x887663, 0x998772];
 const limewash = [0xfffbf7, 0xeee9e2, 0xfff8ed, 0xe4d8cd, 0xf6e4d1];
 
-export async function buildBlocks(s: Studio, town: Town, art: CommonSurfaces) {
-  const material = await elevations(s, art);
+export async function buildBlocks(s: Studio, town: Town, art: CommonSurfaces, pause?: () => Promise<void>) {
+  const material = await elevations(s, art, pause);
   const tile = s.finish('roof', '#b67854').clone();
   tile.vertexColors = true;
   const batches = new Map<number, BlockBatch>(), cube = new THREE.BoxGeometry();
   const random = seed(1648), wear = seed(5161), color = new THREE.Color();
   const ground = (x: number, z: number) => grade(town.terrain, x, z);
   let serial = 0;
-  for (const [height, ...outline] of town.blocks) {
+  for (const [index, [height, ...outline]] of town.blocks.entries()) {
+    if (pause && index % 36 === 0) await pause();
     const points: THREE.Vector2[] = [];
     let lo = Infinity, hi = -Infinity;
     for (let i = 0; i < outline.length; i += 2) {
@@ -196,7 +214,10 @@ export async function buildBlocks(s: Studio, town: Town, art: CommonSurfaces) {
     const id = Math.floor(outline[0] / 174) * 100 + Math.floor(outline[1] / 174);
     let b = batches.get(id);
     if (!b) batches.set(id, b = new BlockBatch());
-    const roof = hi + Math.max(6.15, height);
+    // The long rear wing of Palazzo Poli climbs a hill. Taking its highest
+    // ground sample as datum projected a false gable above the fountain.
+    const poli = points.some(p => p.x === -112.1 && p.y === 2355.7) && points.some(p => p.x === -129.2 && p.y === 2309.1);
+    const roof = poli ? trevi.height + 16.7 : hi + Math.max(6.15, height);
     b.roof(points, roof);
     const ring = points.map((p): Vec2 => [p.x, p.y]);
     for (const [i, start] of points.entries()) {
@@ -205,6 +226,7 @@ export async function buildBlocks(s: Studio, town: Town, art: CommonSurfaces) {
       if (width < .01) continue;
       const yaw = Math.atan2(end.y - start.y, start.x - end.x);
       const x = (end.x + start.x) / 2, z = (end.y + start.y) / 2;
+      b.detailedFront = treviFront(x, z);
       const p = point([x, 0, z], yaw);
       const street = (u: number) => {
         const [px, , pz] = p(u, 0);
@@ -303,5 +325,8 @@ export async function buildBlocks(s: Studio, town: Town, art: CommonSurfaces) {
       }
     }
   }
-  for (const b of batches.values()) b.finish(s, material, tile, cube);
+  for (const b of batches.values()) {
+    if (pause) await pause();
+    b.finish(s, material, tile, cube);
+  }
 }

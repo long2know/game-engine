@@ -1,12 +1,22 @@
 namespace LockNine;
 
+internal sealed record BikeProfile(string Id, double TopSpeed, double Acceleration, double Brake)
+{
+    public static readonly BikeProfile Vespa = new("vespa", 25, 5.5, 11);
+    public static readonly BikeProfile Sport = new("sport", 35, 9, 14);
+
+    public static BikeProfile? Find(string id) => id == Vespa.Id ? Vespa : id == Sport.Id ? Sport : null;
+
+    public static BikeProfile Initial(string? id) =>
+        id == null ? Vespa : Find(id) ?? throw new InvalidDataException("Unknown bike profile.");
+}
+
 public sealed class Scooter
 {
     internal const double Radius = .37;
     internal const double EyeHeight = 1.46;
     internal const double Axle = .63;
     private const double Reach = 2.6;
-    private const double TopSpeed = 18.5;
     private const double ReverseSpeed = 2.2;
     private static readonly (double Side, double Forward)[] Exits = [(-.9, 0), (.9, 0), (0, -1.4), (0, 1.4)];
     private readonly World world;
@@ -140,6 +150,7 @@ public sealed class Scooter
 
     private void Drive(double dt, TickInput input)
     {
+        var bike = world.Bike;
         var pedal = Math.Clamp(input.Forward, -1, 1);
         var brake = (input.Buttons & Buttons.Jump) != 0;
         if (pedal >= 0 || brake) reverseDelay = 0;
@@ -148,10 +159,11 @@ public sealed class Scooter
         Braking = brake || pedal * Speed < 0 || reverseDelay > 0;
         Throttle = Braking ? 0 : Math.Max(0, pedal);
         var grade = Math.Sin(Current.Pitch);
-        if (Braking) Speed = Approach(Speed, 0, (brake ? 10 : 7.6) * dt);
+        if (Braking) Speed = Approach(Speed, 0, bike.Brake * (brake ? 1 : .8) * dt);
         else if (pedal < 0) Speed = Approach(Speed, ReverseSpeed * pedal, 2.1 * dt);
-        else if (pedal > 0) Speed = Approach(Speed, TopSpeed * pedal, (5 - 2 * Speed / TopSpeed - 3 * grade) * dt);
-        else Speed = Approach(Speed, 0, (1.1 + .0065 * Speed * Speed + 2 * grade * Math.Sign(Speed)) * dt);
+        else if (pedal > 0) Speed = Approach(Speed, bike.TopSpeed * pedal,
+            (bike.Acceleration * (1 - .4 * Speed / bike.TopSpeed) - 3 * grade) * dt);
+        else Speed = Approach(Speed, 0, (1.1 + .005 * Speed * Speed + 2 * grade * Math.Sign(Speed)) * dt);
 
         Steering = Approach(Steering, Math.Clamp(input.Strafe, -1, 1), 5 * dt);
         if (Speed == 0) return;

@@ -56,7 +56,7 @@ export function contactMask(high: boolean) {
 
 // Debris lives in street coordinates. Index the same oriented walls, kerbs,
 // bollards, parapets and furniture used by the managed walker.
-export function streetEdges(town: Town, boxes: PlacedObject[]) {
+export async function streetEdges(town: Town, boxes: PlacedObject[], pause?: () => Promise<void>) {
   const grid = new Map<number, Edge[]>(), anchors: WeedAnchor[] = [];
   const border = town.border.flat(), water = town.banks[0].concat(town.banks[1].slice().reverse());
   const random = seed(1478);
@@ -64,7 +64,8 @@ export function streetEdges(town: Town, boxes: PlacedObject[]) {
   function anchor(x: number, z: number, nx: number, nz: number) {
     if (streetSurface(x, z) && inside(border, x, z)) anchors.push({ x, z, nx, nz, seed: anchors.length + 1 });
   }
-  for (const { id, at: [x, y, z], yaw = 0, size, solid } of boxes) {
+  for (const [index, { id, at: [x, y, z], yaw = 0, size, solid }] of boxes.entries()) {
+    if (pause && index % 512 === 0) await pause();
     if (!solid || z < 280) continue;
     const c = Math.cos(yaw), s = Math.sin(yaw), w = size[0] / 2, d = size[2] / 2;
     const dx = Math.abs(w * c) + Math.abs(d * s) + .45, dz = Math.abs(w * s) + Math.abs(d * c) + .45;
@@ -119,4 +120,4 @@ export function streetEdges(town: Town, boxes: PlacedObject[]) {
   return { anchors, ground, blocked, open, shade };
 }
 
-export type StreetEdges = ReturnType<typeof streetEdges>;
+export type StreetEdges = Awaited<ReturnType<typeof streetEdges>>;

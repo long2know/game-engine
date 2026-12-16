@@ -141,7 +141,7 @@ function ganges(c: Chisel, cloth: THREE.Material) {
   }, true), cloth);
 }
 
-export function rivers(w: Yard, water: Water) {
+export async function rivers(w: Yard, water: Water, pause?: () => Promise<void>) {
   const base = new Chisel(w), stone = travertine(w), cloth = w.m.white.clone();
   cloth.name = 'Quattro Fiumi / drappeggi';
   cloth.side = THREE.DoubleSide;
@@ -155,6 +155,7 @@ export function rivers(w: Yard, water: Water) {
     water.spill(c.at(offset, 2.826, 4.933), c.at(offset + .076, levels.rivers, 6.593), 2.426, i % 2 ? .303 : .196);
     water.spill(c.at(-offset, 2.617, 4.916), c.at(-offset, levels.rivers, 6.117), 2.061, .063);
   }
+  await pause?.();
   palm(base);
   lion(base.local(0, .554, 3.115, .113, 1.222));
   horse(base.local(.014, .643, -2.041, PI, 1.224), false);

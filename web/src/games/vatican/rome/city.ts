@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { PlacedObject } from '../../../scene';
 import { position, type Studio } from '../art';
+import type { Ride } from '../ride';
 import { level } from '../route';
 import type { CommonSurfaces } from '../surfaces';
 import { buildBlocks } from './blocks';
@@ -27,57 +28,95 @@ import { buildTerrain, type Town } from './terrain';
 import { buildTiber } from './tiber';
 import { buildTraffic } from './traffic';
 import { buildTrevi } from './trevi';
+import { treviCourt } from './trevi-court';
+import { treviHouses } from './trevi-houses';
+import { drop } from './trevi-plan';
 import { buildVittoriano } from './vittoriano';
 import { buildWeeds } from './weeds';
 
-export async function buildCity(s: Studio, art: CommonSurfaces, plan: Town, hdr: boolean,
-  piazza: PlacedObject[], objects: PlacedObject[]) {
+// The square already owns the first street's buildings, curbs and lamps.
+// Bring up the moving scene and its actual road before the distant monuments.
+export async function buildAvenue(s: Studio, art: CommonSurfaces, plan: Town,
+  piazza: PlacedObject[], objects: PlacedObject[], pause?: () => Promise<void>) {
   const town = { ...plan, terrain: streetTerrain(plan) };
+  await pause?.();
+  const mask = contactMask(s.high);
+  const [surface, traffic] = await Promise.all([
+    buildTerrain(s, town, art, mask, pause),
+    buildTraffic(s, town, pause),
+  ]);
+  await pause?.();
+  signposts(s, town);
+  buildFurnishings(s, town);
+  await pause?.();
+  const street = await streetEdges(town, [...piazza, ...objects], pause);
+  const vehicle = await motorino(s, street.ground, pause);
+  function road(camera: THREE.Camera, frame?: readonly number[], ride?: Ride) {
+    surface(camera.position.x, camera.position.z);
+    if (frame) traffic.draw(camera);
+    vehicle(frame, ride);
+  }
+  function update(camera: THREE.Camera, time: number, frame?: readonly number[], reduced?: boolean, ride?: Ride) {
+    road(camera, frame, ride);
+    street.shade(camera.position.x, camera.position.z, mask);
+  }
+  return { town, street, mask, traffic, road, update, people: pause ? neighbours(street) : undefined };
+}
+
+export async function buildCity(s: Studio, art: CommonSurfaces, avenue: Awaited<ReturnType<typeof buildAvenue>>, hdr: boolean,
+  piazza: PlacedObject[], objects: PlacedObject[], pause?: () => Promise<void>) {
+  const { town, road, mask } = avenue;
   const districts: { root: THREE.Group; x: number; z: number; range: number }[] = [];
   function local({ x, z, turn, height }: Site, range: number) {
     const place = position(s, [x, height, z], 1, 1, turn);
     districts.push({ root: place.root, x, z, range });
     return place;
   }
-  const streets = buildImperial(s, town);
-  const mask = contactMask(s.high);
-  const [spring, pool, surface] = await Promise.all([
-    buildPantheon(local(pantheon, 320), art),
-    buildTrevi(local(trevi, 257), hdr),
-    buildTerrain(s, town, art, mask),
-    buildArch(local(constantine, 390)),
-    buildForum(local(palatine, 884), art),
-    buildBlocks(s, streets, art),
-    promenade(s, town),
-  ]);
-  const water = buildTiber(s, town, hdr);
-  signposts(s, town);
-  buildCafes(s);
-  buildFurnishings(s, town);
-  buildCastel(local(castel, 876), art);
-  const fountains = buildNavona(local(navona, 348), art);
-  buildVittoriano(local(venezia, 670), art);
-  buildColosseum(local(colosseum, 772), art);
-  buildPalatine(local(palatine, 682), art);
-  const traffic = buildTraffic(s, town);
-  const edges = streetEdges(town, [...piazza, ...objects]);
+  await pause?.();
+  const streets = await buildImperial(s, town, pause);
+  const piazzaTrevi = local(trevi, 257), fountain = position(piazzaTrevi, [0, -drop, 0]);
+  // These builders append to the same collision list. Keep the order
+  // independent of decode speed, quality level and available frame time.
+  const spring = await buildPantheon(local(pantheon, 320), art, pause);
+  const pool = await buildTrevi(fountain, hdr, pause);
+  await pause?.();
+  treviCourt(fountain, art);
+  await pause?.();
+  treviHouses(piazzaTrevi, art);
+  await pause?.();
+  await buildArch(local(constantine, 390));
+  await buildForum(local(palatine, 884), art, pause);
+  await buildBlocks(s, streets, art, pause);
+  await promenade(s, town, pause);
+  await pause?.();
+  const water = await buildTiber(s, town, hdr, pause);
+  await pause?.();
+  await buildCafes(s, pause);
+  await pause?.();
+  await buildCastel(local(castel, 876), art, pause);
+  const fountains = await buildNavona(local(navona, 348), art, pause);
+  await buildVittoriano(local(venezia, 670), art, pause);
+  await buildColosseum(local(colosseum, 772), art, pause);
+  await buildPalatine(local(palatine, 682), art, pause);
+  await pause?.();
+  const edges = await streetEdges(town, [...piazza, ...objects], pause);
+  await pause?.();
   const people = neighbours(edges);
   const animals = buildFauna(s, edges);
+  await pause?.();
   const plants = buildWeeds(s, edges.anchors, edges.ground);
   const litter = buildLitter(s, town, edges);
-  const vehicle = motorino(s, edges.ground);
-  function update(camera: THREE.Camera, time: number, frame?: readonly number[], reduced?: boolean) {
+  await pause?.();
+  function update(camera: THREE.Camera, time: number, frame?: readonly number[], reduced?: boolean, ride?: Ride) {
     const { x, z } = camera.position;
-    surface(x, z);
+    road(camera, frame, ride);
     edges.shade(x, z, mask);
     if (frame) {
-      traffic.draw(camera);
       animals(frame[6], frame[8], (frame[0] + frame[11]) / 60, !!reduced);
       const weather = reduced ? 0 : frame[0] / 60;
       plants(x, z, weather);
       litter(frame[6], frame[7] - level.street, frame[8], weather);
     }
-    vehicle(frame);
     for (const district of districts)
       district.root.visible = (district.x - x) ** 2 + (district.z - z) ** 2 < district.range ** 2;
     spring(time);
@@ -85,5 +124,5 @@ export async function buildCity(s: Studio, art: CommonSurfaces, plan: Town, hdr:
     fountains(time);
     water(x, z, time);
   }
-  return { town, update, people, traffic, canPark: edges.open };
+  return { update, people, canPark: edges.open };
 }

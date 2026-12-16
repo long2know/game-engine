@@ -5,6 +5,8 @@ import type { contactMask } from './edges';
 import { grade, settlement } from './grade';
 import { installPavement } from './pavement';
 import type { Town } from './plan';
+import { trevi } from './sites';
+import { streetCut } from './trevi-plan';
 import cover from './ground.webp';
 import turf from './forum/prato.webp';
 
@@ -13,7 +15,7 @@ export { grade };
 
 // Keep a cheap distant index range. Only cells containing a repair need
 // subdivision, and both index ranges end on the exact same DEM edges.
-function groundPatch(t: Town['terrain'], left: number, top: number, nx: number, nz: number) {
+function groundPatch(t: Town['terrain'], left: number, top: number, nx: number, nz: number, cut: ReturnType<typeof streetCut>) {
   const { minX, minZ, spacing, columns, heights, detail } = t;
   const xyz: number[] = [], uv: number[] = [], relief: number[] = [];
   const far: number[] = [], near: number[] = [];
@@ -28,6 +30,7 @@ function groundPatch(t: Town['terrain'], left: number, top: number, nx: number, 
   for (let r = top; r <= top + nz; r++) for (let c = left; c <= left + nx; c++)
     vertex(minX + c * spacing, heights[r * columns + c], minZ + r * spacing, 0);
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    if (left + i >= cut.left && left + i < cut.right && top + j >= cut.top && top + j < cut.bottom) continue;
     const k = j * (nx + 1) + i;
     quad(far, k, nx + 1);
     if (!detail) continue;
@@ -56,10 +59,16 @@ function groundPatch(t: Town['terrain'], left: number, top: number, nx: number, 
   return { geometry, far: far.length, near: near.length, x: minX + left * spacing, z: minZ + top * spacing };
 }
 
-export async function buildTerrain(s: Studio, { terrain }: Town, art: CommonSurfaces, contact: ReturnType<typeof contactMask>) {
+export async function buildTerrain(s: Studio, { terrain }: Town, art: CommonSurfaces, contact: ReturnType<typeof contactMask>,
+  pause?: () => Promise<void>) {
   const { minX, minZ, spacing, columns, heights } = terrain, rows = heights.length / columns;
-  const loader = new THREE.TextureLoader();
-  const [mask, grass] = await Promise.all([loader.loadAsync(cover), loader.loadAsync(turf)]);
+  const [bitmap, grass] = await Promise.all([
+    new THREE.ImageBitmapLoader().loadAsync(cover),
+    new THREE.TextureLoader().loadAsync(turf),
+  ]);
+  await pause?.();
+  const mask = new THREE.Texture(bitmap);
+  mask.needsUpdate = true;
   mask.flipY = false;
   grass.colorSpace = THREE.SRGBColorSpace;
   grass.wrapS = grass.wrapT = THREE.RepeatWrapping;
@@ -73,6 +82,7 @@ export async function buildTerrain(s: Studio, { terrain }: Town, art: CommonSurf
   surface.userData.noShadow = true;
   surface.addEventListener('dispose', () => {
     mask.dispose();
+    bitmap.close();
     grass.dispose();
     contact.map.dispose();
   });
@@ -110,9 +120,24 @@ export async function buildTerrain(s: Studio, { terrain }: Town, art: CommonSurf
       `);
   };
   installPavement(surface, s.high);
+  const cut = streetCut(terrain);
+  const x0 = minX + cut.left * spacing, x1 = minX + cut.right * spacing;
+  const z0 = minZ + cut.top * spacing, z1 = minZ + cut.bottom * spacing;
+  const opening = new THREE.Shape([
+    new THREE.Vector2(x0, -z0), new THREE.Vector2(x1, -z0),
+    new THREE.Vector2(x1, -z1), new THREE.Vector2(x0, -z1),
+  ]);
+  opening.holes.push(new THREE.Path(cut.rim.map(([x, z]) => new THREE.Vector2(x, -z))));
+  const apron = new THREE.ShapeGeometry(opening);
+  apron.rotateX(-Math.PI / 2).translate(0, trevi.height, 0);
+  const uv = apron.getAttribute('uv');
+  for (let i = 0; i < uv.count; i++) uv.setY(i, -uv.getY(i));
+  apron.setAttribute('settlement', new THREE.BufferAttribute(new Float32Array(uv.count), 1));
+  s.root.add(new THREE.Mesh(apron, surface));
   const patches: ReturnType<typeof groundPatch>[] = [], span = 16;
   for (let j = 0; j < rows - 1; j += span) for (let i = 0; i < columns - 1; i += span) {
-    const patch = groundPatch(terrain, i, j, Math.min(span, columns - 1 - i), Math.min(span, rows - 1 - j));
+    if (pause && !i) await pause();
+    const patch = groundPatch(terrain, i, j, Math.min(span, columns - 1 - i), Math.min(span, rows - 1 - j), cut);
     s.root.add(new THREE.Mesh(patch.geometry, surface));
     if (patch.near > patch.far) patches.push(patch);
   }

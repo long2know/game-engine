@@ -3,15 +3,15 @@ import { Reflector } from 'three/addons/objects/Reflector.js';
 import type { Studio } from '../art';
 import { lightDirection } from '../daylight';
 
-type Basin = 'river' | { eddies: THREE.DataTexture; rx: number; rz: number };
+type Basin = 'river' | { eddies: THREE.DataTexture; half: number; straight: number; radius: number };
 
 const shallows = /* glsl */`
   uniform sampler2D eddies;
-  uniform vec2 radii;
+  uniform vec3 basinShape;
   vec4 field(vec2 p) { return texture2D(eddies, (p + .5) / 128.); }
 
   vec3 poolFloor(vec3 eye, vec3 normal, vec2 chop, float t) {
-    float rim = length(local / radii);
+    float rim = length(max(abs(local) - basinShape.xy, vec2(.0))) / basinShape.z;
     float depth = .64 - .46 * smoothstep(.78, 1., rim);
     vec3 ray = refract(-eye, normal, .751);
     vec2 bed = world.xz + ray.xz * depth / max(.35, -ray.y);
@@ -22,7 +22,7 @@ const shallows = /* glsl */`
     float pixel = length(fwidth(bed));
     float line = (1. - smoothstep(.006, .076 + .77 * pixel, spread)) * (1. - smoothstep(.02, .095, pixel));
     float sunlit = smoothstep(-4., 1.8, local.x + .36 * (local.y - 13.) + 1.4 * stone.g);
-    vec3 mineral = mix(vec3(.072, .194, .188), vec3(.19, .218, .139), .59 * stone.b + .32 * grit.r);
+    vec3 mineral = mix(vec3(.059, .218, .218), vec3(.158, .245, .171), .59 * stone.b + .32 * grit.r);
     mineral *= .53 + .45 * grit.b + .34 * stone.r + .25 * grit.a;
     mineral += vec3(.224, .314, .268) * line * (.29 + 1.07 * grit.g) * sunlit;
     return mineral * (.63 + .37 * sunlit) * (1. - .57 * smoothstep(.957, .989, rim));
@@ -114,7 +114,7 @@ export function flowingWater(s: Studio, shape: THREE.BufferGeometry, y: number, 
   // Reflector clones its uniforms. Bind the actual spillway texture after that clone.
   if (!river) {
     uniforms.eddies = { value: basin.eddies };
-    uniforms.radii = { value: new THREE.Vector2(basin.rx, basin.rz) };
+    uniforms.basinShape = { value: new THREE.Vector3(basin.half, basin.straight, basin.radius) };
   }
   return (seconds: number) => { uniforms.time.value = seconds; };
 }

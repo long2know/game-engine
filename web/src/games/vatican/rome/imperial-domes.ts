@@ -156,7 +156,8 @@ function nome(forum: Site) {
   p.finish();
 }
 
-export function churches(forum: Site) {
+export async function churches(forum: Site, pause?: () => Promise<void>) {
   loreto(forum.on(-23.58, -44.32, -.213, 'Santa Maria di Loreto'));
+  await pause?.();
   nome(forum);
 }

@@ -1,4 +1,5 @@
 import type { Vec2 } from '../../../scene';
+import type { SteppedCourt } from './grade';
 import planUrl from './streets.json?url';
 
 export { planUrl };
@@ -10,6 +11,7 @@ export interface Town {
     spacing: number;
     columns: number;
     heights: number[];
+    court?: SteppedCourt;
     detail?: { tiles: number; steps: number; offsets: Record<number, number[]> };
   };
   blocks: [height: number, ...outline: number[]][];

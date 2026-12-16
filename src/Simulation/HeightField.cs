@@ -1,7 +1,7 @@
 namespace LockNine;
 
 public sealed record HeightField(double MinX, double MinZ, double Spacing, int Columns, double[] Heights,
-    GroundDetail? Detail = null)
+    GroundDetail? Detail = null, SteppedCourt? Court = null)
 {
     internal void Validate()
     {
@@ -10,6 +10,7 @@ public sealed record HeightField(double MinX, double MinZ, double Spacing, int C
             !Heights.All(double.IsFinite))
             throw new InvalidDataException("Invalid exploration terrain grid.");
         Detail?.Validate(Columns - 1, Heights.Length / Columns - 1);
+        Court?.Validate();
     }
 
     internal double At(double x, double z)
@@ -29,11 +30,41 @@ public sealed record HeightField(double MinX, double MinZ, double Spacing, int C
         var c = Heights[i + Columns];
         var d = Heights[i + Columns + 1];
         // Match the two triangles of the visible mesh, including the shared diagonal.
-        return Triangle(a, b, c, d, u, v) + offset;
+        return Triangle(a, b, c, d, u, v) + offset - (Court?.Depth(x, z) ?? 0);
     }
 
     internal static double Triangle(double a, double b, double c, double d, double u, double v) =>
         u + v <= 1 ? a + u * (b - a) + v * (c - a) : d + (1 - u) * (c - d) + (1 - v) * (b - d);
+}
+
+// A 10 m terrain triangle cannot resolve small risers. Distance from the
+// straight frontage or its two rounded ends selects the exact tread.
+public sealed record SteppedCourt(double X, double Z, double Yaw, double Half, double Straight,
+    double Radius, double Tread, double Rise, int Steps)
+{
+    internal void Validate()
+    {
+        if (!double.IsFinite(X) || !double.IsFinite(Z) || !double.IsFinite(Yaw)
+            || !double.IsFinite(Half + Straight + Radius + Tread * Steps)
+            || Half <= 0 || Straight <= 0 || Radius <= 0 || Tread < .2 || !(Rise > 0 && Rise <= .18)
+            || Steps is < 1 or > 64)
+            throw new InvalidDataException("Invalid stepped courtyard.");
+    }
+
+    internal double Depth(double x, double z)
+    {
+        var dx = x - X;
+        var dz = z - Z;
+        var reach = Half + Straight + Radius + Tread * Steps;
+        if (Math.Abs(dx) > reach || Math.Abs(dz) > reach) return 0;
+        var (sine, cosine) = Math.SinCos(Yaw);
+        var along = sine * dx + cosine * dz;
+        if (along < 0) return 0;
+        var across = Math.Abs(cosine * dx - sine * dz);
+        var r = double.Hypot(Math.Max(0, across - Half), Math.Max(0, along - Straight));
+        var level = Math.Clamp(1 + Math.Floor((r - Radius) / Tread), 0, Steps);
+        return Rise * (Steps - level);
+    }
 }
 
 // Only disturbed tiles carry signed millimetres. Their implicit zero rim

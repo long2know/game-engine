@@ -1,3 +1,4 @@
+using System.IO.Pipelines;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -7,18 +8,38 @@ public sealed record Scene(int Version, string Zone, string Entrance, string Uni
     SceneBounds? Bounds = null, ActivityPlan? Activity = null, Hydraulics? Hydraulics = null, SlidingDoor[]? Doors = null,
     string Rules = "last-shift", HeightField? Terrain = null, ScooterSpawn? Scooter = null, TrafficLane[]? Traffic = null)
 {
-    public static Scene Load(string json)
+    public static Scene Load(string json) => Validate(JsonSerializer.Deserialize(json, GameJson.Default.Scene));
+
+    public static async Task<Scene> LoadAsync(PipeReader json, double[] heights, int[] tiles, byte[] relief)
     {
-        var scene = JsonSerializer.Deserialize(json, GameJson.Default.Scene)
-            ?? throw new InvalidDataException("A scene definition is required.");
+        var scene = await JsonSerializer.DeserializeAsync(json, GameJson.Default.Scene);
+        if (heights.Length == 0 && tiles.Length == 0 && relief.Length == 0) return Validate(scene);
+        if (scene?.Terrain is not { Heights.Length: 0, Detail: { Steps: >= 2 and <= 64, Offsets.Count: 0 } detail } terrain)
+            throw new InvalidDataException("Terrain arrays require an empty ground grid.");
+        var stride = (detail.Steps - 1) * (detail.Steps - 1);
+        if ((long)stride * tiles.Length != relief.Length) throw new InvalidDataException("Missing ground samples.");
+        for (var i = 0; i < tiles.Length; i++)
+        {
+            var samples = new sbyte[stride];
+            Buffer.BlockCopy(relief, i * stride, samples, 0, stride);
+            if (!detail.Offsets.TryAdd(tiles[i], samples)) throw new InvalidDataException("Repeated ground tile.");
+        }
+        return Validate(scene with { Terrain = terrain with { Heights = heights } });
+    }
+
+    private static Scene Validate(Scene? scene)
+    {
+        if (scene == null) throw new InvalidDataException("A scene definition is required.");
         if (scene.Version != 1 || scene.Units != "meters" || string.IsNullOrWhiteSpace(scene.Zone)
             || scene.Poses is null || scene.Objects is null
             || scene.Poses.Any(p => string.IsNullOrWhiteSpace(p.Id) || !IsVector(p.Eye) || !double.IsFinite(p.Yaw) || !double.IsFinite(p.Pitch))
-            || scene.Objects.Any(o => string.IsNullOrWhiteSpace(o.Id) || !IsVector(o.At) || !IsVector(o.Size)
-                || o.Size.Any(n => n <= 0) || !double.IsFinite(o.Yaw))
-            || scene.Poses.Select(p => p.Id).Distinct().Count() != scene.Poses.Length
-            || scene.Objects.Select(o => o.Id).Distinct().Count() != scene.Objects.Length)
+            || scene.Poses.Select(p => p.Id).Distinct().Count() != scene.Poses.Length)
             throw new InvalidDataException("Invalid walk scene contract.");
+        var ids = new HashSet<string>(scene.Objects.Length);
+        foreach (var o in scene.Objects)
+            if (string.IsNullOrWhiteSpace(o.Id) || !ids.Add(o.Id) || !IsVector(o.At) || !IsVector(o.Size)
+                || o.Size[0] <= 0 || o.Size[1] <= 0 || o.Size[2] <= 0 || !double.IsFinite(o.Yaw))
+                throw new InvalidDataException("Invalid walk scene contract.");
         if (scene.Rules == "exploration")
         {
             if (scene.Relay != null || scene.Hydraulics != null || scene.Activity != null)
@@ -56,7 +77,17 @@ public sealed record Scene(int Version, string Zone, string Entrance, string Uni
     public Pose FindPose(string id) => Array.Find(Poses, pose => pose.Id == id)
         ?? throw new InvalidDataException($"No pose '{Zone}/{id}'.");
 
-    private static bool IsVector(double[]? numbers) => numbers is { Length: 3 } && numbers.All(double.IsFinite);
+    public Scene WithScenery(Scene extra)
+    {
+        if (Rules != "exploration" || extra.Rules != Rules || extra.Zone != Zone || Doors is { Length: > 0 }
+            || extra.Doors is { Length: > 0 } || extra.Terrain != null || extra.Scooter != null || extra.Traffic != null
+            || extra.Objects.Any(o => o.DynamicSolid))
+            throw new InvalidDataException("Only static scenery can be added to a walk.");
+        return Validate(this with { Objects = [.. Objects, .. extra.Objects] });
+    }
+
+    private static bool IsVector(double[]? numbers) => numbers is { Length: 3 }
+        && double.IsFinite(numbers[0]) && double.IsFinite(numbers[1]) && double.IsFinite(numbers[2]);
     private static bool ActorValid(ActorSpawn? actor) => actor is not null && !string.IsNullOrWhiteSpace(actor.Id) &&
         IsVector(actor.At) && actor.Radius is >= .05 and <= 1;
 }
@@ -74,7 +105,11 @@ public sealed record Hydraulics(int FillTicks)
     public double FillAt(int relayTick, int tick) =>
         relayTick < 0 ? 0 : Math.Clamp((tick - relayTick) / (double)FillTicks, 0, 1);
 }
-public sealed record Replay(int Version, string Zone, string Start, double[][] Inputs)
+public sealed record BikeChange(int Tick, string Bike,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double[]? Park = null);
+public sealed record Replay(int Version, string Zone, string Start, double[][] Inputs,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Bike = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BikeChange[]? BikeChanges = null)
 {
     public static Replay Load(string json, Scene scene)
     {
@@ -86,9 +121,20 @@ public sealed record Replay(int Version, string Zone, string Start, double[][] I
             || replay.Inputs.Any(run => run is not { Length: 6 } || run.Any(n => !double.IsFinite(n))
                 || run[0] != Math.Truncate(run[0]) || run[0] < 1 || run[0] > 216000
                 || Math.Abs(run[1]) > 1 || Math.Abs(run[2]) > 1 || run[5] != Math.Truncate(run[5])
-                || run[5] < 0 || run[5] > (int)buttons)
-            || replay.Inputs.Sum(run => run[0]) > 216000)
+                || run[5] < 0 || run[5] > (int)buttons))
             throw new InvalidDataException("Invalid Lock Nine input replay.");
+        var ticks = replay.Inputs.Sum(run => run[0]);
+        if (ticks > 216000 || replay.Bike != null && (scene.Rules != "exploration" || BikeProfile.Find(replay.Bike) == null))
+            throw new InvalidDataException("Invalid replay length or bike.");
+        var previous = -1;
+        foreach (var change in replay.BikeChanges ?? [])
+        {
+            if (change == null || change.Tick <= previous || change.Tick > ticks || scene.Rules != "exploration"
+                || BikeProfile.Find(change.Bike) == null
+                || change.Park is { } park && (park.Length != 3 || !park.All(double.IsFinite)))
+                throw new InvalidDataException("Invalid bike change in replay.");
+            previous = change.Tick;
+        }
         scene.FindPose(replay.Start);
         return replay;
     }

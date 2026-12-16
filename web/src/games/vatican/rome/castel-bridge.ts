@@ -108,13 +108,15 @@ function pedestal(w: Masons, index: number, sign: number, ink: THREE.Material) {
   figure(w, name, [x, 2.845, z], (index === 0 ? 2.79 : 3.042) + .084 * Math.cos(i), facing);
 }
 
-function balustrade(w: Masons, sign: number, grille: THREE.Material, ink: THREE.Material) {
+async function balustrade(w: Masons, sign: number, grille: THREE.Material, ink: THREE.Material,
+  pause?: () => Promise<void>) {
   const { b, m, s } = w, z = sign * 5.183;
   s.solid(`Ponte / parapet ${sign}`, [mid, .61, z], [length, 1.22, .66]);
   for (const [y, h, depth, mat] of [[.16, .32, .532, m.ashlar], [.338, .074, .583, m.pale],
     [1.064, .091, .473, m.sand], [1.144, .106, .631, m.limestone], [1.219, .059, .527, m.chalk]] as const)
     b.box(mat, [mid, y, z], [length, h, depth], 0, 0, [17, h / 8]);
   for (const [i, x] of plinths.entries()) {
+    if (i % 3 === 0) await pause?.();
     pedestal(w, i, sign, ink);
     const last = i === plinths.length - 1;
     const next = last ? castle - .34 : plinths[i + 1], bays = last ? 2 : i === 0 ? 12 : 10;
@@ -221,9 +223,9 @@ function vaults({ b, m, s }: Masons) {
   }
 }
 
-export function ponte(w: Masons, art: CommonSurfaces) {
+export async function ponte(w: Masons, art: CommonSurfaces, pause?: () => Promise<void>) {
   vaults(w);
   deck(w, art);
   const grille = lattice(), ink = inscriptions(w.s.high);
-  for (const sign of sides) balustrade(w, sign, grille, ink);
+  for (const sign of sides) await balustrade(w, sign, grille, ink, pause);
 }

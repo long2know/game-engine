@@ -2,6 +2,7 @@ import { seed } from '../museums-paint';
 import { views } from '../route';
 import type { Town } from './plan';
 import { avenueAxis, castel, cityEdge, colosseum, navona, pantheon, trevi, venezia, type Site } from './sites';
+import { court, streetCut } from './trevi-plan';
 
 // Keep the surveyed grade under the level, individually modeled footprints,
 // including the river crossings and the lift-off from the shared pavement.
@@ -12,7 +13,7 @@ export function streetSurface(x: number, z: number, pad = 0) {
     const u = x - site.x, v = z - site.z, c = Math.cos(site.turn), s = Math.sin(site.turn);
     return Math.abs(u * c - v * s) < w + pad && Math.abs(u * s + v * c) < d + pad;
   };
-  if (near(navona, 131, 26) || near(pantheon, 43, 34) || near(trevi, 26, 22) ||
+  if (near(navona, 131, 26) || near(pantheon, 43, 34) || near(trevi, 26, 27) ||
       near(venezia, 82, 84) || near(colosseum, 94, 115) || near(castel, 92, 102)) return false;
   if (x > -133 - pad && x < 38 + pad && Math.abs(z - 939) < 14 + pad) return false;
   if (x > -175 - pad && x < -67 + pad && Math.abs(x + z - 645) < 19 + pad) return false;
@@ -25,10 +26,12 @@ export function streetTerrain({ terrain, roads }: Town): Town['terrain'] {
   const { minX, minZ, spacing, columns, heights } = terrain;
   const tiles = 4, steps = 10, span = spacing / tiles, width = (columns - 1) * tiles;
   const offsets: Record<number, number[]> = {};
+  const cut = streetCut(terrain);
   const choose = seed(1371);
   function patch(x: number, z: number) {
     const u = Math.floor((x - minX) / span), v = Math.floor((z - minZ) / span);
     if (u < 0 || u >= width || v < 0 || v >= (heights.length / columns - 1) * tiles) return;
+    if (u >= cut.left * tiles && u < cut.right * tiles && v >= cut.top * tiles && v < cut.bottom * tiles) return;
     const index = u + width * v;
     if (offsets[index]) return;
     const cx = minX + (u + .5) * span, cz = minZ + (v + .5) * span;
@@ -70,5 +73,5 @@ export function streetTerrain({ terrain, roads }: Town): Town['terrain'] {
   for (let z = 305; z < 755; z += 7 + choose() * 17) {
     patch(avenueAxis(z) + (choose() - .5) * 5.5, z);
   }
-  return { ...terrain, detail: { tiles, steps, offsets } };
+  return { ...terrain, court, detail: { tiles, steps, offsets } };
 }

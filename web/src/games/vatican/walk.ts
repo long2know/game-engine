@@ -12,31 +12,34 @@ import { address, buildDistrict, districts, poseDistrict, releaseDistrict, type 
 import { createPerspective, type PerspectiveMode } from './perspective';
 import { photographViewer } from './photographs';
 import { buildPiazza } from './piazza';
-import { readRide } from './ride';
+import { prepareCollision, type Preparation } from './prepare-collision';
+import { readRide, type Bike } from './ride';
 import { castel } from './rome/sites';
 import { destinations, districtAt, piazzaExit, place } from './route';
 import { tourSound } from './sound';
+import { streetBudget, warmStreet } from './streaming';
 import { loadCommonSurfaces } from './surfaces';
 import { visitors } from './visitors';
 import './walk.css';
 
-interface WalkBridge {
+interface WalkBridge extends Preparation {
   Load(json: string): void;
-  SwitchScene(json: string): void;
   Frame(elapsed: number, x: number, z: number, yaw: number, pitch: number, buttons: number): number[];
   Traffic(): number[];
   Pause(paused: boolean): void;
   Visit(pose: string): void;
   ParkScooter(x: number, z: number, yaw: number): boolean;
+  SelectBike(kind: Bike): boolean;
+  Bike(): Bike;
   LoadReplay(json: string): void;
 }
 
-function snapshot(state: number[]) {
+function snapshot(state: number[], kind: Bike) {
   return {
     tick: state[0], x: state[6], y: state[7], z: state[8], yaw: state[9], pitch: state[10],
     area: place(state[6], state[7], state[8]).id, grounded: state[poseFields.grounded] === 1,
     paused: state[12] === 1, sprinting: state[poseFields.sprinting] === 1,
-    scooter: readRide(state),
+    scooter: readRide(state, kind),
   };
 }
 
@@ -47,7 +50,7 @@ interface TourReview {
   identify(): string;
   visit(pose: string): Promise<void>;
   pause(value: boolean): void;
-  playReplay(input: ReplayFile): Promise<ReturnType<typeof snapshot>>;
+  playReplay(input: ReplayFile & { bike?: Bike }): Promise<ReturnType<typeof snapshot>>;
 }
 
 declare global {
@@ -126,10 +129,12 @@ async function start() {
   const sky = addSky(scene, surfaces.clouds);
   const fountains = await buildPiazza(studio, surfaces);
   const hdr = high && renderer.extensions.has('EXT_color_buffer_float');
-  const load = (id: District) => buildDistrict(id, surfaces, objects, camera, high, hdr, progress);
+  const load = (id: District, pause?: () => Promise<void>) =>
+    buildDistrict(id, surfaces, objects, camera, high, hdr, pause ?? progress, pause);
   let current = await load(initial), previous: Scenery | undefined;
   world.add(current.root);
   bridge.Load(current.collision);
+  current.collision = '';
   if (arrival) bridge.Visit(arrival.id);
   const people = visitors(scene, high);
   let visitorCount = 0, cars: readonly number[] = [];
@@ -152,39 +157,90 @@ async function start() {
   const body = createBodyMotion();
   let state = bridge.Frame(0, ...idle), last: number | undefined;
   let changing = false;
+  let approaching: Promise<void> | undefined, expanding: Promise<void> | undefined;
+  const yieldWork = streetBudget();
+  async function prepare(next: Scenery) {
+    next.root.traverse(light);
+    await Promise.all([
+      prepareCollision(bridge, next.collision, yieldWork, next.town?.terrain),
+      warmStreet(renderer, scene, camera, next, hdr, yieldWork),
+    ]);
+    next.collision = '';
+  }
+  async function finishCity(avenue: Scenery, beyond: NonNullable<Scenery['beyond']>) {
+    const city = await beyond.build();
+    await prepare(city);
+    await yieldWork();
+    const active = current === avenue;
+    bridge.AddScenery(active);
+    if (active) world.remove(avenue.root);
+    avenue.root.remove(beyond.vista);
+    releaseDistrict({ root: beyond.vista }, surfaces);
+    // A fresh root invalidates the chase camera's cached obstacle index.
+    avenue.root = new THREE.Group().add(avenue.root, city.root);
+    avenue.update = city.update;
+    avenue.people = city.people;
+    avenue.canPark = city.canPark;
+    avenue.beyond = undefined;
+    if (active) {
+      world.add(avenue.root);
+      perspective.reset();
+      renderer.shadowMap.needsUpdate = true;
+    }
+  }
+  async function approach() {
+    const avenue = await load('rome', yieldWork);
+    await prepare(avenue);
+    bridge.KeepNeighbour();
+    previous = avenue;
+    if (avenue.beyond) {
+      expanding = finishCity(avenue, avenue.beyond).finally(() => { expanding = undefined; });
+      void expanding.catch(fail);
+    }
+  }
   async function change(id: District, onFoot: boolean) {
     if (changing) throw new Error('A district is already opening.');
     changing = true;
-    if (!previous) {
+    const extend = id === current.id, needCity = id === 'rome' && (!onFoot || extend);
+    const wait = extend || !previous || (needCity && expanding);
+    if (wait) {
       heading(id);
       loading.dataset.crossing = onFoot ? 'walk' : 'visit';
       loading.hidden = false;
       sound.pause(true);
       await progress(`Opening ${districts[id].name}...`);
+      if (approaching) await approaching;
+      if (needCity || !previous) await expanding;
     }
-    const next = previous ?? await load(id);
-    world.remove(current.root);
-    world.add(next.root);
-    renderer.shadowMap.needsUpdate = true;
-    if (!previous) {
-      next.root.traverse(light);
-      // On foot keep looking down the same line of sight while the new materials warm.
-      await warm(next, [onFoot ? null : districts[id].entrance]);
+    if (!extend) {
+      const next = previous ?? await load(id);
+      world.remove(current.root);
+      world.add(next.root);
+      renderer.shadowMap.needsUpdate = true;
+      if (!previous) {
+        next.root.traverse(light);
+        await Promise.all([
+          warm(next, [onFoot ? null : districts[id].entrance]),
+          prepareCollision(bridge, next.collision, yieldWork),
+        ]);
+        bridge.KeepNeighbour();
+        next.collision = '';
+      }
+      if (failed) return;
+      bridge.Activate(onFoot);
+      previous = current;
+      current = next;
+      perspective.reset();
+      if (onFoot) state = bridge.Frame(0, ...idle);
+      if (onFoot || review) address(id);
     }
-    if (failed) return;
-    if (onFoot) bridge.SwitchScene(next.collision);
-    else bridge.Load(next.collision);
-    previous = current;
-    current = next;
-    perspective.reset();
-    last = undefined;
+    if (wait) last = undefined;
     changing = false;
     if (!loading.hidden) {
       loading.hidden = true;
       delete loading.dataset.crossing;
       sound.pause(false);
     }
-    if (onFoot || review) address(id);
   }
   function resetInput() {
     body.reset();
@@ -201,7 +257,7 @@ async function start() {
   async function visit(id: string) {
     if (replay) throw new Error('Finish the active walk before visiting another location.');
     const district = poseDistrict(id);
-    if (district !== current.id) await change(district, false);
+    if (district !== current.id || current.beyond) await change(district, false);
     bridge.Visit(id);
     state = bridge.Frame(0, ...idle);
     perspective.reset();
@@ -218,9 +274,10 @@ async function start() {
     return false;
   }
   const photos = review ? null : photographViewer(renderer);
-  const input = photos && controls(view, id => { void visit(id).catch(fail); }, pause, photos, bringScooter, perspective);
+  const input = photos && controls(view, id => { void visit(id).catch(fail); }, pause, photos, bringScooter,
+    kind => bridge.SelectBike(kind), perspective);
   if (review) window.vatican = {
-    snapshot: () => snapshot(state), identify: () => identify(camera), visit, pause,
+    snapshot: () => snapshot(state, bridge.Bike()), identify: () => identify(camera), visit, pause,
     setCamera: mode => { perspective.mode = mode; },
     street: () => ({
       camera: perspective.mode, eye: camera.position.toArray(), avatar: perspective.avatarVisible, visitors: visitorCount, cars,
@@ -228,7 +285,7 @@ async function start() {
     async playReplay(file) {
       if (replay) throw new Error('A walk is already running.');
       const district = poseDistrict(file.start);
-      if (district !== current.id) await change(district, false);
+      if (district !== current.id || current.beyond) await change(district, false);
       bridge.LoadReplay(JSON.stringify(file));
       state = bridge.Frame(0, ...idle);
       perspective.reset();
@@ -247,20 +304,30 @@ async function start() {
     last = now;
     state = bridge.Frame(dt, ...(input && !state[12] ? input.input(dt) : idle));
     const district = districtAt(state[8]);
-    if (district !== current.id) {
-      void change(district, true).catch(fail);
-      requestAnimationFrame(render);
-      return;
+    const gap = piazzaExit - state[8], side = Math.abs(state[6]);
+    if (!previous && !approaching && current.id === 'vatican' &&
+        gap < 42 && side < 43 && state[8] > state[3]) {
+      approaching = approach().finally(() => { approaching = undefined; });
+      void approaching.catch(fail);
     }
-    // Hold the previous side only for an immediate turn back at the bollards.
-    if (previous && Math.abs(state[8] - piazzaExit) > 32) {
+    // The first non-shared cross street is at 367 m. Never outrun the
+    // loaded collision, even on a slow connection or at 35 m/s.
+    if (district !== current.id || (current.beyond && (state[8] > 345 || side > 24))) {
+      void change(district, true).catch(fail);
+      if (changing) {
+        requestAnimationFrame(render);
+        return;
+      }
+    }
+    if (previous && !previous.beyond && (gap > 54 || gap < -32 || side > 59)) {
       releaseDistrict(previous, surfaces);
+      bridge.ReleaseNeighbour();
       previous = undefined;
     }
     const a = state[11], yaw = mix(state[4], state[9], a);
     const crouch = state[poseFields.crouched] === 1, grounded = state[poseFields.grounded] === 1;
     const run = state[poseFields.sprinting] === 1;
-    const ride = readRide(state);
+    const ride = readRide(state, bridge.Bike());
     const gait = ride?.riding || !input?.motion.body || state[12] ? 'off' :
       !grounded ? 'air' : crouch ? 'crouch' : run ? 'run' : 'walk';
     const speed = 60 * Math.hypot(state[6] - state[1], state[8] - state[3]);
@@ -296,7 +363,7 @@ async function start() {
       input?.zoom, current.traffic?.clip);
     input?.update(state[6], state[7], state[8], state[9], caption, current.town, ride);
     const seconds = (state[0] + a) / 60;
-    current.update?.(camera, input?.motion.reduced ? seconds * .52 : seconds, state, input?.motion.reduced);
+    current.update?.(camera, input?.motion.reduced ? seconds * .52 : seconds, state, input?.motion.reduced, ride);
     visitorCount = people(camera, state, external, ride, current.people, input?.motion.reduced);
     sunlight(camera.position);
     sky(input?.motion.reduced ? 0 : seconds);
@@ -304,7 +371,7 @@ async function start() {
     if (!state[12]) sound.active?.update(state[0], state[6], state[7], state[8], yaw, grounded, crouch, run, ride, cars);
     draw();
     if (replay && state[18]) {
-      replay.resolve(snapshot(state));
+      replay.resolve(snapshot(state, bridge.Bike()));
       replay = undefined;
     }
     requestAnimationFrame(render);

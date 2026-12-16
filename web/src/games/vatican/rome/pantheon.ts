@@ -205,16 +205,20 @@ function sunshine(s: Studio) {
   s.root.add(shaft);
 }
 
-export async function buildPantheon(s: Studio, art: CommonSurfaces) {
+export async function buildPantheon(s: Studio, art: CommonSurfaces, pause?: () => Promise<void>) {
   const w = await stone(s, art);
+  await pause?.();
   exterior(w);
   southWall(w);
   portico(w);
   w.b.finish(s.root, 'Pantheon / pronaos and drum');
+  await pause?.();
   interior(w);
+  await pause?.();
   dome(w);
   sunshine(s);
   w.b.finish(s.root, 'Santa Maria ad Martyres / rotunda');
+  await pause?.();
   const water = fontana(w);
   w.b.finish(s.root, 'Piazza della Rotonda / Fontana del Pantheon');
   return water;

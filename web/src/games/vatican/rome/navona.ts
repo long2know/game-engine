@@ -20,18 +20,20 @@ import { aqueduct } from './navona-water';
 // https://www.romaonline.net/la-guida-turistica-di-rol/monumenti/obelischi-e-stele/obelisco-agonale/
 // https://www.santagneseinagone.org/ricostruzioni-e-architettura/
 // https://turismoroma.it/it/luoghi/chiesa-di-santagnese-agone
-export function buildNavona(s: Studio, art: CommonSurfaces) {
+export async function buildNavona(s: Studio, art: CommonSurfaces, pause?: () => Promise<void>) {
   const w = workshop(s), water = aqueduct(w, art);
   stadium(w, art);
   w.b.finish(s.root, 'Piazza Navona / Stadio di Domiziano');
+  await pause?.();
   for (const x of [-spacing, 0, spacing]) {
     basins(w, water, x);
     if (x) endGroups(w, water, x);
-    else rivers(w, water);
+    else await rivers(w, water, pause);
     const name = x < 0 ? 'Fontana del Moro' : x > 0 ? 'Fontana del Nettuno' : 'Fontana dei Quattro Fiumi';
     w.b.finish(s.root, `Piazza Navona / ${name}`);
+    await pause?.();
   }
-  agnese(w);
+  await agnese(w, pause);
   w.b.finish(s.root, 'Piazza Navona / Sant’Agnese in Agone');
   return water.start();
 }

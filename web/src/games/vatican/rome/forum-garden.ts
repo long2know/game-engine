@@ -24,7 +24,7 @@ function poppies(rand: () => number) {
   return tufts;
 }
 
-function trees(p: Plot) {
+async function trees(p: Plot, pause?: () => Promise<void>) {
   const { m, rand, yard: { b, s } } = p;
   const bark = s.finish('wood', '#64503b');
   const pine = (x: number, z: number, h: number) => {
@@ -71,7 +71,7 @@ function trees(p: Plot) {
       b.add(m.needles, sprig, point(f.p(0, h * (.226 + .671 * u)), a)(0, 0, r * (.82 - .661 * u * u)));
     }
   };
-  for (const [x, z, h] of [[-89, -42, 17], [-74, -37, 19], [21, -38, 16], [53, -26, 21],
+  for (const [i, [x, z, h]] of [[-89, -42, 17], [-74, -37, 19], [21, -38, 16], [53, -26, 21],
     [59, 54, 16.7], [61, 77, 15], [64, 108, 20], [58, 132, 17], [60, 151, 19],
     [53, 208, 20], [54, 236, 16], [63, 253, 19], [64, 358, 16], [51, 381, 20],
     [43, 407, 19], [-14, 398, 17], [-20, 426, 18], [-30, 447, 16], [-27, 476, 20],
@@ -81,7 +81,10 @@ function trees(p: Plot) {
     [-117, 41, 16], [-115, 61, 20], [-108, 103, 16], [-135, 18, 19], [-143, 48, 17],
     [-98, 252, 20], [-109, 311, 17], [-126, 372, 19], [-132, 348, 17], [-148, 314, 20],
     [-153, 279, 17], [-155, 251, 21], [-143, 222, 18], [-146, 189, 17], [-163, 146, 15],
-    [-148, 110, 18], [-102, -21, 17], [-99, 141, 14]]) pine(x, z, h);
+    [-148, 110, 18], [-102, -21, 17], [-99, 141, 14]].entries()) {
+    pine(x, z, h);
+    if ((i + 1) % 12 === 0) await pause?.();
+  }
   for (const [x, z] of [[20, -35], [25, -34], [15, 38], [14, 49], [61, 98], [58, 158],
     [51, 213], [62, 269], [44, 380], [-8, 405], [-15, 436], [-56, 411], [-57, 431], [-48, 357],
     [-46, 351], [-31, 259], [-26, 206], [-82, 238], [-81, 227], [-81, 214], [-71, 167],
@@ -90,9 +93,9 @@ function trees(p: Plot) {
     cypress(x, z, 8.689 + rand() * 6.331);
 }
 
-function debris(p: Plot, grass: THREE.Material) {
+async function debris(p: Plot, grass: THREE.Material, pause?: () => Promise<void>) {
   const { m, rand, yard: { b, s } } = p;
-  for (const [x, z, length, yaw] of [[-56, -33.4, 12, .15], [-38, -17, 12, .032], [-72, 2, 14, half],
+  for (const [i, [x, z, length, yaw]] of [[-56, -33.4, 12, .15], [-38, -17, 12, .032], [-72, 2, 14, half],
     [11, 22, 7, .498], [11, 43, 12, -.05], [25, 54, 15, half], [7.6, 82, 21, .04],
     [8.1, 137, 22, .052], [13, 155, 13, half], [8.13, 188, 7, -.073], [9, 209, 12, .332],
     [21, 252, 10, -.15], [-13, 273, 14, -.066], [-14.4, 310, 11, .15], [20, 341, 9, .133],
@@ -100,7 +103,8 @@ function debris(p: Plot, grass: THREE.Material) {
     [-12, 443, 17, .331], [-31, 461, 18, -.113], [-107, 343, 24, .348], [-82, 319, 17, -.041],
     [-48, 271, 16, -.076], [-95, 215, 18, .22], [-67, 185, 13, .132], [-28, 172, 11, -.109],
     [-72, 110, 14, half], [-35, 99, 13, .101], [-25, 115, 13, half], [-16, 76, 11, -.161],
-    [-11, 26, 8, .083], [-16, 10, 9, .27], [-92, 132, 13, -.166], [-114, 95, 16, .057]]) {
+    [-11, 26, 8, .083], [-16, 10, 9, .27], [-92, 132, 13, -.166], [-114, 95, 16, .057]].entries()) {
+    if (i && i % 16 === 0) await pause?.();
     const f = p.at(x, z, yaw);
     for (let a = -length / 2; a < length / 2;) {
       const w = .37 + 1.26 * rand(), l = .569 + rand() * 1.59;
@@ -137,9 +141,10 @@ function debris(p: Plot, grass: THREE.Material) {
   }
 }
 
-export function planting(p: Plot) {
-  trees(p);
-  debris(p, poppies(p.rand));
+export async function planting(p: Plot, pause?: () => Promise<void>) {
+  await trees(p, pause);
+  await pause?.();
+  await debris(p, poppies(p.rand), pause);
 }
 
 const captions: [number, number, number, string, string, string][] = [

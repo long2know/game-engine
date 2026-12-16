@@ -73,27 +73,36 @@ function paving(p: Plot) {
   }
 }
 
-export async function buildForum(s: Studio, art: CommonSurfaces) {
+export async function buildForum(s: Studio, art: CommonSurfaces, pause?: () => Promise<void>) {
   const yard = await forumYard(s, art);
   const p = new Plot(yard, [476, 0, -242], -Math.atan2(466, 742), 'Foro Romano');
   paving(p);
   yard.finish('Via Sacra');
+  await pause?.();
   severus(p.at(0, 0, -.073, 'Arco di Settimio Severo'));
   yard.finish('Settimio Severo');
+  await pause?.();
   temples(p);
   yard.finish('Templi del Foro');
-  civicForum(p);
+  await pause?.();
+  await civicForum(p, pause);
   yard.finish('Comizio e basiliche');
+  await pause?.();
   vestals(p);
   yard.finish('Vesta e Via Nova');
+  await pause?.();
   skyline(p);
   yard.finish('Campidoglio e chiese');
-  maxentius(p.at(40.11, 310.18, -half + .142, 'Basilica di Massenzio'));
+  await pause?.();
+  await maxentius(p.at(40.11, 310.18, -half + .142, 'Basilica di Massenzio'), pause);
   yard.finish('Basilica di Massenzio');
+  await pause?.();
   titus(p.at(-33.85, 397.362, .17, 'Arco di Tito'));
   venus(p.at(28.32, 456.91, .235, 'Tempio di Venere e Roma'));
   yard.finish('Velia');
-  planting(p.at(0, 0, 0, 'Orti e frammenti'));
+  await pause?.();
+  await planting(p.at(0, 0, 0, 'Orti e frammenti'), pause);
+  await pause?.();
   visitorPath(p.at(0, 0, 0, 'Percorso'));
   yard.finish('Pini e frammenti');
 }

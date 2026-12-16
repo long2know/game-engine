@@ -134,7 +134,7 @@ function westApse(p: Plot) {
   }
 }
 
-export function maxentius(p: Plot) {
+export async function maxentius(p: Plot, pause?: () => Promise<void>) {
   const { m } = p;
   p.floor(m.gravel, 0, .052, 8, 91, 53.72, .92);
   for (let i = -1; i <= 1; i++) {
@@ -154,6 +154,7 @@ export function maxentius(p: Plot) {
     }
     ruin(bay, m.rubble, 0, -7.81, 27.44, 1.19, 16.39, 27.22);
   }
+  await pause?.();
   for (let i = -2; i < 2; i++) {
     const x = (i + .5) * 27.4;
     spur(p.at(x, 0), i);

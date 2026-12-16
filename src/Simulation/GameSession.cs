@@ -104,8 +104,10 @@ public sealed class GameSession
     private const double Dt = 1.0 / TickRate;
     private const Buttons HeldButtons = Buttons.Crouch | Buttons.Sprint;
     private readonly List<double[]> recorded = [];
+    private readonly List<BikeChange> bikeChanges = [];
     private Replay? replay;
     private int replayIndex;
+    private int replayBikeIndex;
     private int inRun;
     private double accumulator;
     private double yawQueue;
@@ -113,9 +115,13 @@ public sealed class GameSession
     private Buttons actionQueue;
     private bool releasingBrake;
     private string start;
+    private string startBike = BikeProfile.Vespa.Id;
+    private (Scene Scene, World.Geometry Geometry)? neighbour;
 
     public Scene Scene { get; private set; }
+    public Scene? Neighbour => neighbour?.Scene;
     public World World { get; }
+    public string Bike => World.Bike.Id;
     public WalkMode Mode { get; }
     public Transform Previous { get; private set; }
     public double PreviousCameraHeight { get; private set; }
@@ -124,16 +130,16 @@ public sealed class GameSession
     public bool ReplayDone { get; private set; }
     public double Alpha => accumulator / Dt;
 
-    public GameSession(Scene scene)
+    public GameSession(Scene scene, string? bike = null)
     {
         Scene = scene;
         World = new World(scene);
         Mode = new WalkMode(World, scene.Relay);
         start = scene.Entrance;
-        Reset(start);
+        Reset(start, BikeProfile.Initial(bike));
     }
 
-    public void SwitchScene(Scene next)
+    private void CheckNeighbour(Scene next)
     {
         static bool StaticWalk(Scene scene) => scene is
             { Rules: "exploration", Doors: null or [], Relay: null, Activity: null, Hydraulics: null }
@@ -141,25 +147,72 @@ public sealed class GameSession
 
         if (Scene.Zone != next.Zone || !StaticWalk(Scene) || !StaticWalk(next))
             throw new InvalidDataException("Scene switching requires a static, doorless walk in the same zone.");
+    }
+
+    // Build spatial cells off the handoff frame. Keep at most one detached
+    // index, and sample the current parking place and traffic only on entry.
+    public void PrepareNeighbour(Scene? next)
+    {
+        if (next != null) CheckNeighbour(next);
+        neighbour = next == null ? null : (next, new World.Geometry(next, []));
+    }
+
+    public void SwitchScene(Scene next)
+    {
+        var ready = ReferenceEquals(Neighbour, next) ? neighbour?.Geometry : null;
+        if (ready == null) CheckNeighbour(next);
         next.FindPose(start);
-        World.SwitchGeometry(next);
+        var previous = World.SwitchGeometry(next, ready);
+        neighbour = ready == null ? null : (Scene, previous);
         Scene = next;
     }
 
-    public bool ParkScooter(double x, double z, double yaw) => World.Scooter?.Park(x, z, yaw) == true;
+    public void AddScenery(Scene extra)
+    {
+        var next = Scene.WithScenery(extra);
+        World.AddScenery(extra.Objects);
+        Scene = next;
+    }
 
-    public void Reset(string pose)
+    public bool ParkScooter(double x, double z, double yaw) =>
+        (replay == null || ReplayDone) && ChangeBike(new(Tick, Bike, [x, z, yaw]));
+
+    public bool SelectBike(string kind) => (replay == null || ReplayDone) && ChangeBike(new(Tick, kind));
+
+    private bool ChangeBike(BikeChange change)
+    {
+        if (World.Scooter is not { Riding: false } scooter || BikeProfile.Find(change.Bike) is not { } bike) return false;
+        if (change.Park is { } park && (park.Length != 3 || !scooter.Park(park[0], park[1], park[2]))) return false;
+        World.Bike = bike;
+
+        // A paused Guide can summon the chassis and change profiles between the same two ticks.
+        if (Tick == 0) startBike = Bike;
+        if (bikeChanges.Count > 0 && bikeChanges[^1].Tick == Tick)
+        {
+            if (change.Park == null) change = change with { Park = bikeChanges[^1].Park };
+            bikeChanges.RemoveAt(bikeChanges.Count - 1);
+        }
+        if (change.Park != null || (bikeChanges.Count == 0 ? startBike : bikeChanges[^1].Bike) != Bike) bikeChanges.Add(change);
+        return true;
+    }
+
+    public void Reset(string pose) => Reset(pose, World.Bike);
+
+    private void Reset(string pose, BikeProfile bike)
     {
         World.Spawn(Scene.FindPose(pose));
         start = pose;
+        World.Bike = bike;
+        startBike = bike.Id;
         Mode.Reset();
         SyncPlayerPose();
         Tick = 0;
         Paused = false;
         replay = null;
-        replayIndex = inRun = 0;
+        replayIndex = replayBikeIndex = inRun = 0;
         ReplayDone = false;
         recorded.Clear();
+        bikeChanges.Clear();
         ClearClock();
     }
 
@@ -174,8 +227,16 @@ public sealed class GameSession
 
     public void LoadReplay(Replay file)
     {
-        Reset(file.Start);
+        Reset(file.Start, BikeProfile.Initial(file.Bike));
         replay = file;
+        ReplayBikeChange(file);
+    }
+
+    private void ReplayBikeChange(Replay file)
+    {
+        if (file.BikeChanges is not { } changes || replayBikeIndex >= changes.Length || changes[replayBikeIndex].Tick != Tick)
+            return;
+        if (!ChangeBike(changes[replayBikeIndex++])) throw new InvalidDataException("Invalid parked bike change in replay.");
     }
 
     public void Advance(double seconds, TickInput input)
@@ -204,6 +265,7 @@ public sealed class GameSession
                 }
                 var run = file.Inputs[replayIndex];
                 Step(new(run[1], run[2], run[3], run[4], (Buttons)(int)run[5]));
+                ReplayBikeChange(file);
                 if (++inRun == (int)run[0])
                 {
                     inRun = 0;
@@ -223,7 +285,8 @@ public sealed class GameSession
         actionQueue = Buttons.None;
     }
 
-    public string InputLog() => JsonSerializer.Serialize(new Replay(1, Scene.Zone, start, [.. recorded]), GameJson.Default.Replay);
+    public string InputLog() => JsonSerializer.Serialize(new Replay(1, Scene.Zone, start, [.. recorded],
+        startBike == BikeProfile.Vespa.Id ? null : startBike, bikeChanges.Count == 0 ? null : [.. bikeChanges]), GameJson.Default.Replay);
 
     private void Step(TickInput input)
     {

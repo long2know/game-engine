@@ -22,8 +22,11 @@ internal static class ScooterChecks
             GameJson.Default.Replay), shift));
         CheckParking(street);
         CheckControls(street, play);
+        CheckAvenue(street, play);
+        CheckBikeReplay(street, play);
+        CheckStreaming(street);
         CheckRoad();
-        Console.WriteLine("PASS: scooter transfers, held braking, reverse, grade, barriers, district limits and 30/144 Hz replay.");
+        Console.WriteLine("PASS: Vespa and sport speeds, parked selection, braking, reverse, grade, barriers, district limits and 30/144 Hz replay.");
     }
 
     private static void CheckParking(Scene street)
@@ -32,7 +35,7 @@ internal static class ScooterChecks
         var game = new GameSession(street);
         var control = new GameSession(foot);
         var start = game.World.Scooter!.Current;
-        Check(game.World.Scooter.CanMount, "The scooter wasn't available at the entrance");
+        Check(game.Bike == "vespa" && game.World.Scooter.CanMount, "The Vespa wasn't available at the entrance");
         Repeat(game, Forward, 90);
         Repeat(control, Forward, 90);
         game.Advance(Dt, Ride);
@@ -41,21 +44,25 @@ internal static class ScooterChecks
             "The parked scooter blocked the walk or could be mounted from a distance");
 
         game.Reset("park");
+        Check(game.SelectBike("sport") && !game.SelectBike("unknown") && game.Bike == "sport"
+            && game.World.Scooter.Current == start, "Selecting a bike from afar moved it or accepted an invalid profile");
         Check(!game.ParkScooter(0, 297, 0) && !game.ParkScooter(10, 345, 0) && !game.ParkScooter(11, 345, double.NaN)
             && game.World.Scooter.Current == start, "Invalid summons moved the scooter");
         Check(game.ParkScooter(11.5, 345, 0) && game.World.Scooter.CanMount, "A safe destination could not summon the scooter");
         var parking = game.World.Scooter.Current;
         var player = game.World.Player;
         game.SwitchScene(foot);
-        Check(game.World.Scooter == null && !game.ParkScooter(11, 345, 0), "A disabled scene still had a scooter");
+        Check(game.World.Scooter == null && !game.ParkScooter(11, 345, 0) && !game.SelectBike("vespa"),
+            "A disabled scene still had a scooter");
         game.SwitchScene(street);
-        Check(game.World.Player == player && game.World.Scooter?.Current == parking, "Walking back lost the parking place");
+        Check(game.World.Player == player && game.World.Scooter?.Current == parking && game.Bike == "sport",
+            "Walking back lost the parking place or bike");
         game.Advance(Dt, Ride);
         Reject(() => game.SwitchScene(foot));
         Check(game.Scene == street && game.World.Scooter!.Riding && !game.ParkScooter(11, 345, 1),
             "A scene swap or summon moved a mounted scooter");
         game.Reset(street.Entrance);
-        Check(game.World.Scooter is { Riding: false, CanMount: true } scooter && scooter.Current == start
+        Check(game.Bike == "sport" && game.World.Scooter is { Riding: false, CanMount: true } scooter && scooter.Current == start
             && scooter.Previous == start && game.World.Player == game.Previous, "Reset kept a rider or a stale vehicle pose");
         game.Advance(Dt, Forward with { Forward = -1, Buttons = Buttons.Ride });
         Check(game.World.Scooter!.Speed < 0, "S did not start backing up from rest");
@@ -79,7 +86,7 @@ internal static class ScooterChecks
         game.Advance(Dt, Ride);
         Repeat(game, Forward, 360);
         var top = scooter.Speed;
-        Check(scooter.Riding && !scooter.CanDismount && top * 3.6 is > 60 and < 70, "Exit while moving or invalid top speed");
+        Check(scooter.Riding && !scooter.CanDismount && top * 3.6 is > 89 and < 91, "Exit while moving or invalid top speed");
         game.Pause(true);
         game.Advance(.2, Brake);
         Check(scooter.Previous == scooter.Current && scooter.Speed == top, "Pausing moved the scooter");
@@ -116,9 +123,107 @@ internal static class ScooterChecks
         Check(play(street, held, 30).World.Grounded, "A held brake in a replay jumped on dismount");
     }
 
+    private static void CheckAvenue(Scene street, Func<Scene, Replay, int, GameSession> play)
+    {
+        var avenue = street with { Scooter = street.Scooter! with { At = [-.87, -3.15, 298.34] } };
+        foreach (var (kind, speed, throttle, turn) in new[] { ("vespa", 25, 565, 17), ("sport", 35, 400, 26) })
+        {
+            var game = new GameSession(avenue);
+            var scooter = game.World.Scooter!;
+            var start = scooter.Current;
+            var player = game.World.Player;
+            game.Pause(true);
+            Check(game.SelectBike(kind) && game.Paused && game.Tick == 0 && game.World.Player == player
+                && scooter.Current == start && scooter.Previous == start && scooter.CanMount, "Guide moved the player or bike");
+            game.Pause(false);
+            game.Advance(Dt, Ride);
+            Check(scooter.Riding && !game.SelectBike(kind == "sport" ? "vespa" : "sport") && game.Bike == kind,
+                "The profile changed under a seated rider");
+            Repeat(game, Forward, throttle - 60);
+            var from = scooter.Current;
+            Repeat(game, Forward, 60);
+            var metres = double.Hypot(scooter.Current.X - from.X, scooter.Current.Z - from.Z);
+            Check(Math.Abs(metres - speed) < .01 && scooter.Speed == speed && !scooter.CanDismount,
+                $"{kind} did not sustain {speed * 3.6} km/h on the road");
+            Repeat(game, new(-1, 0, 0, 0, Buttons.None), turn);
+            from = scooter.Current;
+            Repeat(game, Brake, 160);
+            var stopping = double.Hypot(scooter.Current.X - from.X, scooter.Current.Z - from.Z);
+            Check(scooter.Braking && scooter.Speed == 0 && scooter.CanDismount &&
+                (kind == "sport" ? stopping is > 32 and < 42 : stopping is > 20 and < 30), $"{kind} stopped in {stopping} m");
+            Repeat(game, default, 20);
+            game.Advance(Dt, Ride);
+            Check(!scooter.Riding && scooter.CanMount && game.World.Grounded && game.World.Player.Z is > 490 and < 510
+                && scooter.Current.Yaw < start.Yaw - .09, $"Could not steer, brake and park the {kind}");
+            var log = game.InputLog();
+            foreach (var hz in new[] { 30, 144 })
+            {
+                var copy = play(avenue, Replay.Load(log, avenue), hz);
+                Check(copy.World.Player == game.World.Player && copy.World.Scooter?.Current == scooter.Current &&
+                    copy.Bike == kind && copy.InputLog() == log, $"{kind} avenue replay changed at {hz} Hz");
+            }
+        }
+    }
+
+    private static void CheckBikeReplay(Scene street, Func<Scene, Replay, int, GameSession> play)
+    {
+        var game = new GameSession(street);
+        game.Reset("park");
+        Check(game.ParkScooter(11.5, 345, Math.PI) && game.SelectBike("sport"), "Could not summon and select the sport bike");
+        foreach (var next in new[] { "vespa", "sport" })
+        {
+            game.Advance(Dt, Ride);
+            Repeat(game, Forward, 100);
+            Repeat(game, Brake, 80);
+            game.Advance(Dt, Ride);
+            var parked = game.World.Scooter!.Current;
+            var previous = game.Bike;
+            game.Pause(true);
+            Check(game.SelectBike(next) && game.SelectBike(previous) && game.SelectBike(next) && game.World.Scooter.Current == parked,
+                "Changing profiles at a stop moved the parked chassis");
+            game.Pause(false);
+        }
+        var log = game.InputLog();
+        foreach (var hz in new[] { 30, 144 })
+        {
+            var copy = play(street, Replay.Load(log, street), hz);
+            Check(copy.World.Player == game.World.Player && copy.InputLog() == log && copy.Bike == game.Bike,
+                $"Mixed bike replay changed at {hz} Hz");
+        }
+        var original = new Replay(1, street.Zone, street.Entrance, [[1, 0, 0, 0, 0, 64]]);
+        game.LoadReplay(original);
+        Check(game.Bike == "vespa" && !game.SelectBike("sport"), "A legacy replay inherited or allowed a different bike");
+        Reject(() => Replay.Load(JsonSerializer.Serialize(original with { Bike = "unknown" }, GameJson.Default.Replay), street));
+        Reject(() => Replay.Load(JsonSerializer.Serialize(original with { BikeChanges = [new(2, "sport")] }, GameJson.Default.Replay), street));
+        Reject(() => play(street, original with { BikeChanges = [new(0, "sport", [10, 345, 0])] }, 30));
+        Reject(() => play(street, original with { BikeChanges = [new(1, "sport")] }, 30));
+    }
+
+    private static void CheckStreaming(Scene street)
+    {
+        var wall = new Placement("corner", [0, -2, 352], [9, 3, .08], true, false, 0);
+        var layer = street with { Scooter = null, Terrain = null, Objects = [wall] };
+        var live = new GameSession(street, "sport");
+        var complete = new GameSession(street.WithScenery(layer), "sport");
+        foreach (var game in new[] { live, complete })
+        {
+            game.Advance(Dt, Ride);
+            Repeat(game, Forward, 108);
+        }
+        var rider = live.World.Player;
+        Reject(() => live.AddScenery(street));
+        Reject(() => live.AddScenery(layer with { Objects = [wall, wall with { Id = "here", At = [rider.X, rider.Y, rider.Z] }] }));
+        live.AddScenery(layer);
+        Check(live.World.Player == rider && live.World.Scooter!.Riding && live.World.Scooter.Speed > 12,
+            "Adding distant scenery disturbed the ride");
+        foreach (var game in new[] { live, complete }) Repeat(game, Forward, 198);
+        Check(live.World.Player == complete.World.Player && live.World.Player.Z is > 350 and < 352 &&
+            live.World.Scooter!.Speed == 0 && live.InputLog() == complete.InputLog(), "Late scenery missed the bike or reset its clock");
+    }
+
     private static void CheckRoad()
     {
-        var deck = new Placement("deck", [0, -.1, -40], [30, .2, 100], true, false, 0);
+        var deck = new Placement("deck", [0, -.1, -80], [30, .2, 180], true, false, 0);
         var road = new Scene(1, "street", "foot", "meters", [new("foot", [1.2, World.EyeHeight, 0], 0, 0)],
             [deck], null, Rules: "exploration", Scooter: new([0, 0, 0], 0));
         var fence = new Placement("rail", [.6, .5, 0], [.01, 1, 8], true, false, 0);
@@ -133,16 +238,21 @@ internal static class ScooterChecks
         Check(!side.World.Scooter.Riding && side.World.Grounded && side.World.Player.X > .7,
             "Dismount crossed the rail instead of using the clear side");
 
+        foreach (var (kind, speed) in new[] { ("vespa", 25), ("sport", 35) })
         foreach (var obstacle in new[] {
-            new Placement("wall", [0, 1, -68], [8, 2, .005], true, false, .39),
-            new Placement("stair", [0, .035, -68], [8, .07, .3], true, true, 0),
+            new Placement("wall", [0, 1, -150], [8, 2, .005], true, false, .39),
+            new Placement("stair", [0, .035, -150], [8, .07, .3], true, true, 0),
         })
         {
-            var game = new GameSession(road with { Objects = [deck, obstacle] });
+            var game = new GameSession(road with { Objects = [deck, obstacle] }, kind);
             game.Advance(Dt, Ride);
-            Repeat(game, Forward, 450);
-            Check(game.World.Scooter!.Speed == 0 && game.World.Player.Z is > -67.2 and < -66.5 && game.World.Player.Y == 0,
-                $"Rode over or tunneled through {obstacle.Id}");
+            Repeat(game, Forward, 360);
+            Check(game.World.Scooter!.Speed == speed, $"The {kind} did not reach full speed before the barrier");
+            Repeat(game, Forward, 240);
+            Check(game.World.Scooter.Speed == 0 && game.World.Player.Z is > -149.2 and < -148.5 && game.World.Player.Y == 0,
+                $"The {kind} rode over or tunneled through {obstacle.Id}");
+            Repeat(game, Forward with { Forward = -1 }, 90);
+            Check(game.World.Player.Z > -147.3 && game.World.Scooter.Speed < 0, $"The {kind} could not reverse away");
         }
         var hill = new GameSession(road with { Objects = [], Terrain = new(-10, -10, 20, 2, [1, 1, -1, -1]) });
         hill.Advance(Dt, Ride);

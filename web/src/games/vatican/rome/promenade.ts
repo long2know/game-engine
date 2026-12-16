@@ -35,7 +35,7 @@ function embankment(w: Yard, town: Town, trees: Vec2[]) {
   b.finish(s.root, 'Roma / lampioni del Lungotevere');
 }
 
-async function grove(s: Studio, town: Town, trees: Vec2[]) {
+async function grove(s: Studio, town: Town, trees: Vec2[], pause?: () => Promise<void>) {
   const random = seed(1583);
   const map = await new THREE.TextureLoader().loadAsync(foliage);
   map.colorSpace = THREE.SRGBColorSpace;
@@ -57,6 +57,7 @@ async function grove(s: Studio, town: Town, trees: Vec2[]) {
   const matrix = new THREE.Matrix4(), size = new THREE.Vector3(), axis = new THREE.Vector3(0, 1, 0);
   const q = new THREE.Quaternion(), angle = new THREE.Euler(), start = new THREE.Vector3(), tip = new THREE.Vector3();
   for (const area of areas.values()) {
+    if (pause) await pause();
     const n = s.high ? 5 : 3;
     const branches = new THREE.InstancedMesh(trunk, wood, area.length * 6);
     const cores = new THREE.InstancedMesh(crown, crowns, area.length * 5);
@@ -91,7 +92,7 @@ async function grove(s: Studio, town: Town, trees: Vec2[]) {
   }
 }
 
-export function promenade(s: Studio, town: Town) {
+export function promenade(s: Studio, town: Town, pause?: () => Promise<void>) {
   const w = workshop(s), trees = [...town.trees];
   embankment(w, town, trees);
   for (let j = 0; j < 27; j++) {
@@ -109,5 +110,5 @@ export function promenade(s: Studio, town: Town) {
     trees.push([-1224 - i * 14.86, 2341 + 18.05 * i]);
     trees.push([-1360 + Math.cos(i * 2.7) * 11, 2424 + i * 12.78]);
   }
-  return grove(s, town, trees);
+  return grove(s, town, trees, pause);
 }

@@ -1,5 +1,6 @@
 import type { Pose, Vec2 } from '../../../scene';
 import { castel, colosseum, constantine, navona, offset, palatine, pantheon, trevi, venezia, type Site } from './sites.ts';
+import { drop } from './trevi-plan.ts';
 
 // The marked route is one suggestion, not a corridor: the surrounding network
 // is traversable independently, and the two bridges make a return loop.
@@ -44,15 +45,15 @@ export function cityGuide(street: number) {
   const avenue: Site = { x: 0, z: 296, height: 0, turn: 0 };
   const stops = [
     { ...pose('via', avenue, 0, 0, Math.PI + .044, -.204), name: 'Via della Conciliazione', italian: 'Piazza Pio XII', photo: 7,
-      note: 'A Vespa waits by the opening to St. Peter’s Square. Ride or walk past the obelisk lamps to Piazza Pia and the Tiber.' },
+      note: 'Choose a bike below, then ride past the obelisk lamps to Piazza Pia and the Tiber. Park to change bikes or enter St. Peter’s Square.' },
     { ...pose('castel', castel, -219, 0, half, .163), name: 'Castel Sant’Angelo', italian: 'Ponte Sant’Angelo', photo: 8,
       note: 'Walk across the bridge and through the open gate. Follow the spiral ramp through Hadrian’s mausoleum to the Angel Courtyard and climb to the roof.' },
     { ...pose('navona', navona, 32, 12, -1.226, .298), name: 'Piazza Navona', italian: 'Fontana dei Quattro Fiumi', photo: 9,
       note: 'Three fountains mark the axis of Domitian’s stadium. Bernini’s Four Rivers faces Sant’Agnese in Agone. Leave east through Corsia Agonale.' },
     { ...pose('pantheon', pantheon, 89, 9, -1.46, .24), name: 'Pantheon', italian: 'Piazza della Rotonda', photo: 10,
       note: 'Pass through the granite columns and look up through the open oculus. From the square, Via dei Pastini leads towards Trevi.' },
-    { ...pose('trevi', trevi, 0, 26, 0, .269), name: 'Trevi Fountain', italian: 'Fontana di Trevi', photo: 11,
-      note: 'Oceanus stands between the two horses above the falls. Walk back west along Via delle Muratte and turn south on Via del Corso.' },
+    { ...pose('trevi', trevi, 0, 26, 0, .229), name: 'Trevi Fountain', italian: 'Fontana di Trevi', photo: 11,
+      note: 'Walk down the central steps to the water. Follow the curve past the stone seats to the side stairs beneath Palazzo Poli.' },
     { ...pose('venezia', venezia, 106, 0, -half, .279), name: 'Piazza Venezia', italian: 'Vittoriano', photo: 12,
       note: 'Climb the white marble steps and look back over Piazza Venezia. Via dei Fori Imperiali runs southeast from the square towards the Colosseum.' },
     { ...pose('forum', palatine, 460, -216.6, .56, .205), name: 'Roman Forum', italian: 'Foro Romano · Via Sacra', photo: 13,
@@ -67,7 +68,11 @@ export function cityGuide(street: number) {
   const viewpoints = [
     pose('pantheon-front', pantheon, 83, -8, -1.87, .31),
     pose('pantheon-corner', pantheon, 58, 26, -.89, .47),
-    pose('trevi-pool', trevi, 3, 21.5, -.102, .172),
+    pose('trevi-pool', trevi, 3, 22.41, -.102, .172, -drop),
+    pose('trevi-steps', trevi, 20.62, 16.9, -1.542, -.057),
+    pose('trevi-square', trevi, 0, 30.4, 0, .181),
+    pose('trevi-right', trevi, 17.04, 10.38, -.154, -.053, -drop),
+    pose('trevi-seats', trevi, -4.3, 21.17, 2.201, .067, -drop),
     pose('coronari-door', avenue, -187, 754, 4.05, -.184),
     pose('castel-gate', castel, -58, 0, half, .17),
     pose('castel-ramp', castel, -20, 0, Math.PI, .12, .12),
@@ -94,7 +99,7 @@ export function cityGuide(street: number) {
     pose('sunlit', pantheon, -5, 5, 1.028, 1.025),
     pose('rotunda', pantheon, 17.9, 0, -1.57, .293),
     pose('portico-rome', pantheon, 5, 0, half, .143),
-    pose('oceanus', trevi, 0, 21.2, 0, .205),
+    pose('oceanus', trevi, 0, 21.2, 0, .205, -drop),
     pose('vittoriano', venezia, 23, 0, half, -.17, 10.56),
     pose('trajan', palatine, 762, -284, 1.66, .334),
     pose('augustus', palatine, 581.9, -77.51, 1.735, .145),

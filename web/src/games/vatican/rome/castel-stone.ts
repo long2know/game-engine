@@ -108,7 +108,7 @@ function renderCoat() {
   return coat;
 }
 
-export function masons(s: Studio) {
+export async function masons(s: Studio, pause?: () => Promise<void>) {
   const yard = workshop(s);
   const folds = s.finish('marble', '#ddd1ba').clone();
   folds.side = THREE.DoubleSide;
@@ -127,10 +127,14 @@ export function masons(s: Studio) {
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.18, .129, .084), chip * .68);
     `);
   };
+  const coat = renderCoat(), brick = courses(s.high, 'brick');
+  await pause?.();
+  const core = courses(s.high, 'aggregate');
+  await pause?.();
   return {
     ...yard,
     m: {
-      ...yard.m, coat: renderCoat(), brick: courses(s.high, 'brick'), core: courses(s.high, 'aggregate'),
+      ...yard.m, coat, brick, core,
       ashlar: courses(s.high, 'travertine'), chalk: s.finish('plaster', '#e5d5b9'),
       terra, worn: s.finish('plaster', '#99816a'),
       soffit: s.finish('plaster', '#735342'), dark: s.finish('plaster', '#3d332d'),
@@ -139,7 +143,7 @@ export function masons(s: Studio) {
     },
   };
 }
-export type Masons = ReturnType<typeof masons>;
+export type Masons = Awaited<ReturnType<typeof masons>>;
 
 export function circuit(r: number, [x, z]: Vec2 = [0, 0]) {
   return (u: number, y: number, d = 0): Vec3 =>

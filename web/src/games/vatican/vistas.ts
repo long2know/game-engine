@@ -135,9 +135,18 @@ function trees(s: Studio, b: DressingBatch) {
   }
 }
 
-export function avenueVista(s: Studio, art: CommonSurfaces) {
+export function avenueVista(s: Studio, art: CommonSurfaces, paved = false) {
   const { root } = position(s, [0, level.street, 0]);
-  const b = new DressingBatch(), end = 840;
+  const b = new DressingBatch();
+  if (!paved) paving(b, art);
+  blocks(s, b, art.street);
+  trees(s, b);
+  b.finish(root, 'Vista / Via della Conciliazione');
+  return root;
+}
+
+function paving(b: DressingBatch, art: CommonSurfaces) {
+  const end = 840;
   const map = art.paving.clone(), bumpMap = art.depth.clone();
   map.repeat.setScalar(1 / 2.44);
   bumpMap.repeat.copy(map.repeat);
@@ -149,8 +158,4 @@ export function avenueVista(s: Studio, art: CommonSurfaces) {
   const { position: p, uv } = ground.attributes;
   for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i), p.getZ(i));
   b.add(road, ground);
-  blocks(s, b, art.street);
-  trees(s, b);
-  b.finish(root, 'Vista / Via della Conciliazione');
-  return root;
 }

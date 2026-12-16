@@ -96,7 +96,7 @@ function attic(g: Masonry, i: number) {
     g.block(m.umber, f, 1.65 * (j - 1.5), 47.93, 2.13, 1.63, .42 + g.random() * .84, .41);
 }
 
-function outerArcade(g: Masonry) {
+async function outerArcade(g: Masonry, pause?: () => Promise<void>) {
   const { m } = g;
   for (const [order, { first, base, spring, fascia, cornice, sill }] of orders.entries()) {
     for (let i = first; i <= 36; i++) {
@@ -138,6 +138,7 @@ function outerArcade(g: Masonry) {
         if (i) g.course(m.russet, i, 2.7, 15.54, cornice - .91, sill, .68);
       }
     }
+    await pause?.();
   }
   for (let i = 4; i <= 36; i++) attic(g, i);
 }
@@ -262,14 +263,19 @@ function exposedWall(g: Masonry) {
   }
 }
 
-export function buildColosseum(s: Studio, art: CommonSurfaces) {
-  const g = new Masonry(s, art);
+export async function buildColosseum(s: Studio, art: CommonSurfaces, pause?: () => Promise<void>) {
+  const g = await Masonry.create(s, art, pause);
+  await pause?.();
   for (let i = 0; i < 80; i++) flags(g, i);
   exposedWall(g);
+  await pause?.();
   g.finish('Ambulacri');
-  outerArcade(g);
+  await pause?.();
+  await outerArcade(g, pause);
   buttresses(g);
   g.finish('Prospetto nord');
-  arena(g);
+  await pause?.();
+  await arena(g, pause);
+  await pause?.();
   westPassage(g);
 }

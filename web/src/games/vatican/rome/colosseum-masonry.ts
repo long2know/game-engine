@@ -125,7 +125,7 @@ function jerusalem(c: Brush) {
   c.globalCompositeOperation = 'source-over';
 }
 
-function palette(high: boolean, art: CommonSurfaces) {
+async function palette(high: boolean, art: CommonSurfaces, pause?: () => Promise<void>) {
   function surface(name: string, length: number, map?: THREE.Texture, relief = .035, masked = false) {
     const material = new THREE.MeshStandardMaterial({
       name: `Colosseo / ${name}`, vertexColors: true, roughness: .93, side: THREE.DoubleSide,
@@ -135,9 +135,13 @@ function palette(high: boolean, art: CommonSurfaces) {
     return (color: string) => ({ material, length, color: new THREE.Color(color) });
   }
   const stone = surface('Travertino', 7.2, paint('Travertino', 1024, high, c => courses(c, 8, true)), .065);
+  await pause?.();
   const flags = surface('Lastre', 6.4, paint('Lastre', 512, high, c => courses(c, 8)), .03);
+  await pause?.();
   const brick = surface('Laterizio', 4, paint('Laterizio', 512, high, c => courses(c, 40)));
+  await pause?.();
   const rubble = surface('Cementizio', 3.5, paint('Cementizio', 512, high, c => courses(c, 0)), .09);
+  await pause?.();
   const plain = surface('Finiture', 2.1, undefined, .008);
   const grille = surface('Cancellate', 1, paint('Cancellate', 512, high, c => {
     for (let x = 8; x < 512; x += 16) {
@@ -191,7 +195,8 @@ function palette(high: boolean, art: CommonSurfaces) {
   };
 }
 
-export type Tone = ReturnType<typeof palette>['stone'];
+type Palette = Awaited<ReturnType<typeof palette>>;
+export type Tone = Palette['stone'];
 type Quad = [Vec3, Vec3, Vec3, Vec3];
 type Batch = { coords: number[]; colors: number[]; uv: number[]; indices: number[] };
 
@@ -218,13 +223,14 @@ export const sides = [-1, 1];
 // Emit indexed, hard-edged faces directly: one draw per finish in a section,
 // without allocating a BufferGeometry and normals for every stone or voussoir.
 export class Masonry {
-  readonly m: ReturnType<typeof palette>;
   readonly random = seed(80);
   private readonly sheets = new Map<THREE.Material, Batch>();
   private serial = 0;
 
-  constructor(readonly studio: Studio, art: CommonSurfaces) {
-    this.m = palette(studio.high, art);
+  private constructor(readonly studio: Studio, readonly m: Palette) {}
+
+  static async create(studio: Studio, art: CommonSurfaces, pause?: () => Promise<void>) {
+    return new Masonry(studio, await palette(studio.high, art, pause));
   }
 
   quad(t: Tone, a: Vec3, b: Vec3, c: Vec3, d: Vec3, light = 1, foot = 1,

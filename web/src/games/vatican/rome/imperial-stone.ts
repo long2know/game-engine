@@ -11,7 +11,7 @@ export const turn = Math.PI * 2;
 
 // Hand-laid bipedales with thin lime joints, and a second, unbonded aggregate
 // for the excavation floors. The daylight shader supplies the larger stains.
-function surface(s: Studio, brick: boolean) {
+async function surface(s: Studio, brick: boolean, pause?: () => Promise<void>) {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = brick ? 256 : 512;
@@ -29,6 +29,7 @@ function surface(s: Studio, brick: boolean) {
     }
   }
   for (let i = 0; i < (brick ? 9000 : 35000); i++) {
+    if (i && i % 8192 === 0) await pause?.();
     const d = 1 + 5 * random() ** 5;
     g.fillStyle = i % 3 ? '#6d574518' : '#ffffffa1';
     g.fillRect(512 * random(), canvas.height * random(), d, .61 * d);
@@ -45,13 +46,13 @@ function surface(s: Studio, brick: boolean) {
   return m;
 }
 
-export function workshop(s: Studio, town: Town) {
+export async function workshop(s: Studio, town: Town, pause?: () => Promise<void>) {
   function tones(mat: THREE.MeshStandardMaterial, tile?: Vec2) {
     mat.vertexColors = true;
     return (color: number) => ({ mat, tint: new THREE.Color(color), tile });
   }
-  const clay = tones(surface(s, true), [4.38, 2.69]);
-  const bed = tones(surface(s, false), [4.1, 4.1]);
+  const clay = tones(await surface(s, true, pause), [4.38, 2.69]);
+  const bed = tones(await surface(s, false, pause), [4.1, 4.1]);
   const stucco = tones(s.finish('plaster', '#ffffff').clone());
   const stone = tones(s.finish('stone', '#ffffff').clone());
   const marble = tones(s.finish('marble', '#ffffff').clone());
@@ -67,7 +68,7 @@ export function workshop(s: Studio, town: Town) {
   return { m, s, town, b: new DressingBatch(), random: seed(112), serial: 0 };
 }
 
-type Yard = ReturnType<typeof workshop>;
+type Yard = Awaited<ReturnType<typeof workshop>>;
 export type Tone = Yard['m']['stone'];
 
 // The two datums are intentional: at() keeps a building level; on() seats
