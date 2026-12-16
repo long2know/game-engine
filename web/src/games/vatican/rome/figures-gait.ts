@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { barPivot, barYaw, gripRake, handleGrip } from '../ride';
 import type { FigurePose } from './figures';
 import type { Outfit } from './figures-clothes';
-import { chest, eyes, head, type Joint, paletteOffset, pelvis, rowWidth, sides, turn } from './figures-mesh';
+import { chest, eyes, gazeOffset, head, type Joint, paletteOffset, pelvis, rowWidth, sides, turn } from './figures-mesh';
 
 const { cos, sin, PI } = Math;
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
@@ -70,7 +70,7 @@ export function createGait(data: Float32Array, shadows: THREE.InstancedMesh) {
     const speed = pose.speed ?? 0, steer = vehicle ? pose.steer ?? 0 : 0;
     const walk = onFoot ? smoothstep(Math.abs(speed), .025, .68) * (1 - (hold || stun)) : 0;
     const run = walk * smoothstep(Math.abs(speed), 2.58, 3.5);
-    const time = seconds + seed * 41, breath = sin(2.18 * time), slow = sin(.92 * time);
+    const time = seconds + seed * 41, breath = sin((1.47 + .49 * seed) * time), slow = sin(.92 * time);
     const stride = zombie ? 1.13 + .13 * seed : pose.player ? 1.56 + .74 * run - .22 * crouch : 1.32 + .13 * seed;
     const distance = pose.distance ?? seconds * speed;
     let cycle = distance / (stride * height) + seed;
@@ -85,14 +85,15 @@ export function createGait(data: Float32Array, shadows: THREE.InstancedMesh) {
     const angle = (cycle - Math.floor(cycle)) * turn;
     const lurch = zombie ? lerp(.48 * sin(1.86 * time), sin(angle - .42), walk) : 0;
     const wobble = stun ? stun * sin(8.1 * time) : 0;
-    const sway = lerp((seed < .5 ? -.033 : .033) + .014 * slow, .027 * sin(angle - .21), walk)
+    const transfer = smoothstep(sin((.31 + .13 * seed) * time), -.47, .47) * 2 - 1;
+    const sway = lerp(.032 * transfer + .006 * slow, .026 * sin(angle - .21) + .003 * sin(2 * angle), walk)
       + .046 * lurch + .055 * wobble;
 
     q.setFromEuler(angles.set(vehicle ? pose.pitch ?? 0 : 0, -pose.yaw, vehicle ? pose.lean ?? 0 : 0, 'YXZ'));
     world.compose(center.set(pose.x, pose.y, pose.z), q, scale.setScalar(height));
     const doubleStep = cos(2 * angle - .32);
     const drop = lerp(.904 - .031 * doubleStep, .876 + .034 * doubleStep, run);
-    const rest = lerp(.937, drop, walk) - (zombie ? .051 + .037 * lurch : 0) - .17 * stun;
+    const rest = lerp(.937 - .006 * (1 - transfer * transfer), drop, walk) - (zombie ? .051 + .037 * lurch : 0) - .17 * stun;
     const py = ride ? .87 / height : sit ? .45 / height + .099 : lerp(rest, .49 - .017 * doubleStep * walk, crouch);
     center.set(ride || sit ? 0 : sway, py, ride ? .228 / height : sit ? 0 : .014 + .225 * crouch);
     const twist = walk * cos(angle) * .103;
@@ -127,9 +128,10 @@ export function createGait(data: Float32Array, shadows: THREE.InstancedMesh) {
         const pitch = foot.pitch = roll * walk * (drag ? .28 : 1);
         const toe = pitch < 0 ? -.172 : .064;
         foot.yaw = -s * ((drag ? .29 : .09) + .14 * crouch + .033 * seed);
-        foot.lift = walk * (drag ? .021 : .081 + .164 * run) * sin(PI * u) ** 2 * (1.44 - u);
+        const arc = walk * sin(PI * u) ** 2;
+        foot.lift = (drag ? .021 : .081 + .164 * run) * arc * (1.44 - u);
         const dz = toe * (1 - cos(pitch)) + sole * sin(pitch);
-        c.set(s * ((.116 - .04 * walk) * hips + .053 * crouch) + dz * sin(foot.yaw),
+        c.set(s * ((.112 - .044 * walk) * hips + .053 * crouch + .017 * arc) + dz * sin(foot.yaw),
           sole * cos(pitch) + toe * sin(pitch) + foot.lift,
           lerp(s * (.041 + .035 * seed), travel, walk) + dz * cos(foot.yaw));
       }
@@ -152,21 +154,32 @@ export function createGait(data: Float32Array, shadows: THREE.InstancedMesh) {
     const lean = ride ? .264 : drive ? .13 : sit ? .114 : .021 + .058 * walk + .146 * run + .67 * crouch
       + (zombie ? (.23 + .094 * lurch) * (1 - action) : 0) + .21 * strike - .12 * windup - .48 * stun
       + hold * (rising ? .12 : .23 - .32 * lift);
-    const shoulderYaw = vehicle ? (ride ? -.334 : -.15) * steer : -twist + .113 * slow * (1 - walk)
+    const shoulderYaw = vehicle ? (ride ? -.334 : -.15) * steer : -twist + (.052 * transfer + .03 * slow) * (1 - walk)
       + .14 * lurch + .45 * strike - .31 * windup + .2 * wobble;
     center.copy(chest.at).applyMatrix4(bones[pelvis.index]);
     q.setFromEuler(angles.set(-lean - .009 * breath, shoulderYaw, .95 * sway, 'YXZ'));
     bind(chest, center, build, 1 + .004 * breath, build);
     center.copy(head.at).applyMatrix4(bones[chest.index]);
-    const glance = .27 * sin(.62 * time) + .088 * cos(1.51 * time);
-    q.setFromEuler(angles.set(-.038 - .13 * crouch + .041 * cos(time) - walk * .028 * doubleStep + .56 * stun,
-      vehicle ? -.35 * steer : glance * (pose.player ? .16 : 1 - .64 * walk) * (1 - action),
-      .028 * slow + (zombie ? .17 + .085 * lurch : 0) - .26 * wobble, 'YXZ'));
-    const face = .59 + .44 * build;
-    bind(head, center, face);
+    // The eyes find a point of interest first. Hold the look, then let the
+    // head catch up and settle rather than continually panning side to side.
+    const interval = 4.27 + 2.11 * seed, scan = Math.floor(time / interval), t = time - scan * interval;
+    const interest = sin(2.41 * scan + 17 * seed) * (pose.player ? .16 : 1 - .59 * walk) * (1 - action);
+    const look = interest * smoothstep(t, .51, .63) * (1 - smoothstep(t, 2.22, 2.38));
+    const follow = interest * smoothstep(t, .6, 1.14) * (1 - smoothstep(t, 2.35, 2.98));
+    q.setFromEuler(angles.set(-.029 - .13 * crouch + .021 * cos(time) - .04 * follow - walk * .023 * doubleStep + .56 * stun,
+      vehicle ? -.35 * steer : .36 * follow + .047 * slow - .027 * transfer,
+      .019 * slow + .048 * follow + (zombie ? .17 + .085 * lurch : 0) - .26 * wobble, 'YXZ'));
+    const face = .61 + .39 * build + .036 * sin(47 * seed), depth = .91 + .09 * build;
+    const length = 1 + .037 * cos(31 * seed);
+    bind(head, center, face, length, depth);
     axis.copy(eyes.at).applyMatrix4(bones[head.index]);
-    const blink = smoothstep(Math.abs(time % (3.5 + 1.8 * seed) - 2.48), .012, .111);
-    bind(eyes, axis, face, face * (.13 + .87 * blink * (1 - stun)));
+    const blink = smoothstep(Math.abs(time % (3.5 + 1.8 * seed) - 2.48), .012, .109);
+    const opening = .026 + .974 * blink * (1 - stun);
+    bind(eyes, axis, face, length * opening, depth);
+    const gaze = row + gazeOffset * 4;
+    data[gaze] = vehicle ? .31 * steer : .33 * follow - .57 * look + .038 * sin(4.1 * time);
+    data[gaze + 1] = .06 - .12 * look + .037 * breath;
+    data[gaze + 2] = opening;
 
     for (let i = 0; i < sides.length; i++) {
       const { s, shoulder, elbow, hand, fingers } = sides[i];
@@ -206,7 +219,7 @@ export function createGait(data: Float32Array, shadows: THREE.InstancedMesh) {
         bend(.305, .263, s * .47, -1, .3);
       } else {
         const beat = -walk * s * cos(angle - .12);
-        const swing = -.138 + (.41 + .32 * run) * beat + .061 * sin(time + s) + .38 * crouch - .25 * run;
+        const swing = -.138 + (.36 + .073 * seed + .32 * run) * beat + .041 * sin(time + s) + .38 * crouch - .25 * run;
         b.set(s * (.036 + .015 * run + .055 * crouch), -.302 * cos(swing), -.302 * sin(swing)).add(a);
         const flex = swing + .34 + .84 * run + .63 * crouch + .079 * beat + .079 * sin(.83 * time + 2 * s);
         c.set(-s * (.013 + .075 * run), -.261 * cos(flex), -.261 * sin(flex)).add(b);
@@ -254,9 +267,10 @@ export function createGait(data: Float32Array, shadows: THREE.InstancedMesh) {
       else if (strap) q.setFromUnitVectors(down, axis.set(-s * .64, .72, -.38).normalize());
       else if (camera) q.setFromUnitVectors(down, axis.set(-s, -.21, -.31).normalize());
       else if (pocket) q.setFromUnitVectors(down, axis.set(-s * .4, -1, .08).normalize());
+      else q.multiply(curl.setFromEuler(angles.set(-.083, s * (.21 + .078 * slow), -.044 * s)));
       if (action) q.slerp(curl.setFromUnitVectors(down, palm.normalize()), action);
       const grip = vehicle || (!sit && !zombie && (camera || strap));
-      const fold = drive ? 2.1 : ride ? 1.14 : grip ? .69 : zombie ? .38 : .21 + run * .62;
+      const fold = drive ? 2.1 : ride ? 1.14 : grip ? .69 : zombie ? .38 : .35 + .057 * breath + run * .56;
       const width = Math.sqrt(build) * (s > 0 ? 1 + .28 * strike : 1);
       bind(hand, c, width, drive ? 1 : lerp(grip ? .9 : 1, clench ? .9 : 1, action));
       axis.copy(fingers.at).applyMatrix4(bones[hand.index]);

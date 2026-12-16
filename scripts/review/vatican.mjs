@@ -9,7 +9,7 @@ import { probeVideo } from './play.mjs';
 import { root, runId, viewport, writeJson } from './packet.mjs';
 import {
   centre, chapel, city, districtAt, elevation, exitStair, focus, level, northWalk, place, portico, routeOrder, spiral, stops,
-  street, views, wing,
+  street, transitViews, views, wing,
 } from '../../web/src/games/vatican/route.ts';
 import { corso, muratte, pilgrimage, sacra } from '../../web/src/games/vatican/rome/route.ts';
 import { castel, colosseum, offset, palatine, pantheon, trevi, venezia } from '../../web/src/games/vatican/rome/sites.ts';
@@ -19,7 +19,7 @@ const assets = (await readdir(new URL('../../web/src/games/vatican/', import.met
   .filter(file => file.endsWith('.webp'));
 const filesIn = pool => [...pool].filter(url => url.endsWith('.webp'))
   .map(url => basename(url).replace(/-[\w-]{8}\.webp$/, '.webp')).sort();
-const shared = /^(?:piazza-facade-|surfaces\/(?:sky|lime|calcite|granite|sampietrini|sett-height|eagle|colonnade|apostolic-palace|borgo)\.webp$)/;
+const shared = /^(?:piazza-facade-|surfaces\/(?:sky|lime|calcite|granite|sampietrini|sett-height|eagle|colonnade|apostolic-palace|borgo|portraits)\.webp$)/;
 const photos = assets.filter(file => dirname(file) === 'photographs');
 const districtAssets = district => assets.filter(file => !photos.includes(file) &&
   (shared.test(file) || file.startsWith('rome/') === (district === 'rome'))).map(file => basename(file));
@@ -68,7 +68,7 @@ export async function smokeDistrict(browser, address) {
   const context = await browser.newContext({ viewport: { width: 640, height: 360 }, reducedMotion: 'reduce' });
   try {
     const { page, errors, district } = await open(context, address, true, true);
-    const destinations = district === 'rome' ? [...city.stops, ...city.viewpoints] : stops;
+    const destinations = district === 'rome' ? [...city.stops, ...city.viewpoints, ...transitViews] : stops;
     assert.equal(await page.evaluate(() => window.vatican.snapshot().area), destinations[0].id);
     const progress = await page.evaluate(async ids => {
       const api = window.vatican, marks = [];
@@ -114,10 +114,44 @@ export async function smokeDistrict(browser, address) {
           parked.scooter.kind === bike && parked.scooter.speed === 0,
           `${bike} did not accelerate, brake and park: ${JSON.stringify(parked)}`);
       }
+      await publicTransport(page);
     }
     assert.deepEqual(errors, []);
     console.log(`PASS ${new URL(address).pathname}: shared WASM, local artwork and movement at all ${destinations.length} destinations.`);
   } finally { await context.close(); }
+}
+
+async function publicTransport(page, dir) {
+  const use = [1, 0, 0, 0, 0, 4096], change = [1, 0, 0, 0, 0, 8192], end = [1, 0, 0, 0, 0, 16384];
+  const settle = [312, 0, 0, 0, 0, 0];
+  const ride = async (start, inputs, name) => {
+    const state = await page.evaluate(file => window.vatican.playReplay(file), { version: 1, zone: 'vatican', start, inputs });
+    assert.ok(state.grounded && state.transit, `Unsupported transit pose: ${name}`);
+    if (dir) await page.screenshot({ path: join(dir, `${name}.png`) });
+    return state.transit;
+  };
+  const bus = await ride('bus', [use, end, settle], '40-termini');
+  assert.ok(!bus.aboard && bus.stop === 'termini-bus' && Math.abs(bus.seconds - 34561) < 1,
+    'The 09:05 service from Sassia missed Termini');
+  const metro = [use, use, use, end, settle];
+  const transfer = [change, use, use];
+  const airport = await ride('metro-entrance', [...metro, ...transfer, change, settle], 'airport-arrival');
+  assert.ok(airport.stop === 'fiumicino' && !airport.aboard && Math.abs(airport.seconds - 35521) < 1,
+    `Missed the Metro / 09:20 Leonardo Express connection: ${JSON.stringify(airport)}`);
+  if (dir) {
+    const move = [264, 0, 0, 0, 0, 32];
+    const street = await ride('bus', [use, move], '40-on-board');
+    assert.ok(street.aboard && street.fleet[0].speed > 0 && street.next === 'Acciaioli');
+    const tunnel = await ride('metro', [use, use, move], 'metro-tunnel');
+    assert.ok(tunnel.aboard && tunnel.fleet[0].speed > 0 && tunnel.next === 'Cavour');
+    const express = await ride('termini', [use, [500, 0, 0, 0, 0, 32]], 'leonardo-express');
+    assert.ok(express.aboard && express.fleet[0].speed > 0 && express.next === 'Fiumicino Aeroporto');
+    const back = await ride('fiumicino', [use, use, change, settle], 'airport-return');
+    assert.equal(back.stop, 'termini');
+    const turnaround = await ride('termini-bus', [use, use, end, settle], '40-sassia');
+    assert.equal(turnaround.stop, 'bus');
+    await writeJson(join(dir, 'transit.json'), { street, bus, tunnel, express, airport, back, turnaround });
+  }
 }
 
 async function rideAvenue(page, dir, bike) {
@@ -557,6 +591,7 @@ async function inspect(page, dir) {
   await rideAvenue(page, dir, 'vespa');
   await rideAvenue(page, dir, 'sport');
   await streetGames(page, dir);
+  await publicTransport(page, dir);
   const crossing = await crossDistricts(page);
   const obelisk = await page.evaluate(() => window.vatican.playReplay({
     version: 1, zone: 'vatican', start: 'obelisk', inputs: [[530, 0, 1, 0, 0, 32]],

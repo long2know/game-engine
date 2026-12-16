@@ -3,6 +3,7 @@ import { brush, type Studio } from '../art';
 import { seed } from '../museums-paint';
 import type { StreetEdges } from './edges';
 import type { Town } from './plan';
+import { streetSeed } from './sites';
 import { createDebris, createStreetWind, type DebrisKind, type StreetDebris } from './wind';
 
 function scrap(kind: DebrisKind) {
@@ -91,32 +92,35 @@ export function buildLitter(s: Studio, town: Town, edges: StreetEdges) {
   gravel.userData.noShadow = true;
   const chips = instances(new THREE.DodecahedronGeometry(1), gravel, budget * 3);
   const batches = [...Object.values(litter), shades];
-  const sources = new Map<number, Source[]>(), random = seed(1903);
+  const sources = new Map<number, Source[]>();
   const cell = 12;
   function source(x: number, z: number, extent: number) {
     const k = Math.floor(x / cell) + 2048 * Math.floor(z / cell);
     let cluster = sources.get(k);
     if (!cluster) sources.set(k, cluster = []);
-    cluster.push({ x, z, extent, seed: Math.floor(random() * 0x7fffffff) });
+    cluster.push({ x, z, extent, seed: streetSeed(x, z) });
   }
   for (const { x, z, nx, nz } of edges.anchors) {
-    const scatter = .31 + .28 * random();
+    const scatter = .31 + .28 * seed(streetSeed(x, z))();
     source(x + nx * scatter, z + nz * scatter, .34);
   }
   for (const [x, z] of town.trees) source(x, z, 1.85);
-  for (const [, ...points] of town.roads) {
-    let next = random() * 6;
+  for (const [name, ...points] of town.roads) {
+    const random = seed(streetSeed(points[0], points[1]));
+    const alley = name === 'Via dei Coronari';
+    let next = random() * (alley ? 2 : 6);
     for (let i = 2; i < points.length; i += 2) {
       const x = points[i - 2], z = points[i - 1], dx = points[i] - x, dz = points[i + 1] - z;
       const length = Math.hypot(dx, dz);
       while (next < length) {
         source(x + next * dx / length, z + next * dz / length, 1.39);
-        next += 4 + random() * 7;
+        next += alley ? 1.3 + random() * 1.45 : 4 + random() * 7;
       }
       next -= length;
     }
   }
   // The pedestrian apron before the first mapped road also catches the wind.
+  const random = seed(1903);
   for (let i = 0; i < 50; i++) source((random() - .5) * 32, 295 + 43 * random(), 1.57);
 
   const leaves = [0xa37533, 0x9b5e37, 0x776232, 0x866122, 0x665938, 0xc99748, 0x71672c, 0x9e733d];

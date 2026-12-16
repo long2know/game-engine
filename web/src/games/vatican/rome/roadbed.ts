@@ -1,7 +1,7 @@
 import { seed } from '../museums-paint';
 import { views } from '../route';
 import type { Town } from './plan';
-import { avenueAxis, castel, cityEdge, colosseum, navona, pantheon, trevi, venezia, type Site } from './sites';
+import { avenueAxis, castel, cityEdge, colosseum, navona, pantheon, streetSeed, trevi, venezia, type Site } from './sites';
 import { court, streetCut } from './trevi-plan';
 
 // Keep the surveyed grade under the level, individually modeled footprints,
@@ -17,6 +17,7 @@ export function streetSurface(x: number, z: number, pad = 0) {
       near(venezia, 82, 84) || near(colosseum, 94, 115) || near(castel, 92, 102)) return false;
   if (x > -133 - pad && x < 38 + pad && Math.abs(z - 939) < 14 + pad) return false;
   if (x > -175 - pad && x < -67 + pad && Math.abs(x + z - 645) < 19 + pad) return false;
+  if (x > -294 - pad && x < -260 + pad && z > 633 - pad && z < 753 + pad) return false;
   return true;
 }
 
@@ -27,7 +28,6 @@ export function streetTerrain({ terrain, roads }: Town): Town['terrain'] {
   const tiles = 4, steps = 10, span = spacing / tiles, width = (columns - 1) * tiles;
   const offsets: Record<number, number[]> = {};
   const cut = streetCut(terrain);
-  const choose = seed(1371);
   function patch(x: number, z: number) {
     const u = Math.floor((x - minX) / span), v = Math.floor((z - minZ) / span);
     if (u < 0 || u >= width || v < 0 || v >= (heights.length / columns - 1) * tiles) return;
@@ -57,6 +57,7 @@ export function streetTerrain({ terrain, roads }: Town): Town['terrain'] {
     offsets[index] = values;
   }
   for (const [, ...points] of roads) {
+    const choose = seed(streetSeed(points[0], points[1]) ^ 1371);
     let next = 3 + choose() * 13;
     for (let i = 2; i < points.length; i += 2) {
       const x = points[i - 2], z = points[i - 1], dx = points[i] - x, dz = points[i + 1] - z;
@@ -70,6 +71,7 @@ export function streetTerrain({ terrain, roads }: Town): Town['terrain'] {
     }
   }
   // On the broad dual carriageway the mapped centreline misses the wheel tracks.
+  const choose = seed(1371);
   for (let z = 305; z < 755; z += 7 + choose() * 17) {
     patch(avenueAxis(z) + (choose() - .5) * 5.5, z);
   }

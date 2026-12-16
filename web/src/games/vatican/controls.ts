@@ -7,12 +7,15 @@ import { city, directions, inRome, level as floor, northWalk, place, positionLab
 import { cityMap } from './rome/map';
 import { loadTown, planUrl, type Town } from './rome/plan';
 import { castleLevel } from './rome/sites';
+import { transitKeys, type Journey } from './rome/transit/journey';
+import { railArea } from './rome/transit/layout';
 import credits from './credits.txt?url&no-inline';
 import basilicaCredits from './basilica/CREDITS.txt?url&no-inline';
 import mapCredits from './gallery/CREDITS.txt?url&no-inline';
 import romeCredits from './rome/CREDITS.txt?url&no-inline';
 import pantheonCredits from './rome/pantheon/CREDITS.txt?url&no-inline';
 import forumCredits from './rome/forum/CREDITS.txt?url&no-inline';
+import atacCredits from './rome/transit/ATAC.txt?url&no-inline';
 
 export const byId = <T extends HTMLElement = HTMLElement>(id: string) => {
   const element = document.getElementById(id);
@@ -58,6 +61,10 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
   const explore = byId<HTMLButtonElement>('explore');
   const encounter = byId('encounter'), round = byId('round'), hearts = byId<HTMLMeterElement>('hearts');
   const attack = byId<HTMLButtonElement>('attack');
+  const commute = byId('commute'), clock = byId('service-clock'), departure = byId('departure');
+  const transport = byId('transport'), transitTab = byId('transit-tab');
+  const trainButtons = [...document.querySelectorAll<HTMLButtonElement>('#connections button')];
+  let trip: Journey | undefined;
   let streetAction = 0, attacking = false, restart = false;
   const garage = byId('garage'), bikeStatus = byId('bike-status');
   const garageButtons = (['vespa', 'sport'] as const).map(kind => {
@@ -92,7 +99,8 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     view.focus({ preventScroll: true });
   }
   function cameraLabel() {
-    const label = { first: 'First person', chase: 'Third person', overhead: 'Overhead' }[perspective.mode];
+    const label = (trip?.aboard ? { first: 'Passenger', chase: 'Window', overhead: 'Aisle' } :
+      { first: 'First person', chase: 'Third person', overhead: 'Overhead' })[perspective.mode];
     cameraName.textContent = label;
     camera.title = `${label} · Change camera (B)`;
     camera.setAttribute('aria-label', `Camera: ${label}. Change camera (B)`);
@@ -130,7 +138,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     if (showRome) atlas?.draw(xNow, zNow, heading, nearby);
   }
   function showBikes(selected?: Bike) {
-    garage.hidden = arcade.hidden = !showRome || !bike;
+    garage.hidden = arcade.hidden = !showRome || !bike || !!trip?.aboard || railArea(xNow);
     if (!bike || !selected) return;
     const car = !!bike.car?.driving || !!bike.car?.busy;
     explore.setAttribute('aria-pressed', String(!bike.arcade));
@@ -152,14 +160,15 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     vaticanTab.setAttribute('aria-pressed', String(!rome));
     romeTab.setAttribute('aria-pressed', String(rome));
     byId('vatican-map').hidden = byId('stops').hidden = rome;
-    byId('rome-map').hidden = byId('rome-stops').hidden = !rome;
+    byId('rome-map').hidden = byId('rome-stops').hidden = transport.hidden = transitTab.hidden = !rome;
     byId('guide-title').textContent = rome ? 'Rome' : 'Vatican City';
     byId('ride-help').hidden = byId('ride-touch').hidden = !rome;
     showBikes(bike?.kind);
     if (rome) void showPlan();
     marker.style.display = inRome(zNow) ? 'none' : '';
     level.hidden = inRome(zNow);
-    note.textContent = rome === inRome(zNow) && area ? area.note : rome
+    note.textContent = rome && trip?.description ? `${trip.now} · ${trip.description}. ${trip.hint}` :
+      rome === inRome(zNow) && area ? area.note : rome
       ? 'Walk east through the opening in the square or choose a stop. The gold line is a suggested route, not a boundary.'
       : 'Follow Via della Conciliazione west to St. Peter’s Square, or start at a Vatican landmark.';
   }
@@ -190,7 +199,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     pause(false);
   }
   function showPhotos() {
-    if (photos.open || !loading.hidden || !area) return;
+    if (photos.open || !loading.hidden || !area || railArea(xNow) || trip?.aboard) return;
     const fromGuide = menu.open;
     if (fromGuide) menu.close();
     else {
@@ -208,7 +217,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     visit(id);
   }
   function bringHere() {
-    if (!bike || bike.riding || bike.canMount || bike.car?.driving || bike.car?.busy) return;
+    if (!bike || trip?.aboard || railArea(xNow) || bike.riding || bike.canMount || bike.car?.driving || bike.car?.busy) return;
     if (menu.open) closeGuide();
     noticeUntil = bringScooter() ? 0 : performance.now() + 4000;
   }
@@ -220,7 +229,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
   bring.onclick = bringHere;
   ride.onclick = toggleRide;
   function gameMode(mode: number) {
-    if (!bike || bike.car?.busy) return;
+    if (!bike || trip?.aboard || railArea(xNow) || bike.car?.busy) return;
     if (menu.open) closeGuide();
     streetAction |= mode;
     if (mode !== streetKeys.explore && !bike.arcade && perspective.mode === 'first') cycleCamera();
@@ -311,8 +320,56 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     }
     return { button, stop };
   });
-  for (const button of document.querySelectorAll<HTMLButtonElement>('#inside button'))
+  for (const button of document.querySelectorAll<HTMLButtonElement>('#inside button, #stations button'))
     button.onclick = () => go(button.value);
+
+  const day = byId<HTMLInputElement>('service-date'), time = byId<HTMLInputElement>('service-time');
+  const query = new URLSearchParams(location.search);
+  day.value = query.get('service') ?? day.defaultValue;
+  time.value = query.get('time') ?? time.defaultValue;
+  byId<HTMLFormElement>('timetable').onsubmit = event => {
+    event.preventDefault();
+    const url = new URL(location.href);
+    url.searchParams.set('service', day.value);
+    url.searchParams.set('time', time.value);
+    if (!inRome(zNow)) url.hash = 'bus';
+    location.assign(url);
+  };
+  function showTransport() {
+    if (!menu.open) showGuide();
+    transport.scrollIntoView({ block: 'center' });
+    transport.querySelector('button')!.focus({ preventScroll: true });
+  }
+  transitTab.onclick = showTransport;
+  function connect(i: number) {
+    if (i === 0 && !trip?.actions.length && inRome(zNow)) {
+      showTransport();
+      return;
+    }
+    if (!trip?.actions[i]) return;
+    streetAction |= transitKeys[i];
+    view.focus({ preventScroll: true });
+  }
+  trainButtons.forEach((button, i) => { button.onclick = () => connect(i); });
+  function timetable(next?: Journey) {
+    const change = !!trip?.aboard !== !!next?.aboard;
+    trip = next;
+    if (change) cameraLabel();
+    const active = !!next?.actions.length;
+    commute.hidden = !active;
+    hud.toggleAttribute('data-passenger', !!next?.aboard);
+    hud.toggleAttribute('data-rail', railArea(xNow));
+    byId('photo-open').hidden = !!next?.aboard || railArea(xNow);
+    if (!next || !active) return;
+    if (clock.textContent !== next.now) clock.textContent = next.now;
+    if (departure.textContent !== next.description) departure.textContent = next.description;
+    trainButtons.forEach((button, i) => {
+      const text = next.actions[i];
+      button.hidden = !text;
+      const label = button.querySelector('span')!;
+      if (text && label.textContent !== text) label.textContent = text;
+    });
+  }
 
   const look = byId('look');
   byId<HTMLAnchorElement>('credits').href = credits;
@@ -321,6 +378,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
   byId<HTMLAnchorElement>('rome-credits').href = romeCredits;
   byId<HTMLAnchorElement>('pantheon-credits').href = pantheonCredits;
   byId<HTMLAnchorElement>('forum-credits').href = forumCredits;
+  byId<HTMLAnchorElement>('atac-credits').href = atacCredits;
   byId<HTMLAnchorElement>('map-data').href = planUrl;
   function capture() {
     if (!view.requestPointerLock) return;
@@ -344,6 +402,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
   window.addEventListener('keydown', event => {
     const { code } = event;
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || photos.open || !loading.hidden) return;
+    if (event.target instanceof HTMLInputElement) return;
     if (code === 'KeyP' && !event.repeat) {
       event.preventDefault();
       showPhotos();
@@ -361,7 +420,10 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
       go((event.shiftKey ? city.stops : stops)[Number(code.at(-1)) - 1].id);
       return;
     }
+    if (code === 'KeyT' && !event.repeat && menu.open && showRome) return showTransport();
     if (menu.open || event.target instanceof HTMLButtonElement) return;
+    const connection = ['KeyT', 'KeyY', 'KeyU'].indexOf(code);
+    if (!event.repeat && connection >= 0) connect(connection);
     if (!event.repeat && (code === 'KeyF' || code === 'KeyE')) {
       if (bike?.riding || bike?.canMount && !bike.car?.driving && (code === 'KeyE' || !bike.car)) toggleRide();
       else handleCar();
@@ -418,16 +480,17 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
       jump = toggle = false;
       return input;
     },
-    update(x: number, y: number, z: number, yaw: number, detail: string, town?: Town, ride?: Ride) {
+    update(x: number, y: number, z: number, yaw: number, detail: string, town?: Town, ride?: Ride, transit?: Journey) {
       xNow = x; zNow = z; heading = yaw;
       hud.toggleAttribute('data-external', perspective.avatarVisible);
-      updateRide(ride);
+      timetable(transit);
+      updateRide(trip?.aboard || railArea(x) ? undefined : ride);
       const current = place(x, y, z);
       const rome = inRome(z);
+      locator.hidden = !rome || railArea(x);
       if (area !== current) {
         area = current;
         district.textContent = rome ? 'Rome' : 'Vatican City';
-        locator.hidden = !rome;
         note.textContent = area.note;
         choices.forEach(({ button, stop }) => {
           if (area === stop) button.setAttribute('aria-current', 'location');
@@ -435,8 +498,8 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
         });
       }
       if (!town && !menu.open) atlas = undefined;
-      const streetName = town ? map(town).update(x, z, yaw, area) : positionLabel(area, x, y, z);
-      const label = castleLevel(x, y - floor.street, z) ?? streetName;
+      const streetName = town && !railArea(x) ? map(town).update(x, z, yaw, area) : positionLabel(area, x, y, z);
+      const label = trip?.name ?? castleLevel(x, y - floor.street, z) ?? streetName;
       if (title.textContent !== label) title.textContent = label;
       const forward = gestures.forward ?? axis('KeyW', 'KeyS');
       const { car, arcade } = bike ?? {};
@@ -455,7 +518,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
         : car?.occupied ? arcade ? 'Pull the driver out and win the bout to take the car.' : 'Switch on Street brawl to challenge this driver.'
         : arcade && !mounted ? car?.available ? 'The car is yours. Get in at the driver’s door.' : 'Find an occupied car and approach the driver’s door.'
         : bike?.riding && bike.speed === 0 && !bike.canDismount ? 'Move to an open spot to park.' : '';
-      const text = instruction || detail || (zoomActive() ? '' : directions(area, x, y, z, yaw, forward < -.15));
+      const text = trip?.hint || instruction || detail || (zoomActive() || railArea(x) ? '' : directions(area, x, y, z, yaw, forward < -.15));
       if (hint.textContent !== text) {
         hint.textContent = text;
         hint.toggleAttribute('data-detail', Boolean(detail));

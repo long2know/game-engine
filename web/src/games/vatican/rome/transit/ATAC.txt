@@ -1,0 +1,53 @@
+ROME | ATAC SCHEDULES AND ROUTE GEOMETRY
+
+Adapted from Roma Servizi per la Mobilità S.r.l. (Roma Capitale),
+Rome static GTFS, ATAC services, 14 December 2026. Not live information,
+travel advice or an endorsement by the operator or publisher.
+  https://romamobilita.it/sistemi-e-tecnologie/open-data/
+  https://romamobilita.it/sites/default/files/rome_static_gtfs.zip
+
+Attribution: Transitland lists this feed as CC BY 3.0. Its archived
+version below matches the input ZIP byte-for-byte (SHA-1).
+  https://www.transit.land/data/feeds/f-sr-atac~romatpl~trenitalia
+  https://www.transit.land/data/feeds/f-sr-atac~romatpl~trenitalia/versions/7e4b1050c42f48442f9e5b57ff12844c3e0e887e
+  https://creativecommons.org/licenses/by/3.0/
+The current publisher page labels this open data but does not specify a
+license version. For public-sector data without an explicit license see
+Italy's CAD arts. 2(2), 52(2) and AgID Open Data requirement 20 (CC BY 4.0
+by default). Roma Capitale also states CC BY 4.0 for its open data portal.
+  https://romamobilita.it/azienda/
+  https://docs.italia.it/italia/piano-triennale-ict/codice-amministrazione-digitale-docs/it/v2026-04-20/_rst/capo5_sezione1_art52.html
+  https://www.agid.gov.it/sites/default/files/repository_files/lg-open-data_v.1.0_1.pdf
+  https://dati.comune.roma.it/od/it/legal.page
+  https://creativecommons.org/licenses/by/4.0/
+
+Rebuild from the repository root (Python 3.11+, standard library). The
+publisher replaces the ZIP frequently; use this Mobility Database snapshot:
+  mkdir -p artifacts/transit
+  curl -fL https://files.mobilitydatabase.org/mdb-1294/mdb-1294-202612150046/mdb-1294-202612150046.zip -o artifacts/transit/rome-20261215.zip
+  python3 art-source/rome-transit.py
+  SHA-256: 6e51616d5c0bbbc93bd61b5081fe8f7460cf5f38a178ad4ffd1564375a823240
+
+atac.json | Selected, projected and compacted from that static feed:
+
+40W and 40E split one continuous 40 loop at Lgt Sassia/S. Spirito (H),
+the Vatican-side timepoint south of Via della Conciliazione. The published
+headsign is Termini on both legs. 40W starts at Termini; 40E returns there.
+Service dates: 2026-12-14 through 2027-01-20.
+
+BN: Colosseo – Cavour – Termini. BS: the reverse. Both B (MEB) and B1
+(MEB1) trains share these tracks; profiles retain their full headsigns.
+Service dates: 2026-11-30 through 2026-12-31.
+
+Each route has a shape of [x,z] vertices and stops in the same local metres
+as art-source/rome.py, rounded to 0.1 m. Stop index is the zero-based shape
+vertex at its GTFS distance, not necessarily the platform's x,z position.
+Only timepoint=true marks an exact GTFS time; other calls are estimates.
+
+calendar[YYYY-MM-DD] selects a days entry for that Europe/Rome service date,
+including holiday changes. week[0..6] is the most frequent schedule for each
+weekday, Sunday first, for simulation outside that range, not new predictions.
+Each days entry contains [departure, profile index] pairs. Add profiles[i].times
+(seconds from the first call, one per stop) to departure (seconds since service
+midnight). Arrival and departure coincide in this selection. Keep simultaneous
+runs and times >= 86400; the latter fall on the following civil day.

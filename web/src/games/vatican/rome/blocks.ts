@@ -13,7 +13,7 @@ import fronts from './palazzi.webp';
 import doors from './portoni.webp';
 import { grade, type Town } from './terrain';
 import { treviFront } from './trevi-houses';
-import { trevi } from './sites';
+import { streetSeed, trevi } from './sites';
 
 async function elevations(s: Studio, art: CommonSurfaces, pause?: () => Promise<void>) {
   const image = new THREE.ImageLoader();
@@ -199,7 +199,7 @@ export async function buildBlocks(s: Studio, town: Town, art: CommonSurfaces, pa
   const tile = s.finish('roof', '#b67854').clone();
   tile.vertexColors = true;
   const batches = new Map<number, BlockBatch>(), cube = new THREE.BoxGeometry();
-  const random = seed(1648), wear = seed(5161), color = new THREE.Color();
+  const color = new THREE.Color();
   const ground = (x: number, z: number) => grade(town.terrain, x, z);
   let serial = 0;
   for (const [index, [height, ...outline]] of town.blocks.entries()) {
@@ -226,6 +226,7 @@ export async function buildBlocks(s: Studio, town: Town, art: CommonSurfaces, pa
       if (width < .01) continue;
       const yaw = Math.atan2(end.y - start.y, start.x - end.x);
       const x = (end.x + start.x) / 2, z = (end.y + start.y) / 2;
+      const address = streetSeed(x, z), random = seed(address), wear = seed(address ^ 5161);
       b.detailedFront = treviFront(x, z);
       const p = point([x, 0, z], yaw);
       const street = (u: number) => {
@@ -243,7 +244,7 @@ export async function buildBlocks(s: Studio, town: Town, art: CommonSurfaces, pa
         if (covers(0) && covers(-run / 2) && covers(run / 2))
           b.ridge(p, roof + .034, run, depth, .84 + .25 * Math.cos(x + 6 * z));
         const stack = p(.18 * width * Math.cos(19 * x), 0, -1.89);
-        if (serial % 3 !== 0 && inside(ring, stack[0], stack[2])) {
+        if (address % 3 !== 0 && inside(ring, stack[0], stack[2])) {
           const h = 1.67 + .74 * Math.cos(z);
           b.box([stack[0], roof + h / 2 - .08, stack[2]], 1.26, h + .16, .93, yaw, 0xb18e70);
           b.box([stack[0], roof + h, stack[2]], 1.48, .18, 1.07, yaw, 0x754c35);
@@ -254,7 +255,7 @@ export async function buildBlocks(s: Studio, town: Town, art: CommonSurfaces, pa
       const count = Math.max(1, Math.round(width / 15.82));
       const span = width / count;
       const lane = z > 1040 && z < 1440 && x > -205 && x < -177;
-      const residence = span > 8 && z > 770 && (lane ? serial % 3 === 0 : serial % 8 === 1);
+      const residence = span > 8 && z > 770 && (lane ? width > 26 || address % 3 === 0 : address % 8 === 1);
       const bays = Math.max(1, Math.round(span / (residence ? 3.84 : 4.32))), w = span / bays;
       const entrance = Math.floor(count * bays / 2);
       for (let j = 0; j < count; j++) {
@@ -263,9 +264,9 @@ export async function buildBlocks(s: Studio, town: Town, art: CommonSurfaces, pa
         const base = street(u + span * .5);
         const sill = Math.min(roof - 1.6, base + 4.13);
         const style = Math.floor(random() * 8);
-        const front = residence ? 5 + serial % 3 : z < 771 && Math.abs(x) < 54 ? style % 3 : style;
+        const front = residence ? 5 + address % 3 : z < 771 && Math.abs(x) < 54 ? style % 3 : style;
         color.setHex(colors[Math.floor(random() * colors.length)]);
-        if (residence) color.setHex(limewash[serial % limewash.length]);
+        if (residence) color.setHex(limewash[address % limewash.length]);
         b.panel(p(u, sill), p(u + span, sill), roof, front, color);
         b.box(p(u + span * .5, sill, .078), span + .04, .196, .353, yaw, 0xd9c2a7);
         let left = street(u);
@@ -284,15 +285,15 @@ export async function buildBlocks(s: Studio, town: Town, art: CommonSurfaces, pa
         for (let k = 0; k < bays; k++) {
           const a = u + w * k, center = a + w / 2;
           const middle = street(center), right = street(a + w);
-          const shop = venue && k < bays - 1 && w > 2.2 && (!lane || (j + serial + 3 * k) % 5 !== 0);
-          let door = shop ? 8 + (serial + j + k) % 6 : k === bays - 1 ? 16 + (serial + j) % 2 : k % 3 === 1 ? 14 : 18;
+          const shop = venue && k < bays - 1 && w > 2.2 && (!lane || (j + address + 3 * k) % 5 !== 0);
+          let door = shop ? 8 + (address + j + k) % 6 : k === bays - 1 ? 16 + (address + j) % 2 : k % 3 === 1 ? 14 : 18;
           if (residence) door = j * bays + k === entrance ? palazzo.portal :
-            serial % 5 === 0 ? palazzo.shutter : palazzo.grille + (k + j) % 2;
+            address % 5 === 0 ? palazzo.shutter : palazzo.grille + (k + j) % 2;
           const portal = door === palazzo.portal;
           const opening = portal ? .5 : residence ? .31 : door === 16 ? .60 : door === 17 ? .44 : door === 18 ? .43 : .94;
           const threshold = Math.max(left, middle, right) +
             (residence ? .087 : door === 18 ? .14 + .105 * wear() : .074 + .05 * wear());
-          if (!residence) color.setHex(shop ? 0xfff9ed : colors[(serial + j) % colors.length]);
+          if (!residence) color.setHex(shop ? 0xfff9ed : colors[(address + j) % colors.length]);
           b.panel(p(a, threshold), p(a + w, threshold), sill, door, color, {
             levels: [left, middle, right], run: offset + w * k, width: w, opening,
           });

@@ -17,7 +17,8 @@ function embankment(w: Yard, town: Town, trees: Vec2[]) {
       const stations = Math.ceil(length / 14);
       for (let j = 0; j < stations; j++) {
         const [x, , z] = p(length * (j + .5) / stations, 0, (side ? -1 : 1) * 2.37);
-        if (z > 1530 || x < -910 || Math.abs(z - 942) < 21 || (x < -48 && x > -202 && Math.abs(x + z - 645) < 29)) continue;
+        if (z > 1530 || x < -910 || Math.abs(z - 942) < 21 || (x < -48 && x > -202 && Math.abs(x + z - 645) < 29)
+          || (x < -251 && x > -301 && z < 780)) continue;
         if (j % 2 === 0) trees.push([x, z]);
         else {
           const y = grade(town.terrain, x, z), q = point([x, y, z], yaw);
@@ -90,6 +91,7 @@ async function grove(s: Studio, town: Town, trees: Vec2[], pause?: () => Promise
     }
     s.root.add(branches, cores, foliage);
   }
+  return map;
 }
 
 export function promenade(s: Studio, town: Town, pause?: () => Promise<void>) {

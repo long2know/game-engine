@@ -17,6 +17,8 @@ cell size (Version 1.1). INGV. Tile w46075_s10, CC BY 4.0.
   https://data.ingv.it/en/dataset/807
   https://creativecommons.org/licenses/by/4.0/
 Reprojected, cropped, smoothed and tied to level monument approaches.
+The street lighting field estimates sky visibility from the adapted
+building outlines, roof heights and terrain.
 Local wear, drain covers, cracks, displaced paving and vegetation are
 modeled details, not part of the elevation survey.
 
@@ -25,6 +27,25 @@ roads and elevations are simplified. Building heights and elevations are
 often inferred. Plaza surfaces, bridges, monument approaches, access to
 ruins, and the edges of the walk are adapted for play. This is not a
 survey, a live map or real visitor/access advice.
+
+PORTRAITS
+
+The heads and bodies are original models. Facial colour variation is
+adapted from CC0 texture details by toigo, Mindfront and onlytheghosts
+in MakeHuman Community skins01 and skins02. No character models imported.
+  https://static.makehumancommunity.org/assets/assetpacks/skins01.html
+  https://static.makehumancommunity.org/assets/assetpacks/skins02.html
+  https://creativecommons.org/publicdomain/zero/1.0/
+
+PUBLIC TRANSPORT
+
+Bus 40 and Metro B/B1 routes and times adapted from the Roma Servizi per
+la Mobilità static GTFS, 14 December 2026. Road geometry is fitted to the
+game's lanes. See the Guide's public transport credit for licenses and
+source details. The Leonardo Express uses Trenitalia's 13 December 2026
+winter timetable. Services are offline simulations, not travel advice.
+  https://romamobilita.it/sistemi-e-tecnologie/open-data/
+  https://www.trenitalia.com/content/dam/trenitalia/allegati/info/orario-digitale/collegamenti/orari-leonardo-express.pdf
 
 CASTEL SANT'ANGELO
 

@@ -38,6 +38,15 @@
           <meter id="hearts" min="0" max="5" value="5" low="2" aria-label="Stamina"></meter>
           <button type="button" id="attack" aria-keyshortcuts="Q">Punch</button>
         </div>
+        <div id="commute" role="group" aria-label="Public transport" hidden>
+          <div id="service-clock"></div>
+          <div id="departure"></div>
+          <div id="connections">
+            <button type="button" aria-keyshortcuts="T"><kbd>T</kbd> <span></span></button>
+            <button type="button" aria-keyshortcuts="Y"><kbd>Y</kbd> <span></span></button>
+            <button type="button" aria-keyshortcuts="U"><kbd>U</kbd> <span></span></button>
+          </div>
+        </div>
         <div id="directions"></div>
         <div id="locator" hidden>
           <canvas id="compass" width="320" height="320" aria-label="Nearby streets and suggested walk, north up"></canvas>
@@ -46,9 +55,11 @@
         <div id="controls">
           <span id="look">Click to look</span><span class="on-foot"><kbd>WASD</kbd> Walk</span><span class="on-foot"><kbd>Shift</kbd> Run</span>
           <span class="on-bike"><kbd>W</kbd> Accelerate &middot; <kbd>A D</kbd> Steer &middot; <kbd>S</kbd> Brake / reverse &middot; <kbd>Space</kbd> Handbrake</span>
-          <span><kbd>Z</kbd> Magnify</span><span><kbd>P</kbd> Real views</span><span><kbd>H</kbd> Hide</span>
+          <span><kbd>Z</kbd> Magnify</span><span class="photo-key"><kbd>P</kbd> Real views</span><span><kbd>H</kbd> Hide</span>
+          <span class="transport-key"><kbd>T</kbd> Transit</span>
+          <span class="passenger-key"><kbd>Shift</kbd> Speed up</span>
         </div>
-        <div id="touch"><span class="on-foot">Drag left to walk</span><span class="on-bike">Drag left to drive</span> &middot; Drag right to look</div>
+        <div id="touch"><span class="on-foot">Drag left to walk</span><span class="on-bike">Drag left to drive</span><span class="passenger-key">Push left stick up to speed up</span> &middot; Drag right to look</div>
       </div>
       <dialog id="menu" aria-labelledby="guide-title">
         <div class="panel">
@@ -56,6 +67,7 @@
           <div class="region" role="group" aria-label="Choose a map">
             <button id="vatican-tab" type="button" aria-pressed="true">Vatican City</button>
             <button id="rome-tab" type="button" aria-pressed="false">Rome</button>
+            <button id="transit-tab" type="button" hidden>Transit <kbd>T</kbd></button>
           </div>
           <h2 id="guide-title">Vatican City</h2>
           <p id="note"></p>
@@ -97,7 +109,7 @@
           <div class="map" id="rome-map" hidden>
             <canvas id="plan" width="720" height="545" role="img" aria-label="Street map, from St. Peter’s Square across the Tiber to ancient Rome"></canvas>
             <div class="small">Rome &middot; North up</div>
-            <div class="map-key"><span>Suggested walk</span><span>Via Sacra</span></div>
+            <div class="map-key"><span>Suggested walk</span><span>Via Sacra</span><span>Bus 40</span><span>Metro B</span></div>
             <button type="button" id="zoom-map">Nearby streets</button>
             <div id="inside" role="group" aria-label="Landmark viewpoints">
               <button type="button" value="castel-gate">Castle gate</button>
@@ -115,6 +127,30 @@
           </div>
           <nav id="stops" aria-label="Go to a landmark"></nav>
           <nav id="rome-stops" aria-label="Go to a Rome landmark" hidden></nav>
+          <section id="transport" hidden aria-label="Public transport">
+            <div class="small">Public transport &middot; Roma Termini interchange</div>
+            <div class="options" id="stations">
+              <button type="button" value="bus">40 &middot; Sassia</button>
+              <button type="button" value="termini-bus">40 &middot; Termini</button>
+              <button type="button" value="termini-entrance">Termini entrance</button>
+              <button type="button" value="metro-entrance">Metro entrance</button>
+              <button type="button" value="metro">B &middot; Colosseo</button>
+              <button type="button" value="cavour">B &middot; Cavour</button>
+              <button type="button" value="termini-metro">B &middot; Termini</button>
+              <button type="button" value="termini">Leonardo Express</button>
+              <button type="button" value="fiumicino">Fiumicino Airport</button>
+            </div>
+            <p>At a stop, wait for the next departure or board through open doors. Request a stop or skip ahead. At Termini, change for Fiumicino Airport. Tap the prompts or press T, Y or U.</p>
+            <form id="timetable">
+              <label>Rome day <input type="date" id="service-date" required min="2026-12-15" max="2026-12-30" value="2026-12-16"></label>
+              <label>Time <input type="time" id="service-time" step="1" required value="09:04:46"></label>
+              <button type="submit">Restart at this time</button>
+            </form>
+            <p class="source">Offline schedules, not live travel advice. ~ Estimated stop time.
+              <a id="atac-credits" target="_blank" rel="noopener">Roma Servizi per la Mobilità</a> &middot;
+              <a href="https://www.trenitalia.com/content/dam/trenitalia/allegati/info/orario-digitale/collegamenti/orari-leonardo-express.pdf" target="_blank" rel="noopener">Trenitalia</a>
+            </p>
+          </section>
           <div class="options" id="garage" role="group" aria-label="Choose a bike" hidden>
             <button type="button" id="vespa" aria-pressed="true">Vespa</button>
             <button type="button" id="sport" aria-pressed="false">Sport bike</button>

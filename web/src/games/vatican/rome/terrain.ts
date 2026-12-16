@@ -8,6 +8,7 @@ import type { Town } from './plan';
 import { trevi } from './sites';
 import { streetCut } from './trevi-plan';
 import cover from './ground.webp';
+import shelter from './skylight.webp';
 import turf from './forum/prato.webp';
 
 export type { Town };
@@ -62,10 +63,13 @@ function groundPatch(t: Town['terrain'], left: number, top: number, nx: number, 
 export async function buildTerrain(s: Studio, { terrain }: Town, art: CommonSurfaces, contact: ReturnType<typeof contactMask>,
   pause?: () => Promise<void>) {
   const { minX, minZ, spacing, columns, heights } = terrain, rows = heights.length / columns;
-  const [bitmap, grass] = await Promise.all([
+  const [bitmap, grass, skyline] = await Promise.all([
     new THREE.ImageBitmapLoader().loadAsync(cover),
     new THREE.TextureLoader().loadAsync(turf),
+    new THREE.TextureLoader().loadAsync(shelter),
   ]);
+  skyline.flipY = false;
+  const grid = new THREE.Vector4(minZ, minX, (rows - 1) * spacing, (columns - 1) * spacing);
   await pause?.();
   const mask = new THREE.Texture(bitmap);
   mask.needsUpdate = true;
@@ -82,6 +86,7 @@ export async function buildTerrain(s: Studio, { terrain }: Town, art: CommonSurf
   surface.userData.noShadow = true;
   surface.addEventListener('dispose', () => {
     mask.dispose();
+    skyline.dispose();
     bitmap.close();
     grass.dispose();
     contact.map.dispose();
@@ -91,7 +96,7 @@ export async function buildTerrain(s: Studio, { terrain }: Town, art: CommonSurf
     shader.uniforms.wallFoot = { value: contact.map };
     shader.uniforms.streetOrigin = { value: contact.origin };
     shader.uniforms.turf = { value: grass };
-    shader.uniforms.roadScale = { value: new THREE.Vector4(minZ, minX, (rows - 1) * spacing, (columns - 1) * spacing) };
+    shader.uniforms.roadScale = { value: grid };
     shader.vertexShader = `attribute float settlement; varying float vSettlement;\n${shader.vertexShader}`
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n vSettlement = settlement;');
     shader.fragmentShader = `varying float vSettlement;
@@ -142,11 +147,12 @@ export async function buildTerrain(s: Studio, { terrain }: Town, art: CommonSurf
     if (patch.near > patch.far) patches.push(patch);
   }
   const range = s.high ? 82 : 49;
-  return (x: number, z: number) => {
+  function update(x: number, z: number) {
     for (const p of patches) {
       const near = x >= p.x - range && x <= p.x + span * spacing + range &&
         z >= p.z - range && z <= p.z + span * spacing + range;
       p.geometry.setDrawRange(near ? p.far : 0, near ? p.near : p.far);
     }
-  };
+  }
+  return { update, horizon: { skyline, grid }, grass };
 }

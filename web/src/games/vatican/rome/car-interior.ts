@@ -17,23 +17,25 @@ export function windowFrames(b: Press, vintage: boolean) {
   const last = rows.length - 1;
   function pane(skin: Skin, columns: number, at: (u: number, v: number, lift: number) => Vec3,
     left: number, right: number, lo = .045, hi = .94, reverse = false) {
-    const layers = b.distant ? 1 : 2;
+    const layers = b.distant ? 1 : vintage && b.high ? 3 : 2;
     function rim(u: number, v: number, layer: number) {
       const t = rows[Math.round(v * last)];
       if (!layer) return at(u, t, 0);
-      const round = Math.max(0, 1 - 11 * Math.min(t, 1 - t));
-      const lip = layer > 1 ? .015 : 0;
+      const round = Math.max(0, 1 - 8 * Math.min(t, 1 - t));
+      const lip = layer === 1 ? 0 : layer === layers ? .015 : .008;
       const inset = lip + (vintage ? .076 : .046) * (1 - Math.sqrt(1 - round * round));
-      return at(mix(left + inset, 1 - right - inset, u), mix(lo + lip, hi - lip, t), layer > 1 ? -.012 : .002);
+      const depth = layer === 1 ? .002 : layer === layers ? -.012 : .004;
+      return at(mix(left + inset, 1 - right - inset, u), mix(lo + lip, hi - lip, t), depth);
     }
     for (let layer = 0; layer < layers; layer++) {
-      const edge = layer ? vintage ? chrome : black : skins.enamel;
+      const edge = !layer ? skins.enamel : vintage && layer === 1 ? chrome : black;
       for (const end of [0, 1]) {
         b.sheet(edge, columns, 1, (u, v) => rim(u, end, layer + v));
         b.sheet(edge, 1, last, (u, v) => rim(end, v, layer + u));
       }
     }
-    b.sheet(skin, columns, last, (u, v) => rim(reverse ? 1 - u : u, v, layers));
+    b.sheet(skin, columns, last, (u, v) => rim(reverse ? 1 - u : u, v, layers),
+      (u, v) => [u, rows[Math.round(v * last)]]);
   }
   return { rows, last, pane };
 }
@@ -59,9 +61,10 @@ function seats(b: Press, kind: AutomobileKind, [cx, y, z]: Vec3, floor: number, 
     pad(b, outer, [x, y - .065, z - .105], [width, .069, .245]);
     pad(b, outer, [x, y + (lowBack ? .228 : .299), z + .159], [width, lowBack ? .231 : .301, .092], .047);
     pad(b, cloth, [x, y - .012, z - .14], [width * .67, .024, .182]);
-    b.sheet(cloth, b.high ? 8 : 4, 5, (u, v) => {
+    b.sheet({ ...skins.upholstery, colour: cloth.colour }, b.high ? 8 : 4, 5, (u, v) => {
       const q = 2 * u - 1;
-      return [x + width * .676 * q, y + .032 + (lowBack ? .373 : .483) * v, z + .006 + .078 * v - .018 * q * q];
+      const bolster = .025 * q ** 4 + .011 * sin(Math.PI * v) * (1 - q ** 2);
+      return [x + width * .676 * q, y + .032 + (lowBack ? .373 : .483) * v, z + .006 + .078 * v - bolster];
     });
     if (lowBack) {
       if (b.high) for (let i = -2; i <= 2; i++) {
@@ -106,7 +109,7 @@ function steering(b: Press, classic: boolean, hub: Vec3) {
     b.oval(black, rim(d * .202, .02, -.068), [.029, .018, .018]);
   }
   b.bind(fitting.steering, hub);
-  b.sheet(classic ? { colour: 0x663322, finish: 7 } : black, b.high ? 36 : 24, b.high ? 8 : 5, (u, v) => {
+  b.sheet(classic ? { colour: 0x683724, finish: 10 } : rubber, b.high ? 36 : 24, b.high ? 8 : 5, (u, v) => {
     const t = classic ? .013 : .018, r = .17 + t * cos(v * tau);
     return rim(r * cos(u * tau), r * sin(u * tau), t * sin(v * tau));
   });
@@ -125,7 +128,7 @@ function steering(b: Press, classic: boolean, hub: Vec3) {
 function dashboard(b: Press, kind: AutomobileKind, hub: Vec3, w: number, front: number, belt: number, floor: number) {
   const [x, y, z] = hub, classic = kind === 'classic' || vintage(kind);
   const face = z - .232, fascia = kind === 'beetle' ? skins.enamel : kind === 'microbus' ? ivory :
-    classic ? { colour: 0x856444 } : { colour: 0x303237 };
+    classic ? { colour: 0x856444 } : { colour: 0x34373c, finish: 11 };
   const cross = [[belt - .012, front + .009], [y + .025, face - .093], [y + .029, face - .021],
     [y + .012, face + .016], [y - .164, face + .041], [y - .212, face + .022],
     [y - .25, face - .103], [floor, front + .026]];
@@ -137,6 +140,12 @@ function dashboard(b: Press, kind: AutomobileKind, hub: Vec3, w: number, front: 
     const [h, depth] = cross[Math.round(v * (cross.length - 1))];
     return [side * (w - .079), h - .047, depth + .016 + (front - depth) * u];
   });
+  if (b.high && !classic) {
+    b.trim(black, Array.from({ length: 13 }, (_, i): Vec3 => {
+      const q = i / 6 - 1;
+      return [(w - .082) * q, y + .024 - .047 * q ** 4, face + .016 * q * q];
+    }), .0025);
+  }
   b.trim(classic ? ivory : steel, [[.145, y - .061, face + .031], [w - .13, y - .072, face + .049]], .008, 6);
   b.trim(black, [[-x - .069, y - .106, face + .047], [-x + .061, y - .106, face + .047]], .009, 6);
   for (const center of classic ? [.083] : [0, w - .194]) {

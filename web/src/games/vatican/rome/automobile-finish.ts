@@ -1,20 +1,26 @@
 import * as THREE from 'three';
 import { brush } from '../art';
-import { line, oval, seed, wash, type Brush, type Rect } from '../museums-paint';
+import { lightDirection } from '../daylight';
+import { line, oval, wash, type Brush, type Rect } from '../museums-paint';
+import { coachTextures, streetPanorama } from './car-paint';
 
 // The paint, optics and upholstery share an atlas. Only clear glass needs a second pass.
 export interface Skin { colour: number; finish?: number; tile?: Rect }
+export const whiteUV = 1008 / 1024;
 export const skins = {
   enamel: { colour: 0xffffff, finish: 1 },
-  chrome: { colour: 0xd5dbdf, finish: 2 },
-  mirror: { colour: 0x506572, finish: 2 },
-  alloy: { colour: 0xa2a4a5, finish: 7 },
-  steel: { colour: 0x656972, finish: 7 },
-  rubber: { colour: 0x222429 },
-  tread: { colour: 0x191b1d },
+  chrome: { colour: 0xd9dddf, finish: 2 },
+  mirror: { colour: 0xa6bac4, finish: 13 },
+  alloy: { colour: 0xb2b3b3, finish: 7 },
+  steel: { colour: 0x797f86, finish: 7 },
+  rubber: { colour: 0x26282b, finish: 11 },
+  tread: { colour: 0x3f4041, finish: 11, tile: [768, 768, 256, 96] },
+  tyre: { colour: 0x464748, finish: 11, tile: [768, 864, 256, 64] },
+  whitewall: { colour: 0xded4be, finish: 11 },
   black: { colour: 0x0d1014 },
   canvas: { colour: 0x383331 },
-  ivory: { colour: 0xe2dcc8, finish: 7 },
+  upholstery: { colour: 0xffffff, tile: [768, 928, 224, 96] },
+  ivory: { colour: 0xe2dcc8, finish: 10 },
   front: { colour: 0x344a56, finish: 3 },
   side: { colour: 0x263b46, finish: 3 },
   rear: { colour: 0x1c313b, finish: 3 },
@@ -26,37 +32,15 @@ export const skins = {
   trade: { colour: 0xffffff, finish: 8, tile: [0, 640, 256, 128] },
   lamp: { colour: 0xfff7dc, finish: 4, tile: [512, 768, 256, 128] },
   tail: { colour: 0xdb0b08, finish: 5, tile: [512, 768, 256, 128] },
-  ruby: { colour: 0x851e17, finish: 7 },
-  amber: { colour: 0xff871a, finish: 7 },
-  lens: { colour: 0xe5e9e4, finish: 7, tile: [512, 768, 256, 128] },
+  ruby: { colour: 0x851e17, finish: 12 },
+  amber: { colour: 0xff871a, finish: 12 },
+  lens: { colour: 0xe5e9e4, finish: 12, tile: [512, 768, 256, 128] },
   mesh: { colour: 0xffffff, tile: [512, 896, 256, 128] },
 } satisfies Record<string, Skin>;
 
-// A narrow latitude strip of the sky, ochre tenements and pines. The shader looks
-// up the reflected direction, rather than sticking scenery to the windows.
-function reflections(g: Brush) {
-  const random = seed(37);
-  wash(g, 0, 0, 1024, 256, ['#7195bd', '#c1e5ff', '#ebe9db', '#564e43']);
-  for (let x = 0; x < 1024;) {
-    const width = 34 + Math.floor(random() * 74), roof = 72 + random() * 93;
-    g.fillStyle = ['#916849', '#c99d71', '#80604b', '#debe8b', '#a58369'][Math.floor(random() * 5)];
-    g.fillRect(x, roof, width, 206 - roof);
-    g.fillStyle = '#49372b'; g.fillRect(x, roof - 3, width, 6);
-    for (let y = roof + 10; y < 198; y += 24) {
-      for (let u = x + 7; u < x + width - 7; u += 14) {
-        g.fillStyle = '#f8ddab'; g.fillRect(u - 1, y - 2, 8, 2);
-        g.fillStyle = '#27262a'; g.fillRect(u, y, 6, 13);
-      }
-      g.fillStyle = '#feebc097'; g.fillRect(x, y + 15, width, 1.5);
-    }
-    x += width;
-  }
-  for (const x of [42, 96, 162, 446, 642, 703, 960]) {
-    const y = 98 + random() * 52;
-    line(g, [[x, 212], [x + 3, y + 26], [x - 8, y + 12]], '#483a31', 4);
-    for (let i = 0; i < 32; i++) oval(g, x + random() * 65 - 32, y + 24 * random(), 12, 9, '#243229a8');
-  }
-  wash(g, 0, 206, 1024, 50, ['#534c43', '#927f6d']);
+export function lensUV(u: number, radius: number): [number, number] {
+  const a = u * 2 * Math.PI;
+  return [.5 + .5 * radius * Math.cos(a), .5 + .5 * radius * Math.sin(a)];
 }
 
 function instruments(g: Brush) {
@@ -83,6 +67,9 @@ function instruments(g: Brush) {
     g.fillStyle = '#242722'; g.fillRect(x - 38, 177, 76, 20);
     g.fillStyle = old ? '#e2dbc4' : '#b9e6dc'; g.font = 'bold 16px monospace';
     g.fillText(tach ? '  19°C ' : '083 216', x, 187);
+    const cowl = g.createRadialGradient(x, 134, 67, x, 128, 116);
+    cowl.addColorStop(0, '#10101300'); cowl.addColorStop(.87, '#10101312'); cowl.addColorStop(1, '#10101391');
+    g.fillStyle = cowl; g.beginPath(); g.arc(x, 128, 115, 0, 2 * Math.PI); g.fill();
   }
   wash(g, 789, 25, 214, 104, ['#244a53', '#152328']);
   g.fillStyle = '#c4ecdf'; g.font = 'bold 25px sans-serif'; g.fillText('RADIO ROMA', 896, 62);
@@ -101,7 +88,7 @@ function instruments(g: Brush) {
 function lettering(g: Brush, i: number) {
   g.save(); g.translate(256 * i, 512);
   const plates = ['EL 482 RC', 'FP 751 NA', 'DV 046 LT', 'GH 300 ML'];
-  g.fillStyle = '#fffdef'; g.fillRect(0, 0, 256, 64);
+  wash(g, 0, 0, 256, 64, ['#cecbc2', '#fffdef', '#edece5']);
   g.fillStyle = '#134393'; g.fillRect(0, 0, 23, 64); g.fillRect(233, 0, 23, 64);
   g.textAlign = 'center'; g.font = 'bold 18px sans-serif';
   g.fillStyle = '#ffffff'; g.fillText('I', 12, 50); g.fillText('RM', 244, 51, 16);
@@ -110,6 +97,9 @@ function lettering(g: Brush, i: number) {
   g.fillRect(0, 64, 256, 64);
   g.font = 'bold 38px sans-serif'; g.fillStyle = '#f6eee2';
   g.fillText(`ROMA  ${[614028, 889305, 395772, 268116][i]}`, 128, 110, 229);
+  for (const y of [9, 73]) for (const x of [29, 227]) {
+    oval(g, x, y, 2.7, 2.7, '#505254'); oval(g, x, y - .6, 1.8, 1.8, '#b4b4b3');
+  }
   g.translate(0, 128);
   const ink = ['#206164', '#9e3d21', '#17436a', '#5d703b'][i];
   g.fillStyle = '#f2eedb'; g.fillRect(0, 0, 256, 128);
@@ -124,31 +114,13 @@ function lettering(g: Brush, i: number) {
 function paintAtlas(high: boolean) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = high ? 1024 : 512;
-  const g = brush(canvas), random = seed(381);
+  const g = brush(canvas);
   g.scale(canvas.width / 1024, canvas.width / 1024);
   g.fillStyle = 'white'; g.fillRect(0, 0, 1024, 1024);
-  reflections(g);
+  streetPanorama(g);
   instruments(g);
   for (let i = 0; i < 4; i++) lettering(g, i);
-  // Sill dust, vertical wash marks, gravel flecks and the odd parking scuff.
-  wash(g, 0, 768, 512, 256, ['white', 'white', '#f8f8f8', '#c1c1c1']);
-  for (let i = 0; i < 120; i++) {
-    g.fillStyle = '#806c560b';
-    g.fillRect(random() * 507, 810 + random() * 162, 1 + random() * 4, 28 + random() * 64);
-  }
-  for (let i = 0; i < 2800; i++) {
-    oval(g, 507 * random(), 1003 - 184 * random() ** 3, 1.36 * random(), 2.2 * random(), '#54250b63', -.8);
-  }
-  for (const x of [86, 336, 450]) for (let i = 0; i < 8; i++) {
-    const y = 940 + random() * 12;
-    line(g, [[x + random() * 11, y], [x + random() * 19 + 11, y - 2]], '#41312b81', .86);
-  }
-  wash(g, 512, 768, 256, 128, ['#a2adb4', '#ffffff', '#a2a29e', '#ffffff']);
-  g.fillStyle = '#62514345';
-  for (let i = 512; i < 768; i += 7) g.fillRect(i, 768, 2, 128);
-  g.fillStyle = '#111315'; g.fillRect(512, 896, 256, 128);
-  g.fillStyle = '#3a4045';
-  for (let y = 899; y < 1022; y += 9) for (let x = 514; x < 762; x += 12) g.fillRect(x + y % 2 * 5, y, 7, 3);
+  coachTextures(g);
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.wrapS = THREE.RepeatWrapping;
@@ -158,7 +130,7 @@ function paintAtlas(high: boolean) {
 
 const varyings = /* glsl */`
   varying vec4 vFinish;
-  varying vec3 vWear;
+  varying vec4 vWear;
 `;
 
 // Each moving fitting carries its pivot once in the model, not a matrix per instance.
@@ -167,6 +139,11 @@ const mechanism = /* glsl */`
   attribute vec4 mount;
   attribute vec4 motor;
   attribute vec4 controls;
+  varying vec4 vStreet;
+  void locateStreet(vec3 local) {
+    vStreet.xyz = mat3(modelMatrix) * (mat3(instanceMatrix) * local);
+    vStreet.w = dot(instanceMatrix[3].xz, vec2(.004, -.006));
+  }
   mat2 turn(float a) { return mat2(cos(a), sin(a), -sin(a), cos(a)); }
   vec3 articulate(vec3 v) {
     if (mount.x == ${fitting.door}.) v.xz = mat2(controls.x, controls.y, -controls.y, controls.x) * v.xz;
@@ -186,17 +163,27 @@ const mechanism = /* glsl */`
 `;
 
 const reflection = /* glsl */`
-  vec3 streetLight(sampler2D atlas, vec3 eyeRay, vec3 n, float blur) {
+  varying vec4 vStreet;
+  uniform vec3 coachSun;
+  vec3 streetLight(sampler2D atlas, vec3 eyeRay, vec3 n, float rough) {
     vec3 reflected = inverseTransformDirection(reflect(-eyeRay, n), viewMatrix);
-    vec2 scan = vec2(.5 + atan(reflected.x, reflected.z) * .15915494, .198 - .187 * max(-.21, reflected.y));
-    vec3 street = texture2D(atlas, scan, blur).rgb;
-    return mix(street * vec3(.79, .94, 1.), vec3(.127, .186, .24), .19);
+    // Finite-distance facades slide across the car as it travels. Use the ray
+    // footprint rather than longitude derivatives across the panorama seam.
+    vec3 ray = normalize(reflected + .067 * (vStreet.xyz - vec3(0., 1., 0.)));
+    vec2 scan = vec2(.5 + atan(ray.x, ray.z) * .15915494 + vStreet.w, .194 - .178 * max(-.245, ray.y));
+    float pixel = max(length(dFdx(ray)), length(dFdy(ray)));
+    float size = float(textureSize(atlas, 0).x);
+    float level = log2(max(1., size * min(.015625, max(.16 * pixel, .13 * rough * rough))));
+    vec3 street = textureLod(atlas, scan, level).rgb;
+    street *= (.95 + 1.24 * street) * (.67 + .33 * smoothstep(-.64, .03, ray.y));
+    float haze = pow(max(.0, dot(reflected, coachSun)), 19.) * smoothstep(.38, .75, ray.y);
+    return street + vec3(.52, .405, .28) * haze;
   }
 `;
 
 export function glazing(atlas: THREE.Texture) {
   return new THREE.ShaderMaterial({
-    name: 'Roma / cristalli', vertexColors: true, uniforms: { atlas: { value: atlas } },
+    name: 'Roma / cristalli', vertexColors: true, uniforms: { atlas: { value: atlas }, coachSun: { value: lightDirection } },
     transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
     vertexShader: /* glsl */`
       ${mechanism}
@@ -204,7 +191,9 @@ export function glazing(atlas: THREE.Texture) {
       varying vec3 pane;
       void main() {
         mat4 mv = modelViewMatrix * instanceMatrix;
-        vec4 p = mv * vec4(mount.yzw + articulate(position - mount.yzw), 1.);
+        vec3 local = mount.yzw + articulate(position - mount.yzw);
+        locateStreet(local);
+        vec4 p = mv * vec4(local, 1.);
         surface = mat3(mv) * articulate(normal);
         toEye = -p.xyz;
         tint = color;
@@ -221,22 +210,25 @@ export function glazing(atlas: THREE.Texture) {
       void main() {
         vec3 eye = normalize(toEye), n = normalize(surface);
         float facing = dot(eye, n);
-        float edge = pow(1. - min(1., abs(facing)), 4.);
-        float band = smoothstep(.76, 1., pane.y);
+        float edge = pow(1. - min(1., abs(facing)), 5.);
+        float band = smoothstep(.83, 1., pane.y);
         vec2 margin = min(pane.xy, 1. - pane.xy);
-        float border = 1. - smoothstep(.0, .024, min(margin.x, margin.y));
+        float border = 1. - smoothstep(.0, .018, min(margin.x, margin.y));
         float tinting = 1. - smoothstep(.011, .034, tint.r);
-        vec3 sky = streetLight(atlas, eye, n, .34) * vec3(.78, .99, 1.09);
-        vec3 glass = mix(tint, sky, .52 + .46 * edge - .29 * tinting);
-        float film = .264 + .24 * tinting + .42 * edge + .087 * band;
-        glass *= 1. - .23 * band - .64 * border;
+        vec3 sky = streetLight(atlas, eye, n, .068) * vec3(.86, .99, 1.05);
+        // Two interfaces reflect about 8% head-on. Absorption tints only
+        // transmitted light; keep the reflection independent of the tint.
+        float fresnel = .079 + .89 * edge;
+        float absorb = .157 + .236 * tinting + .134 * band;
+        float film = fresnel + (1. - fresnel) * absorb;
+        vec3 glass = mix(tint * (1. - .48 * band), sky, fresnel / film);
         float wire = 13. * pane.y;
         float width = max(.004, fwidth(wire));
         float heat = (1. - smoothstep(.0, width, abs(fract(wire) - .5))) * min(1., .013 / width);
         if (pane.z > .5) glass = mix(glass, vec3(.24, .108, .042), heat);
         // Inside the car the glass reflects the darker cabin, not a second skyline.
-        if (facing < .0) { film *= .24; glass = tint; }
-        gl_FragColor = vec4(glass, min(.98, film + .22 * border));
+        if (facing < .0) { film = .046 + .054 * tinting; glass = tint; }
+        gl_FragColor = vec4(glass * (1. - .67 * border), min(.98, film + .34 * border));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
@@ -245,53 +237,80 @@ export function glazing(atlas: THREE.Texture) {
 }
 
 export function carFinish(high: boolean) {
-  const material = new THREE.MeshStandardMaterial({
+  const material = new THREE.MeshPhysicalMaterial({
     name: 'Roma / carrozzeria', vertexColors: true, side: THREE.DoubleSide, map: paintAtlas(high),
+    clearcoat: 1, clearcoatRoughness: .125,
   });
   material.userData.noShadow = true;
   material.userData.movingShadow = true;
   material.onBeforeCompile = shader => {
+    shader.uniforms.coachSun = { value: lightDirection };
     shader.vertexShader = `${varyings}
       ${mechanism}
       attribute float coach;
     ${shader.vertexShader}`.replace('#include <color_vertex>', /* glsl */`
       vColor = vec4(color, 1.);
       vFinish = vec4(.78, 0., 0., 0.);
-      vWear = vec3(.25 + .081 * position.z + .035 * position.x, .985 - .219 * min(1., position.y), 0.);
+      vWear = vec4(.25 + .078 * position.z + .045 * position.x, .985 - .219 * min(1., position.y), 0., 1.);
       float part = coach;
-      if (part == 1. || (part == 8. && mod(motor.w, 5.) < 2.)) {
-        vMapUv = vec2(.875);
-        vColor.rgb *= instanceColor;
-        vWear.x += .006 * (mod(motor.w, 8.) - 4.);
-        vWear.z = (.2 + .073 * mod(motor.w, 7.)) * (1. - .88 * smoothstep(.35, .98, position.y));
-        vFinish = vec4(.24 + .18 * vWear.z, .17, .039, 0.);
-      } else if (part == 2.) vFinish = vec4(.16, .78, .44, 0.);
-      else if (part == 3.) vFinish = vec4(.14, .08, .176, 0.);
-      else if (part == 4.) vFinish = vec4(.21, .23, .17, .87 * step(.5, motor.z));
-      else if (part == 5.) vFinish = vec4(.22, .06, .023, .065 * motor.z + 1.86 * step(1.5, motor.z));
+      if (part == 1. || part == 10. || (part == 8. && mod(motor.w, 5.) < 2.)) {
+        vMapUv = vec2(${whiteUV});
+        if (part != 10.) vColor.rgb *= instanceColor;
+        float age = mod(motor.w, 7.) / 6.;
+        float chroma = max3(instanceColor) - min(instanceColor.r, min(instanceColor.g, instanceColor.b));
+        float pearl = part == 10. ? .0 : 1. - smoothstep(.05, .45, chroma);
+        vWear.x += .005 * (mod(motor.w, 8.) - 4.);
+        vWear.z = (.32 + .51 * age) * (1. - smoothstep(.28, .97, position.y));
+        vFinish = vec4(.33 + .074 * age, .056 + .29 * pearl, .94 - .21 * age, 0.);
+      } else if (part == 2.) vFinish = vec4(.137, .97, 0., 0.);
+      else if (part == 3.) vFinish = vec4(.186, .14, .96, 0.);
+      else if (part == 4.) vFinish = vec4(.265, .42, .91, .87 * step(.5, motor.z));
+      else if (part == 5.) vFinish = vec4(.238, .11, .81, .065 * motor.z + 1.86 * step(1.5, motor.z));
       else if (part == 6. || part == 8.) vMapUv.x += mod(motor.w, 4.) * .25;
-      else if (part == 7.) vFinish = vec4(.38, .42, .041, 0.);
-      else if (part == 9.) vFinish = vec4(.57, .08, .012, .61 * step(.5, motor.z));
+      else if (part == 7.) vFinish = vec4(.336, .76, 0., 0.);
+      else if (part == 9.) vFinish = vec4(.57, .08, 0., .61 * step(.5, motor.z));
+      else if (part == 11.) vFinish = vec4(.647, .0, .0, .0);
+      else if (part == 12.) vFinish = vec4(.254, .21, .79, .0);
+      else if (part == 13.) vFinish = vec4(.073, .99, .0, .0);
     `).replace('#include <beginnormal_vertex>', /* glsl */`
       #include <beginnormal_vertex>
       objectNormal = articulate(objectNormal);
     `).replace('#include <begin_vertex>', /* glsl */`
       vec3 transformed = mount.yzw + articulate(position - mount.yzw);
+      locateStreet(transformed);
+      vWear.w = .68 + .32 * smoothstep(.11, .62, transformed.y);
+      if (mount.x == ${fitting.wheel}.) {
+        // The wheel rotates through the shade of the arch and the road contact.
+        float h = transformed.y / mount.z;
+        vWear.w *= 1. - .52 * smoothstep(1.32, 1.94, h);
+        vColor.rgb *= .59 + .41 * vWear.w;
+      }
     `);
     shader.fragmentShader = varyings + shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${reflection}`)
       .replace('#include <metalnessmap_fragment>', /* glsl */`
       #include <metalnessmap_fragment>
       float dirt = vWear.z > .0 ? vWear.z * (1. - texture2D(map, vWear.xy).g) : .0;
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.084, .064, .044), dirt);
-      roughnessFactor = vFinish.x + .42 * dirt;
-      metalnessFactor = vFinish.y;
-    `).replace('#include <opaque_fragment>', /* glsl */`
-      if (vFinish.z > .0) {
-        vec3 eyeRay = normalize(vViewPosition);
-        float edge = pow(1. - clamp(dot(normal, eyeRay), .0, 1.), 3.);
-        outgoingLight += streetLight(map, eyeRay, normal, 1.15) * (1. + 1.43 * edge) * vFinish.z * (1. - dirt);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.124, .092, .068), dirt);
+      roughnessFactor = vFinish.x + .39 * dirt;
+      metalnessFactor = vFinish.y * (1. - dirt);
+    `).replace('#include <lights_physical_fragment>', /* glsl */`
+      #include <lights_physical_fragment>
+      material.clearcoat *= vFinish.z * (1. - dirt);
+      material.clearcoatRoughness = min(1., material.clearcoatRoughness + .44 * dirt + .12 * (1. - vFinish.z));
+    `).replace('#include <lights_fragment_maps>', /* glsl */`
+      #include <lights_fragment_maps>
+      // Feed the reflection into Three's two BRDF lobes before Fresnel and
+      // energy conservation, not as a bright decal over the finished paint.
+      if (vFinish.z > .0 || vFinish.y > .5) {
+        float gloss = vFinish.z > .0 ? material.clearcoatRoughness : material.roughness;
+        vec3 street = streetLight(map, geometryViewDir, nonPerturbedNormal, gloss);
+        radiance = mix(radiance, street, .29 + .68 * metalnessFactor);
+        clearcoatRadiance = street * vWear.w;
       }
+      irradiance *= vWear.w;
+      radiance *= vWear.w;
+    `).replace('#include <opaque_fragment>', /* glsl */`
       outgoingLight += vFinish.w * diffuseColor.rgb;
       #include <opaque_fragment>
     `);
@@ -299,13 +318,18 @@ export function carFinish(high: boolean) {
   return material;
 }
 
+export const footprint = { track: .585, wheelbase: .49 };
+
 export function contactShade() {
   const w = 128, h = 256, data = new Uint8Array(w * h * 4);
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const x = Math.abs((2 * i + 1) / w - 1), y = Math.abs((2 * j + 1) / h - 1);
-    const ambient = .81 * (1 - THREE.MathUtils.smoothstep((x ** 5 + y ** 5) ** .2, .44, .975));
-    const tyre = .93 * Math.exp(-49 * (x - .595) ** 2 - 101 * (y - .51) ** 2);
-    data[4 * (i + j * w) + 3] = Math.round(255 * (ambient + tyre * (1 - ambient)));
+    const ambient = .77 * (1 - THREE.MathUtils.smoothstep((x ** 5 + y ** 5) ** .2, .41, .977));
+    const dx = x - footprint.track, dz = y - footprint.wheelbase;
+    const tyre = .55 * Math.exp(-36 * dx * dx - 83 * dz * dz) + .44 * Math.exp(-112 * dx * dx - 606 * dz * dz);
+    const p = 4 * (i + j * w);
+    data[p] = 2; data[p + 1] = 2; data[p + 2] = 3;
+    data[p + 3] = Math.round(255 * (ambient + tyre * (1 - ambient)));
   }
   const map = new THREE.DataTexture(data, w, h);
   map.magFilter = map.minFilter = THREE.LinearFilter;

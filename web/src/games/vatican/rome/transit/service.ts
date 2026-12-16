@@ -1,0 +1,95 @@
+import * as THREE from 'three';
+import { streetShadowLayer } from '../../daylight';
+import type { PerspectiveMode } from '../../perspective';
+import type { CommonSurfaces } from '../../surfaces';
+import { contactShade } from '../furnishings-mesh';
+import { coach } from './coaches';
+import type { Coach, Journey } from './journey';
+import { platforms, railArea, underground, type Platform } from './layout';
+import { railway } from './railway';
+import type { Mode, Network } from './schedule';
+import { station } from './stations';
+
+function passengerCamera(camera: THREE.PerspectiveCamera, mode: PerspectiveMode, v: Coach, reduced: boolean) {
+  const yaw = v.yaw, pitch = v.pitch, window = mode === 'chase';
+  const height = v.kind === 'bus' ? .34 : v.kind === 'metro' ? 1.05 : .8;
+  const offset = (v.reverse ? -1 : 1) * (window ? .58 : mode === 'overhead' ? -.99 : 0);
+  camera.position.set(window ? .75 : 0, height + 1.55, window ? .04 : 1.6);
+  camera.position.applyEuler(new THREE.Euler(pitch, -yaw, 0, 'YXZ'));
+  camera.position.x += v.x;
+  camera.position.y += v.y;
+  camera.position.z += v.z;
+  camera.rotation.y -= offset;
+  camera.rotation.x += pitch * Math.cos(camera.rotation.y + yaw);
+  if (!reduced && v.speed > 0) {
+    const motion = Math.min(1, v.speed / 4);
+    camera.position.y += motion * .005 * Math.sin(v.metres * 1.68);
+    camera.rotation.z = motion * .006 * Math.sin(v.metres * .35);
+  }
+}
+
+export function buildService(root: THREE.Group, network: Network, art: CommonSurfaces,
+  foliage: THREE.Texture, grass: THREE.Texture, high: boolean) {
+  const fleet: Record<Mode, ReturnType<typeof coach>[]> = { bus: [], metro: [], express: [] };
+  const places = new Map<Platform, ReturnType<typeof station>>();
+  const stops = Object.keys(platforms) as Platform[];
+  let tracks: ReturnType<typeof railway> | undefined;
+  function draw(data: Journey, x: number, z: number, time: number, light: (node: THREE.Object3D) => void) {
+    const rail = railArea(x);
+    if (rail && !tracks) {
+      tracks = railway(art, foliage, grass, high);
+      tracks.root.traverse(light);
+      root.add(tracks.root);
+    }
+    if (tracks) {
+      tracks.root.visible = rail;
+      if (rail) tracks.update(underground(x), z);
+    }
+    let platform: THREE.Group | undefined;
+    for (const id of stops) {
+      const at = platforms[id];
+      const close = Math.abs(x - at[0]) < 50 && Math.abs(z - at[2]) < 350;
+      let group = places.get(id);
+      if (!group && close) {
+        group = station(id, high);
+        group.root.position.set(...at);
+        group.root.traverse(light);
+        root.add(group.root);
+        places.set(id, group);
+      }
+      if (group) group.root.visible = close;
+      if (close) group?.people(time, x - at[0], z - at[2]);
+      if (close && data.stop === id) platform = group?.root;
+    }
+    const used = { bus: 0, metro: 0, express: 0 };
+    for (const v of data.fleet) {
+      const pool = fleet[v.kind], i = used[v.kind]++;
+      if (!pool[i]) {
+        const vehicle = coach(v.kind, high && i === 0);
+        vehicle.root.userData.cameraIgnore = true;
+        if (v.kind === 'bus') {
+          const shade = new THREE.Mesh(new THREE.PlaneGeometry(4.9, 19.2).rotateX(-Math.PI / 2), contactShade());
+          shade.position.y = .039;
+          vehicle.root.add(shade);
+        }
+        vehicle.root.traverse(node => {
+          light(node);
+          if (!(node instanceof THREE.Mesh)) return;
+          if (node.castShadow) node.layers.enable(streetShadowLayer);
+          node.castShadow = false;
+        });
+        root.add(vehicle.root);
+        pool.push(vehicle);
+      }
+      const vehicle = pool[i];
+      vehicle.root.visible = true;
+      vehicle.root.position.set(v.x, v.y, v.z);
+      vehicle.root.rotation.set(v.pitch, -v.yaw, 0, 'YXZ');
+      vehicle.update(v.door, v.metres, v.headsign, time);
+    }
+    for (const kind of Object.keys(fleet) as Mode[])
+      for (let i = used[kind]; i < fleet[kind].length; i++) fleet[kind][i].root.visible = false;
+    return platform;
+  }
+  return { network, draw, passengerCamera };
+}

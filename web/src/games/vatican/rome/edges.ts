@@ -7,6 +7,7 @@ import { sidewalkHeight } from './curbs';
 import { grade } from './grade';
 import type { Town } from './plan';
 import { streetSurface } from './roadbed';
+import { streetSeed } from './sites';
 import type { WeedAnchor } from './weeds';
 
 export function inside(ring: Vec2[], x: number, z: number) {
@@ -69,14 +70,13 @@ export function contactMask(high: boolean) {
 export async function streetEdges(town: Town, boxes: PlacedObject[], pause?: () => Promise<void>) {
   const grid = new Map<number, Edge[]>(), paving = new Map<number, Edge[]>(), anchors: WeedAnchor[] = [];
   const border = town.border.flat(), water = town.banks[0].concat(town.banks[1].slice().reverse());
-  const random = seed(1478);
   function index(grid: Map<number, Edge[]>, k: number, edge: Edge) {
     const group = grid.get(k);
     if (group) group.push(edge);
     else grid.set(k, [edge]);
   }
   function anchor(x: number, z: number, nx: number, nz: number) {
-    if (streetSurface(x, z) && inside(border, x, z)) anchors.push({ x, z, nx, nz, seed: anchors.length + 1 });
+    if (streetSurface(x, z) && inside(border, x, z)) anchors.push({ x, z, nx, nz, seed: streetSeed(x, z) });
   }
   for (const [serial, { id, at: [x, y, z], yaw = 0, size, solid, curb = false }] of boxes.entries()) {
     if (pause && serial % 512 === 0) await pause();
@@ -93,10 +93,12 @@ export async function streetEdges(town: Town, boxes: PlacedObject[], pause?: () 
         if (curb) index(paving, k, edge);
       }
     if (wall || shop) {
+      const random = seed(streetSeed(x, z));
       const front = shop ? d + .17 : .129;
       for (let u = -w + .34 + random() * 2; u < w - .23; u += 1.4 + random() * (shop ? 3 : 6.5))
         anchor(x + c * u + s * front, z - s * u + c * front, s, c);
     } else if (island) {
+      const random = seed(streetSeed(x, z));
       for (const side of [-1, 1]) for (let v = -d + .4 + random() * 3; v < d; v += 3 + random() * 7)
         anchor(x + s * v + side * w * c, z + c * v - side * w * s, side * c, -side * s);
     }

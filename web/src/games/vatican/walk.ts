@@ -15,6 +15,7 @@ import { buildPiazza } from './piazza';
 import { prepareCollision, type Preparation } from './prepare-collision';
 import { readRide, type Bike, type Ride } from './ride';
 import { castel } from './rome/sites';
+import { journey, type Journey } from './rome/transit/journey';
 import { destinations, districtAt, piazzaExit, place } from './route';
 import { tourSound } from './sound';
 import { streetBudget, warmStreet } from './streaming';
@@ -26,6 +27,7 @@ interface WalkBridge extends Preparation {
   Load(json: string): void;
   Frame(elapsed: number, x: number, z: number, yaw: number, pitch: number, buttons: number): number[];
   Traffic(): number[];
+  Transit(): number[];
   Driving(): number[];
   Encounter(): number[];
   Pause(paused: boolean): void;
@@ -36,12 +38,12 @@ interface WalkBridge extends Preparation {
   LoadReplay(json: string): void;
 }
 
-function snapshot(state: number[], ride?: Ride) {
+function snapshot(state: number[], ride?: Ride, trip?: Journey) {
   return {
     tick: state[0], x: state[6], y: state[7], z: state[8], yaw: state[9], pitch: state[10],
     area: place(state[6], state[7], state[8]).id, grounded: state[poseFields.grounded] === 1,
     paused: state[12] === 1, sprinting: state[poseFields.sprinting] === 1,
-    scooter: ride, car: ride?.car, arcade: ride?.arcade,
+    scooter: ride, car: ride?.car, arcade: ride?.arcade, transit: trip,
   };
 }
 
@@ -140,7 +142,8 @@ async function start() {
   if (arrival) bridge.Visit(arrival.id);
   const people = visitors(scene, high);
   let visitorCount = 0, cars: readonly number[] = [];
-  const { sun, light } = illuminate(scene, high, surfaces);
+  const { sun, light, setHorizon } = illuminate(scene, high, surfaces);
+  setHorizon(current.horizon);
   const sunlight = followSun(sun, renderer);
   const draw = presentation(renderer, scene, camera, sun, hdr);
   const identify = magnifier(world);
@@ -158,7 +161,9 @@ async function start() {
   if (initial !== entry) address(initial, arrival?.id);
   const body = createBodyMotion();
   let state = bridge.Frame(0, ...idle), last: number | undefined;
+  let trip: Journey | undefined;
   function vehicles() {
+    trip = current.transit && journey(current.transit.network, bridge.Transit());
     const traffic = current.traffic;
     cars = traffic ? bridge.Traffic() : noCars;
     if (!traffic) return;
@@ -192,6 +197,7 @@ async function start() {
     avenue.update = city.update;
     avenue.people = city.people;
     avenue.canPark = city.canPark;
+    avenue.transit = city.transit;
     avenue.beyond = undefined;
     if (active) {
       world.add(avenue.root);
@@ -241,6 +247,7 @@ async function start() {
       bridge.Activate(onFoot);
       previous = current;
       current = next;
+      setHorizon(current.horizon);
       perspective.reset();
       if (onFoot) state = bridge.Frame(0, ...idle);
       if (onFoot || review) address(id);
@@ -290,7 +297,7 @@ async function start() {
   const input = photos && controls(view, id => { void visit(id).catch(fail); }, pause, photos, bringScooter,
     kind => bridge.SelectBike(kind), perspective);
   if (review) window.vatican = {
-    snapshot: () => snapshot(state, ride), identify: () => identify(camera), visit, pause,
+    snapshot: () => snapshot(state, ride, trip), identify: () => identify(camera), visit, pause,
     setCamera: mode => { perspective.mode = mode; },
     street: () => ({
       camera: perspective.mode, eye: camera.position.toArray(), avatar: perspective.avatarVisible, visitors: visitorCount, cars,
@@ -343,7 +350,7 @@ async function start() {
     const run = state[poseFields.sprinting] === 1;
     ride = vehicles();
     const car = ride?.car;
-    const gait = ride?.riding || car?.driving || car?.busy || !input?.motion.body || state[12] ? 'off' :
+    const gait = trip?.aboard || ride?.riding || car?.driving || car?.busy || !input?.motion.body || state[12] ? 'off' :
       !grounded ? 'air' : crouch ? 'crouch' : run ? 'run' : 'walk';
     const speed = 60 * Math.hypot(state[6] - state[1], state[8] - state[3]);
     const sway = body.update(dt, speed, gait);
@@ -351,7 +358,13 @@ async function start() {
     camera.position.set(mix(state[1], state[6], a) + Math.cos(yaw) * sway.sway,
       mix(state[2], state[7], a) + height + sway.rise, mix(state[3], state[8], a) + Math.sin(yaw) * sway.sway);
     camera.rotation.set(mix(state[5], state[10], a), -yaw, sway.roll);
-    if (car?.driving) {
+    const seconds = (state[0] + a) / 60;
+    const station = trip && current.transit?.draw(trip, state[6], state[8], input?.motion.reduced ? 0 : seconds, light);
+    if (trip?.aboard) {
+      camera.rotation.y = -state[9];
+      current.transit?.passengerCamera(camera, perspective.mode, trip.fleet[0], !!input?.motion.reduced);
+      perspective.reset();
+    } else if (car?.driving) {
       const s = Math.sin(car.yaw), c = Math.cos(car.yaw);
       camera.position.set(car.x + c * car.seat.x - s * car.seat.z, car.y + car.seat.y,
         car.z + s * car.seat.x + c * car.seat.z);
@@ -379,23 +392,22 @@ async function start() {
         ? target : THREE.MathUtils.damp(camera.fov, target, 13, dt);
       camera.updateProjectionMatrix();
     }
-    const caption = input?.zoom ? identify(camera) : '';
-    const external = perspective.update(camera, current, state[12] ? 0 : dt, ride, input?.motion.reduced,
+    const caption = input?.zoom && !trip?.aboard ? identify(camera) : '';
+    const external = !trip?.aboard && perspective.update(camera, station ? { root: station } : current, state[12] ? 0 : dt, ride, input?.motion.reduced,
       input?.zoom, current.traffic?.clip);
     if (car?.driving) car.firstPerson = !external;
-    input?.update(state[6], state[7], state[8], state[9], caption, current.town, ride);
-    const seconds = (state[0] + a) / 60;
+    input?.update(state[6], state[7], state[8], state[9], caption, current.town, ride, trip);
     current.update?.(camera, input?.motion.reduced ? seconds * .52 : seconds, state, input?.motion.reduced, ride);
     visitorCount = people(camera, state, external, ride, current.people, input?.motion.reduced);
     sunlight(camera.position);
     sky(input?.motion.reduced ? 0 : seconds);
     fountains(input?.motion.reduced ? seconds * .52 : seconds);
     if (!state[12]) sound.active?.update(state[0], state[6], state[7], state[8], yaw, grounded, crouch, run, ride, cars,
-      current.traffic?.movingCount);
+      current.traffic?.movingCount, trip);
     current.mirrors?.render(renderer, scene);
     draw();
     if (replay && state[18]) {
-      replay.resolve(snapshot(state, ride));
+      replay.resolve(snapshot(state, ride, trip));
       replay = undefined;
     }
     requestAnimationFrame(render);

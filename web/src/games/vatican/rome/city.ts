@@ -29,6 +29,9 @@ import { castel, colosseum, constantine, navona, palatine, pantheon, trevi, vene
 import { buildTerrain, type Town } from './terrain';
 import { buildTiber } from './tiber';
 import { buildTraffic } from './traffic';
+import { buildLandings, commuters } from './transit/landings';
+import { schedule } from './transit/schedule';
+import { buildService } from './transit/service';
 import { buildTrevi } from './trevi';
 import { treviCourt } from './trevi-court';
 import { treviHouses } from './trevi-houses';
@@ -41,6 +44,8 @@ import { buildWeeds } from './weeds';
 export async function buildAvenue(s: Studio, art: CommonSurfaces, plan: Town,
   piazza: PlacedObject[], objects: PlacedObject[], hdr: boolean, pause?: () => Promise<void>) {
   const town = { ...plan, terrain: streetTerrain(plan) };
+  const query = new URLSearchParams(location.search);
+  const network = schedule(town, level.street, query.get('service') ?? undefined, query.get('time') ?? undefined);
   await pause?.();
   const mask = contactMask(s.high);
   const [surface, traffic] = await Promise.all([
@@ -55,7 +60,7 @@ export async function buildAvenue(s: Studio, art: CommonSurfaces, plan: Town,
   const vehicle = await motorino(s, street.ground, hdr, pause);
   const trails = skids(s, street.ground), wave = resonance(s);
   function road(camera: THREE.Camera, frame?: readonly number[], ride?: Ride, reduced = false) {
-    surface(camera.position.x, camera.position.z);
+    surface.update(camera.position.x, camera.position.z);
     vehicle.update(frame, ride);
     if (frame) {
       const car = ride?.car, tick = frame[0] + frame[11];
@@ -71,7 +76,8 @@ export async function buildAvenue(s: Studio, art: CommonSurfaces, plan: Town,
     road(camera, frame, ride, reduced);
     street.shade(camera.position.x, camera.position.z, mask);
   }
-  return { town, street, mask, traffic, mirrors: vehicle.mirrors, road, update, people: pause ? neighbours(street) : undefined };
+  return { town, network, street, mask, traffic, horizon: surface.horizon, grass: surface.grass, mirrors: vehicle.mirrors,
+    road, update, people: pause ? neighbours(street) : undefined };
 }
 
 export async function buildCity(s: Studio, art: CommonSurfaces, avenue: Awaited<ReturnType<typeof buildAvenue>>, hdr: boolean,
@@ -98,7 +104,7 @@ export async function buildCity(s: Studio, art: CommonSurfaces, avenue: Awaited<
   await buildArch(local(constantine, 390));
   await buildForum(local(palatine, 884), art, pause);
   await buildBlocks(s, streets, art, pause);
-  await promenade(s, town, pause);
+  const foliage = await promenade(s, town, pause);
   await pause?.();
   const water = await buildTiber(s, town, hdr, pause);
   await pause?.();
@@ -110,9 +116,14 @@ export async function buildCity(s: Studio, art: CommonSurfaces, avenue: Awaited<
   await buildColosseum(local(colosseum, 772), art, pause);
   await buildPalatine(local(palatine, 682), art, pause);
   await pause?.();
+  const rail = position(s, [0, -level.street, 0]);
+  buildLandings(rail, avenue.network);
+  const transit = buildService(rail.root, avenue.network, art, foliage, avenue.grass, s.high);
+  await pause?.();
   const edges = await streetEdges(town, [...piazza, ...objects], pause);
   await pause?.();
   const people = neighbours(edges);
+  commuters(people, avenue.network);
   const animals = buildFauna(s, edges);
   await pause?.();
   const plants = buildWeeds(s, edges.anchors, edges.ground);
@@ -135,5 +146,5 @@ export async function buildCity(s: Studio, art: CommonSurfaces, avenue: Awaited<
     fountains(time);
     water(x, z, time);
   }
-  return { update, people, canPark: edges.open };
+  return { update, people, transit, canPark: edges.open };
 }

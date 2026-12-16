@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { makeWeather } from '../../dressing-response';
 import type { Finish } from './art';
+import type { Scenery } from './districts';
 import { chapel, elevation, level, portico, wing } from './route';
 import type { CommonSurfaces } from './surfaces';
 
@@ -14,6 +15,8 @@ const surfaces: Record<Finish, number> = {
 
 const stone = /* glsl */`
   uniform sampler2D strata, mineral;
+  uniform sampler2D streetSky;
+  uniform vec4 streetBounds;
   uniform float finishId;
 
   const float galleryZ = ${wing.axis}.0;
@@ -142,6 +145,15 @@ const bounced = /* glsl */`
   float inside = shelter(tourPoint + .39 * vcN);
   float highWall = smoothstep(4.0, 29.0, tourPoint.y);
   float height = tourPoint.y - pavement(tourPoint);
+  vec3 streetBounce = vec3(1.0);
+  if (streetBounds.z > .0 && tourPoint.z >= streetBounds.x && tourPoint.z < streetBounds.x + streetBounds.z) {
+    vec2 uv = (tourPoint.zx + .84 * vcN.zx - streetBounds.xy) / streetBounds.zw;
+    vec3 horizon = texture2D(streetSky, uv).rgb;
+    height = tourPoint.y - (96.0 * horizon.g - 18.0 - ${elevation});
+    float covered = 1.0 - smoothstep(1.5, 22.0, height);
+    streetBounce -= covered * horizon.r * vec3(.55, .56, .51);
+    streetBounce += covered * horizon.b * vec3(.235, .159, .116);
+  }
   float contact = mix(.63, 1.0, max(smoothstep(.0, .71, height), vcN.y));
   vec3 ambient = vec3(.194, .184, .225) + vec3(.26, .314, .434) * (.5 + .5 * vcN.y);
   ambient += vec3(.401, .298, .211) * highWall;
@@ -149,7 +161,7 @@ const bounced = /* glsl */`
   float naveShade = 1.0 - smoothstep(43.0, 45.0, tourPoint.x);
   naveShade *= (1.0 - smoothstep(-1.0, 1.0, tourPoint.z)) * smoothstep(-176.0, -129.0, tourPoint.z);
   ambient *= mix(vec3(1.0), vec3(.548, .524, .529) + .152 * highWall, naveShade);
-  irradiance = contact * mix(irradiance, ambient, inside);
+  irradiance = contact * streetBounce * mix(irradiance, ambient, inside);
   vec3 ray = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix);
   float light = smoothstep(.04, .69, ray.y);
   vec3 environment = mix(vec3(.22, .172, .12), vec3(.71, .84, 1.14), light);
@@ -157,7 +169,22 @@ const bounced = /* glsl */`
   highlight += pow(max(.0, dot(ray, vec3(-.728, .639, -.25))), 16.0);
   vec3 interior = vec3(.095, .082, .076) + vec3(.29, .237, .217) * light
     + vec3(2.07, 1.74, 1.38) * highlight;
-  radiance += mix(environment, interior * (1.0 - .23 * naveShade), inside) * contact;
+  radiance += streetBounce * mix(environment, interior * (1.0 - .23 * naveShade), inside) * contact;
+  if (tourPoint.x > 1400.0 && tourPoint.x < 2500.0) {
+    // Strip fixtures above the platforms replace the sun below ground.
+    float dx = tourPoint.x - 1800.0;
+    float along = min(abs(tourPoint.z - 5020.0), min(abs(tourPoint.z - 5863.0), abs(tourPoint.z - 6328.0)));
+    float platform = 1.0 - smoothstep(47.0, 62.0, along);
+    float tube = 1.0 - smoothstep(1.5, 2.1, abs(dx));
+    vec3 delta = vec3((dx < 4.2 ? 2.54 : 5.91) - dx, -13.5 - tourPoint.y, mod(4.0 - tourPoint.z, 4.0) - 2.0);
+    float lamp = (.28 + .72 * max(.0, dot(vcN, normalize(delta)))) / (1.0 + .063 * dot(delta, delta));
+    irradiance = vec3(.094, .112, .124) + vec3(.81, .89, .94) * tube;
+    irradiance += platform * (vec3(.59, .54, .51) + vec3(2.41, 2.39, 2.3) * lamp);
+    radiance = vec3(.104, .135, .159) * (.61 + platform) + vec3(1.82, 1.89, 1.97)
+      * platform * pow(max(.0, dot(ray, normalize(delta))), 12.0);
+    reflectedLight.directDiffuse = vec3(.0);
+    reflectedLight.directSpecular = vec3(.0);
+  }
 `;
 
 // Leave the full Vatican shadow atlas fixed during indoor visits. In the
@@ -197,6 +224,12 @@ export function illuminate(scene: THREE.Scene, high: boolean, scans: CommonSurfa
   sun.shadow.radius = 1;
   scene.add(sun, sun.target, new THREE.HemisphereLight('#c0d5ff', '#eadcc7', 1.16));
   const strata = { value: makeWeather(1564, high ? 4 : 1) };
+  const streetSky = { value: null as THREE.Texture | null }, streetBounds = { value: new THREE.Vector4() };
+  function setHorizon(horizon: Scenery['horizon']) {
+    streetSky.value = horizon?.skyline ?? null;
+    if (horizon) streetBounds.value.copy(horizon.grid);
+    else streetBounds.value.set(0, 0, 0, 0);
+  }
   const installed = new WeakSet<THREE.MeshStandardMaterial>();
   function bind(material: THREE.MeshStandardMaterial) {
     if (installed.has(material)) return;
@@ -214,7 +247,8 @@ export function illuminate(scene: THREE.Scene, high: boolean, scans: CommonSurfa
           .replace('#include <lights_fragment_begin>', '#include <alphatest_fragment>\n#include <lights_fragment_begin>');
       }
       const mineral = kind === 'marble' ? scans.marble : kind === 'granite' ? scans.crystal : scans.plaster;
-      Object.assign(shader.uniforms, { strata, mineral: { value: mineral }, finishId: { value: surfaces[kind] } });
+      Object.assign(shader.uniforms, { strata, streetSky, streetBounds, mineral: { value: mineral }, finishId: { value: surfaces[kind] } });
+      if (kind === 'cloth') shader.uniforms.portraitAtlas = { value: scans.portraits };
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <normal_pars_fragment>', `#include <normal_pars_fragment>\n${stone}`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${patina}`)
@@ -239,5 +273,5 @@ export function illuminate(scene: THREE.Scene, high: boolean, scans: CommonSurfa
     }
   }
   scene.traverse(light);
-  return { sun, light };
+  return { sun, light, setHorizon };
 }

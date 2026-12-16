@@ -3,6 +3,8 @@ import type { Ride } from './ride';
 import { createScooterAudio } from './rome/scooter-audio';
 import { createRomeSound } from './rome/sound';
 import { castleLevel } from './rome/sites';
+import type { Journey } from './rome/transit/journey';
+import { railArea } from './rome/transit/layout';
 import { centre, fontana, inRome, level, place, wing } from './route';
 
 function mix(ctx: AudioContext) {
@@ -36,6 +38,7 @@ function mix(ctx: AudioContext) {
   }
   const heel = voice(185), stone = voice(1370), latch = voice(384), spark = voice(1080);
   const water = [voice(985), voice(1310)];
+  const wheels = voice(82), motor = voice(154), air = voice(2440);
   source.start();
   const feet = createFootfalls();
   const rome = createRomeSound(ctx);
@@ -47,24 +50,24 @@ function mix(ctx: AudioContext) {
     v.level.linearRampToValueAtTime(strength, t + .007);
     v.level.setTargetAtTime(0, t + .007, decay);
   }
-  let lastTick = -1, lastSpatial = -4, lastEffect = -1, opening = false;
+  let lastTick = -1, lastSpatial = -4, lastEffect = -1, opening = false, boarding = false;
   return {
     ctx,
     reset() {
       lastTick = -1;
       lastSpatial = -4;
       lastEffect = -1;
-      opening = false;
+      opening = boarding = false;
       feet.reset();
       rome.reset();
       engine.reset();
-      for (const { level } of [heel, stone, latch, spark, ...water]) {
+      for (const { level } of [heel, stone, latch, spark, wheels, motor, air, ...water]) {
         level.cancelScheduledValues(ctx.currentTime);
         level.setValueAtTime(0, ctx.currentTime);
       }
     },
     update(tick: number, x: number, y: number, z: number, yaw: number, grounded: boolean, crouched: boolean, running: boolean,
-      ride?: Ride, cars?: readonly number[], movingCount = 0) {
+      ride?: Ride, cars?: readonly number[], movingCount = 0, trip?: Journey) {
       if (tick === lastTick) return;
       lastTick = tick;
       const { id } = place(x, y, z);
@@ -84,7 +87,7 @@ function mix(ctx: AudioContext) {
         spark.hz.value = event.type === 'pulse' ? 2150 : event.type === 'cure' ? 1330 : 463;
         strike(spark, event.hit ? .26 : .11, event.type === 'pulse' ? .13 : .058);
       }
-      const step = feet.track(tick / 60, x, z, yaw, grounded && !ride?.riding && !car?.driving && !car?.busy, crouched, running);
+      const step = feet.track(tick / 60, x, z, yaw, grounded && !trip?.aboard && !ride?.riding && !car?.driving && !car?.busy, crouched, running);
       if (step) {
         const weight = (crouched ? .4 : running ? 1.24 : 1) * (.9 + .18 * Math.random());
         heel.hz.value = 166 + Math.random() * 30;
@@ -94,6 +97,20 @@ function mix(ctx: AudioContext) {
       }
       if (tick - lastSpatial < 4) return;
       lastSpatial = tick;
+      const service = trip?.fleet.find(v => Math.hypot(v.x - x, v.z - z) < 52);
+      const speed = service?.speed ?? 0, rail = railArea(x);
+      const gain = service ? trip?.aboard ? .89 : 1 / (1 + .016 * ((service.x - x) ** 2 + (service.z - z) ** 2)) : 0;
+      const roll = rail && service ? .75 + .25 * Math.cos(service.metres * 1.84) : 1;
+      wheels.hz.setTargetAtTime(74 + speed * 5.4, ctx.currentTime, .12);
+      wheels.level.setTargetAtTime(gain * Math.min(.138, speed * .018) * roll, ctx.currentTime, .11);
+      motor.hz.setTargetAtTime((rail ? 182 : 92) + speed * (rail ? 16 : 10), ctx.currentTime, .16);
+      motor.level.setTargetAtTime(gain * (rail ? .017 : .047) + (rail ? .013 : 0), ctx.currentTime, .11);
+      const doors = !!service && service.door > .24;
+      if (doors !== boarding) {
+        boarding = doors;
+        strike(air, gain * .081, .22);
+        strike(latch, gain * .31, .082);
+      }
       rome.update(tick, x, y, z, yaw, cars, movingCount, ride?.taken);
       for (const [i, spring] of water.entries()) {
         const dx = (i ? fontana : -fontana) - x, dz = centre - z;
@@ -102,7 +119,7 @@ function mix(ctx: AudioContext) {
         spring.pan.setTargetAtTime(.78 * right / Math.max(distance, 1), ctx.currentTime, .14);
         spring.level.setTargetAtTime(.095 * Math.max(0, 1 - distance / 90) / (1 + distance * distance / 278), ctx.currentTime, .25);
       }
-      send.gain.setTargetAtTime(outside ? .06 : id === 'basilica' ? .79 : .52, ctx.currentTime, .12);
+      send.gain.setTargetAtTime(rail ? .46 : outside ? .06 : id === 'basilica' ? .79 : .52, ctx.currentTime, .12);
     },
   };
 }

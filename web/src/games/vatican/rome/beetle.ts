@@ -1,6 +1,6 @@
 import { MathUtils } from 'three';
 import type { Vec3 } from '../../../scene';
-import { fitting, skins, type Skin } from './automobile-finish';
+import { fitting, lensUV, skins, type Skin } from './automobile-finish';
 import type { Press } from './automobiles';
 import { interior, windowFrames } from './car-interior';
 
@@ -25,7 +25,7 @@ function shoulder(z: number) {
 function side(d: number, z: number, y: number, lift = 0): Vec3 {
   const t = (y - sill) / (shoulder(z) - sill);
   const well = MathUtils.smoothstep(Math.abs(z), .748, .892) * (1 - MathUtils.smoothstep(y, .45, .69));
-  const w = half(z) + .032 * sin(PI * t) - .05 * (1 - t) ** 4;
+  const w = half(z) + .041 * sin(PI * t) - .05 * (1 - t) ** 4;
   return [d * (mix(w, Math.min(.526, w), well) + lift), y, z];
 }
 
@@ -33,7 +33,8 @@ function side(d: number, z: number, y: number, lift = 0): Vec3 {
 function deck(d: number, q: number, t: number, lift = 0): Vec3 {
   const z = mix(d < 0 ? front : back, d * end, t);
   const arch = crown(q), height = mix(.081, .041, t) + .076 * sin(PI * t);
-  return [q * half(z), shoulder(z) + height * arch + lift, z + d * (.048 + .054 * t) * arch];
+  const spine = d < 0 ? .012 * (1 - q * q) ** 7 * sin(PI * t) : 0;
+  return [q * half(z), shoulder(z) + height * arch + spine + lift, z + d * (.048 + .054 * t) * arch];
 }
 
 function body(b: Press) {
@@ -91,15 +92,16 @@ function body(b: Press) {
         return side(d, z, edge ? belt(z) : threshold, -.064 * v);
       });
       b.sheet(skins.canvas, 6, 6, (u, v) => inner(u, v));
-      b.sheet({ colour: 0x9b6041 }, 6, 4, (u, v) => inner(u, .134 + .696 * v, .009));
+      b.sheet({ ...skins.upholstery, colour: 0x9b6041 }, 6, 4, (u, v) => inner(u, .134 + .696 * v, .009));
       b.trim(rubber, [inner(.38, .59), inner(.43, .5, .05), inner(.68, .5, .05), inner(.72, .57)], .019);
       b.trim(chrome, [inner(.25, .668, .02), inner(.31, .719, .035)], .009);
       b.trim(chrome, sample(10, u => {
         const z = mix(hinge, pillar, u);
         return side(d, z, belt(z) - .058, .003);
       }), .009);
-      b.oval(black, side(d, .169, .801, .002), [.006, .024, .066]);
+      b.oval({ colour: 0x73716e, finish: 1 }, side(d, .169, .801, .002), [.006, .024, .066]);
       b.trim(chrome, sample(6, u => side(d, .098 + .14 * u, .81, .01 + .022 * sin(PI * u))), .012, 6);
+      if (b.high) b.oval(steel, side(d, .113, .811, .022), [.005, .01, .01], 6);
     }
     b.bind();
     const board = [[.546, .234], [.752, .234], [.761, .223], [.761, .179], [.552, .179]];
@@ -121,7 +123,8 @@ function cabin(b: Press) {
   const start = (t: number) => mix(front, brow, t) - .035 * sin(PI * t);
   const stop = (t: number) => mix(back, rear, t) + .043 * sin(PI * t);
   function flank(d: number, z: number, t: number, h = 0): Vec3 {
-    return [d * (half(z) - .105 * t ** 2 + h), mix(belt(z), eave(z), t), z];
+    const roll = t - t ** 7;
+    return [d * (half(z) - .105 * t ** 2 + .019 * roll + h), mix(belt(z), eave(z), t + .056 * roll), z];
   }
   function screen(d: number, q: number, t: number, h = 0): Vec3 {
     const [w, y, z] = flank(1, d < 0 ? start(t) : stop(t), t);
@@ -142,7 +145,10 @@ function cabin(b: Press) {
       const t = rows[Math.round(v * last)];
       return flank(d, mix(start(t), lead(t), u), t);
     });
-    pane(skins.rear, n / 2, (u, v, h) => flank(d, mix(pillar, stop(v), u), v, h), .043, .231, .062, .919, d > 0);
+    pane(skins.rear, n / 2, (u, v, h) => {
+      const taper = u * u * (1 - u) * (.22 - .63 * (2 * v - 1) ** 4);
+      return flank(d, mix(pillar, stop(v), u + taper), v, h);
+    }, .043, .231, .062, .919, d > 0);
     if (!b.distant) {
       b.trim(chrome, sample(n, u => roof(d, u, .002)), .012, 6);
       const blade = (u: number) => screen(-1, .395 * d + .664 * (u - .5), .137 + .053 * u, .009);
@@ -194,7 +200,7 @@ function wings(b: Press, d: number) {
     b.sheet(enamel, b.distant ? 6 : b.high ? 16 : 10, last, (u, v) => at(Math.round(v * last), u));
     b.sheet(black, 1, last, (u, v) => at(Math.round(v * last), u));
     if (!b.distant) {
-      b.trim(enamel, sections.map((_, i) => at(i, 1)), .011, 6);
+      b.trim(enamel, sections.map((_, i) => at(i, 1)), .009, 6);
       b.trim(rubber, sections.slice(4, steps + 5).map((_, i) => {
         const [x, y, z] = at(i + 4, 1);
         return [x - s * .012, y - .008, z];
@@ -206,13 +212,14 @@ function wings(b: Press, d: number) {
     function lens(skin: Skin, profile: [radius: number, protrusion: number][]) {
       b.sheet(skin, b.distant ? 10 : b.high ? 22 : 14, profile.length - 1, (u, v) => {
         const [r, h] = profile[Math.round(v * (profile.length - 1))];
-        const rise = r * .114 * sin(u * tau);
+        const rise = r * (frontLamp ? .114 : .095) * sin(u * tau);
         return [x + r * size * cos(u * tau), y + rise * cos(tilt) + h * sin(tilt),
           d * (z + h * cos(tilt) - rise * sin(tilt))];
-      });
+      }, skin.tile ? (u, v) => lensUV(u, profile[Math.round(v * (profile.length - 1))][0] / profile[0][0]) : undefined);
     }
-    lens(enamel, [[.35, -.228], [1, -.112], [1.04, -.044], [1, 0]]);
-    lens(chrome, [[1, -.003], [1, .012], [.91, .024], [.84, .015]]);
+    lens(enamel, [[.35, -.213], [.91, -.116], [1.03, -.051], [1.013, 0]]);
+    if (b.high) lens(rubber, [[1.04, -.008], [1.021, .003]]);
+    lens(chrome, [[1.019, -.003], [1, .012], [.926, .024], [.84, .015]]);
     lens(frontLamp ? skins.lamp : skins.tail, [[.86, .014], [.74, .029], [0, .047]]);
     if (b.distant) continue;
     if (frontLamp) {
@@ -227,7 +234,7 @@ function wings(b: Press, d: number) {
 function bumper(b: Press, d: number) {
   const n = b.distant ? 10 : 22;
   const rail = (u: number, y: number, lift = 0): Vec3 => [.784 * u, y, d * (1.993 - .044 * u ** 2 - .138 * u ** 10 + lift)];
-  b.sheet(chrome, n, 4, (u, v) => rail(2 * u - 1, .283 + .091 * v, .016 * sin(PI * v)));
+  b.sheet(chrome, n, 4, (u, v) => rail(2 * u - 1, .3285 - .0455 * cos(PI * v), .019 * sin(PI * v) - .003));
   const plate = (skin: Skin, w: number, h: number, lift: number) => b.sheet(skin, 4, 1, (u, v) => {
     const y = (d > 0 ? .548 : .329) + h * (v - .5);
     return [d * w * (u - .5), y, d * ((d > 0 ? 1.923 - .065 * v : 2.02) + lift)];

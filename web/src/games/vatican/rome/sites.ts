@@ -3,6 +3,13 @@ import type { Vec2 } from '../../../scene';
 export const cityEdge = 288;
 export const avenueAxis = (z: number) => Math.max(0, z - 324) * .042;
 
+// Expanding a district must not reroll the shopfronts or the gusts of
+// litter on every subsequent street in the exported list.
+export function streetSeed(x: number, z: number) {
+  const n = Math.imul(Math.round(x * 100), 0x9e3779b1) ^ Math.imul(Math.round(z * 100), 0x85ebca6b);
+  return (n ^ n >>> 16) >>> 0;
+}
+
 // Local north/east metres, projected from the obelisk (41.90223, 12.45727).
 // Heights are relative to the Vatican square. Align the castle to the bridge landings.
 function site(x: number, z: number, turn = 0, height = 0) {

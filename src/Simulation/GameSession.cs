@@ -7,6 +7,7 @@ public enum Buttons
 {
     None = 0, Use = 1, Light = 2, Survey = 4, Jump = 8, Crouch = 16, Sprint = 32, Ride = 64,
     Car = 128, Attack = 256, Brawl = 512, Outbreak = 1024, Explore = 2048,
+    Transit = 4096, Connect = 8192, Onward = 16384,
 }
 
 public readonly record struct TickInput(double Strafe, double Forward, double Yaw, double Pitch, Buttons Buttons);
@@ -77,13 +78,17 @@ public sealed class WalkMode(World world, Relay? relay)
         var before = world.Player;
         var traffic = world.Traffic;
         traffic?.SyncPoses();
-        var byCar = traffic?.Control(world, tick, dt, input, population) == true;
-        var byScooter = !byCar && world.Scooter?.Step(dt, input) == true;
+        var transit = world.Transit;
+        var passenger = transit?.Step(world, tick, input.Buttons) == true;
+        var street = !passenger && transit?.OnPlatform != true;
+        var byCar = street && traffic?.Control(world, tick, dt, input, population) == true;
+        var byScooter = street && !byCar && world.Scooter?.Step(dt, input) == true;
         world.Look(input.Yaw, input.Pitch);
-        if (byCar || byScooter) Sprinting = false;
+        if (byCar || byScooter || passenger) Sprinting = false;
         else Walk(dt, input);
-        traffic?.Step(dt, byScooter || byCar ? world.Player : before, world.Player, world.Scooter);
-        traffic?.Play(world, tick, input);
+        transit?.Finish(world);
+        traffic?.Step(dt, byScooter || byCar || passenger ? world.Player : before, world.Player, world.Scooter);
+        if (street) traffic?.Play(world, tick, input);
 
         if ((input.Buttons & Buttons.Light) != 0) Flashlight = !Flashlight;
         var consumed = shift?.Step(tick, dt, input) == true;
@@ -170,7 +175,7 @@ public sealed class GameSession
         var ready = ReferenceEquals(Neighbour, next) ? neighbour?.Geometry : null;
         if (ready == null) CheckNeighbour(next);
         next.FindPose(start);
-        var previous = World.SwitchGeometry(next, ready);
+        var previous = World.SwitchGeometry(next, ready, Tick);
         neighbour = ready == null ? null : (Scene, previous);
         Scene = next;
     }
@@ -189,7 +194,7 @@ public sealed class GameSession
 
     private bool ChangeBike(BikeChange change)
     {
-        if (World.Traffic is { InCar: true } || World.Scooter is not { Riding: false } scooter ||
+        if (World.Transit is { Aboard: true } or { OnPlatform: true } || World.Traffic is { InCar: true } || World.Scooter is not { Riding: false } scooter ||
             BikeProfile.Find(change.Bike) is not { } bike) return false;
         if (change.Park is { } park && (park.Length != 3 || !scooter.Park(park[0], park[1], park[2]))) return false;
         World.Bike = bike;
@@ -309,7 +314,7 @@ public sealed class GameSession
         var riding = World.Mounted;
         var inCar = World.Traffic?.InCar;
         Mode.Step(++Tick, Dt, input, Scene.Population);
-        if (World.Mounted != riding || World.Traffic?.InCar != inCar)
+        if (World.Mounted != riding || World.Traffic?.InCar != inCar || World.Transit?.Jumped == true)
         {
             releasingBrake = riding && (input.Buttons & Buttons.Jump) != 0;
             SyncPlayerPose();

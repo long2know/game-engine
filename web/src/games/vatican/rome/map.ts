@@ -4,6 +4,7 @@ import { city, inRome, type Stop } from '../route';
 import { bridgeLoop, corso, muratte, pilgrimage, romanForum, sacra } from './route';
 import { castel, colosseum, constantine, navona, palatine, pantheon, trevi, venezia } from './sites';
 import type { Town } from './plan';
+import { entrances, railArea, underground } from './transit/layout';
 
 const paths = [pilgrimage, muratte, corso, bridgeLoop, sacra];
 const pinNames = ['Via', 'Castel', 'Navona', 'Pantheon', 'Trevi', 'Venezia', 'Forum', 'Colosseum', 'Palatine'];
@@ -34,7 +35,7 @@ export function cityMap(town: Town, plan: HTMLCanvasElement, compass: HTMLCanvas
   // Cache the city plan, not the route: even at walking scale only a small
   // patch of this raster needs redrawing when the locator moves.
   const atlas = document.createElement('canvas');
-  atlas.width = 3600;
+  atlas.width = 4100;
   atlas.height = 2480;
   const base = brush(atlas);
   base.translate(0, 530);
@@ -57,6 +58,7 @@ export function cityMap(town: Town, plan: HTMLCanvasElement, compass: HTMLCanvas
   base.strokeStyle = '#a59976'; base.lineWidth = 12;
   route(base, [[23, 938], [-113, 946]]);
   route(base, [[-82, 726], [-160, 805]]);
+  route(base, [[-279, 637], [-274, 749]]);
   base.beginPath(); base.ellipse(179, 0, 78, 98, 0, 0, Math.PI * 2);
   base.strokeStyle = '#998363'; base.stroke();
   base.fillStyle = '#958262'; base.fillRect(0, -57, 18, 114);
@@ -67,8 +69,16 @@ export function cityMap(town: Town, plan: HTMLCanvasElement, compass: HTMLCanvas
 
   function draw(g: CanvasRenderingContext2D, x: number, z: number, yaw: number, close: boolean) {
     const large = g === full, w = g.canvas.width, h = g.canvas.height;
-    const scale = close ? w / (large ? 420 : 157) : w / 3680;
-    const left = w / 2 - (close ? z : 1780) * scale, top = h / 2 + (close ? x : -686) * scale;
+    const rail = railArea(x);
+    if (rail) {
+      // Show the interchange on the geographic map, not the straightened
+      // track coordinates used by the underground and airport scenes.
+      const entry = z > 6075 ? entrances[0] : z > 5420 ? entrances[1] : undefined;
+      x = underground(x) && entry ? entry.x : -71;
+      z = entry && x !== -71 ? entry.z : 3662;
+    }
+    const scale = close ? w / (large ? 420 : 157) : w / 4120;
+    const left = w / 2 - (close ? z : 1950) * scale, top = h / 2 + (close ? x : -686) * scale;
     g.fillStyle = '#172525'; g.fillRect(0, 0, w, h);
     g.save();
     g.translate(left, top); g.scale(scale, scale);
@@ -79,9 +89,30 @@ export function cityMap(town: Town, plan: HTMLCanvasElement, compass: HTMLCanvas
       g.strokeStyle = path === sacra ? '#90dac8' : '#ecc27c';
       route(g, path);
     }
+    g.lineWidth = (large ? 3 : 5) / scale;
+    g.strokeStyle = '#ffa499';
+    for (const lane of town.busways) route(g, lane.path);
+    g.strokeStyle = '#92d3ff';
+    const metro: Vec2[] = [[-1220, 3023], [-800, 3223], [-71, 3662]];
+    route(g, metro);
+    if (large) {
+      for (const [i, [u, v]] of [...metro, [-173, 643]].entries()) {
+        g.beginPath(); g.arc(v, -u, 14 / scale, 0, 2 * Math.PI);
+        g.fillStyle = i === 3 ? '#ffa499' : '#92d3ff'; g.fill();
+      }
+    }
     g.restore();
     g.textAlign = 'center';
     g.textBaseline = 'middle';
+    if (large) {
+      g.font = 'bold 21px system-ui';
+      for (const [label, u, v] of [['M', -1220, 3023], ['M', -800, 3223], ['M', -71, 3662], ['40', -173, 643]] as const) {
+        g.fillStyle = '#13201c'; g.fillText(label, left + v * scale, top - u * scale);
+      }
+      g.fillStyle = '#eef8ff';
+      g.fillText('Termini', left + 3662 * scale, top + 71 * scale - 34);
+      g.fillText('Cavour', left + 3223 * scale + 59, top + 800 * scale);
+    }
     for (const [i, { eye }] of city.stops.entries()) {
       const u = left + eye[2] * scale, v = top - eye[0] * scale;
       g.fillStyle = '#f7ddb1';
@@ -96,6 +127,12 @@ export function cityMap(town: Town, plan: HTMLCanvasElement, compass: HTMLCanvas
     }
     g.font = 'bold 27px system-ui';
     g.fillStyle = '#fff2cc'; g.fillText('N', large ? w - 30 : w / 2, 30);
+    if (rail) {
+      g.fillStyle = '#13201ce6'; g.fillRect(0, h - 49, w, 49);
+      g.fillStyle = '#fff2cc'; g.font = 'bold 19px system-ui';
+      g.fillText('Metro B  /  Bus 40    ·    Termini   →   Fiumicino Airport    32 min', w / 2, h - 25);
+      return;
+    }
     g.save();
     g.translate(left + z * scale, top - x * scale); g.rotate(yaw - Math.PI / 2);
     g.beginPath();

@@ -20,6 +20,7 @@ public sealed class World
     private Geometry geometry;
     private Transform? lastParking;
     private RoadTraffic.Snapshot? lastTraffic;
+    private long serviceOffset;
     private readonly List<WorldEvent> events = [];
     private double fallSpeed;
 
@@ -28,13 +29,14 @@ public sealed class World
     internal BikeProfile Bike { get; set; } = BikeProfile.Vespa;
     public Scooter? Scooter { get; private set; }
     public RoadTraffic? Traffic => geometry.Traffic;
+    public Transit? Transit => geometry.Transit;
     internal Geometry Streets => geometry;
-    public bool Mounted => Scooter?.Riding == true || Traffic?.Driving == true;
+    public bool Mounted => Scooter?.Riding == true || Traffic?.Driving == true || Transit?.Aboard == true;
     public IReadOnlyList<DoorState> Doors => doors;
     public Transform Player { get; private set; }
     public bool Crouched { get; private set; }
     public bool Grounded { get; private set; }
-    public double CameraHeight => Traffic is { Driving: true } car ? car.EyeHeight :
+    public double CameraHeight => Transit?.Aboard == true ? 1.55 : Traffic is { Driving: true } car ? car.EyeHeight :
         Scooter?.Riding == true ? Scooter.EyeHeight : Crouched ? CrouchEyeHeight : EyeHeight;
     public IReadOnlyList<WorldEvent> Events => events;
     private double BodyHeight => Crouched ? CrouchHeadHeight : HeadHeight;
@@ -48,7 +50,7 @@ public sealed class World
         if (scene.Scooter is { } spawn) Scooter = new(this, geometry, spawn);
     }
 
-    internal Geometry SwitchGeometry(Scene scene, Geometry? prepared)
+    internal Geometry SwitchGeometry(Scene scene, Geometry? prepared, int tick)
     {
         if (Mounted || Traffic?.DoorBusy == true) throw new InvalidDataException("Dismount before changing scenery.");
         var traffic = Traffic?.Capture() ?? lastTraffic;
@@ -64,8 +66,10 @@ public sealed class World
         Scooter = scene.Scooter is { } spawn ? new(this, next, spawn, parking) : null;
         lastParking = parking;
         lastTraffic = next.Traffic == null ? traffic : null;
+        if (Transit != null) serviceOffset = Transit.Elapsed - tick;
         var previous = geometry;
         geometry = next;
+        Transit?.Reset(this, tick + serviceOffset);
         return previous;
     }
 
@@ -83,8 +87,10 @@ public sealed class World
         Activity.Reset();
         lastParking = null;
         lastTraffic = null;
+        serviceOffset = 0;
         Scooter?.Reset();
         Traffic?.Reset();
+        Transit?.Reset(this);
     }
 
     internal void SetDown(Transform pose) => (Player, Crouched, Grounded, fallSpeed) = (pose, false, true, 0);
@@ -208,13 +214,15 @@ public sealed class World
         private readonly double indexPadding;
         public HeightField? Terrain { get; }
         public RoadTraffic? Traffic { get; }
+        public Transit? Transit { get; }
 
         public Geometry(Scene scene, DoorState[] doors)
         {
             Terrain = scene.Terrain;
+            if (scene.Transit != null) Transit = new(scene.Transit, Terrain);
             if (scene.Traffic is { Length: > 0 } || scene.Parking is { Length: > 0 })
                 Traffic = new(scene.Traffic ?? [], Terrain ?? throw new InvalidDataException("Traffic requires street terrain."),
-                    scene.Parking ?? []);
+                    scene.Parking ?? [], Transit);
             walkPadding = scene.Scooter == null ? Radius : Scooter.Radius;
             indexPadding = scene.Parking == null && scene.Traffic == null ? walkPadding : TrafficCar.MaxWidth / 2;
             foreach (var box in scene.Objects)

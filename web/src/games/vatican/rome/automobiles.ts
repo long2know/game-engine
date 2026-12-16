@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Vec3 } from '../../../scene';
 import type { Studio } from '../art';
-import { carFinish, contactShade, fitting, glazing, skins, type Skin } from './automobile-finish';
+import { carFinish, contactShade, fitting, footprint, glazing, lensUV, skins, whiteUV, type Skin } from './automobile-finish';
 import { beetle, beetleSeat } from './beetle';
 import { interior, windowFrames } from './car-interior';
 import { createFigures } from './figures';
@@ -79,6 +79,7 @@ export class Press {
   private mounts: number[] = [];
   private indices: number[] = [];
   private panes: number[] = [];
+  private seams: number[] = [];
   private tint = new THREE.Color();
   private joint = 0;
   private pivot: Vec3 = [0, 0, 0];
@@ -95,24 +96,42 @@ export class Press {
     this.pivot = pivot;
   }
 
-  sheet(skin: Skin, columns: number, rows: number, at: (u: number, v: number) => Vec3) {
+  private matches(i: number, x: number, y: number, z: number) {
+    return Math.abs(this.xyz[3 * i] - x) < 1e-5 && Math.abs(this.xyz[3 * i + 1] - y) < 1e-5 &&
+      Math.abs(this.xyz[3 * i + 2] - z) < 1e-5;
+  }
+
+  sheet(skin: Skin, columns: number, rows: number, at: (u: number, v: number) => Vec3,
+    layout?: (u: number, v: number) => [number, number]) {
     const colour = this.tint.setHex(skin.colour), tile = skin.tile;
     const clear = skin.finish === 3 && !this.distant;
     const triangles = clear ? this.panes : this.indices;
-    const first = this.xyz.length / 3;
+    const grid: number[] = [], stride = columns + 1;
     for (let j = 0; j <= rows; j++) for (let i = 0; i <= columns; i++) {
       const u = i / columns, v = j / rows, [x, y, z] = at(u, v);
-      const gain = this.joint === fitting.wheel ? 1 : .53 + .47 * THREE.MathUtils.smoothstep(y, .10, .51);
-      this.xyz.push(x, y, z);
-      this.colours.push(gain * colour.r, gain * colour.g, gain * colour.b);
-      this.parts.push(skin.finish ?? 0);
-      this.mounts.push(this.joint, ...this.pivot);
-      if (tile) this.uv.push((tile[0] + 3 + (tile[2] - 6) * u) / 1024, (tile[1] + 3 + (tile[3] - 6) * (1 - v)) / 1024);
-      else if (clear) this.uv.push(u, v);
-      else this.uv.push(.875, .875);
+      const [s, t] = layout ? layout(u, v) : [u, v];
+      const a = tile ? (tile[0] + 3 + (tile[2] - 6) * s) / 1024 : clear ? s : whiteUV;
+      const b = tile ? (tile[1] + 3 + (tile[3] - 6) * (1 - t)) / 1024 : clear ? t : whiteUV;
+      // Share the poles and wrap of each turned part, but never weld across
+      // a panel break. UV seams need two vertices with the same normal.
+      const p = grid.length, start = grid[p - i];
+      let k = i && this.matches(start, x, y, z) ? start :
+        j === rows && this.matches(grid[i], x, y, z) ? grid[i] : -1;
+      if (k < 0 || Math.abs(this.uv[k * 2] - a) + Math.abs(this.uv[k * 2 + 1] - b) > 1e-6) {
+        if (k >= 0) this.seams.push(k, this.xyz.length / 3);
+        k = this.xyz.length / 3;
+        const gain = this.joint === fitting.wheel ? 1 : .58 + .42 * THREE.MathUtils.smoothstep(y, .10, .51);
+        this.xyz.push(x, y, z);
+        this.colours.push(gain * colour.r, gain * colour.g, gain * colour.b);
+        this.parts.push(skin.finish ?? 0);
+        this.mounts.push(this.joint, ...this.pivot);
+        this.uv.push(a, b);
+      }
+      grid.push(k);
       if (i && j) {
-        const k = first + j * (columns + 1) + i;
-        triangles.push(k - columns - 2, k - columns - 1, k, k - columns - 2, k, k - 1);
+        const before = grid[p - stride - 1], above = grid[p - stride], left = grid[p - 1];
+        if (before !== above && above !== k && before !== k) triangles.push(before, above, k);
+        if (before !== k && k !== left && before !== left) triangles.push(before, k, left);
       }
     }
   }
@@ -153,6 +172,13 @@ export class Press {
     }
     g.setIndex(this.indices.concat(this.panes));
     g.computeVertexNormals();
+    const normals = g.attributes.normal, n = new THREE.Vector3(), m = new THREE.Vector3();
+    for (let i = 0; i < this.seams.length; i += 2) {
+      const a = this.seams[i], b = this.seams[i + 1];
+      n.fromBufferAttribute(normals, a).add(m.fromBufferAttribute(normals, b)).normalize();
+      normals.setXYZ(a, n.x, n.y, n.z);
+      normals.setXYZ(b, n.x, n.y, n.z);
+    }
     return g;
   }
 }
@@ -176,14 +202,17 @@ function pressing(b: Press, kind: ShellKind) {
     const t = THREE.MathUtils.clamp((y - sill) / (shoulder(z) - sill), 0, 1);
     const flare = Math.max(0, 1 - ((Math.abs(z) - axle) / .53) ** 2);
     const roll = (old ? .04 : .024) * t ** 4 + .024 * (1 - Math.sqrt(1 - t ** 8));
-    return w + .021 * flare - (old ? .041 : .024) * (z / end) ** 4 - .069 * (1 - t) ** 3 - roll;
+    const swell = (old ? .022 : .013) * Math.sin(Math.PI * t);
+    const fold = old ? 0 : (van ? .011 : .019) * THREE.MathUtils.smoothstep(t, .48, .745) *
+      (1 - THREE.MathUtils.smoothstep(t, .745, .96));
+    return w + .021 * flare + swell + fold - (old ? .041 : .024) * (z / end) ** 4 - .069 * (1 - t) ** 3 - roll;
   }
   const side = (d: number, z: number, y: number, lift = 0): Vec3 => [d * (width(z, y) + lift), y, z];
   const top = (d: number, u: number) => shoulder(d * end) + crown * archTop(u);
   function face(d: number, u: number, y: number, lift = 0): Vec3 {
     const t = (y - sill) / (top(d, u) - sill);
     const roll = (.035 * (1 - t) ** 3 + .011 * t + (old ? .107 : .079) * t ** 7) * (1 - u ** 4);
-    const turn = .55 * u ** 4 + .45 * (1 - Math.sqrt(Math.max(0, 1 - u ** 4)));
+    const turn = .29 * u ** 2 + .26 * u ** 4 + .45 * (1 - Math.sqrt(Math.max(0, 1 - u ** 4)));
     return [u * width(d * end, mix(sill, shoulder(d * end), t)), y, d * (depth - corner * turn - roll + lift)];
   }
 
@@ -223,7 +252,7 @@ function pressing(b: Press, kind: ShellKind) {
     if (c > z) rail.splice(i, 0, [z, mix(y, h, (z - a) / (c - a))]);
   }
   for (const d of sides) {
-    const rows = b.distant ? 2 : b.high ? 7 : 5;
+    const rows = b.distant ? 2 : b.high ? 8 : 5;
     function panel(first: number, last: number) {
       b.sheet(enamel, last - first, rows, (u, v) => {
         const [z, base] = rail[first + Math.round(u * (last - first))];
@@ -285,7 +314,7 @@ function wingMirror(b: Press, kind: AutomobileKind, d: number, [x, y, z]: Vec3) 
     return at(u, r, depth);
   });
   b.sheet(old ? chrome : black, n, 2, (u, v) => at(u, 1 - .135 * v * v, .015 + .029 * v));
-  b.sheet(skins.mirror, n, 1, (u, v) => at(u, .865 * v, .044));
+  b.sheet(skins.mirror, n, 2, (u, v) => at(u, .865 * v, .044 + .003 * (1 - v * v)));
 }
 
 function cabin(b: Press, kind: ShellKind, shell: Shell) {
@@ -293,7 +322,7 @@ function cabin(b: Press, kind: ShellKind, shell: Shell) {
   const { width, height } = automobileSize[kind];
   const old = kind === 'classic', van = kind === 'van', estate = kind === 'estate';
   const ridge = height - (old ? .012 : van ? .015 : estate ? .038 : 0);
-  const crown = old ? .103 : van ? .052 : .085;
+  const crown = old ? .103 : van ? .062 : estate ? .085 : .093;
   const { hinge, pivot } = shell;
   const quarter = estate ? 1.106 : 1.187;
   const start = (t: number) => mix(front, brow, t) - (old ? .041 : .023) * Math.sin(Math.PI * t);
@@ -302,12 +331,12 @@ function cabin(b: Press, kind: ShellKind, shell: Shell) {
     const u = (z - start(t)) / (stop(t) - start(t)), base = mix(front, back, u);
     const y = shell.shoulder(base), q = 2 * u - 1;
     const roof = (w - (van ? .103 : old ? .132 : .161)) * (1 - .06 * q ** 4);
-    const x = mix(shell.width(base, y), roof, t) + .03 * Math.sin(Math.PI * t) + .017 * (t - t ** 8);
-    return [d * (x + lift), mix(y, ridge - crown - (van ? .016 : .047) * q * q, t + .052 * (t - t ** 8)), z];
+    const x = mix(shell.width(base, y), roof, t) + .03 * Math.sin(Math.PI * t) + .022 * (t - t ** 8);
+    return [d * (x + lift), mix(y, ridge - crown - (van ? .016 : .047) * q * q, t + .078 * (t - t ** 8)), z];
   }
   function screen(d: number, q: number, t: number, lift = 0): Vec3 {
     const [x, y, z] = flank(1, d < 0 ? start(t) : stop(t), t);
-    const arch = archTop(q), bow = .035 * t + .051 * Math.sin(Math.PI * t);
+    const arch = archTop(q), bow = .035 * t + .062 * Math.sin(Math.PI * t);
     return [q * x, y + mix(shell.crown, crown, t) * arch + .5 * lift, z + d * (bow * arch + lift)];
   }
   function roof(q: number, v: number, lift = 0): Vec3 {
@@ -419,9 +448,10 @@ function doors(b: Press, kind: ShellKind, d: number, pillar: number, quarter: nu
   }
   function handle(z: number) {
     const y = shoulder(z) - .125;
-    b.oval(rubber, seam(z, y), [.008, .026, .076], 8);
+    b.oval(van ? rubber : { colour: 0x76787b, finish: 1 }, seam(z, y), [.008, .032, .08], 8);
     b.trim(van ? rubber : old ? chrome : enamel, sample(4, u =>
       side(d, z + .169 * (u - .5), y + .009, .006 + .025 * Math.sin(u * Math.PI))), .013, 6);
+    if (b.high) b.oval(steel, side(d, z + .061, y + .009, .028), [.004, .008, .008], 6);
   }
   if (d < 0) b.bind(fitting.door, pivot);
   for (const z of [hinge, pillar]) {
@@ -438,7 +468,8 @@ function doors(b: Press, kind: ShellKind, d: number, pillar: number, quarter: nu
     return side(d, z, mix(base + .009, shoulder(z), v), -.074 - inset);
   };
   b.sheet(old ? skins.canvas : rubber, 4, 6, (u, v) => card(u, v));
-  b.sheet({ colour: old ? 0x975d3e : 0x47474a }, 4, 3, (u, v) => card(.067 + .866 * u, .24 + .521 * v, .007));
+  b.sheet({ ...skins.upholstery, colour: old ? 0x975d3e : 0x47474a }, 4, 3,
+    (u, v) => card(.067 + .866 * u, .24 + .521 * v, .007));
   b.trim(old ? chrome : black, [card(.25, .61), card(.34, .48, .048), card(.79, .42, .05), card(.87, .4)], .023, 6);
   b.trim(alloy, [card(.23, .721), card(.29, .722, .026), card(.376, .723, .016)], .012, 6);
   belt(hinge, pillar);
@@ -474,19 +505,26 @@ function ends(b: Press, kind: ShellKind, { face, bumper, sill }: Shell) {
   for (const d of sides) {
     const front = d < 0, peak = front ? nose : stern;
     function panel(skin: Skin, x: number, span: number, y: number, h: number, lift: number, rake = 0) {
-      b.sheet(skin, span > .42 ? detail : 4, 2, (u, v) =>
-        face(d, x + d * (2 * u - 1) * (span + rake * (v - .5)), y + h * (v - .5), lift));
+      const radius = skin === skins.plate || skin === skins.period ? 0 : .1 * Math.min(h, span);
+      b.sheet(skin, span > .36 ? detail : 4, b.high && h > .13 ? 4 : 2, (u, v) => {
+        const q = 2 * u - 1, t = 2 * v - 1, cut = radius * q ** 6 * t ** 4;
+        return face(d, x + d * q * (span + .5 * rake * t - cut / w), y + t * (.5 * h - cut), lift);
+      });
     }
     function disc(skin: Skin, x: number, y: number, radius: number, lift: number, dome = 0) {
       b.sheet(skin, b.distant ? 8 : radius > .07 ? 18 : 10, dome ? 3 : 1, (u, v) => {
         const a = tau * u;
         return face(d, x + radius * v * Math.cos(a) / w, y + radius * v * Math.sin(a), lift + dome * (1 - v * v));
-      });
+      }, skin.tile ? lensUV : undefined);
     }
     const low = old ? .258 : sill + .013, height = old ? .092 : van ? .172 : .163;
     b.sheet(old ? chrome : van ? rubber : enamel, detail * 2, 4, (u, v) => {
       const q = 2 * u - 1;
       return face(d, q, low + height * v, bumper * Math.sin(Math.PI * v) ** .4 * (1 - q ** 8));
+    });
+    if (b.high && !old) b.sheet(rubber, detail * 2, 1, (u, v) => {
+      const q = 1.89 * (u - .5);
+      return face(d, q, low + .027 * v, (.022 + .041 * v) * (1 - q ** 8));
     });
     if (front && !old) {
       panel(skins.mesh, 0, .553, low + height * .49, .111, bumper, -.097);
@@ -513,7 +551,8 @@ function ends(b: Press, kind: ShellKind, { face, bumper, sill }: Shell) {
           b.sheet(skin, b.distant ? 3 : 7, 3, (u, v) => {
             const t = y + scale * (v - .5), edge = .027 * (2 * t) ** 4;
             const q = mix(from + gap + edge + rise * (.5 - t), to - gap - edge, u);
-            return face(d, k * q, centre + h * t + rise * (u - .5), lift);
+            const dome = .007 * scale * (1 - (2 * u - 1) ** 2) * (1 - (2 * v - 1) ** 2);
+            return face(d, k * q, centre + h * t + rise * (u - .5), lift + dome);
           });
         }
         lens(old ? chrome : front ? black : skins.ruby, 0, 0, 1, .011);
@@ -571,58 +610,63 @@ function ends(b: Press, kind: ShellKind, { face, bumper, sill }: Shell) {
   }
 }
 
+const tyreWidth = (kind: AutomobileKind) => kind === 'classic' || kind === 'beetle' ? .148 : .188;
+const track = (kind: AutomobileKind) => 2 * (models[kind].w - .025) - tyreWidth(kind);
+
 function wheels(b: Press, kind: AutomobileKind, axle: number) {
   const vintage = kind === 'beetle' || kind === 'microbus';
   const { w, r } = models[kind], old = kind === 'classic' || vintage, van = kind === 'van';
   const n = b.distant ? 10 : b.high ? 24 : 16;
   for (const d of sides) for (const z of [-axle, axle]) {
-    const span = old && kind !== 'microbus' ? .148 : .188;
-    b.bind(fitting.wheel, [d * (w - .025 - span / 2), r, z]);
+    const span = tyreWidth(kind);
+    b.bind(fitting.wheel, [d * track(kind) / 2, r, z]);
     const at = (a: number, radius: number, inset: number): Vec3 =>
       [d * (w - .025 - inset), r + r * radius * Math.cos(a), z + r * radius * Math.sin(a)];
     function turn(skin: Skin, profile: [radius: number, inset: number][]) {
+      const row = (v: number) => profile[Math.round(v * (profile.length - 1))];
       b.sheet(skin, n, profile.length - 1, (u, v) => {
-        const [radius, inset] = profile[Math.round(v * (profile.length - 1))];
+        const [radius, inset] = row(v);
         return at(tau * u, radius, inset);
-      });
+      }, skin === skins.tread ? (u, v) => [u, 1 - row(v)[1] / span] : undefined);
     }
     if (b.distant) {
       turn(rubber, [[1, .158], [1, .026], [.628, 0]]);
       turn(old ? skins.ivory : van ? steel : alloy, [[.64, 0], [0, .015]]);
       continue;
     }
-    turn(skins.tread, [[.71, span], [.961, span - .008], [1, span - .038], [1, .033], [.96, .013]]);
-    turn(rubber, [[.96, .013], [.857, .002], [.755, 0], [.65, .007]]);
-    if (vintage) turn(skins.ivory, [[.852, -.002], [.754, -.003]]);
-    if (b.high) {
-      if (!vintage) turn(skins.tread, [[.814, -.002], [.792, -.002]]);
-      turn(rubber, [[.994, span * .54], [1, span * .51], [.994, span * .48]]);
-    }
-    turn(van ? steel : chrome, [[.66, .006], [.64, -.002], [.61, 0], [.589, .018]]);
+    turn(skins.tread, [[.71, span], [.95, span - .008], [1, span - .035], [1, .033], [.988, .02], [.956, .012]]);
+    turn(skins.tyre, [[.956, .012], [.89, .002], [.806, -.002], [.729, 0], [.65, .007]]);
+    if (vintage) turn(skins.whitewall, [[.855, -.003], [.754, -.004]]);
+    turn(van ? steel : chrome, [[.66, .006], [.645, -.003], [.619, 0], [.589, .018]]);
     turn(black, [[.598, .017], [.562, .047], [0, .047]]);
     const count = old ? 8 : van || kind === 'estate' ? 10 : 5;
     if (old || van) {
       turn(old ? skins.ivory : alloy, [[.608, .013], [.558, .023], [.355, .011], [.221, 0]]);
-    } else turn(steel, [[.503, .043], [.461, .037], [0, .037]]);
+    } else turn(steel, [[.518, .043], [.491, .035], [.353, .035], [.327, .041], [0, .041]]);
     for (let i = 0; i < count; i++) {
       const a = tau * i / count;
       if (old || van) {
-        b.sheet(black, 8, 1, (u, v) => at(a + .167 * Math.cos(u * tau) * v, .487 + .071 * Math.sin(u * tau) * v, .009));
+        b.sheet(black, 8, 2, (u, v) => at(a + .167 * Math.cos(u * tau) * v, .487 + .071 * Math.sin(u * tau) * v,
+          .014 - .007 * v * v));
       } else {
-        b.sheet(alloy, 3, 2, (u, v) => {
+        b.sheet(alloy, 4, 2, (u, v) => {
           const estate = kind === 'estate';
-          const spread = (estate ? .316 : .737) * (1 - .47 * v);
+          const spread = (estate ? .394 : .87) * (1 - .47 * v);
           const offset = estate ? (i % 2 ? -1 : 1) * (.181 - .086 * v) : .19 * v;
-          return at(a + (u - .5) * spread + offset, .171 + .451 * v, .002 + .012 * v + .019 * (2 * u - 1) ** 2);
+          return at(a + (u - .5) * spread + offset, .171 + .451 * v, .002 + .012 * v + .024 * (2 * u - 1) ** 4);
         });
       }
     }
-    if (old) turn(chrome, [[.34, .013], [.336, .001], [.28, -.016], [0, -.024]]);
+    if (old) turn(chrome, [[.347, .013], [.336, .001], [.28, -.015], [.153, -.022], [0, -.024]]);
     else {
       turn(van ? rubber : alloy, [[.235, .023], [.219, -.003], [0, -.006]]);
       turn(black, [[.09, -.007], [0, -.008]]);
-      if (b.high) for (let i = 0; i < 5; i++) b.sheet(van ? alloy : black, 6, 1, (u, v) =>
-        at(i * tau / 5 + .17 * Math.cos(tau * u) * v, .151 + .031 * Math.sin(tau * u) * v, -.007));
+      if (b.high) for (let i = 0; i < 5; i++) {
+        for (const head of [false, true]) b.sheet(head ? steel : black, 6, 1, (u, v) => {
+          const scale = (head ? .02 : .032) * v;
+          return at(i * tau / 5 + 6 * scale * Math.cos(tau * u), .151 + scale * Math.sin(tau * u), head ? -.01 : -.007);
+        });
+      }
     }
   }
 }
@@ -670,8 +714,9 @@ export async function buildAutomobiles(s: Studio, pause?: () => Promise<void>) {
   }
   async function fleet(kind: AutomobileKind) {
     await pause?.();
-    const { width, height, length } = automobileSize[kind];
+    const { width, height, length, wheelbase } = automobileSize[kind];
     return { seat: automobileSeat(kind), near: batch(kind, false), far: batch(kind, true),
+      shadow: new THREE.Vector3(track(kind) / footprint.track, 1, wheelbase / footprint.wheelbase),
       radius: Math.hypot(width, height, length) / 2 + .12 };
   }
   const cars = {
@@ -683,7 +728,7 @@ export async function buildAutomobiles(s: Studio, pause?: () => Promise<void>) {
   await pause?.();
   const drivers = createFigures(s.root, s.high, capacity), seat = new THREE.Vector3();
   const frusta: THREE.Frustum[] = [], bounds = new THREE.Sphere(), eye = new THREE.Vector3();
-  const matrix = new THREE.Matrix4(), angles = new THREE.Euler(0, 0, 0, 'YXZ'), scale = new THREE.Vector3();
+  const matrix = new THREE.Matrix4(), angles = new THREE.Euler(0, 0, 0, 'YXZ');
   const colour = new THREE.Color(), detail = (s.high ? 44 : 30) ** 2;
   let reach = 0, viewCount = 0;
 
@@ -705,7 +750,7 @@ export async function buildAutomobiles(s: Studio, pause?: () => Promise<void>) {
   }
   function place(kind: AutomobileKind, seed: number, x: number, y: number, z: number, yaw: number,
     pitch = 0, roll = 0, distance?: number, braking = false, state?: AutomobileState) {
-    const group = cars[kind], { height, width, length } = automobileSize[kind];
+    const group = cars[kind], { height } = automobileSize[kind];
     const open = THREE.MathUtils.clamp(state?.door ?? 0, 0, 1);
     bounds.center.set(x, y + height / 2, z);
     bounds.radius = group.radius + open * .59;
@@ -733,7 +778,7 @@ export async function buildAutomobiles(s: Studio, pause?: () => Promise<void>) {
       drivers.place({ id: state?.driverId ?? seed, x: seat.x, y: seat.y, z: seat.z, yaw, pitch, lean: roll,
         pose: 'drive', steer, player: driver === 'player', zombie: state?.zombie, firstPerson: state?.firstPerson });
     }
-    shades.setMatrixAt(shades.count++, matrix.scale(scale.set(1.29 * width, 1, 1.23 * length)));
+    shades.setMatrixAt(shades.count++, matrix.scale(group.shadow));
   }
   function flush() {
     drivers.end();

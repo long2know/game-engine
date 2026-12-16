@@ -55,6 +55,10 @@ public static partial class BrowserBridge
 
     [JSExport]
     [return: JSMarshalAs<JSType.Array<JSType.Number>>]
+    public static double[] Transit() => Game.World.Transit?.Frame() ?? [];
+
+    [JSExport]
+    [return: JSMarshalAs<JSType.Array<JSType.Number>>]
     public static double[] Driving() => Game.World.Traffic?.Controls(Game.World) ?? [];
 
     [JSExport]

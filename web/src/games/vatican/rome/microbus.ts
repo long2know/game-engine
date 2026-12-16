@@ -1,6 +1,6 @@
 import { MathUtils } from 'three';
 import type { Vec3 } from '../../../scene';
-import { fitting, skins, type Skin } from './automobile-finish';
+import { fitting, lensUV, skins, type Skin } from './automobile-finish';
 import type { Press } from './automobiles';
 import { interior, windowFrames } from './car-interior';
 
@@ -15,12 +15,17 @@ const stations = [post, -.115, .535, 1.185, rear];
 const sample = (n: number, at: (u: number) => Vec3) => Array.from({ length: n + 1 }, (_, i) => at(i / n));
 const toe = (y: number) => Math.max(0, 1 - (y - sill) / .405) ** 3;
 const rake = (y: number) => Math.max(0, (y - belt) / (eave - belt));
-const width = (y: number) => .891 - .042 * toe(y) - .045 * rake(y);
+const crown = (y: number) => .019 * Math.max(0, 1 - ((2 * y - sill - belt) / (belt - sill)) ** 2);
+const width = (y: number) => .891 - .042 * toe(y) - .045 * rake(y) + crown(y);
 const side = (s: number, z: number, y: number, h = 0): Vec3 => [s * (width(y) + h), y, z];
 const end = (d: number) => d < 0 ? hinge : rear;
 const span = (d: number, y: number) => width(y) - (d < 0 ? .17 : .207);
-const radius = (d: number, y: number) => (d < 0 ? .218 - .073 * rake(y) : .232 - .032 * rake(y)) - .043 * toe(y);
-const skirtY = (low: number, top: number, t: number) => t === 1 ? top : mix(low, Math.min(top, .7), t);
+const radius = (d: number, y: number) =>
+  (d < 0 ? .218 - .073 * rake(y) : .232 - .032 * rake(y)) - .043 * toe(y) + .67 * crown(y);
+function skirtY(low: number, top: number, t: number) {
+  const mid = Math.min(threshold, mix(low, top, .67));
+  return t < .5 ? mix(low, mid, 2 * t) : mix(mid, top, 2 * t - 1);
+}
 
 // The two flat windscreens meet at a shallow prow. A quarter ellipse returns
 // each end to the straight sides, including the curved rear quarter lights.
@@ -90,7 +95,7 @@ function cab(b: Press, s: number, pane: Pane) {
       door(u + (2 * u - 1) * .005 * v, [threshold, belt, eave][2 * t], -.092 * v));
   }
   if (s < 0) b.bind(fitting.door, [-.883, 0, hinge]);
-  b.sheet(enamel, 1, 1, (u, v) => door(u, mix(threshold, belt, v)));
+  b.sheet(enamel, 1, b.distant ? 1 : 3, (u, v) => door(u, mix(threshold, belt, v)));
   pane(skins.side, 2, (u, t, h) => door(u, level(t), h), .056, .052, .094, .919, s > 0);
   const mirror: Vec3 = [s * .987, 1.455, -1.692];
   b.trim(chrome, [door(.04, 1.102), [s * .968, 1.175, -1.754], mirror], .01);
@@ -101,12 +106,12 @@ function cab(b: Press, s: number, pane: Pane) {
     b.trim(chrome, [door(0, belt, .004), door(1, belt, .004)], .01);
     b.trim(black, [door(0, threshold, .002), door(1, threshold, .002)], .005);
     for (const u of [0, 1]) {
-      b.trim(black, [threshold, belt, eave].map(y => door(u, y, .003)), .005);
-      b.sheet(enamel, 1, 1, (v, t) => door(u, mix(threshold, belt, t), -.069 * v));
+      b.trim(black, [threshold, .861, .998, belt, eave].map(y => door(u, y, .003)), .004);
+      b.sheet(enamel, 1, 3, (v, t) => door(u, mix(threshold, belt, t), -.069 * v));
       b.sheet(rubber, 1, 1, (v, t) => door(u, level(t), -.031 * v));
     }
     for (const y of [threshold, belt]) b.sheet(enamel, 1, 1, (u, v) => door(u, y, -.069 * v));
-    b.sheet(skins.canvas, 1, 1, (u, v) => door(u, mix(threshold, belt, v), -.069));
+    b.sheet({ ...skins.upholstery, colour: 0x733f2e }, 1, 3, (u, v) => door(u, mix(threshold, belt, v), -.069));
     b.trim(chrome, [door(.38, .989, -.069), door(.42, .916, -.107), door(.72, .916, -.107),
       door(.77, .966, -.069)], .013, 6);
     b.trim(chrome, [door(.781, 1.027), door(.806, 1.027, .031), door(.926, 1.027, .031)], .013, 6);
@@ -122,7 +127,7 @@ function flank(b: Press, s: number) {
   // Curbside double doors, with the hinges on the outer leaves.
   if (s > 0) {
     for (const z of stations.slice(0, 3)) {
-      b.trim(rubber, [.33, .45, .62, belt, eave].map(y => side(s, z, y, .004)), .004);
+      b.trim(rubber, [.33, .45, .62, .861, .998, belt, eave].map(y => side(s, z, y, .004)), .004);
       if (z !== stations[1]) for (const y of [.493, 1.039])
         b.trim(chrome, [side(s, z, y, .007), side(s, z, y + .063, .007)], .014, 6);
     }
@@ -137,12 +142,13 @@ function flank(b: Press, s: number) {
 }
 
 function roof(b: Press, n: number, { pane, rows, last }: ReturnType<typeof surrounds>) {
-  const crown = (q: number) => .166 + .038 * (1 - q * q);
+  const height = (q: number, bow = 0) => .166 + (.022 + .016 * bow) * (1 - q * q);
   function roll(s: number, z: number, t: number, h = 0): Vec3 {
     const a = t * PI / 2;
     return [s * (.58 + (width(eave) - .58 + h) * cos(a)), eave + (.166 + h) * sin(a), z];
   }
-  b.sheet(ivory, n, 1, (u, v) => [.58 * (2 * u - 1), eave + crown(2 * u - 1), mix(hinge, rear, v)]);
+  b.sheet(ivory, n, b.distant ? 2 : b.high ? 6 : 4,
+    (u, v) => [.58 * (2 * u - 1), eave + height(2 * u - 1, sin(PI * v)), mix(hinge, rear, v)]);
   for (const s of sides) {
     b.sheet(ivory, 1, last, (u, v) => roll(s, mix(hinge, post, u), rows[Math.round(v * last)]));
     for (let i = 1; i < stations.length; i++) {
@@ -155,7 +161,7 @@ function roof(b: Press, n: number, { pane, rows, last }: ReturnType<typeof surro
   for (const d of sides) {
     function cap([x, , z]: Vec3, q: number, v: number): Vec3 {
       const a = PI * rows[Math.round(v * last)] / 2;
-      return [mix(.58 * q, x, cos(a)), eave + crown(q) * sin(a), mix(end(d), z, cos(a))];
+      return [mix(.58 * q, x, cos(a)), eave + height(q) * sin(a), mix(end(d), z, cos(a))];
     }
     b.sheet(ivory, n, last, (u, v) => cap(face(d, 2 * u - 1, eave), 2 * u - 1, v));
     for (const s of sides) b.sheet(ivory, n / 2, last, (u, v) => cap(corner(d, s, u, eave), s, v));
@@ -194,7 +200,7 @@ function lamps(b: Press, d: number, s: number) {
   function disc(skin: Skin, r: number, height: number, lift: number, bulge: number) {
     b.sheet(skin, b.distant ? 8 : r > .08 ? 18 : 12, b.distant ? 1 : 3, (u, v) =>
       face(d, (x + r * v * cos(2 * PI * u)) / span(d, height), height + r * v * sin(2 * PI * u),
-        lift + bulge * (1 - v * v)));
+        lift + bulge * (1 - v * v)), skin.tile ? lensUV : undefined);
   }
   if (!b.distant) disc(rubber, front ? .122 : .071, y, .007, .012);
   disc(chrome, front ? .115 : .065, y, .015, .023);
@@ -212,7 +218,7 @@ function ends(b: Press, n: number, pane: Pane) {
   pane(skins.rear, n / 2, (u, t, h) => face(1, 2 * u - 1, level(t), h), .113, .113, .16, .889);
   for (const s of sides) {
     b.sheet(enamel, n / 2, m, (u, v) => face(-1, s * u, skirtY(sill, sweep(u), v)));
-    b.sheet(ivory, n / 2, 1, (u, v) => face(-1, s * u, mix(sweep(u), belt, v)));
+    b.sheet(ivory, n / 2, b.distant ? 1 : 3, (u, v) => face(-1, s * u, mix(sweep(u), belt, v)));
     pane(skins.front, 2, (u, t, h) => face(-1, s * u, level(t), h), .036, .036, .092, .926, s > 0);
     b.sheet(ivory, n / 2, 1, (u, v) => corner(-1, s, u, level(v)));
     pane(skins.rear, n / 2, (u, t, h) => corner(1, s, u, level(t), h), .127, .127, .106, .904, s < 0);
@@ -236,6 +242,7 @@ function ends(b: Press, n: number, pane: Pane) {
     b.sheet(black, 2 * n, 1, (u, v) => {
       const q = 4 * u - 2;
       const [x, , z] = Math.abs(q) > 1 ? corner(d, Math.sign(q), Math.abs(q) - 1, sill) : face(d, q, sill);
+      if (Math.abs(q) === 2) return [x, sill, z];
       return [mix(x, .614 * (2 * u - 1), v), sill, mix(z, end(d), v)];
     });
     bumper(b, d);

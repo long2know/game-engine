@@ -16,6 +16,7 @@ export interface Town {
   };
   blocks: [height: number, ...outline: number[]][];
   roads: [name: string, ...points: number[]][];
+  busways: { id: string; path: Vec2[]; calls: number[] }[];
   border: Vec2[][];
   banks: Vec2[][];
   trees: Vec2[];

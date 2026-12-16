@@ -1,6 +1,7 @@
 import type { Pose, Vec2 } from '../../scene';
 import { cityGuide, romanForum } from './rome/route.ts';
 import { castel, castleLevel, colosseum, constantine, palatine, pantheon } from './rome/sites.ts';
+import { platformNames, platforms, railArea, transitStarts, type Platform } from './rome/transit/layout.ts';
 
 // Ground plan in metres. Looking at the basilica, +X is north and +Z points back to Rome.
 export const portico = 14;
@@ -87,7 +88,13 @@ const [square, basilica, maps, sistine, entry, candelabra, tapestries, library, 
 export const routeOrder = [square, basilica, borgo, entry, candelabra, tapestries, maps, sistine, library];
 
 export const city = cityGuide(level.street);
-export const destinations = [...stops, ...city.stops, ...city.viewpoints];
+export const transitViews = transitStarts(level.street);
+export const destinations = [...stops, ...city.stops, ...city.viewpoints, ...transitViews];
+const stations = (Object.keys(platforms) as Platform[]).map(id => ({
+  ...transitViews.find(v => v.id === (id === 'colosseo' ? 'metro' : id))!,
+  name: platformNames[id], italian: platformNames[id], photo: 14,
+  note: 'Wait at the platform, then board. At Termini, change between the Metro, bus 40 and the Leonardo Express.',
+}));
 const forum = city.stops.find(stop => stop.id === 'forum')!;
 const hill = city.stops.find(stop => stop.id === 'palatine')!;
 export const piazzaExit = centre + 44.15 * squareScale * Math.sin(arc.end);
@@ -150,6 +157,8 @@ export const views: Pose[] = [
 
 export function place(x: number, y: number, z: number) {
   if (inRome(z)) {
+    if (railArea(x)) return stations.reduce((a, b) =>
+      (a.eye[0] - x) ** 2 + (a.eye[2] - z) ** 2 < (b.eye[0] - x) ** 2 + (b.eye[2] - z) ** 2 ? a : b);
     if (Math.hypot(x - castel.x, z - castel.z) < 78) return city.stops[1];
     if (x < palatine.x + 113 && x > palatine.x - 161 && z > palatine.z - 204 && z < palatine.z + 161) return hill;
     if (romanForum(x, z)) return forum;

@@ -6,23 +6,30 @@ import { castel, offset } from './sites';
 import { grade, type Town } from './terrain';
 import { flowingWater } from './water';
 
-const west: Vec2 = [-82, 726], east: Vec2 = [-160, 805];
-const bearing = Math.atan2(east[0] - west[0], east[1] - west[1]);
-const length = Math.hypot(east[0] - west[0], east[1] - west[1]);
-const bridge = point([west[0], 0, west[1]], bearing);
+function crossing(name: string, west: Vec2, east: Vec2) {
+  const bearing = Math.atan2(east[0] - west[0], east[1] - west[1]);
+  const length = Math.hypot(east[0] - west[0], east[1] - west[1]);
+  return { name, west, east, bearing, length, bridge: point([west[0], 0, west[1]], bearing) };
+}
+const bridges = [
+  crossing('Vittorio Emanuele II', [-82, 726], [-160, 805]),
+  crossing('Principe Amedeo', [-279, 637], [-274, 749]),
+];
 
-function vittorio({ b, m, s }: Yard) {
+function roadBridge({ b, m, s }: Yard, spanPlan: ReturnType<typeof crossing>) {
+  const { name, bridge, bearing, length } = spanPlan;
+  const ornate = spanPlan === bridges[0];
   const asphalt = s.finish('stone', '#575452');
   b.box(asphalt, bridge(0, -.404, length / 2), [20.87, .824, length + 1.1], 0, bearing);
-  s.solid('Vittorio Emanuele II / deck', bridge(0, -.4, length / 2), [21, .8, length + 2], bearing);
+  s.solid(`${name} / deck`, bridge(0, -.4, length / 2), [21, .8, length + 2], bearing);
   const span = length / 3;
   for (const side of sides) {
     b.box(m.pale, bridge(side * 8.688, -.031, length / 2), [3.58, .235, length], 0, bearing);
-    s.solid(`Vittorio / pavement ${side}`, bridge(side * 8.688, -.06, length / 2), [3.58, .28, length], bearing, 'curb');
+    s.solid(`${name} / pavement ${side}`, bridge(side * 8.688, -.06, length / 2), [3.58, .28, length], bearing, 'curb');
     b.box(m.limestone, bridge(side * 10.04, .46, length / 2), [.631, .92, length + 1.4], 0, bearing);
     b.box(m.white, bridge(side * 10.04, 1.12, length / 2), [.732, .24, length + 1.4], 0, bearing);
-    s.solid(`Vittorio / parapet ${side}`, bridge(side * 10.04, .61, length / 2), [.7, 1.28, length + 1.4], bearing);
-    for (let i = 0; i < 127; i++)
+    s.solid(`${name} / parapet ${side}`, bridge(side * 10.04, .61, length / 2), [.7, 1.28, length + 1.4], bearing);
+    if (ornate) for (let i = 0; i < 127; i++)
       b.box(m.pale, bridge(side * 10.04, .914, length * i / 126), [.65, .316, .32], 0, bearing);
   }
   for (let i = 0; i <= 3; i++) {
@@ -32,9 +39,16 @@ function vittorio({ b, m, s }: Yard) {
       const foot = bridge(side * 10.04, 0, z);
       const h = end ? 7.412 : 2.042, x = side * 10.04;
       b.cylinder(m.limestone, bridge(x, -5, z), 1.902, 9, up, 12, 2.126);
+      if (!ornate) {
+        b.box(m.limestone, bridge(x, .46, z), [1.05, 1.72, 1.43], 0, bearing);
+        b.cylinder(m.iron, bridge(x, 3.36, z), .074, 4.12, up, 10, .115);
+        b.cylinder(m.pale, bridge(x, 5.58, z), .29, .53, up, 8, .16);
+        b.cylinder(m.iron, bridge(x, 5.89, z), .05, .16, up, 8, .32);
+        continue;
+      }
       for (const [y, dy, w] of [[-.61, 1.22, 4.15], [.77, 1.62, 3.94],
         [h / 2, h, 3.194], [h, .46, 3.682]]) b.box(m.pale, bridge(x, y, z), [w, dy, w], 0, bearing);
-      s.solid(`Vittorio / post ${i}/${side}`, bridge(x, h / 2, z), [3.94, h, 4], bearing);
+      s.solid(`${name} / post ${i}/${side}`, bridge(x, h / 2, z), [3.94, h, 4], bearing);
       const p = point(foot, bearing + side * Math.PI / 2);
       for (const sign of sides) {
         const mat = end ? m.iron : m.white;
@@ -55,7 +69,7 @@ function vittorio({ b, m, s }: Yard) {
     b.add(m.limestone, new THREE.ExtrudeGeometry(cut, { depth: 20.72, bevelEnabled: false })
       .rotateY(bearing - Math.PI / 2), bridge(10.36, -.17, z));
   }
-  b.finish(s.root, 'Roma / Ponte Vittorio Emanuele II');
+  b.finish(s.root, `Roma / Ponte ${name}`);
 }
 
 async function boundary(w: Yard, town: Town, pause?: () => Promise<void>) {
@@ -98,24 +112,27 @@ async function boundary(w: Yard, town: Town, pause?: () => Promise<void>) {
         [run + .159, 1.448 + Math.abs(rise), quay ? .61 : .143], yaw);
     }
   }
-  const across = (x: number, z: number): Vec2 => {
-    const [a, , b] = bridge(x, 0, z);
-    return [a, b];
-  };
   for (const [i, bank] of town.banks.entries()) {
-    const pier = i ? east : west, station = i ? length : 0;
     const q = i ? -226 : -91;
     const end = offset(castel, q, 5.183), start = offset(castel, q, -5.183);
     const approach = offset(castel, q, 16);
     for (let j = 1; j < bank.length; j++) {
       if (pause && j % 28 === 0) await pause();
       const from = bank[j - 1], to = bank[j];
+      const road = bridges.find(({ east, west }) => {
+        const pier = i ? east : west;
+        return to[0] === pier[0] && to[1] === pier[1];
+      });
       if (Math.hypot(from[0] - approach[0], from[1] - approach[1]) < .1) {
         wall(from, end, true);
         wall(end, start, true, true);
         wall(start, to, true);
-      } else if (to[0] === pier[0] && to[1] === pier[1]) {
-        const a = across(10, station), c = across(-10, station);
+      } else if (road) {
+        const across = (x: number): Vec2 => {
+          const [a, , b] = road.bridge(x, 0, i ? road.length : 0);
+          return [a, b];
+        };
+        const a = across(10), c = across(-10);
         wall(from, a, true);
         wall(a, c, true, true);
         wall(c, bank[++j], true);
@@ -134,7 +151,7 @@ async function boundary(w: Yard, town: Town, pause?: () => Promise<void>) {
 
 export async function buildTiber(s: Studio, town: Town, hdr: boolean, pause?: () => Promise<void>) {
   const w = workshop(s);
-  vittorio(w);
+  for (const road of bridges) roadBridge(w, road);
   await pause?.();
   await boundary(w, town, pause);
   await pause?.();

@@ -14,9 +14,11 @@ from scipy.ndimage import gaussian_filter, map_coordinates
 from shapely import LineString, Point, Polygon, STRtree, box, get_parts, orient_polygons, union_all
 from shapely.affinity import rotate, translate
 
+from busway import lanes as bus_lanes
+
 out = Path(__file__).resolve().parents[1] / 'web/src/games/vatican/rome'
 min_x, min_z, step = -2080, 288, 10
-columns, rows = 281, 337
+columns, rows = 281, 381
 max_x, max_z = min_x + step * (columns - 1), min_z + step * (rows - 1)
 
 
@@ -39,7 +41,7 @@ def records(source):
             if not len(ring) or not ring[0].location.valid():
                 continue
             p = ring[0]
-            if 41.881 < p.lat < 41.913 and 12.455 < p.lon < 12.504:
+            if 41.881 < p.lat < 41.913 and 12.455 < p.lon < 12.507:
                 yield dict(item.tags), [xy(q.lat, q.lon) for q in ring if q.location.valid()]
 
 
@@ -64,13 +66,13 @@ def portal(x, z):
 banks = [
     [[590, 1645], [280, 1526], [204, 1480], [101, 1335], [52, 1178], [34, 1040],
      portal(-91, 16), portal(-91, -16), [10, 852], [-21, 799], [-48, 761], [-82, 726],
-     [-119, 692], [-176, 657], [-240, 640], [-295, 636], [-346, 646], [-389, 660],
+     [-119, 692], [-176, 657], [-240, 640], [-279, 637], [-295, 636], [-346, 646], [-389, 660],
      [-498, 720], [-657, 813], [-720, 863], [-783, 926], [-1117, 1242], [-1213, 1343],
      [-1256, 1412], [-1285, 1496], [-1301, 1594], [-1315, 1715], [-1343, 1843], [-1462, 1939],
      [-1539, 1973], [-1652, 1968], [-1756, 1915], [-1917, 1779], [-2060, 1650]],
     [[590, 1783], [273, 1632], [179, 1594], [130, 1562], [69, 1497], [4, 1384],
      [-46, 1259], [-74, 1156], [-92, 1061], portal(-226, 16), portal(-226, -16),
-     [-119, 883], [-138, 837], [-160, 805], [-205, 765], [-263, 748], [-328, 755],
+     [-119, 883], [-138, 837], [-160, 805], [-205, 765], [-263, 748], [-274, 749], [-328, 755],
      [-452, 815], [-593, 891], [-656, 948], [-874, 1150], [-1056, 1332], [-1132, 1412],
      [-1163, 1469], [-1177, 1523], [-1177, 1604], [-1161, 1822], [-1177, 1879], [-1216, 1944],
      [-1327, 2033], [-1441, 2080], [-1610, 2082], [-1729, 2045], [-1887, 1942], [-2060, 1785]],
@@ -78,7 +80,8 @@ banks = [
 river = Polygon(banks[0] + banks[1][::-1])
 border = [[34, 288], [34, 300], [92, 307], [96, 349], [221, 351], [217, 609],
           [205, 720], [320, 913], [236, 1111], [126, 1174], [34, 1282], [112, 1503],
-          [139, 1764], [115, 2250], [42, 2555], [-394, 2698], [-496, 2826], [-666, 2964],
+          [139, 1764], [115, 2250], [42, 2555], [-120, 2780], [202, 3330], [165, 3750],
+          [-204, 3930], [-515, 3650], [-822, 3460],
           [-875, 3124], [-1100, 3397], [-1462, 3425], [-1689, 3303], [-1819, 2935],
           [-1792, 2584], [-1589, 2277], [-1377, 2067], [-1090, 1697], [-1122, 1394],
           [-921, 1071], [-619, 805], [-304, 657], [-239, 451], [-118, 362], [-87, 309],
@@ -113,6 +116,7 @@ def relief(path):
     heights = gaussian_filter(samples.reshape(x.shape).astype(float), 1.3) - 17
     for a, b, c, d, h, feather in [(-112, 270, 122, 797, 0, 200),
                                    (-218, 677, 251, 1076, 0, 145),
+                                   (-291, 622, -258, 769, 0, 49),
                                    (-518, 1420, -204, 1568, -1.5, 68),
                                    (-468, 1738, -285, 1860, -1.5, 72),
                                    (-183, 2280, -77, 2402, 5, 118),
@@ -132,9 +136,40 @@ def relief(path):
                 heights=np.round(heights, 2).ravel().tolist())
 
 
+def skylight(terrain, blocks):
+    # A cosine-weighted sky integral at pedestrian height. Keep ground level
+    # and the sun-facing part of the horizon so tall walls can recover daylight.
+    w, h = (max_z - min_z) // 2, (max_x - min_x) // 2
+    roofs = Image.new('L', (w, h))
+    draw = ImageDraw.Draw(roofs)
+    for height, *ring in blocks:
+        draw.polygon([((z - min_z) / 2, (x - min_x) / 2) for x, z in zip(ring[::2], ring[1::2])], round(height))
+    for side in (-1, 1):
+        draw.line([((z - min_z) / 2, (side * 25 + max(0, z - 324) * .042 - min_x) / 2)
+                   for z in (300, 324, 740)], 18, 5)
+    grid = np.array(terrain['heights'], dtype=np.float32).reshape(rows, columns)
+    z, x = np.meshgrid((np.arange(w) + .5) / 5, (np.arange(h) + .5) / 5)
+    base = map_coordinates(grid, [z, x], order=1)
+    surface = np.pad(base + np.asarray(roofs), 32, mode='edge')
+    shade = np.zeros_like(base)
+    warm = np.zeros_like(base)
+    for a in np.arange(16) * math.tau / 16:
+        horizon = np.zeros_like(base)
+        for n in (2, 3, 5, 7, 10, 14, 19, 25, 32):
+            u, v = 32 + round(n * math.cos(a)), 32 + round(n * math.sin(a))
+            slope = (surface[u:u+h, v:v+w] - base - 1.6) / (2 * n)
+            np.maximum(horizon, slope, out=horizon)
+        blocked = 1 - 1 / (1 + horizon**2)
+        shade += blocked / 16
+        warm += blocked * max(0, .817 * math.cos(a) - .576 * math.sin(a)) / 5.1
+    data = np.stack([gaussian_filter(shade, .91), (base + 18) / 96, gaussian_filter(warm, 1.38)], axis=2)
+    Image.fromarray(np.rint(np.clip(data, 0, 1) * 255).astype(np.uint8)).save(
+        out / 'skylight.webp', lossless=True, method=6)
+
+
 def generate(items, height_source):
     rng = random.Random(753)
-    w, h = 4096, 3392
+    w, h = 4608, 3392
     sx, sz = w / (max_z - min_z), h / (max_x - min_x)
 
     def path(points):
@@ -186,7 +221,11 @@ def generate(items, height_source):
 
     # Keep the actual street network open even where mapped overhangs and
     # covered walkways would otherwise seal a passage at ground level.
-    clearance = union_all([*reserved, river, *lanes])
+    busways = bus_lanes(out / 'transit/atac.json')
+    bus_roads = [LineString(route['path']) for route in busways]
+    bays = [line.interpolate(d).buffer(6.3) for line, route in zip(bus_roads, busways) for d in route['calls']]
+    clearance = union_all([*reserved, river, *lanes, *bays, *(line.buffer(3.35) for line in bus_roads),
+                           Point(-800, 3223).buffer(8), Point(-1220, 3023).buffer(8)])
     outlines = union_all([p for p, height in blocks]).buffer(.49, join_style='mitre').buffer(-.49, join_style='mitre')
     polygons = [Polygon(p.exterior) for p in get_parts(outlines) if p.geom_type == 'Polygon']
     buildings = union_all(polygons).difference(clearance).intersection(box(min_x, min_z, max_x, max_z))
@@ -215,6 +254,10 @@ def generate(items, height_source):
         elif kind not in ('pedestrian', 'service', 'living_street') and name not in ('Piazza Navona', 'Piazza della Rotonda'):
             asphalt.line(lane, 211 if width >= 6 else 97, width=round(width * sx * scale), joint='curve')
         garden.line(pts, 0, width=round((width + 3) * sx), joint='curve')
+    for line in bus_roads:
+        asphalt.line([(round((z - min_z) * sx * scale), round((x - min_x) * sz * scale))
+                      for x, z in line.coords], 207, width=round(5.8 * sx * scale), joint='curve')
+        garden.line(path(line.coords), 0, width=round(7 * sx), joint='curve')
     # The avenue has separate mapped carriageways. Retain the cobbled apron
     # at the square and the narrower stone margins outside the through lanes.
     asphalt.line([(round((z - min_z) * sx * scale), round((max(0, z - 324) * .042 - min_x) * sz * scale))
@@ -230,6 +273,7 @@ def generate(items, height_source):
     mask = Image.merge('RGB', [occlusion, grass, roads.resize((w, h), Image.Resampling.BILINEAR)])
     mask.save(out / 'ground.webp', lossless=True, method=6)
     terrain = relief(height_source)
+    skylight(terrain, packed)
     grove = []
     for x, z in trees:
         p = Point(x, z)
@@ -241,7 +285,7 @@ def generate(items, height_source):
     town = dict(credit='© OpenStreetMap contributors, ODbL 1.0 https://www.openstreetmap.org/copyright',
                 elevation='Tarquini et al. (2023), INGV TINITALY 1.1 https://doi.org/10.13127/tinitaly/1.1 '
                           'CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ Reprojected and locally levelled.',
-                terrain=terrain, blocks=packed, roads=sorted(named), trees=compact(grove),
+                terrain=terrain, blocks=packed, roads=sorted(named), trees=compact(grove), busways=busways,
                 banks=[compact(b) for b in banks],
                 border=[compact(p.coords) for p in get_parts(LineString(border).difference(river))])
     (out / 'streets.json').write_text(json.dumps(town, separators=(',', ':'), ensure_ascii=False) + '\n')

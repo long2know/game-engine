@@ -38,6 +38,8 @@ public sealed partial class RoadTraffic
     private readonly List<Car> nearby = [];
     private readonly List<int> taken = [];
     private readonly List<Body> obstacles = [];
+    private readonly Transit? transit;
+    internal bool Playing => arcade != Arcade.Off;
     private double nearX, nearZ;
 
     // One capsule for either a pedestrian or the scooter, including both axles.
@@ -224,8 +226,9 @@ public sealed partial class RoadTraffic
         }
     }
 
-    internal RoadTraffic(TrafficLane[] lanes, HeightField terrain, ParkedCar[] spots)
+    internal RoadTraffic(TrafficLane[] lanes, HeightField terrain, ParkedCar[] spots, Transit? transit = null)
     {
+        this.transit = transit;
         plans = lanes;
         parking = spots;
         minZ = terrain.MinZ;
@@ -286,6 +289,15 @@ public sealed partial class RoadTraffic
         Body? bike = scooter == null ? null : Body.Bike(scooter.Current, .5 * scooter.Speed);
         obstacles.Clear();
         foreach (var i in taken) obstacles.Add(cars[i].Footprint);
+        if (transit != null)
+            foreach (var bus in transit.Vehicles)
+            {
+                if (!bus.Bus) continue;
+                var p = bus.Pose;
+                var (sin, cos) = Math.SinCos(p.Yaw);
+                obstacles.Add(new(p.X, p.Y, p.Z, 1.25, 4.75 * sin, -4.75 * cos,
+                    .36 * sin * bus.Speed, -.36 * cos * bus.Speed));
+            }
         foreach (var car in cars) car.Step(dt, walker, crossing, bike, obstacles);
         nearX = double.PositiveInfinity;
     }
@@ -297,6 +309,15 @@ public sealed partial class RoadTraffic
 
     private bool Blocks(Body body, Transform? from = null, Car? ignore = null)
     {
+        if (transit != null)
+            foreach (var bus in transit.Vehicles)
+            {
+                var p = bus.Pose;
+                if (!bus.Bus || Math.Abs(p.X - body.X) > 12 || Math.Abs(p.Z - body.Z) > 12 ||
+                    Math.Abs(p.Y - body.Y) > 3.2) continue;
+                var gap = bus.Separation(body.X, body.Z, body.Radius, body.AxleX, body.AxleZ);
+                if (gap < 0 && (from == null || gap < bus.Separation(from.Value.X, from.Value.Z, body.Radius))) return true;
+            }
         // Reuse one neighbourhood across the walking axes, wheel substeps and transfer probes.
         const double margin = 4;
         if (Math.Abs(body.X - nearX) > margin || Math.Abs(body.Z - nearZ) > margin)
