@@ -261,13 +261,18 @@ async function crossDistricts(page) {
   const crossing = await page.evaluate(async () => {
     const forward = [177, 0, 1, 0, 0, 32];
     const travel = inputs => window.vatican.playReplay({ version: 1, zone: 'vatican', start: 'rome', inputs });
+    const icons = () => Array.from(document.querySelectorAll('link[rel="icon"],link[rel="apple-touch-icon"]'), el => el.href);
     const out = await travel([forward]);
-    const cityUrl = location.href;
+    const cityUrl = location.href, cityIcons = icons();
     const back = await travel([forward, [1, 0, 0, Math.PI, 0, 0], forward]);
-    return { out, cityUrl, back, squareUrl: location.href };
+    return { out, cityUrl, cityIcons, back, squareUrl: location.href, squareIcons: icons() };
   });
   assert.equal(crossing.cityUrl, new URL(`../rome/${start.search}`, start).href);
   assert.equal(crossing.squareUrl, new URL(`../vatican/${start.search}`, start).href);
+  for (const [slug, icons] of [['rome', crossing.cityIcons], ['vatican', crossing.squareIcons]]) {
+    assert.equal(icons.length, 2);
+    assert.ok(icons.every(icon => basename(icon).startsWith(`${slug}-`)), `Wrong ${slug} icons: ${icons}`);
+  }
   assert.ok(crossing.out.area === 'via' && crossing.out.tick === 177 && crossing.out.z > 280 && crossing.out.grounded &&
     crossing.back.area === 'square' && crossing.back.tick === 355 && Math.abs(crossing.back.z - 269) < .001 && crossing.back.grounded,
     `Via della Conciliazione is not open both ways: ${JSON.stringify(crossing)}`);

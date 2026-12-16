@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
+import romeIcon from '../../hosting/share/rome.png?url&no-inline';
+import vaticanIcon from '../../hosting/share/vatican.png?url&no-inline';
 import { titleAssetBase } from '../../hosting/title-entry';
 import type { PlacedObject } from '../../scene';
 import { createStudio, position } from './art';
@@ -14,11 +16,11 @@ import { avenueVista, vaticanSkyline } from './vistas';
 export type District = ReturnType<typeof districtAt>;
 export const districts = {
   vatican: {
-    name: 'Vatican City', title: 'Vatican City | A Walk in Rome', entrance: stops[0],
+    name: 'Vatican City', title: 'Vatican City | A Walk in Rome', icon: vaticanIcon, entrance: stops[0],
     warm: [...stops, views.find(p => p.id === 'spiral')!],
   },
   rome: {
-    name: 'Rome', title: 'Rome | A Walk Through the Eternal City', entrance: city.stops[0],
+    name: 'Rome', title: 'Rome | A Walk Through the Eternal City', icon: romeIcon, entrance: city.stops[0],
     warm: city.stops,
   },
 };
@@ -27,6 +29,12 @@ export function address(id: District, stop = '') {
   const url = new URL(`../${id}/`, titleAssetBase());
   url.search = location.search;
   url.hash = stop;
+  // Chrome re-resolves relative favicons on replaceState. Use the original
+  // bundle's URL for the new district before changing the document address.
+  if (document.documentElement.dataset.district !== id) {
+    for (const link of document.querySelectorAll<HTMLLinkElement>('link[rel="icon"],link[rel="apple-touch-icon"]'))
+      link.href = districts[id].icon;
+  }
   if (url.href !== location.href) history.replaceState(history.state, '', url);
   document.documentElement.dataset.district = id;
   document.title = districts[id].title;
