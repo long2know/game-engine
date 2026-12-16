@@ -183,7 +183,7 @@ export function visitors(scene: THREE.Scene, high: boolean) {
         const s = Math.sin(car.yaw), c = Math.cos(car.yaw);
         const moving = car.phase === 'pulling' ? 0 : smoothstep(transfer, .2, .76);
         const across = lerp(-car.width / 2 - .755, car.seat.x, moving);
-        const along = lerp(-.35, -car.seat.z - .11, moving);
+        const along = lerp(-car.doorZ, -car.seat.z - .11, moving);
         player.x = car.x + c * across + s * along;
         player.z = car.z + s * across - c * along;
         player.y = lerp(car.y, car.y + car.seat.y - 1.24, moving);
@@ -192,7 +192,7 @@ export function visitors(scene: THREE.Scene, high: boolean) {
         player.speed = 0;
         if (car.phase === 'pulling' && car.progress >= .25) {
           const t = smoothstep(car.progress, .25, .84);
-          const u = lerp(car.seat.x, across, t), v = lerp(-car.seat.z - .11, .82, t);
+          const u = lerp(car.seat.x, across, t), v = lerp(-car.seat.z - .11, 1.17 - car.doorZ, t);
           const dx = c * (u - across) + s * (v - along), dz = s * (u - across) - c * (v - along);
           player.yaw = Math.atan2(dx, -dz);
           player.pull = (car.progress - .25) / .75;

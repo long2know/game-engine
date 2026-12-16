@@ -13,10 +13,24 @@ import type { Town } from './plan';
 export interface TrafficLane {
   path: Vec2[];
   speed: number;
-  cars: { offset: number; width: number; length: number; height: number }[];
+  cars: { offset: number; width: number; length: number; height: number; doorZ: number }[];
 }
 
 const models: AutomobileKind[] = ['hatch', 'estate', 'classic', 'hatch', 'van', 'hatch', 'classic'];
+
+// Use existing bays and lane slots, keeping the other drivers' IDs and paint seeds stable.
+const curbside: Partial<Record<number, AutomobileKind>> = {
+  0: 'beetle', 3: 'microbus', 10: 'beetle', 36: 'microbus', // Via della Conciliazione
+  43: 'beetle', 60: 'beetle', 64: 'beetle', 73: 'microbus', // Navona, Corso and Colosseum
+};
+const circulating: Partial<Record<number, AutomobileKind>> = {
+  2: 'microbus', 8: 'beetle', 29: 'beetle', 55: 'microbus',
+};
+const doorZ = (kind: AutomobileKind) => kind === 'microbus' ? -1.03 : kind === 'beetle' ? .08 : .35;
+function dimensions(kind: AutomobileKind, offset: number) {
+  const { width, length, height } = automobileSize[kind];
+  return { width, length, height, offset, doorZ: doorZ(kind) };
+}
 
 // The two turns join the carriageways without routing through the bollards,
 // piazza or bridge. Offset to the right of the direction of travel in Italy.
@@ -44,11 +58,11 @@ export async function buildTraffic(s: Studio, town: Town, pause?: () => Promise<
   const parked: AutomobileKind[] = [];
   const ground = (x: number, z: number) => streetGround(town, x, z);
   function park(x: number, z: number, yaw: number, occupied = false) {
-    const kind = models[Math.floor(random() * models.length)];
-    const { width, length, height } = automobileSize[kind];
+    const regular = models[Math.floor(random() * models.length)];
+    const kind = curbside[parked.length] ?? regular;
     const turn = yaw + .053 * (random() - .5);
     parked.push(kind);
-    parking.push({ x, z, yaw: turn, occupied, size: { width, height, length, offset: 0 } });
+    parking.push({ x, z, yaw: turn, occupied, size: dimensions(kind, 0) });
   }
   for (const [side, ...stations] of [
     [-1, 307, 313, 325, 343, 352, 406, 413, 437, 444, 453, 489, 495, 525, 532, 586, 592, 598, 649, 686, 692, 714],
@@ -56,9 +70,11 @@ export async function buildTraffic(s: Studio, town: Town, pause?: () => Promise<
   ]) {
     for (const z of stations) {
       const waiting = side === 1 && z === 307;
-      const outward = waiting || side === 1 && z === 354;
+      // At the Guide stops the driver's door opens onto the pavement.
+      const outward = waiting || side === 1 && (z === 354 || z === 547);
+      const inward = side === -1 && z === 307;
       park(avenueAxis(z) + side * (9.19 + random() * .28), z,
-        (side === 1 && !outward ? 0 : Math.PI) - (z < 324 ? 0 : .042), waiting);
+        (inward || side === 1 && !outward ? 0 : Math.PI) - (z < 324 ? 0 : .042), waiting);
     }
   }
   // Short runs on wide kerbs, kept out of pedestrian squares and bridge approaches.
@@ -81,10 +97,10 @@ export async function buildTraffic(s: Studio, town: Town, pause?: () => Promise<
     const offsets = j ? Array.from({ length: count }, (_, i) => (i + .18 + .52 * random()) * distance / count)
       : [28, 96, 149, 264, 348, 417, 480, 527, 618, 672, 747, 826];
     const cars = offsets.map((offset, i) => {
-      const kind = j ? (i % 3 === 1 ? 'classic' : 'hatch') : models[(i + 2) % models.length];
-      const { width, length, height } = automobileSize[kind];
+      const regular = j ? (i % 3 === 1 ? 'classic' : 'hatch') : models[(i + 2) % models.length];
+      const kind = circulating[moving.length] ?? regular;
       moving.push(kind);
-      return { offset, width, length, height };
+      return dimensions(kind, offset);
     });
     return { path, speed: j ? 5.4 : 6.5, cars };
   });
@@ -92,7 +108,7 @@ export async function buildTraffic(s: Studio, town: Town, pause?: () => Promise<
   const kinds = [...moving, ...parked];
   function info(id: number) {
     const kind = kinds[id];
-    return { kind, ...automobileSize[kind], seat: automobileSeat(kind) };
+    return { kind, ...automobileSize[kind], doorZ: doorZ(kind), seat: automobileSeat(kind) };
   }
   const range = s.high ? 195 : 127;
   let traffic: readonly number[] = [];

@@ -95,7 +95,7 @@ export function createScooterAudio(ctx: AudioContext) {
     if (!ride || (!ride.riding && !car)) return reset();
     if (voice && voice.driving !== !!car) reset();
     const { throttle, braking, speed: velocity, slip = 0 } = car ?? ride;
-    const top = car ? (car.kind === 'van' ? 28 : 35) : bikes[ride.kind].speed;
+    const top = car ? (car.height > 1.75 ? 28 : 35) : bikes[ride.kind].speed;
     const speed = Math.min(1, Math.abs(velocity) / top), open = throttle && !braking;
     const friction = Math.min(1, Math.max(0, (Math.abs(slip) - .2) / 6));
     const slide = Math.min(1, Math.abs(velocity) / 8) * Math.sqrt(friction);

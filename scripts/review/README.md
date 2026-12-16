@@ -150,9 +150,12 @@ outward, recovering, braking and dismounting. `vespa-grips.png` and
 In `vespa-rear-{316,380,410,440}.png`, the Vespa is stopped. Compare the
 empty road behind with the silver hatch in the left glass, on the inner
 edges of both lenses and in the right glass. The dial must not move.
-`street-games.json` also checks a sprint onto the sidewalk, riding over both curb edges, pulling a driver out,
-winning the bout, driving and parking the same car, boarding an empty
-estate and curing a complete local crowd. The normal page checks parked
+`street-games.json` also checks a sprint onto the sidewalk, riding over both
+curb edges, pulling a driver out, winning the bout, driving and parking the
+same car, boarding an empty estate and curing a complete local crowd.
+The Beetle and Microbus stops each have a street view, a first-person
+drive and a stop with the same vehicle available to re-enter.
+The normal page checks parked
 selection, the mounted lockout and restart, and captures both bikes, chase,
 overhead and instrument views. The street-life check compares traffic
 travel at fixed ticks, then switches camera around a
@@ -167,7 +170,7 @@ must not fetch the 3D city. Optional photos are fetched only when opened.
 with the same inputs and endpoint. Allow time for **two** complete walks.
 Results live under `artifacts/review/vatican/<run>/`, not in a W1 packet.
 `smoke:container` also starts each district cold on both mounts. It verifies
-the eighteen Guide starts and seventeen Rome viewpoints, the Trevi descent,
+the eighteen Guide starts and nineteen Rome viewpoints, the Trevi descent,
 both bikes’ acceleration and parking, driving and braking a car, and the
 prefix, URL, tick and footing across the old railing in both directions.
 

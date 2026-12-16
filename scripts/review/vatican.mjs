@@ -89,6 +89,9 @@ export async function smokeDistrict(browser, address) {
       const area = 'name' in destinations[i] ? start : place(...eye).id;
       assert.ok(after.area === area && after.grounded && along > 1.4,
         `Could not walk in ${start}: ${JSON.stringify(after)}`);
+      if (start === 'beetle' || start === 'microbus')
+        assert.ok(before.car?.kind === start && !before.car.occupied && before.car.available,
+          `Missing or inaccessible ${start} at its Guide stop`);
     }
     if (district === 'vatican') await crossDistricts(page);
     else {
@@ -218,11 +221,22 @@ async function streetGames(page, dir) {
     !won.car.occupied && won.z > 313, 'Failed to claim, drive and leave the same car');
   const seated = await shot('car-cockpit', 'car', board, 'first');
   assert.ok(seated.car.driving && !seated.arcade, 'An empty parked car required combat');
+  const classics = {};
+  for (const kind of ['beetle', 'microbus']) {
+    const moving = [...board, [66, 0, 1, 0, 0, 0]];
+    const drive = await shot(`${kind}-drive`, kind, moving, 'first');
+    const parked = await shot(`${kind}-park`, kind, [...moving, press(8, 47), ...board]);
+    assert.ok(drive.car?.driving && drive.car.kind === kind && drive.car.speed > 5 &&
+      parked.car?.id === drive.car.id && parked.car.phase === 'walking' && parked.car.available &&
+      parked.car.speed === 0 && Math.hypot(parked.car.x - drive.car.x, parked.car.z - drive.car.z) > 1,
+      `Could not drive, stop and leave the ${kind}`);
+    classics[kind] = { drive, parked };
+  }
   const pulse = await shot('outbreak', 'car', [...board, outbreak, wait(22), press(256, 12)]);
   assert.ok(pulse.arcade.zombies && pulse.arcade.event.type === 'pulse' && pulse.arcade.cleared > 0);
   const clear = await shot('street-clear', 'car', [...board, outbreak, [355, 0, 0, .038, 0, 256]]);
   assert.ok(clear.car.driving && clear.arcade.result === 'clear' && clear.arcade.cleared === clear.arcade.total);
-  await writeJson(join(dir, 'street-games.json'), { hands, mirrors, curb, across, open, won, seated, pulse, clear });
+  await writeJson(join(dir, 'street-games.json'), { hands, mirrors, curb, across, open, won, seated, classics, pulse, clear });
   await page.evaluate(() => window.vatican.setCamera('first'));
 }
 

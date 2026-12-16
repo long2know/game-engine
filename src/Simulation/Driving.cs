@@ -34,10 +34,11 @@ public sealed partial class RoadTraffic
 
     // Trace the gap between the sill and the pavement, not just its end:
     // a short rail, queueing car or lamp can occupy the door sweep.
-    private bool Doorway(World world, Car car, double along, out Transform foot)
+    private bool Doorway(World world, Car car, out Transform foot, double forward = 0)
     {
         var p = car.Current.Pose;
         var (s, c) = Math.SinCos(p.Yaw);
+        var along = forward - car.Size.DoorZ;
         var ground = p.Y;
         foot = default;
         for (var i = 0; i <= 5; i++)
@@ -56,7 +57,7 @@ public sealed partial class RoadTraffic
         var p = world.Player;
         foot = default;
         if (!world.Grounded || world.Crouched || world.Scooter?.Riding == true ||
-            !car.Near(p.X, p.Z, 2.5) || !Doorway(world, car, -.35, out foot)) return false;
+            !car.Near(p.X, p.Z, 2.5) || !Doorway(world, car, out foot)) return false;
         var dx = foot.X - p.X;
         var dz = foot.Z - p.Z;
         var distance = double.Hypot(dx, dz);
@@ -89,14 +90,14 @@ public sealed partial class RoadTraffic
         opponent = default;
         if (index < 0 || contested >= 0 || Lost) return false;
         var car = cars[index];
-        return !car.Occupied || (arcade != Arcade.Off && Doorway(world, car, .82, out opponent));
+        return !car.Occupied || (arcade != Arcade.Off && Doorway(world, car, out opponent, 1.17));
     }
 
     private bool Exit(World world, out Transform landing)
     {
         landing = default;
         if (!Driving || cars[selected].Current.Speed != 0) return false;
-        return Doorway(world, cars[selected], -.35, out landing);
+        return Doorway(world, cars[selected], out landing);
     }
 
     internal bool Control(World world, int tick, double dt, TickInput input, StreetWalker[]? population)

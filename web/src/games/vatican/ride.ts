@@ -28,6 +28,8 @@ const effects = ['punch', 'pulse', 'cure'] as const;
 interface CarInfo {
   kind: AutomobileKind;
   width: number;
+  height: number;
+  doorZ: number;
   wheelbase: number;
   seat: { x: number; y: number; z: number };
 }

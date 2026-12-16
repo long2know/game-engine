@@ -265,7 +265,8 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     const duel = arcade?.actors.find(actor => actor.id < 0 && actor.stamina > 0);
     ride.hidden = !!car?.driving || !!car?.busy || !(bike?.canMount || bike?.canDismount);
     take.hidden = !car || car.busy || !(car.available || challenge);
-    const label = challenge ? 'Street brawl' : car?.driving ? 'Exit car' : car?.occupied ? 'Pull driver out' : 'Enter car';
+    const model = car?.kind === 'beetle' ? 'Beetle' : car?.kind === 'microbus' ? 'Microbus' : 'car';
+    const label = challenge ? 'Street brawl' : car?.driving ? `Exit ${model}` : car?.occupied ? 'Pull driver out' : `Enter ${model}`;
     if (takeLabel.textContent !== label) takeLabel.textContent = label;
     vehicle.hidden = !riding && ride.hidden && take.hidden;
     hud.toggleAttribute('data-riding', riding);

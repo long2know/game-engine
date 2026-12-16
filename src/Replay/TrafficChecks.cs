@@ -24,6 +24,7 @@ internal static class TrafficChecks
         Reject(street with { Traffic = [lane with { Speed = 0 }] });
         Reject(street with { Traffic = [lane with { Path = [[0, 1], [1, 2], [0, 101]] }] });
         Reject(street with { Traffic = [lane with { Cars = [new(-1, 2, 4)] }] });
+        Reject(street with { Traffic = [lane with { Cars = [new(0, 2, 4, DoorZ: -2.1)] }] });
         Reject(street with { Parking = [new(400, 0, 0, new(0, 2, 4))] });
         Reject(street with { Parking = [new(0, 0, 0, new(0, 0, 4))] });
         CheckLoop(street);
@@ -32,8 +33,33 @@ internal static class TrafficChecks
         CheckFastApproach(street, play);
         CheckTakeover(street, play);
         CheckParking(street, play);
+        CheckForwardCab(street);
         CheckOutbreak(street, play);
         Console.WriteLine("PASS: lane interpolation, traffic yields, parking, takeovers, drift and arcade encounters at 30/144 Hz.");
+    }
+
+    private static void CheckForwardCab(Scene street)
+    {
+        var road = street with
+        {
+            Terrain = new(-100, -100, 200, 2, [0, 0, 0, 0]), Traffic = null,
+            Poses = [new("cross", [1.03, 1.65, -3], Math.PI, 0)],
+            Parking = [new(0, 0, Math.PI / 2, new(0, 2.1, 4.41, 1.94, DoorZ: -1.03))],
+        };
+        var post = new Placement("cab post", [1.03, 1, -1.36], [.12, 2, .12], true, false, 0);
+        var door = new TickInput(0, 0, 0, 0, Buttons.Car);
+        var blocked = new GameSession(road with { Objects = [post] });
+        blocked.Advance(Dt, door);
+        Check(!blocked.World.Traffic!.InCar, "A post beside the forward cab did not prevent entry");
+
+        var clear = new GameSession(road with { Objects = [post with { At = [-.35, 1, -1.36] }] });
+        clear.Advance(Dt, door);
+        Repeat(clear, default, 54);
+        Check(clear.World.Traffic!.Driving, "A post beside the passenger bench blocked the cab");
+        clear.Advance(Dt, door);
+        Repeat(clear, default, 54);
+        Check(clear.World.Grounded && !clear.World.Traffic.InCar && Near(clear.World.Player.X, 1.03)
+            && clear.World.Player.Z < -1.7, "Exited at the passenger bench instead of beside the driver");
     }
 
     private static void CheckTakeover(Scene street, Func<Scene, Replay, int, GameSession> play)

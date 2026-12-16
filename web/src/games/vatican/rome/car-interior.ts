@@ -1,3 +1,4 @@
+import { MathUtils } from 'three';
 import type { Vec3 } from '../../../scene';
 import { fitting, skins, type Skin } from './automobile-finish';
 import type { AutomobileKind, Press } from './automobiles';
@@ -5,7 +6,37 @@ import type { AutomobileKind, Press } from './automobiles';
 const { alloy, black, chrome, ivory, rubber, steel } = skins;
 const sides = [-1, 1], tau = 2 * Math.PI;
 const { sin, cos } = Math;
+const mix = MathUtils.lerp;
 const round = (x: number) => Math.sign(x) * Math.abs(x) ** .39;
+const vintage = (kind: AutomobileKind) => kind === 'beetle' || kind === 'microbus';
+
+// Loft the metal perimeter into a recessed seal. Nothing spans the aperture
+// except the glass, so both seats and the opposite street have real parallax.
+export function windowFrames(b: Press, vintage: boolean) {
+  const rows = b.distant ? [0, .5, 1] : b.high ? [0, .023, .09, .3, .49, .72, .91, .977, 1] : [0, .07, .33, .64, .93, 1];
+  const last = rows.length - 1;
+  function pane(skin: Skin, columns: number, at: (u: number, v: number, lift: number) => Vec3,
+    left: number, right: number, lo = .045, hi = .94, reverse = false) {
+    const layers = b.distant ? 1 : 2;
+    function rim(u: number, v: number, layer: number) {
+      const t = rows[Math.round(v * last)];
+      if (!layer) return at(u, t, 0);
+      const round = Math.max(0, 1 - 11 * Math.min(t, 1 - t));
+      const lip = layer > 1 ? .015 : 0;
+      const inset = lip + (vintage ? .076 : .046) * (1 - Math.sqrt(1 - round * round));
+      return at(mix(left + inset, 1 - right - inset, u), mix(lo + lip, hi - lip, t), layer > 1 ? -.012 : .002);
+    }
+    for (let layer = 0; layer < layers; layer++) {
+      const edge = layer ? vintage ? chrome : black : skins.enamel;
+      for (const end of [0, 1]) {
+        b.sheet(edge, columns, 1, (u, v) => rim(u, end, layer + v));
+        b.sheet(edge, 1, last, (u, v) => rim(end, v, layer + u));
+      }
+    }
+    b.sheet(skin, columns, last, (u, v) => rim(reverse ? 1 - u : u, v, layers));
+  }
+  return { rows, last, pane };
+}
 
 // Rounded rectangular sections. Shift the higher rings back for the seat rake.
 function pad(b: Press, skin: Skin, [x, y, z]: Vec3, [w, h, depth]: Vec3, rake = 0) {
@@ -18,20 +49,27 @@ function pad(b: Press, skin: Skin, [x, y, z]: Vec3, [w, h, depth]: Vec3, rake = 
 }
 
 function seats(b: Press, kind: AutomobileKind, [cx, y, z]: Vec3, floor: number, w: number, back: number, shelf: number) {
-  const classic = kind === 'classic', estate = kind === 'estate';
+  const lowBack = vintage(kind), classic = kind === 'classic' || lowBack, estate = kind === 'estate';
   const outer = { colour: classic ? 0x77412b : estate ? 0x6e5845 : 0x292c32 };
   const cloth = { colour: classic ? 0xb2734d : estate ? 0xa28863 : kind === 'van' ? 0x56595e : 0x424b55 };
-  const width = classic ? .218 : .246;
+  const width = kind === 'microbus' ? .303 : classic ? .218 : .246;
   for (const s of sides) {
     const x = s * cx;
     pad(b, black, [x, (y + floor - .1) / 2, z - .119], [.173, (y - floor - .1) / 2, .19]);
     pad(b, outer, [x, y - .065, z - .105], [width, .069, .245]);
-    pad(b, outer, [x, y + .299, z + .159], [width, .301, .092], .047);
+    pad(b, outer, [x, y + (lowBack ? .228 : .299), z + .159], [width, lowBack ? .231 : .301, .092], .047);
     pad(b, cloth, [x, y - .012, z - .14], [width * .67, .024, .182]);
     b.sheet(cloth, b.high ? 8 : 4, 5, (u, v) => {
       const q = 2 * u - 1;
-      return [x + width * .676 * q, y + .032 + .483 * v, z + .006 + .078 * v - .018 * q * q];
+      return [x + width * .676 * q, y + .032 + (lowBack ? .373 : .483) * v, z + .006 + .078 * v - .018 * q * q];
     });
+    if (lowBack) {
+      if (b.high) for (let i = -2; i <= 2; i++) {
+        const u = i / 3, at = x + width * .676 * u;
+        b.trim(outer, [[at, y + .032, z + .003 - .018 * u * u], [at, y + .402, z + .081 - .018 * u * u]], .003);
+      }
+      continue;
+    }
     for (const d of sides) {
       const post = x + .058 * d;
       b.trim(steel, [[post, y + .563, z + .196], [post, y + .677, z + .196]], .008);
@@ -48,10 +86,12 @@ function seats(b: Press, kind: AutomobileKind, [cx, y, z]: Vec3, floor: number, 
     for (let i = -5; i <= 5; i++) b.trim(steel, [[.134 * i, floor + .66, .34], [.134 * i, 1.846, .34]], .009);
     return;
   }
-  const rear = classic ? .769 : estate ? 1.115 : .927;
+  const rear = kind === 'microbus' ? 1.186 : classic ? .769 : estate ? 1.115 : .927;
   b.sheet(black, 1, 1, (u, v) => [(2 * u - 1) * (w - .095), shelf, rear + (back - rear) * v]);
-  pad(b, outer, [0, y + .255, rear], [w - .117, .251, .092], .047);
-  pad(b, cloth, [0, y - .022, rear - .258], [w - .148, .075, .19]);
+  for (const row of kind === 'microbus' ? [.22, rear] : [rear]) {
+    pad(b, outer, [0, y + .255, row], [w - .117, .251, .092], .047);
+    pad(b, cloth, [0, y - .022, row - .258], [w - .148, .075, .19]);
+  }
   if (!classic) for (const d of sides) pad(b, outer, [d * cx, y + .58, rear + .048], [.125, .082, .075]);
 }
 
@@ -83,8 +123,9 @@ function steering(b: Press, classic: boolean, hub: Vec3) {
 }
 
 function dashboard(b: Press, kind: AutomobileKind, hub: Vec3, w: number, front: number, belt: number, floor: number) {
-  const [x, y, z] = hub, classic = kind === 'classic';
-  const face = z - .232, fascia = classic ? { colour: 0x856444 } : { colour: 0x303237 };
+  const [x, y, z] = hub, classic = kind === 'classic' || vintage(kind);
+  const face = z - .232, fascia = kind === 'beetle' ? skins.enamel : kind === 'microbus' ? ivory :
+    classic ? { colour: 0x856444 } : { colour: 0x303237 };
   const cross = [[belt - .012, front + .009], [y + .025, face - .093], [y + .029, face - .021],
     [y + .012, face + .016], [y - .164, face + .041], [y - .212, face + .022],
     [y - .25, face - .103], [floor, front + .026]];
@@ -104,7 +145,13 @@ function dashboard(b: Press, kind: AutomobileKind, hub: Vec3, w: number, front: 
     if (b.high) for (let i = 0; i < 4; i++) b.trim(steel, [[center - .074, y - .04 + .012 * i, at + .003],
       [center + .074, y - .04 + .012 * i, at + .003]], .002);
   }
-  if (!classic) {
+  if (vintage(kind)) {
+    for (let i = -2; i <= 2; i++) {
+      const at = .065 * i;
+      b.oval(chrome, [at, y - .124, face + .043], [.02, .02, .012], 8);
+      b.oval(rubber, [at, y - .124, face + .06], [.016, .016, .017], 8);
+    }
+  } else if (!classic) {
     pad(b, rubber, [0, y - .124, face + .027], [.116, .091, .031]);
     b.sheet(skins.radio, 1, 1, (u, v) => [.201 * (u - .5), y - .209 + .159 * v, face + .062]);
   }
@@ -158,9 +205,9 @@ export function interior(b: Press, kind: AutomobileKind, eye: { x: number; y: nu
   dashboard(b, kind, [x, y + .485, z - .555], w, front, shell.shoulder(front), floor);
   pad(b, rubber, [0, y - .039, z - .29], [.083, .117, .414]);
   b.trim(steel, [[0, y + .045, z - .398], [0, y + .228, z - .37]], .012, 8);
-  b.oval(kind === 'classic' ? ivory : black, [0, y + .228, z - .37], [.033, .039, .033]);
+  b.oval(kind === 'classic' || vintage(kind) ? ivory : black, [0, y + .228, z - .37], [.033, .039, .033]);
 
-  const mirror = brow - (kind === 'van' || kind === 'classic' ? .023 : .106), top = eye.y + .105;
+  const mirror = brow - (kind === 'van' || kind === 'classic' || vintage(kind) ? .023 : .106), top = eye.y + .105;
   b.trim(black, [mount, [-.02, top + .037, mirror - .014], [-.031, top, mirror - .01]], .009, 6);
   pad(b, black, [-.031, top, mirror], [.121, .039, .022]);
   b.sheet(skins.mirror, 8, 4, (u, v) => {

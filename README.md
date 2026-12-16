@@ -49,6 +49,8 @@ Open **http://127.0.0.1:5173/rome/** or, from St. Peter’s Square, **turn away 
 
 **Drive a car.** Try **Guide → Rome → Parked car** (`rome/#car`). Stand beside the front left door and press **F** or tap **Enter car**. Stop with room on the driver’s side, then press **F** or tap **Exit car**. You can walk back and get into the same car. Visits and **R** reset the street. Park before the bollards to enter Vatican City on foot.
 
+**Volkswagen classics.** Look for the rounded fenders and whitewalls of a Beetle or the two-tone nose and split windshield of a Microbus. Both turn up in traffic and at the curb. For an empty one, use **Guide → Rome → VW Beetle** (`rome/#beetle`) or **VW Microbus** (`rome/#microbus`). Press **F** or tap the entry button to drive.
+
 **Driving and drifting.** **W** accelerates, **A/D** steer, and **S** brakes then reverses. **Space** is the handbrake. Hard turns at speed can break traction; tap **Space** mid-turn to start a stronger slide. Ease off the steering or countersteer to recover. The **Drift** indicator tracks actual sideways movement. Walk, run or drive across low curbs; stairs, walls, lamps and parked cars still stop vehicles.
 
 Look around with the mouse or arrow keys independently of steering. In first person on either bike, your hands stay on the grips and your fingers pull the brake levers. The Vespa's two mirrors show live views of the road and traffic behind you, even while stopped. Turn the handlebars to change their angle. Hold **Space** to stop without reversing, then press **E** to dismount.

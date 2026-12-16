@@ -69,6 +69,8 @@ export function cityGuide(street: number) {
   const viewpoints = [
     pose('car', avenue, avenueAxis(354) + 12.88, 58.4, -half, -.25, islandHeight),
     pose('driver', avenue, 12.88, 11.4, -half, -.25, islandHeight),
+    pose('beetle', avenue, -12.23, 9.02, 2.21, -.273, islandHeight),
+    pose('microbus', avenue, avenueAxis(547) + 12.36, 253.86, -.839, -.196, islandHeight),
     pose('pantheon-front', pantheon, 83, -8, -1.87, .31),
     pose('pantheon-corner', pantheon, 58, 26, -.89, .47),
     pose('trevi-pool', trevi, 3, 22.41, -.102, .172, -drop),

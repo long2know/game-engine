@@ -1,10 +1,10 @@
 namespace LockNine;
 
-public sealed record TrafficCar(double Offset, double Width, double Length, double Height = 1.55)
+public sealed record TrafficCar(double Offset, double Width, double Length, double Height = 1.55, double DoorZ = .35)
 {
     internal const double MaxWidth = 2.2;
     internal bool Valid => double.IsFinite(Offset) && Offset >= 0 && Width is >= .5 and <= MaxWidth &&
-        Length >= Width && Length <= 9 && Height is > .6 and <= 4;
+        Length >= Width && Length <= 9 && Height is > .6 and <= 4 && Math.Abs(DoorZ) <= Length / 2;
 }
 
 public sealed record ParkedCar(double X, double Z, double Yaw, TrafficCar Size, bool Occupied = false)

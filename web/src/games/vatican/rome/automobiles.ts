@@ -2,8 +2,10 @@ import * as THREE from 'three';
 import type { Vec3 } from '../../../scene';
 import type { Studio } from '../art';
 import { carFinish, contactShade, fitting, glazing, skins, type Skin } from './automobile-finish';
-import { interior } from './car-interior';
+import { beetle, beetleSeat } from './beetle';
+import { interior, windowFrames } from './car-interior';
 import { createFigures } from './figures';
+import { microbus, microbusSeat } from './microbus';
 
 // Metres, including the mirrors. The model origin is on the road midway between the axles.
 export const automobileSize = {
@@ -11,6 +13,8 @@ export const automobileSize = {
   hatch: { length: 3.77, width: 1.90, height: 1.53, wheelbase: 2.39 },
   estate: { length: 4.52, width: 2.02, height: 1.49, wheelbase: 2.71 },
   van: { length: 4.41, width: 2.10, height: 1.90, wheelbase: 2.75 },
+  beetle: { length: 4.08, width: 1.80, height: 1.50, wheelbase: 2.40 },
+  microbus: { length: 4.41, width: 2.10, height: 1.94, wheelbase: 2.40 },
 } as const;
 export type AutomobileKind = keyof typeof automobileSize;
 
@@ -34,19 +38,25 @@ const colours = {
   hatch: [0xe6e3d9, 0xa72127, 0x334c6a, 0x636665, 0xa2aaa9, 0xe3e5e1, 0x272b31, 0xd8d6c9, 0xbac0c3, 0xc3c3bd],
   estate: [0x3b495a, 0xc1c1b9, 0x23252a, 0x4e2028, 0x485d59, 0x8d9195, 0x232e48, 0xdcd8cd],
   van: [0x242f42, 0x4e5657, 0xe8e6de, 0x31454d, 0x393a40, 0x869294, 0x303c50, 0x575a5e],
+  beetle: [0xe7ac32, 0xa3382a, 0x78baba, 0xf1ddae, 0x7a9d78, 0xd16038, 0x6083a9],
+  microbus: [0x288b8c, 0x46709b, 0xbc4631, 0xcf8c3c, 0x588676],
 };
 
 // Half-width of the pressing, tyre radius, shoulder heights, and the four longitudinal
 // stations at the foot and crown of each screen, ordered from the nose (-Z) to the tail.
-const models = {
+const shells = {
   classic: { w: .683, r: .258, nose: .654, waist: .818, tail: .695, pillar: .258, cabin: [-.81, -.453, .688, 1.19] },
   hatch: { w: .837, r: .3, nose: .748, waist: .948, tail: .951, pillar: .09, cabin: [-1.12, -.467, 1.16, 1.575] },
   estate: { w: .895, r: .323, nose: .723, waist: .927, tail: .95, pillar: .09, cabin: [-1.298, -.48, 1.643, 1.938] },
   van: { w: .91, r: .324, nose: .9, waist: 1.028, tail: 1.045, pillar: -.113, cabin: [-1.513, -.887, 1.867, 1.958] },
 };
+type ShellKind = keyof typeof shells;
+const models = { ...shells, beetle: { w: .751, r: .314 }, microbus: { w: .891, r: .318 } };
 
 /** Driver's eye in car space, facing -Z. Cushion centre is .79 below and .11 behind. */
 export function automobileSeat(kind: AutomobileKind) {
+  if (kind === 'beetle') return beetleSeat;
+  if (kind === 'microbus') return microbusSeat;
   const { w, pillar } = models[kind];
   const clearance = kind === 'van' ? .31 : kind === 'estate' ? .28 : .255;
   return { x: -.46 * w, y: automobileSize[kind].height - clearance, z: pillar - .253 };
@@ -147,7 +157,7 @@ export class Press {
   }
 }
 
-function pressing(b: Press, kind: AutomobileKind) {
+function pressing(b: Press, kind: ShellKind) {
   const { w, r, nose, waist, tail: stern, pillar, cabin: [front, , , back] } = models[kind];
   const { length, wheelbase } = automobileSize[kind];
   const old = kind === 'classic', van = kind === 'van', axle = wheelbase / 2;
@@ -278,7 +288,7 @@ function wingMirror(b: Press, kind: AutomobileKind, d: number, [x, y, z]: Vec3) 
   b.sheet(skins.mirror, n, 1, (u, v) => at(u, .865 * v, .044));
 }
 
-function cabin(b: Press, kind: AutomobileKind, shell: Shell) {
+function cabin(b: Press, kind: ShellKind, shell: Shell) {
   const { w, pillar, cabin: [front, brow, rear, back] } = models[kind];
   const { width, height } = automobileSize[kind];
   const old = kind === 'classic', van = kind === 'van', estate = kind === 'estate';
@@ -308,30 +318,7 @@ function cabin(b: Press, kind: AutomobileKind, shell: Shell) {
   b.sheet(enamel, n, n / 2, (u, v) => roof(2 * u - 1, v));
   if (!b.distant) b.sheet({ colour: old ? 0x8a8172 : 0x888888 }, n, n / 2, (u, v) => roof(2 * u - 1, v, -.02));
 
-  // Loft the metal perimeter into a recessed seal. Nothing spans the aperture
-  // except the glass, so both seats and the opposite street have real parallax.
-  const rows = b.distant ? [0, .5, 1] : b.high ? [0, .023, .09, .3, .49, .72, .91, .977, 1] : [0, .07, .33, .64, .93, 1];
-  const last = rows.length - 1;
-  function pane(skin: Skin, columns: number, at: (u: number, v: number, lift: number) => Vec3,
-    left: number, right: number, lo = .045, hi = .94, reverse = false) {
-    const layers = b.distant ? 1 : 2;
-    function rim(u: number, v: number, layer: number) {
-      const t = rows[Math.round(v * last)];
-      if (!layer) return at(u, t, 0);
-      const round = Math.max(0, 1 - 11 * Math.min(t, 1 - t));
-      const lip = layer > 1 ? .015 : 0;
-      const inset = lip + (old ? .076 : .046) * (1 - Math.sqrt(1 - round * round));
-      return at(mix(left + inset, 1 - right - inset, u), mix(lo + lip, hi - lip, t), layer > 1 ? -.012 : .002);
-    }
-    for (let layer = 0; layer < layers; layer++) {
-      const edge = layer ? old ? chrome : black : enamel;
-      for (const end of [0, 1]) {
-        b.sheet(edge, columns, 1, (u, v) => rim(u, end, layer + v));
-        b.sheet(edge, 1, last, (u, v) => rim(end, v, layer + u));
-      }
-    }
-    b.sheet(skin, columns, last, (u, v) => rim(reverse ? 1 - u : u, v, layers));
-  }
+  const { rows, last, pane } = windowFrames(b, old);
   for (const d of sides) {
     if (van && d > 0) {
       for (const side of sides)
@@ -419,7 +406,7 @@ function cabin(b: Press, kind: AutomobileKind, shell: Shell) {
   }
 }
 
-function doors(b: Press, kind: AutomobileKind, d: number, pillar: number, quarter: number, shell: Shell) {
+function doors(b: Press, kind: ShellKind, d: number, pillar: number, quarter: number, shell: Shell) {
   const old = kind === 'classic', van = kind === 'van';
   const { side, arch, axle, hinge, threshold: base, end, shoulder, pivot } = shell;
   const a = -hinge;
@@ -480,7 +467,7 @@ function doors(b: Press, kind: AutomobileKind, d: number, pillar: number, quarte
     seam(fuel + .062 * Math.cos(tau * t), shoulder(fuel) - .126 + .062 * Math.sin(tau * t))), .0035);
 }
 
-function ends(b: Press, kind: AutomobileKind, { face, bumper, sill }: Shell) {
+function ends(b: Press, kind: ShellKind, { face, bumper, sill }: Shell) {
   const { nose, tail: stern, w } = models[kind];
   const old = kind === 'classic', van = kind === 'van', estate = kind === 'estate';
   const detail = b.distant ? 4 : b.high ? 12 : 8;
@@ -585,10 +572,11 @@ function ends(b: Press, kind: AutomobileKind, { face, bumper, sill }: Shell) {
 }
 
 function wheels(b: Press, kind: AutomobileKind, axle: number) {
-  const { w, r } = models[kind], old = kind === 'classic', van = kind === 'van';
+  const vintage = kind === 'beetle' || kind === 'microbus';
+  const { w, r } = models[kind], old = kind === 'classic' || vintage, van = kind === 'van';
   const n = b.distant ? 10 : b.high ? 24 : 16;
   for (const d of sides) for (const z of [-axle, axle]) {
-    const span = old ? .148 : .188;
+    const span = old && kind !== 'microbus' ? .148 : .188;
     b.bind(fitting.wheel, [d * (w - .025 - span / 2), r, z]);
     const at = (a: number, radius: number, inset: number): Vec3 =>
       [d * (w - .025 - inset), r + r * radius * Math.cos(a), z + r * radius * Math.sin(a)];
@@ -605,8 +593,9 @@ function wheels(b: Press, kind: AutomobileKind, axle: number) {
     }
     turn(skins.tread, [[.71, span], [.961, span - .008], [1, span - .038], [1, .033], [.96, .013]]);
     turn(rubber, [[.96, .013], [.857, .002], [.755, 0], [.65, .007]]);
+    if (vintage) turn(skins.ivory, [[.852, -.002], [.754, -.003]]);
     if (b.high) {
-      turn(skins.tread, [[.814, -.002], [.792, -.002]]);
+      if (!vintage) turn(skins.tread, [[.814, -.002], [.792, -.002]]);
       turn(rubber, [[.994, span * .54], [1, span * .51], [.994, span * .48]]);
     }
     turn(van ? steel : chrome, [[.66, .006], [.64, -.002], [.61, 0], [.589, .018]]);
@@ -640,10 +629,14 @@ function wheels(b: Press, kind: AutomobileKind, axle: number) {
 
 function bodywork(kind: AutomobileKind, high: boolean, distant: boolean) {
   const b = new Press(high, distant);
-  const shell = pressing(b, kind);
-  cabin(b, kind, shell);
-  ends(b, kind, shell);
-  wheels(b, kind, shell.axle);
+  if (kind === 'beetle') beetle(b);
+  else if (kind === 'microbus') microbus(b);
+  else {
+    const shell = pressing(b, kind);
+    cabin(b, kind, shell);
+    ends(b, kind, shell);
+  }
+  wheels(b, kind, automobileSize[kind].wheelbase / 2);
   return b.geometry();
 }
 
@@ -681,7 +674,10 @@ export async function buildAutomobiles(s: Studio, pause?: () => Promise<void>) {
     return { seat: automobileSeat(kind), near: batch(kind, false), far: batch(kind, true),
       radius: Math.hypot(width, height, length) / 2 + .12 };
   }
-  const cars = { classic: await fleet('classic'), hatch: await fleet('hatch'), estate: await fleet('estate'), van: await fleet('van') };
+  const cars = {
+    classic: await fleet('classic'), hatch: await fleet('hatch'), estate: await fleet('estate'), van: await fleet('van'),
+    beetle: await fleet('beetle'), microbus: await fleet('microbus'),
+  };
   const shades = instances('sottoscocca', new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, .008, 0),
     contactShade(), capacity * 4);
   await pause?.();

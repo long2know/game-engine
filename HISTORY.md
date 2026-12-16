@@ -504,3 +504,13 @@ An independent replay compared each lens to a separate look back at the identica
 The stamped `a240d75eaf658e48525f85e8bd3976d4210b6ebe` release froze as `ac37030507b2d591f2596c0d50e57db3eb27746f25dde560560cf8af54d65da7`. The native review reproduced both mirror crops at all four ticks, checked the Guide and completed the 108-stop castle walk (`artifacts/review/vatican/2026-12-16T06-36-41-687Z-f34b188b/`). A separate 390 x 844 touch-emulated run on Low, without the replay interface, showed the same crossing at 0 km/h, switched cameras and parked (`specchi-live-low/`).
 
 [Container run 49736286143](https://github.com/long2know/game-engine/actions/runs/49736286143) ran all three titles at both mounts and published `ghcr.io/long2know/game-engine:latest` and `:sha-a240d75eaf658e48525f85e8bd3976d4210b6ebe` at `sha256:6372d0c32e8d1c31a918a2bcb710b4460b4153efceb81537201026a8340e698c`. At 07:00 UTC on December 16 the public Rome and Vatican entries reported this revision and served the same walk and city scripts as the frozen game.
+
+### 2026-12-15 — A few Volkswagen classics in Rome
+
+> I would expect to see some well known car types too... like VW Beetle here and there would be awesome..
+
+Seven Beetles and five split-window Microbuses take existing parking spaces and traffic slots instead of increasing traffic density. Four circulate; eight are parked. Both models have near and distant geometry, working driver's doors, whitewalls and low-backed seats. The Beetle has a curved bonnet, separate fenders, inset headlights, running boards and a vented engine lid. The two-tone Microbus has roof lights, corner windows and three seating rows. These are original interpretations without imported assets.
+
+The first cockpit shots showed headrests blocking the rear windows. Lowering the seat backs restored the view. The Microbus door also sits above the front wheel, not at the passenger bench. The simulation and the entry animation now use each vehicle's door position. `rome/#beetle` and `rome/#microbus` face empty vehicles whose driver doors open onto the pavement.
+
+The exported High and Low scenes matched. Clearance sweeps excluded a narrow circuit for the bus. A comparison against 48 archived inputs over 206,283 ticks preserved the previous routes and traffic apart from the two intentional parking orientations. Each of the eight parked classics could be approached, entered and exited on foot. The Guide starts also worked with keyboard and emulated touch, including leaving and re-entering after driving. Local evidence: `artifacts/review/vatican/maggiolino-qa/`, `maggiolino-street-b/`, `maggiolino-street-b-low/` and `maggiolino-player-b/` under the same review root.
