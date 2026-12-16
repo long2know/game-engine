@@ -404,3 +404,21 @@ With the owner’s confirmation, four originals were available for private compa
 Comparing the old and new game from the same viewpoints exposed a shallow-looking portico, overly pink columns, uniform spillway cylinders and overly bright blue water. The second pass darkened the covered porch, cut the cornice and repaired shafts, modeled wet fractured ledges and thin falls, and refracted the water over a mottled bed. In the matched pool crop the median sRGB changed from (124, 183, 171) to (115, 142, 128), against (124, 143, 134) in the daylight reference. This is a color check, not a photorealism score. The foreground obelisk still differs in apparent distance.
 
 `#pantheon-front`, `#pantheon-corner`, `#trevi-pool` and `#coronari-door` are walkable starts alongside the original 97 poses. The photo-only candidate retained all 22,391 colliders, the same terrain and all 85 published media files byte for byte. The independent street routes reproduced the previous inputs and reached all 163 marks. This checkpoint was frozen locally as `c00885e75a30ea9dc0358f2fce38883ac180436cba1a89289bd593cca66114b8` ahead of the requested street-life work.
+
+### 2026-12-15 — Life in the streets and a walk through the castle
+
+> We need to have the ability to add traffic, moving cars, parked cars, people/npcs walking around, maybe city animals (stray cats, birds) .. and the graphics need some more life-like "grit" ...
+>
+> ... allowing the user to go inside some of the famous sites.. like being able to go inside the Colisseum (if not already there), or the Castel Saint Angelo ...
+>
+> We should also be able to change the view perspective... like overhead, behind (3rd person like GTA6), and the current first person perspective.
+
+The photo checkpoint `253172cbe550` completed the 5.5 km native High walk with all 100 marks, a 16.7 ms p95 and a 1,816.6 ms worst frame at the first handoff. It was pushed separately while the next iteration was in progress (`artifacts/review/vatican/2026-12-15T23-29-14-576Z-f5f8e1c1/`).
+
+The street references showed small groups around the fountain and columns, occupied sidewalks and vehicles along the kerb. The figures are original, with articulated hands and feet, casual clothes and bags. Walking paths, groups and seated customers are separate from collision. Pigeons react to approaches; cats move between resting spots. There is a local limit of 80 nearby visitors on High or 38 on Low. The corners of the city now have more worn paint, roof ridges, grilles, bins, benches, planters, wicker chairs and table settings. A separate local shadow pass on High follows moving silhouettes without rebaking the fixed city shadows.
+
+The simulation accepts optional traffic lanes. Rome supplies four closed routes with 73 moving vehicles plus 82 parked cars. The first traffic run exposed an oncoming car in the Plebiscito walking line, a late yield on a pedestrian crossing and a blocked scooter turn. The corrected lane, predictive braking and wider turnaround restored all 163 street marks and all four high-speed scooter controls. Fixing the leaf-detail random sequence also made trunk collision identical on High and Low. The model has no live traffic feed or citywide driver routing.
+
+The Colosseum already had a west entrance and a walk up to the arena overlook. The Rome Guide now offers direct access there and to the new Castel Sant’Angelo visit. The castle follows a public plan through the Dromos, helical ramp, Hall of Urns, Angel Courtyard and terrace. The threshold meets the walkable ground rather than dropping below the terrain, and the passage beside the papal residence shortens the upper route. The walk does not reproduce every room.
+
+The camera button or **B** cycles first person, chase and overhead. The boom checks a local subset of the actual rendered architecture and the current vehicle bounds, receding to eye level when there is not enough room. It does not move the player or steer the Vespa. A touch-emulated ride in portrait and landscape also exercised parking, the rooftop, the arena and returning to the square.

@@ -21,13 +21,15 @@ const studies = {
   sponge:  [[-.107, .794, .18], [.236, .58, .157], .019, -.44, -1],
   reed:    [[-.211, .5, .156], [.223, .885, .178], -.028, .54, 1],
   michael: [[-.022, 1.17, .148], [.195, .481, .171], -.014, .49, -1],
+  montelupo: [[-.211, .812, .136], [.147, .568, .184], .023, -.323, 1],
 } satisfies Record<string, [Vec3, Vec3, number, number, number]>;
 export type Subject = keyof typeof studies;
 type Section = [number, number, number, number, number];
 
 export function figure({ b, m, s }: Masons, subject: Subject, at: Vec3, h: number, yaw: number) {
   const [left, right, lean, look, step] = studies[subject];
-  const saint = subject === 'peter' || subject === 'paul', bronze = subject === 'michael';
+  const saint = subject === 'peter' || subject === 'paul', marbleAngel = subject === 'montelupo';
+  const bronze = subject === 'michael';
   const stone = bronze ? m.verdigris : m.marble, fold = bronze ? m.patina : m.folds;
   const phase = 35 * lean + 2 * look;
   const pose = point(at, yaw);
@@ -114,7 +116,7 @@ export function figure({ b, m, s }: Masons, subject: Subject, at: Vec3, h: numbe
       const q = Math.sin(theta) * r + bow * Math.sin(v * Math.PI);
       return [a[0] + dx * v + q * dy / length, a[1] + dy * v - q * dx / length,
         a[2] + (tip[2] - a[2]) * v + .54 * r * Math.cos(theta)];
-    }), [0, 0, 0], short ? fold : stone);
+    }), [0, 0, 0], marbleAngel ? m.patina : short ? fold : stone);
   }
 
   if (!saint) for (const side of sides) {
@@ -122,6 +124,11 @@ export function figure({ b, m, s }: Masons, subject: Subject, at: Vec3, h: numbe
     const spread = subject === 'nails' ? -.068 : subject === 'scroll' ? -.039
       : subject === 'veil' || subject === 'crown' ? .029 : .026 * Math.sin(phase + side);
     const wing = (v: number, row: number): Vec3 => {
+      if (marbleAngel) return [
+        side * (.076 + .273 * v + .094 * v * row),
+        .735 + .36 * v - (.192 + .265 * v) * row,
+        -.086 - .117 * v + .038 * row,
+      ];
       if (bronze) return [
         side * (.074 + (.22 + .34 * row) * v + .079 * row),
         .727 + .102 * v - .17 * row * (1 - v) + (side < 0 ? .224 : -.089) * v,
@@ -142,7 +149,7 @@ export function figure({ b, m, s }: Masons, subject: Subject, at: Vec3, h: numbe
         plume(wing(v, 0), end, .044, side * .034, true);
       }
     }
-    line([wing(0, 0), wing(.56, 0), wing(.822, 0), wing(1, 0), wing(1, .24)], .028, fold, 9);
+    line([wing(0, 0), wing(.56, 0), wing(.822, 0), wing(1, 0), wing(1, .24)], .028, marbleAngel ? m.patina : fold, 9);
   }
 
   rod([lean, .78, 0], [lean * 1.31, .9, .024], .054, .045);
@@ -281,7 +288,8 @@ export function figure({ b, m, s }: Masons, subject: Subject, at: Vec3, h: numbe
       rod([-.274, .446, .153], [.346, .993, .187], .009);
       break;
     case 'michael':
-      rod(left, [.178, .881, .192], .018, .003, m.bronze);
+    case 'montelupo':
+      rod(left, [.178, marbleAngel ? .579 : .881, .192], .018, .003, m.bronze);
       rod(right, [.15, .179, .14], .022, .011, fold);
       for (let i = -3; i <= 3; i++) block([.045 * i, .486, .144 - .008 * i * i], [.043, .146, .016], .09 * i, fold);
       line([[-.147, .77, .046], [-.051, .657, .105], [.118, .6, .029]], .031, fold);

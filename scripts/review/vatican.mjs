@@ -12,7 +12,7 @@ import {
   street, views, wing,
 } from '../../web/src/games/vatican/route.ts';
 import { corso, muratte, pilgrimage, sacra } from '../../web/src/games/vatican/rome/route.ts';
-import { colosseum, offset, palatine, pantheon, venezia } from '../../web/src/games/vatican/rome/sites.ts';
+import { castel, colosseum, offset, palatine, pantheon, venezia } from '../../web/src/games/vatican/rome/sites.ts';
 
 const still = page => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 const assets = (await readdir(new URL('../../web/src/games/vatican/', import.meta.url), { recursive: true }))
@@ -150,6 +150,31 @@ async function streetMotion(page, dir) {
   assert.ok(motion > .1 && wall < .03 && repeat < .03,
     `Street motion missing, drifting or not reset: road ${motion}, wall ${wall}, repeat ${repeat}`);
   return { motion, wall, repeat };
+}
+
+async function streetLife(page, dir) {
+  const watch = async ticks => page.evaluate(async ticks => {
+    const api = window.vatican;
+    await api.playReplay({ version: 1, zone: 'vatican', start: 'via', inputs: [[ticks, 0, 0, 0, 0, 0]] });
+    return api.street();
+  }, ticks);
+  const before = await watch(1), later = await watch(122);
+  assert.ok(before.visitors > 0 && before.cars.length && before.cars.length === later.cars.length);
+  assert.ok(Math.hypot(before.cars[0] - later.cars[0], before.cars[2] - later.cars[2]) > 6, 'Street traffic did not advance');
+  const modes = {};
+  for (const mode of ['chase', 'overhead', 'first']) {
+    await page.evaluate(m => window.vatican.setCamera(m), mode);
+    await still(page);
+    const view = await page.evaluate(() => window.vatican.street());
+    assert.equal(view.camera, mode);
+    assert.equal(view.avatar, mode !== 'first');
+    assert.deepEqual(view.cars, later.cars, 'Switching camera advanced the stopped clock');
+    modes[mode] = view.eye;
+    await page.screenshot({ path: join(dir, `via-${mode}.png`) });
+  }
+  assert.ok(modes.chase[2] < modes.first[2] - 2 && modes.overhead[1] > modes.first[1] + 5);
+  assert.deepEqual(await watch(1), before, 'Traffic or camera state did not reset');
+  return { modes, before, later };
 }
 
 async function crossDistricts(page) {
@@ -302,6 +327,32 @@ export function romeItinerary() {
   return finish();
 }
 
+export function castleItinerary() {
+  const { walk, look, add, finish } = travel(city.stops.find(p => p.id === 'castel'));
+  const r = Math.hypot(20, 3), start = Math.atan2(3, 20);
+  const spiral = Array.from({ length: 33 }, (_, i) => {
+    const a = start + (2 * Math.PI - 2 * start) * i / 32;
+    return [-r * Math.cos(a), r * Math.sin(a), null];
+  });
+  const route = [
+    [-219, 0, 0], [-80, 0, 0], [-45, 0, 0], [-36, 0, .12], [-20, 0, .12], ...spiral,
+    [-20, 0, 11.12], [0, 0, 12.12], [16, 0, 15.96], [16, -14, 20.76],
+    [7, -14, 22.68], [4, -16, 22.68], [-12, -16, 22.68], [-12, 4.8, 28.44], [-2, 4.8, 28.44],
+    [-2, -7.35, 32.393], [-5, -7.35, 32.393], [-5, 3.55, 36.346], [-8, 3.55, 36.346],
+    [-8, -7.15, 40.299], [-12, -7.15, 40.299], [-15, 3.15, 40.299], [-19, 3.15, 40.299],
+  ];
+  function mark([u, v, rise], returning) {
+    const [x, z] = offset(castel, u, v);
+    const y = rise === null ? null : level.street + rise;
+    walk(`Castel ${returning ? 'return' : 'ascent'} ${u},${v}`, 'castel', x, z,
+      returning ? -.16 : .15, y, !returning);
+  }
+  for (const point of route.slice(1)) mark(point, false);
+  look(-Math.PI / 2 - castel.turn, -.185); add(108);
+  for (const point of route.slice(0, -1).reverse()) mark(point, true);
+  return finish();
+}
+
 async function play(page, route) {
   const result = await page.evaluate(async ({ replay, marks }) => {
     const stamps = [], reached = [], api = window.vatican;
@@ -369,6 +420,7 @@ async function inspect(page, dir) {
   const palace = difference(poolStart, poolLater, { x: 938, y: 158, w: 113, h: 124 });
   assert.ok(pool > 1 && palace < .03, `Missing pool movement or drifting facade: pool ${pool}, palace ${palace}`);
   const gust = await streetMotion(page, dir);
+  const life = await streetLife(page, dir);
   await rideAvenue(page, dir);
   const crossing = await crossDistricts(page);
   const obelisk = await page.evaluate(() => window.vatican.playReplay({
@@ -415,7 +467,7 @@ async function inspect(page, dir) {
       `Caught on the side rail at ${start}: ${JSON.stringify(escape)}`);
     landings.push(escape);
   }
-  return { fountain, trevi, pool, palace, current, gust, crossing, obelisk, wall, aisle, descent, landings };
+  return { fountain, trevi, pool, palace, current, gust, life, crossing, obelisk, wall, aisle, descent, landings };
 }
 
 async function photographs(page, dir, resources) {
@@ -528,14 +580,24 @@ async function guide(browser, url, dir) {
     }
     await page.keyboard.press('Escape');
     await menu.waitFor();
-    await page.keyboard.press('Escape');
+    await menu.locator('#inside [value="castel-terrace"]').click();
     await menu.waitFor({ state: 'hidden' });
+    await page.locator('#location').filter({ hasText: 'Terrazza dell’Angelo' }).waitFor();
+    assert.equal(new URL(page.url()).hash, '#castel-terrace');
     await page.keyboard.press('KeyR');
     await page.locator('#location').filter({ hasText: city.stops[0].name }).waitFor();
     await page.locator('#ride').waitFor();
     await page.screenshot({ path: join(dir, 'vespa.png') });
     await page.keyboard.press('KeyE');
     await page.locator('#speed').waitFor();
+    await page.keyboard.press('KeyB');
+    await page.locator('#hud[data-external] #camera[data-mode="chase"]').waitFor();
+    await page.screenshot({ path: join(dir, 'ride-chase.png') });
+    await page.locator('#camera').click();
+    await page.locator('#hud[data-external] #camera[data-mode="overhead"]').waitFor();
+    await page.screenshot({ path: join(dir, 'ride-overhead.png') });
+    await page.keyboard.press('KeyB');
+    await page.locator('#hud:not([data-external]) #camera[data-mode="first"]').waitFor();
     await page.keyboard.down('KeyW');
     try {
       await page.waitForFunction(() => parseInt(document.querySelector('#speed').textContent) >= 60);
@@ -553,7 +615,7 @@ async function guide(browser, url, dir) {
   } finally { await context.close(); }
 }
 
-async function review(url, record, rome) {
+async function review(url, record, route) {
   const dir = join(root, 'vatican', runId());
   await mkdir(dir, { recursive: true });
   console.log(`Vatican evidence: ${dir}`);
@@ -561,7 +623,6 @@ async function review(url, record, rome) {
   try {
     const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
     const { page, files, bootMs, renderer, errors } = await open(context, url, true, false);
-    const route = rome ? romeItinerary() : itinerary();
     const samples = await inspect(page, dir);
     const walk = await play(page, route);
     assert.deepEqual(errors, []);
@@ -589,7 +650,9 @@ Frames: median ${walk.median.toFixed(1)} ms, p95 ${walk.p95.toFixed(1)} ms, wors
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [url, ...flags] = process.argv.slice(2);
-  assert.ok(url && flags.every(f => ['--record', '--rome'].includes(f)),
-    'Usage: npm run review:vatican -- <loopback-vatican-URL> [--rome] [--record]');
-  await review(url, flags.includes('--record'), flags.includes('--rome'));
+  assert.ok(url && flags.every(f => ['--record', '--rome', '--castle'].includes(f)) &&
+    !(flags.includes('--rome') && flags.includes('--castle')),
+    'Usage: npm run review:vatican -- <loopback-district-URL> [--rome | --castle] [--record]');
+  const route = flags.includes('--castle') ? castleItinerary() : flags.includes('--rome') ? romeItinerary() : itinerary();
+  await review(url, flags.includes('--record'), route);
 }

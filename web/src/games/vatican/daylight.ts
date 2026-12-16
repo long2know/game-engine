@@ -5,6 +5,7 @@ import { chapel, elevation, level, portico, wing } from './route';
 import type { CommonSurfaces } from './surfaces';
 
 export const lightDirection = new THREE.Vector3(-.54, .75, .38).normalize();
+export const streetShadowLayer = 1;
 
 const surfaces: Record<Finish, number> = {
   stone: 1, plaster: 2, marble: 3, granite: 4, bronze: 5, gold: 6, wood: 7, roof: 8,
@@ -221,10 +222,12 @@ export function illuminate(scene: THREE.Scene, high: boolean, scans: CommonSurfa
     };
   }
   function light(node: THREE.Object3D) {
+    if (node instanceof THREE.Light) node.layers.enable(streetShadowLayer);
     if (!(node instanceof THREE.Mesh)) return;
     const materials = Array.isArray(node.material) ? node.material : [node.material];
     for (const m of materials) {
       if (!(m instanceof THREE.MeshStandardMaterial)) continue;
+      if (m.userData.movingShadow) node.layers.enable(streetShadowLayer);
       bind(m);
       node.receiveShadow = true;
       if (!m.transparent && !m.userData.noShadow) {

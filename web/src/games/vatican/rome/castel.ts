@@ -7,6 +7,9 @@ import type { CommonSurfaces } from '../surfaces';
 import { ramparts } from './castel-bastions';
 import { ponte } from './castel-bridge';
 import { figure } from './castel-figures';
+import { mausoleumVisit } from './castel-mausoleum';
+import { ascent, belvedere, cortile, roof, terraceX } from './castel-palace';
+import { rooms, type Rooms } from './castel-passages';
 import { arms, circuit, corbels, drum, masons, south, turn, type Masons } from './castel-stone';
 
 const centre: Vec2 = [0, 0];
@@ -30,8 +33,11 @@ function mausoleum(w: Masons) {
   }
   drum(w, m.brick, centre, 18.546, 25.59, 32, 32, n);
   for (const [y, h, r] of [[18.541, .274, 32.21], [19.942, .184, 32.182],
-    [25.576, .175, 32.895], [26.976, .157, 32.977]])
-    b.cylinder(m.limestone, [0, y, 0], r, h, up, n);
+    [25.576, .175, 32.895], [26.976, .157, 32.977]]) {
+    drum(w, m.limestone, centre, y - h / 2, y + h / 2, r, r, n);
+    for (const sign of sides)
+      b.add(m.limestone, new THREE.RingGeometry(29.27, r, n).rotateX(sign * south), [0, y + sign * h / 2, 0]);
+  }
   corbels(w, p, 32 * turn, 228, 25.51, 1.732, .828);
   drum(w, m.brick, centre, 25.602, 26.972, 32.819, 32.819, n);
   for (const a of [-2.267, -1.582, -.923, -.431, .431, .987, 1.684, 2.307, Math.PI]) {
@@ -126,12 +132,28 @@ function windowBay({ b, m }: Masons, at: Vec3, yaw: number, balcony = false) {
   }
 }
 
-const terraceX = -7.796;
-
-function residence(w: Masons) {
+function residence(w: Rooms) {
   const { b, m } = w;
   const p = point([-29.782, 0, 0], south);
-  b.box(m.brick, [-8.682, 31.536, 0], [37.289, 10.041, 20.962], 0, 0, [4.66, 1.25]);
+  // Retain the stepped exterior of the palace around the stairwell. Only
+  // the western end of the last flight needs to penetrate the roof.
+  function frame(mat: THREE.Material, x: number, y: number, width: number, h: number, d: number, deck = false) {
+    const [left, right, west, east] = deck ? [-9.25, -6.75, -6.1, .2] : [-14.2, .4, -9.32, 8.3];
+    function strip(a: number, end: number, z: number, far: number) {
+      const at: Vec3 = [(a + end) / 2, y, (z + far) / 2], size: Vec3 = [end - a, h, far - z];
+      b.box(mat, at, size, 0, 0, [size[0] / 8, h / 8]);
+      if (deck) {
+        w.hit('terrazza', at, size, 0, true);
+        b.add(m.ashlar, sheet(1, 1, (u, v) => [u ? end : a, roof + .004, v ? z : far],
+          [size[0] / 6, size[2] / 6], [a / 6, -far / 6]));
+      }
+    }
+    strip(x - width / 2, left, -d / 2, d / 2);
+    strip(right, x + width / 2, -d / 2, d / 2);
+    strip(left, right, -d / 2, west);
+    strip(left, right, east, d / 2);
+  }
+  frame(m.brick, -8.682, 31.536, 37.289, 10.041, 20.962);
   b.box(m.brick, [12.083, 31.876, -1.415], [11.875, 9.055, 16.677], 0, 0, [1.91, 1.13]);
   for (const sign of sides) {
     b.box(m.brick, p(sign * 7.015, 31.546, -1.582), [6.932, 10.035, 3.163], 0, south, [.87, 1.251]);
@@ -150,24 +172,32 @@ function residence(w: Masons) {
     b.box(m.chalk, p(0, y, .083), [7.626, .27, 2.428], 0, south);
   for (const [y, h, extra] of [[31.524, .11, .06], [33.869, .106, .075],
     [35.79, .112, .131], [36.191, .246, .302], [36.55, .16, .432]]) {
-    b.box(m.sand, [-10.214, y, 0], [39.158 + extra * 2, h, 20.975 + extra * 2]);
+    frame(m.sand, -10.214, y, 39.158 + extra * 2, h, 20.975 + extra * 2);
     b.box(m.sand, p(0, y, .969), [7.221 + extra, h, extra * 2 + .141], 0, south);
   }
   b.box(m.pale, p(0, 32.496, 1.129), [1.323, 1.973, .371], 0, south);
   arms(w, p(0, 32.488, 1.333), south, 1.526);
-  b.box(m.brick, [-3.37, 37.282, 0], [38.78, 3.095, 19.626], 0, 0, [4.84, .386]);
-  b.box(m.sand, [-3.37, 38.866, 0], [39.167, .186, 19.938]);
-  b.box(m.terra, [terraceX, 39.557, 0], [27.386, 1.259, 18.779]);
-  b.box(m.sand, [terraceX, 40.187, 0], [27.865, .224, 19.184]);
+  frame(m.brick, -3.37, 37.282, 38.78, 3.095, 19.626);
+  frame(m.sand, -3.37, 38.866, 39.167, .186, 19.938);
+  frame(m.terra, terraceX, 39.557, 27.386, 1.259, 18.779);
+  frame(m.sand, terraceX, 40.187, 27.865, .224, 19.184, true);
   for (const sign of sides) {
     b.plane(m.dark, [-22.799, 37.379, sign * 4.067], [1.213, 1.179], south);
-    for (let j = -2; j <= 2; j++)
-      b.box(m.terra, [terraceX + j * 5.537, 41.152, sign * 8.849], [4.32, 1.837, 1.165]);
-    for (let j = -1; j <= 1; j++) {
-      b.box(m.brick, [terraceX + sign * 13.196, 41.145, j * 6.307], [1.232, 1.89, 5.032], 0, 0, [.629, .236]);
-      if (j !== 0) b.cylinder(m.worn, [terraceX + sign * 13.196, 42.257, j * 8.333], .279, .505, up, 8);
+    for (let j = -2; j <= 2; j++) {
+      b.box(m.terra, [terraceX + j * 5.537, roof + .49, sign * 8.849], [4.32, .98, 1.165]);
+      for (let k = -2; k <= 2; k++)
+        b.box((k + j) % 3 ? m.pale : m.limestone, [terraceX + j * 5.537 + k * .883, roof + 1.01, sign * 8.849],
+          [.875, .112, 1.21], .009);
     }
-    b.box(m.iron, [terraceX + sign * 13.19, 41.703, 0], [.063, .068, 18.189]);
+    for (let j = -1; j <= 1; j++) {
+      const x = terraceX + sign * 13.196, h = !j && sign < 0 ? 1.73 : 1.04;
+      b.box(m.brick, [x, roof + h / 2, j * 6.307], [1.232, h, 5.032], 0, 0, [.629, h / 8]);
+      b.box(m.pale, [x, roof + h, j * 6.307], [1.295, .122, 5.122]);
+      if (j !== 0) {
+        b.box(m.worn, [x, 41.662, j * 8.333], [.866, .711, .866]);
+        b.cylinder(m.worn, [x, 42.257, j * 8.333], .279, .505, up, 8);
+      }
+    }
   }
 }
 
@@ -182,8 +212,11 @@ function terrace(w: Masons) {
     [[.663, 0], [.674, .119], [.447, .373], [.368, .929], [.178, 1.051], [0, 1.075]], 10);
   for (const sign of sides) {
     stem(b, m.iron, [bell, 41.858, -5.821 + sign * .866], [bell, 43.282, -5.821], .062);
-    for (const side of sides)
-      stem(b, m.iron, [x + 1.26, 59.36, 0], [x + 5.2 + 5.426 * sign, 42.024, side * 8.564], .014, .014, 3);
+    for (const side of sides) {
+      const anchor: Vec3 = [terraceX - (sign < 0 ? 2 : 1) * 5.537, roof + 1.068, side * 8.62];
+      b.add(m.iron, new THREE.TorusGeometry(.078, .025, 5, 12), anchor);
+      stem(b, m.iron, [x + 1.26, 59.36, 0], anchor, .014, .014, 3);
+    }
   }
   stem(b, m.iron, [x + 1.26, 40.136, 0], [x + 1.26, 60.417, 0], .074, .029);
 }
@@ -195,7 +228,13 @@ export function buildCastel(s: Studio, art: CommonSurfaces) {
   ramparts(work);
   mausoleum(work);
   gallery(work);
-  residence(work);
+  const visit = rooms(work);
+  residence(visit);
   terrace(work);
+  belvedere(visit);
+  cortile(visit);
   work.b.finish(s.root, 'Castel Sant’Angelo');
+  mausoleumVisit(visit);
+  ascent(visit);
+  visit.enclose();
 }

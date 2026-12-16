@@ -4,6 +4,8 @@ import { titleAssetBase } from '../../hosting/title-entry';
 import type { PlacedObject } from '../../scene';
 import { createStudio, position } from './art';
 import { loadTown, type Town } from './rome/plan';
+import type { buildTraffic } from './rome/traffic';
+import type { Footpaths } from './visitors';
 import { scooter } from './ride';
 import { city, districtAt, level, stops, views } from './route';
 import type { CommonSurfaces } from './surfaces';
@@ -28,7 +30,7 @@ export function address(id: District, stop = '') {
   if (url.href !== location.href) history.replaceState(history.state, '', url);
   document.documentElement.dataset.district = id;
   document.title = districts[id].title;
-  document.querySelector('#view')!.setAttribute('aria-label', `First-person walk in ${districts[id].name}`);
+  document.querySelector('#view')!.setAttribute('aria-label', `Explore ${districts[id].name}`);
 }
 
 export function poseDistrict(id: string) {
@@ -42,6 +44,8 @@ export interface Scenery {
   root: THREE.Group;
   collision: string;
   town?: Town;
+  people?: Footpaths;
+  traffic?: ReturnType<typeof buildTraffic>;
   update?: (camera: THREE.PerspectiveCamera, seconds: number, frame?: readonly number[], reduced?: boolean) => void;
   canPark?: (x: number, z: number) => boolean;
 }
@@ -50,11 +54,12 @@ export async function buildDistrict(id: District, common: CommonSurfaces, piazza
   camera: THREE.PerspectiveCamera, high: boolean, hdr: boolean, progress: (message: string) => Promise<void>): Promise<Scenery> {
   const { studio, objects } = createStudio(high);
   let town: Town | undefined, update: Scenery['update'], canPark: Scenery['canPark'];
+  let people: Footpaths | undefined, traffic: Scenery['traffic'];
   if (id === 'rome') {
     await progress('Laying out the streets of Rome...');
     const [{ buildCity }, plan] = await Promise.all([import('./rome/city'), loadTown()]);
     vaticanSkyline(studio);
-    ({ town, update, canPark } = await buildCity(position(studio, [0, level.street, 0]), common, plan, hdr, piazza, objects));
+    ({ town, update, canPark, people, traffic } = await buildCity(position(studio, [0, level.street, 0]), common, plan, hdr, piazza, objects));
   } else {
     const { buildVatican } = await import('./interiors');
     avenueVista(studio, common);
@@ -66,8 +71,9 @@ export async function buildDistrict(id: District, common: CommonSurfaces, piazza
     poses: views, objects: [...piazza, ...objects],
     terrain: town && { ...town.terrain, heights: town.terrain.heights.map(h => h + level.street) },
     scooter: town && scooter,
+    traffic: traffic?.lanes,
   });
-  return { id, root: studio.root, collision, town, update, canPark };
+  return { id, root: studio.root, collision, town, update, people, traffic, canPark };
 }
 
 export function releaseDistrict({ root }: Scenery, common: CommonSurfaces) {

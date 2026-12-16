@@ -10,19 +10,21 @@ public sealed class World
     private const double HeadHeight = 1.75;
     private const double CrouchEyeHeight = 1.05;
     private const double CrouchHeadHeight = 1.15;
-    private const double Radius = 0.245;
+    internal const double Radius = 0.245;
     private const double MaxStep = 0.18;
     private const double JumpSpeed = 3.5;
     private const double Epsilon = 1e-6;
     private readonly DoorState[] doors;
     private Geometry geometry;
     private Transform? lastParking;
+    private RoadTraffic.Snapshot? lastTraffic;
     private readonly List<WorldEvent> events = [];
     private double fallSpeed;
 
     public EntityId PlayerId { get; }
     public SurveyActivity Activity { get; }
     public Scooter? Scooter { get; private set; }
+    public RoadTraffic? Traffic => geometry.Traffic;
     public IReadOnlyList<DoorState> Doors => doors;
     public Transform Player { get; private set; }
     public bool Crouched { get; private set; }
@@ -43,7 +45,8 @@ public sealed class World
     internal void SwitchGeometry(Scene scene)
     {
         if (Scooter?.Riding == true) throw new InvalidDataException("Dismount before changing scenery.");
-        var next = new Geometry(scene, doors);
+        var traffic = Traffic?.Capture() ?? lastTraffic;
+        var next = new Geometry(scene, doors, traffic);
         var (x, y, z, _, _) = Player;
         // Compare the floor under a jump, not the player's airborne foot height.
         var floor = next.GroundBelow(x, y, z);
@@ -53,6 +56,7 @@ public sealed class World
         var parking = Scooter?.Current ?? lastParking;
         Scooter = scene.Scooter is { } spawn ? new(this, next, spawn, parking) : null;
         lastParking = parking;
+        lastTraffic = next.Traffic == null ? traffic : null;
         geometry = next;
     }
 
@@ -67,7 +71,9 @@ public sealed class World
         events.Clear();
         Activity.Reset();
         lastParking = null;
+        lastTraffic = null;
         Scooter?.Reset();
+        Traffic?.Reset();
     }
 
     internal void SetDown(Transform pose) => (Player, Crouched, Grounded, fallSpeed) = (pose, false, true, 0);
@@ -110,6 +116,7 @@ public sealed class World
         foreach (var door in doors) door.SyncPose();
         Activity.SyncPoses();
         Scooter?.SyncPose();
+        Traffic?.SyncPoses();
     }
 
     internal void UpdateCrouch(bool held) =>
@@ -172,7 +179,8 @@ public sealed class World
                     raised = Math.Max(raised, collider.Top);
             }
         }
-        if (!geometry.Blocked(toX, raised, toZ, BodyHeight) && Scooter?.BlocksWalk(toX, raised, toZ, BodyHeight, Radius) != true)
+        if (!geometry.Blocked(toX, raised, toZ, BodyHeight) && Scooter?.BlocksWalk(toX, raised, toZ, BodyHeight, Radius) != true
+            && Traffic?.BlocksWalk(toX, raised, toZ, Player) != true)
             (x, y, z) = (toX, raised, toZ);
     }
 
@@ -184,10 +192,13 @@ public sealed class World
         private readonly List<Collider> unindexed = [];
         private readonly double padding;
         public HeightField? Terrain { get; }
+        public RoadTraffic? Traffic { get; }
 
-        public Geometry(Scene scene, DoorState[] doors)
+        public Geometry(Scene scene, DoorState[] doors, RoadTraffic.Snapshot? saved = null)
         {
             Terrain = scene.Terrain;
+            if (scene.Traffic is { Length: > 0 } lanes)
+                Traffic = new(lanes, Terrain ?? throw new InvalidDataException("Traffic requires street terrain."), saved);
             padding = scene.Scooter == null ? Radius : Scooter.Radius;
             foreach (var box in scene.Objects)
                 if (box.Solid) Index(new Collider(box));

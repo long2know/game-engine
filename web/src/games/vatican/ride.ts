@@ -2,6 +2,8 @@ import { poseFields } from '../../world-snapshot';
 import { level } from './route';
 
 export const scooter = { at: [-.87, level.street, 298.34], yaw: Math.PI - .031, minZ: 295 };
+// BrowserBridge.Traffic(): interpolated x, y, z, yaw, speed, brake light and wheel travel.
+export const trafficStride = 7;
 
 // Doorless exploration frames append a vehicle only in a rideable district.
 export function readRide(frame: readonly number[]) {

@@ -91,6 +91,7 @@ static void SelfTest(Scene scene)
     MovementChecks.Run(scene);
     DoorChecks.Run(scene, Play);
     ScooterChecks.Run(scene, Play);
+    TrafficChecks.Run(scene, Play);
     ExplorationChecks();
     Console.WriteLine($"PASS: deterministic {a.Tick}-tick replay at 30 and 144 Hz, relay, wall, basin, action queuing, pause and reset.");
 }

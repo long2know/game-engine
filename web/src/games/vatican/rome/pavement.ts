@@ -130,12 +130,42 @@ function wear(high: boolean) {
 
     float fissure = split * mix(.38, 1., asphalt);
     vec3 worn = mix(basalt, tar, asphalt) * (1. + .14 * shoulder - .86 * fissure);
+    float tyreWear = .0;
+    if (via.y > 296. && via.y < 754.) {
+      float axisX = via.x - .042 * max(0., via.y - 324.);
+      float lateral = abs(axisX);
+      if (lateral < 10.78) {
+        // Tyre-polished tracks, oil near parked engines, broken pigment in
+        // the crowns of the stones. Keep paint out of the open cross streets.
+        float lane = mix(6.86, 5.45, smoothstep(375., 393., via.y));
+        float groove = abs(abs(lateral - lane) - .74) + .27 * (district.b - .5);
+        float polish = (1. - smoothstep(.09, .49, groove)) * smoothstep(333., 350., via.y);
+        float forecourt = smoothstep(7.9, 8.6, lateral);
+        float oil = forecourt * smoothstep(.59, .77, .47 * grain.r + .38 * grit.g + .15 * district.b);
+        worn *= 1. - .22 * polish - .51 * oil;
+        float station = via.y + .042 * axisX - 302.;
+        float crossing = mod(station + 9., 17.17);
+        float island = floor((station + 9.) / 17.17);
+        float open = min(min(abs(island - 4.), abs(island - 10.)), min(abs(island - 15.), abs(island - 21.)));
+        float chalk = abs(lateral - 7.89);
+        float end = abs(fract((via.y - 304.) / 6.1) - .5) * 6.1;
+        float notch = max(end, 7.84 - lateral);
+        float paintEdge = min(chalk, notch) + .059 * (grit.r - .5);
+        float stripe = 1. - smoothstep(.034, .065 + pixel * .33, paintEdge);
+        float scuff = .28 * grain.r + .4 * grit.g + .31 * grit.b + .52 * chip;
+        float pigment = smoothstep(.33, .59, scuff) * (.29 + .71 * crown) * (1. - fissure);
+        vec3 paint = mix(vec3(.62, .54, .383), vec3(.752, .429, .061), step(.55, district.r));
+        worn = mix(worn, paint, stripe * pigment * step(.5, open) * smoothstep(.0, 1., crossing) * closeUp);
+        tyreWear = max(polish, oil);
+      }
+    }
     // Apply a ratio so terrain's contact shading and dip tint survive.
     diffuseColor.rgb *= mix(vec3(1.), worn / max(mix(stone, road, cover.b), vec3(.01)), viaPaved);
     viaHeight = viaPaved * (mix(stoneHeight, tarHeight, asphalt) - .0041 * fissure);
     float stoneRough = mix(.88 - .27 * crown, .94, cavity);
     viaRough = clamp(mix(stoneRough, .71 + .17 * wear - .11 * repair, asphalt)
       + .16 * eroded + .12 * fissure, .48, .98);
+    viaRough = mix(viaRough, .43, tyreWear);
     viaRough = mix(viaRough, .17, film);
     viaHeight *= 1. - .92 * film;
     diffuseColor.rgb *= 1. - .36 * damp * smoothstep(-.005, .013, waterline + .022 * shadow);

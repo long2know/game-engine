@@ -1,0 +1,68 @@
+import type { Vec2 } from '../../../scene';
+import { seed } from '../museums-paint';
+import { Footpaths } from '../visitors';
+import { cafeSeats } from './cafes';
+import type { StreetEdges } from './edges';
+import { avenueAxis, castel, colosseum, constantine, navona, offset, pantheon, trevi, venezia, type Site } from './sites';
+
+export function neighbours(edges: StreetEdges) {
+  const crowd = new Footpaths(edges), random = seed(715);
+  for (const [i, { at: [x, y, z], yaw }] of cafeSeats.entries()) {
+    if (i % 7 < 4) crowd.watch([x, z], Math.PI - yaw, y + .015);
+  }
+  function path(site: Site, a: Vec2, b: Vec2, count: number, width?: number) {
+    crowd.walk(offset(site, ...a), offset(site, ...b), count, width);
+  }
+  function group(site: Site, x: number, z: number, targetX: number, targetZ: number, count: number) {
+    const yaw = Math.atan2(targetX - x, z - targetZ);
+    for (let i = 0; i < count; i++) {
+      const across = (i - (count - 1) / 2) * (.78 + .24 * random()), behind = random() * 1.67;
+      const at = offset(site, x + across * Math.cos(yaw) - behind * Math.sin(yaw),
+        z + across * Math.sin(yaw) + behind * Math.cos(yaw));
+      crowd.watch(at, yaw - site.turn + 1.18 * (random() - .5));
+    }
+  }
+  for (const side of [-1, 1]) {
+    for (const [a, b] of [[298, 360], [380, 465], [484, 553], [572, 651], [674, 729]]) {
+      const walk = (z: number): Vec2 => [avenueAxis(z) + 15.46 * side, z];
+      crowd.walk(walk(a), walk(b), 7, .75);
+    }
+    path(castel, [-222, side * 1.61], [-91.8, side * 1.61], 16, .63);
+    group(castel, -119, side * 1.87, -113, 0, 2);
+    path(castel, [-83, side * 4], [-83, side * 27], 5);
+    path(castel, [-85, side * 3.3], [-48, side * 4.6], 6);
+    group(castel, -50, side * 6.1, -44, 0, 3);
+    path(navona, [-81, side * 11.3], [82, side * 11.3], 19, .81);
+    for (const x of [-105, -52, -21, 24, 59, 106]) group(navona, x, side * 5.8, x - 8, 0, 2);
+    path(navona, [side * 14, -10], [side * 14, 11], 4);
+    group(navona, side * 4, -8.5, 0, 0, 4);
+    path(pantheon, [51, side * 10], [88, side * 10], 7, .94);
+    path(pantheon, [55, side * 13], [55, side * 3], 3, .81);
+    for (const x of [53, 59, 66, 76]) group(pantheon, x, side * (2.5 + 5.3 * random()), 47, 0, 2 + (x % 3));
+    group(pantheon, 72, side * 6.54, 72, 0, 3);
+    path(trevi, [side * 6.6, 23], [side * 17.6, 21], 4);
+    for (const angle of [.21, .39, .55, .81, 1, 1.32]) {
+      group(trevi, side * 23.33 * Math.sin(angle), 20.4 * Math.cos(angle), 0, 5, 2 + Number(angle < .6));
+    }
+    path(venezia, [102, side * 8], [102, side * 46], 7);
+    group(venezia, 94, side * 15, 0, 0, 4);
+    path(colosseum, [side * 4, -111], [side * 43, -111], 7);
+    path(colosseum, [side * 2.2, -137], [side * 2.2, -101], 5);
+    group(colosseum, side * 17, -117, 0, -89, 4);
+    group(colosseum, side * 30, -113, 0, -89, 3);
+    path(constantine, [side * 18, -21], [side * 18, 19], 6);
+    group(constantine, side * 6, 20, 0, 0, 3);
+  }
+  crowd.walk([-187.8, 1063], [-188.7, 1122], 6);
+  crowd.walk([-190, 1157], [-194, 1221], 5);
+  crowd.walk([-194.5, 1233], [-194.7, 1378], 11);
+  crowd.walk([-300.7, 1776], [-314.5, 1661], 7);
+  crowd.walk([-209.8, 2221], [-195, 2261], 6);
+  crowd.walk([-277, 1974], [-250, 1999], 4);
+  crowd.walk([-317, 2157], [-590, 2239], 24, 1.75);
+  crowd.walk([-776, 2370], [-842, 2453], 12, 1.9);
+  crowd.walk([-867, 2493], [-950, 2591], 15, 2.4);
+  crowd.walk([-1012, 2680], [-1108, 2802], 16, 1.95);
+  crowd.walk([-1105, 2805], [-1202, 2930], 12, 1.87);
+  return crowd;
+}

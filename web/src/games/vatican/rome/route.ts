@@ -46,7 +46,7 @@ export function cityGuide(street: number) {
     { ...pose('via', avenue, 0, 0, Math.PI + .044, -.204), name: 'Via della Conciliazione', italian: 'Piazza Pio XII', photo: 7,
       note: 'A Vespa waits by the opening to St. Peter’s Square. Ride or walk past the obelisk lamps to Piazza Pia and the Tiber.' },
     { ...pose('castel', castel, -219, 0, half, .163), name: 'Castel Sant’Angelo', italian: 'Ponte Sant’Angelo', photo: 8,
-      note: 'The bridge leads to Hadrian’s former mausoleum. On the opposite bank, follow Via di Panico to the antique shops of Via dei Coronari.' },
+      note: 'Walk across the bridge and through the open gate. Follow the spiral ramp through Hadrian’s mausoleum to the Angel Courtyard and climb to the roof.' },
     { ...pose('navona', navona, 32, 12, -1.226, .298), name: 'Piazza Navona', italian: 'Fontana dei Quattro Fiumi', photo: 9,
       note: 'Three fountains mark the axis of Domitian’s stadium. Bernini’s Four Rivers faces Sant’Agnese in Agone. Leave east through Corsia Agonale.' },
     { ...pose('pantheon', pantheon, 89, 9, -1.46, .24), name: 'Pantheon', italian: 'Piazza della Rotonda', photo: 10,
@@ -69,6 +69,13 @@ export function cityGuide(street: number) {
     pose('pantheon-corner', pantheon, 58, 26, -.89, .47),
     pose('trevi-pool', trevi, 3, 21.5, -.102, .172),
     pose('coronari-door', avenue, -187, 754, 4.05, -.184),
+    pose('castel-gate', castel, -58, 0, half, .17),
+    pose('castel-ramp', castel, -20, 0, Math.PI, .12, .12),
+    pose('castel-chamber', castel, -2.98, .42, 1.45, .29, 12.12),
+    pose('castel-court', castel, 5, -17.6, -2.3, .17, 22.68),
+    pose('castel-terrace', castel, -10.55, -6.17, -.054, -.038, 40.299),
+    pose('arena-overlook', colosseum, -1.2, -42.2, Math.PI - .19, -.10, 8.64),
+    pose('navona-cafe', navona, 43, 13, 2.437, -.13),
   ];
   const views = [
     pose('pio', avenue, 8, -31, Math.PI + .317, .105),

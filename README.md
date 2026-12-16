@@ -1,12 +1,12 @@
 # Game Engine
 
-Three first-person entries share a .NET WebAssembly simulation, a Three.js renderer and an ASP.NET Core host.
+Three entries share a .NET WebAssembly simulation, a Three.js renderer and an ASP.NET Core host.
 
 | Title | Path relative to `BASE_URL` | Experience |
 |---|---|---|
 | Lock Nine: Last Shift | `lock-nine/` or the root | Restore a pumping station, wade in the civic baths and cross the canal to Starfall Vale. |
 | Vatican City: A Walk in Rome | `vatican/` | Start in St. Peter’s Square and explore the basilica, museums and Sistine Chapel. |
-| Rome: A Walk Through the Eternal City | `rome/` | Walk or ride a scooter from Via della Conciliazione through central Rome. Explore the Colosseum and Palatine Hill on foot. |
+| Rome: A Walk Through the Eternal City | `rome/` | Walk or ride a scooter through central Rome. Explore Castel Sant’Angelo, the Pantheon, the Colosseum and Palatine Hill on foot. |
 
 ## Play locally
 
@@ -26,6 +26,8 @@ Open **http://127.0.0.1:5173/vatican/**. Walk past the obelisk between the two f
 Cross the glass-roofed court and turn right at the **Four Gates**. Beyond the sculptures, climb to the second floor and walk south through **Candelabra → Tapestries → Maps**. Take the red **Percorso breve** signs down to the first floor. Enter the Sistine Chapel, pass the marble screen and look up for the *Creation of Adam*. Back in the antechamber, follow **Biblioteca · Uscita** under the upper galleries. The bronze spiral stair leads down to the old arch on Viale Vaticano.
 
 Use **WASD** and the mouse or arrow keys. Hold **Shift** to run or **Z** to magnify and identify artwork. **H** hides the interface and **R** returns to the current district’s start: the square or the avenue. On touchscreens, drag on the left to move, farther forward to run and on the right to look. Tap the lens to magnify. Touch-first devices start on Low; use `?preset=High` for more detail or `?preset=Low` for lighter rendering on desktop.
+
+**Camera in Rome and Vatican City:** press **B** or tap the camera button to cycle through first person, third person and overhead. This works on foot and on the Vespa. The camera pulls in near walls and returns to eye level in tight passages or while magnifying. Your selected view returns when there is room.
 
 **Esc** or **Guide** opens the two north-up maps, destinations, sound and motion controls, and art credits. Jump to any Vatican stop by key or URL, for example `vatican/#entrance`:
 
@@ -49,7 +51,11 @@ Open **http://127.0.0.1:5173/rome/** or, from St. Peter’s Square, **turn away 
 
 Follow Via della Conciliazione toward Castel Sant’Angelo. Two bridges cross the Tiber. Take the one lined with angels for Via di Panico and Via dei Coronari. Leave Piazza Navona on the east side, cross to the Pantheon and head through Via dei Pastini to the Trevi Fountain. Turn south along Via del Corso for the steps of the Vittoriano, the Imperial Fora and the ruins along the Via Sacra.
 
+**Castel Sant’Angelo:** from **Shift+2**, walk toward the castle along the bridge, enter the open gate and turn right at the scale model. Take the spiral ramp to the Hall of Urns. Continue through the chamber and up to the Angel Courtyard. The passage beside the angel and three switchback flights lead to the rooftop terrace. Look west for St. Peter’s, then take the fenced stairs back down. The approach and upper connections are condensed, not a complete floor plan.
+
 At the Colosseum, **walk through the western opening** and climb to the view over the underground chambers. Outside, pass the Arch of Constantine and turn west off Via di San Gregorio for Palatine Hill. The garden stairs lead up to the stadium and the overlooks.
+
+The **Rome** map also has shortcuts to the castle gate, Hall of Urns, Angel Terrace and arena overlook. For direct links use `#castel-gate`, `#castel-ramp`, `#castel-chamber`, `#castel-court`, `#castel-terrace` or `#arena-overlook` under `rome/`.
 
 **Guide → Rome** shows the whole route or the streets around you. The gold and teal lines are suggestions; you can leave them to explore side streets and return by the other bridge. **Guide → Sound** enables bells, passing traffic, birds, cafés, fountains and the river. On desktop, hold **Shift** with a number to visit a Rome stop. **1–9** still select Vatican stops. Links such as `rome/#colosseum` go directly to a landmark. Older `vatican/#colosseum` bookmarks open the same place and update the address.
 
@@ -60,6 +66,8 @@ At the Colosseum, **walk through the western opening** and climb to the view ove
 | 3 | `#navona` | 6 | `#venezia` | 9 | `#palatine` |
 
 Four more bookmarks put you directly in the scene at street height. Try `rome/#pantheon-front` for the portico behind the obelisk, `rome/#pantheon-corner` for the columns against the curved drum, `rome/#trevi-pool` for the spillway and shallow water, or `rome/#coronari-door` for the old stone thresholds. You can move and look around from each one. The numbered Guide stops are unchanged.
+
+Watch cars queue and yield on Via della Conciliazione, or visit `rome/#navona-cafe` for the occupied terraces and a wandering cat. Traffic follows four local circuits; street parking and moving cars block both the rider and walker. Only the Vespa is player-controlled. Pedestrians, café patrons, cats and pigeons are ambient characters, not quest givers or traffic obstacles. High adds a local moving shadow pass. Low keeps contact shadows and draws fewer visitors.
 
 The walk covers a bounded part of central Rome, not all of Italy. Street alignments and building outlines use [OpenStreetMap contributors’ data](https://www.openstreetmap.org/copyright) (ODbL). The terrain uses [INGV’s TINITALY 1.1](https://doi.org/10.13127/tinitaly/1.1) 10 m elevation data, smoothed and levelled at selected landmarks. Smaller ruts and heaves are modeled separately. Feet, wheels and nearby windblown litter follow the same pavement. Try Via dei Coronari for chipped thresholds, weeds and loose leaves. **Reduced motion** freezes wind effects. These are simulated streets, not real traffic or access guidance.
 
@@ -106,6 +114,7 @@ Vatican City and Rome share one walking shell and the outdoor square. `web/src/g
 ```sh
 npm run review:vatican -- http://127.0.0.1:5080/vatican/ --record
 npm run review:vatican -- http://127.0.0.1:5080/rome/ --rome
+npm run review:vatican -- http://127.0.0.1:5080/rome/ --castle
 ```
 
 Lock Nine's `web/public/scene/w1.json` remains the Pump Works bake/replay fixture; the browser adds the connected rooms, gardens, bridge and vale to the managed scene. C# owns door reach, motion and collision in each opening's local coordinates. The renderer interpolates that motion for the glazed leaves, lifting grille, counterweights and shadows. `LastShiftMode` adds the relay and survey.

@@ -9,18 +9,22 @@ import { createStudio, magnifier } from './art';
 import { byId, controls } from './controls';
 import { followSun, illuminate } from './daylight';
 import { address, buildDistrict, districts, poseDistrict, releaseDistrict, type District, type Scenery } from './districts';
+import { createPerspective, type PerspectiveMode } from './perspective';
 import { photographViewer } from './photographs';
 import { buildPiazza } from './piazza';
 import { readRide } from './ride';
+import { castel } from './rome/sites';
 import { destinations, districtAt, piazzaExit, place } from './route';
 import { tourSound } from './sound';
 import { loadCommonSurfaces } from './surfaces';
+import { visitors } from './visitors';
 import './walk.css';
 
 interface WalkBridge {
   Load(json: string): void;
   SwitchScene(json: string): void;
   Frame(elapsed: number, x: number, z: number, yaw: number, pitch: number, buttons: number): number[];
+  Traffic(): number[];
   Pause(paused: boolean): void;
   Visit(pose: string): void;
   ParkScooter(x: number, z: number, yaw: number): boolean;
@@ -38,6 +42,8 @@ function snapshot(state: number[]) {
 
 interface TourReview {
   snapshot(): ReturnType<typeof snapshot>;
+  setCamera(mode: PerspectiveMode): void;
+  street(): { camera: PerspectiveMode; eye: number[]; avatar: boolean; visitors: number; cars: readonly number[] };
   identify(): string;
   visit(pose: string): Promise<void>;
   pause(value: boolean): void;
@@ -54,6 +60,7 @@ const high = params.get('preset') !== 'Low' && (review || params.has('preset') |
 const loading = byId('loading'), status = byId('status');
 const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
 const idle = [0, 0, 0, 0, 0] as const;
+const noCars: readonly number[] = [];
 const fov = 63;
 let failed = false;
 
@@ -110,6 +117,7 @@ async function start() {
   fitViewport(view, renderer, camera);
   const scene = new THREE.Scene(), world = new THREE.Group();
   const { studio, objects } = createStudio(high);
+  const perspective = createPerspective(studio.root);
   scene.add(world);
   world.add(studio.root);
   const [{ BrowserBridge: bridge }, surfaces] = await Promise.all([
@@ -123,6 +131,8 @@ async function start() {
   world.add(current.root);
   bridge.Load(current.collision);
   if (arrival) bridge.Visit(arrival.id);
+  const people = visitors(scene, high);
+  let visitorCount = 0, cars: readonly number[] = [];
   const { sun, light } = illuminate(scene, high, surfaces);
   const sunlight = followSun(sun, renderer);
   const draw = presentation(renderer, scene, camera, sun, hdr);
@@ -166,6 +176,7 @@ async function start() {
     else bridge.Load(next.collision);
     previous = current;
     current = next;
+    perspective.reset();
     last = undefined;
     changing = false;
     if (!loading.hidden) {
@@ -193,6 +204,7 @@ async function start() {
     if (district !== current.id) await change(district, false);
     bridge.Visit(id);
     state = bridge.Frame(0, ...idle);
+    perspective.reset();
     resetInput();
     if (!review) address(district, id);
   }
@@ -206,15 +218,20 @@ async function start() {
     return false;
   }
   const photos = review ? null : photographViewer(renderer);
-  const input = photos && controls(view, id => { void visit(id).catch(fail); }, pause, photos, bringScooter);
+  const input = photos && controls(view, id => { void visit(id).catch(fail); }, pause, photos, bringScooter, perspective);
   if (review) window.vatican = {
     snapshot: () => snapshot(state), identify: () => identify(camera), visit, pause,
+    setCamera: mode => { perspective.mode = mode; },
+    street: () => ({
+      camera: perspective.mode, eye: camera.position.toArray(), avatar: perspective.avatarVisible, visitors: visitorCount, cars,
+    }),
     async playReplay(file) {
       if (replay) throw new Error('A walk is already running.');
       const district = poseDistrict(file.start);
       if (district !== current.id) await change(district, false);
       bridge.LoadReplay(JSON.stringify(file));
       state = bridge.Frame(0, ...idle);
+      perspective.reset();
       resetInput();
       return new Promise((resolve, reject) => { replay = { resolve, reject }; });
     },
@@ -259,20 +276,32 @@ async function start() {
       camera.rotation.x += ride.pitch * .69;
       camera.rotation.z = lean * .46;
     }
+    // From the Angel Terrace the dome is just over a kilometre away.
+    const far = camera.position.y > 30 && Math.abs(camera.position.x - castel.x) < 45 &&
+      Math.abs(camera.position.z - castel.z) < 45 ? 1180 : 790;
     const target = input?.zoom ? 27 : ride?.riding ? 68 : fov;
+    if (camera.far !== far) {
+      camera.far = far;
+      camera.updateProjectionMatrix();
+    }
     if (camera.fov !== target && !state[12]) {
       camera.fov = !input || input.motion.reduced || Math.abs(camera.fov - target) < .025
         ? target : THREE.MathUtils.damp(camera.fov, target, 13, dt);
       camera.updateProjectionMatrix();
     }
     const caption = input?.zoom ? identify(camera) : '';
+    cars = current.traffic ? bridge.Traffic() : noCars;
+    current.traffic?.sync(cars);
+    const external = perspective.update(camera, current, state[12] ? 0 : dt, ride, input?.motion.reduced,
+      input?.zoom, current.traffic?.clip);
     input?.update(state[6], state[7], state[8], state[9], caption, current.town, ride);
     const seconds = (state[0] + a) / 60;
     current.update?.(camera, input?.motion.reduced ? seconds * .52 : seconds, state, input?.motion.reduced);
+    visitorCount = people(camera, state, external, ride, current.people, input?.motion.reduced);
     sunlight(camera.position);
     sky(input?.motion.reduced ? 0 : seconds);
     fountains(input?.motion.reduced ? seconds * .52 : seconds);
-    if (!state[12]) sound.active?.update(state[0], state[6], state[7], state[8], yaw, grounded, crouch, run, ride);
+    if (!state[12]) sound.active?.update(state[0], state[6], state[7], state[8], yaw, grounded, crouch, run, ride, cars);
     draw();
     if (replay && state[18]) {
       replay.resolve(snapshot(state));

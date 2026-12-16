@@ -108,26 +108,30 @@ function entrance(w: Masons) {
     b.box(mat, p(x, y, out), [width, h, depth], 0, south, [width / 8, h / 8]);
   const timber = s.finish('wood', '#503627');
   const gate = (u: number) => 3.344 + .677 * (1 - (u / 1.988) ** 2);
-  box(m.limestone, 0, 2.25, .231, 6.695, 4.498, .552);
-  s.solid('Castel / portone', p(0, 2.25, .317), [6.695, 4.5, .645], south);
-  b.add(m.void, sheet(16, 1, (u, v) => {
-    const x = (u - .5) * 4.015;
-    return p(x, v * gate(x), .532);
+  b.add(m.limestone, sheet(16, 1, (u, v) => {
+    const x = (u - .5) * 3.976;
+    return p(x, v ? 4.5 : gate(x), .507);
   }));
-  for (let i = 0; i < 20; i++) {
-    const x = (i - 9.5) * .19, h = gate(x) - .128;
-    box(timber, x, h / 2, .557, .179, h, .046);
-    for (const y of [.351, 1.438, 2.81])
-      b.add(m.bronze, new THREE.OctahedronGeometry(.039), p(x, y, .638));
-  }
+  b.add(m.dusk, sheet(16, 1, (u, v) => {
+    const x = (u - .5) * 3.976;
+    return p(x, gate(x), 2.435 * v - 1.8);
+  }, [.67, .36]));
   for (const sign of sides) {
     const post = sign * 2.468;
+    box(m.limestone, sign * 2.668, 2.25, -.646, 1.36, 4.5, 2.306);
+    s.solid(`Castel / portone ${sign}`, p(sign * 2.53, 2.25, -.58), [1.636, 4.5, 2.44], south);
     box(m.chalk, post, 1.77, .534, .873, 3.54, .334);
     box(m.sand, sign * 1.999, 1.694, .575, .144, 3.388, .212);
     for (const y of [.28, 3.322]) box(m.pale, post, y, .596, 1.123, .358, .378);
-    for (const y of [.351, 1.438, 2.81]) box(m.iron, sign * .963, y, .597, 1.883, .115, .052);
-    box(m.iron, sign * .053, 1.99, .611, .076, 3.932, .064);
-    b.add(m.bronze, new THREE.TorusGeometry(.13, .026, 6, 17).rotateY(south), p(sign * .278, 1.255, .656));
+    // Both leaves stand open against the reveals, studs facing the visitor.
+    for (let i = 0; i < 10; i++) {
+      const d = .317 - i * .19;
+      box(timber, sign * 1.885, 1.73, d, .101, 3.17, .182);
+      for (const y of [.351, 1.438, 2.81])
+        b.add(m.bronze, new THREE.OctahedronGeometry(.039), p(sign * 1.767, y, d));
+    }
+    for (const y of [.351, 1.438, 2.81]) box(m.iron, sign * 1.8, y, -.536, .076, .115, 1.899);
+    b.add(m.bronze, new THREE.TorusGeometry(.13, .026, 6, 17), p(sign * 1.736, 1.255, -1.267));
     box(m.pale, sign * 2.601, 4.489, .342, 1.63, .479, .489);
     box(m.pale, sign * 1.102, 6.169, .541, .217, 1.49, .43);
     box(m.chalk, sign * 1.131, 5.422, .622, .426, .216, .57);
@@ -176,12 +180,29 @@ function entrance(w: Masons) {
 
 export function ramparts(w: Masons) {
   const { b, m, s } = w;
-  s.solid('Castel / podio', [0, 5.24, 0], [87.236, 10.48, 87.236]);
-  b.box(m.brick, [0, 5.232, 0], [87, 10.464, 87], 0, 0, [10.875, 1.308]);
-  b.box(m.coat, [0, 5.537, 0], [87.089, 4.721, 87.089], 0, 0, [4, 1]);
-  for (const y of [.143, 3.167]) b.box(m.sand, [0, y, 0], [87.231, .263, 87.231]);
   for (const [i, yaw] of [south, 0, -south, Math.PI].entries()) {
     const p = point(point([0, 0, 0], yaw)(0, 0, edge + .02), yaw);
+    // Keep the original street footprint and texture phase, but no slab
+    // through the entrance or horizontal floor cutting across the spiral.
+    const ends = i ? [-43.618, 43.618] : [-43.618, -1.988, 1.988, 43.618];
+    for (let j = 1; j < ends.length; j++) {
+      const a = ends[j - 1], d = ends[j], low = j === 2 ? 4.45 : 0;
+      s.solid(`Castel / podio ${i}/${j}`, p((a + d) / 2, (10.48 + low) / 2, -.402),
+        [d - a, 10.48 - low, 1], yaw);
+      for (const [mat, radius, bottom, h, repeat] of [
+        [m.brick, edge, 0, 10.464, 10.875], [m.coat, 43.5445, 3.1765, 4.721, 4],
+      ] as const) {
+        const left = Math.max(a, -radius), right = Math.min(d, radius), base = Math.max(low, bottom);
+        const vertical = mat === m.coat ? h : 8;
+        b.add(mat, sheet(1, 1, (u, v) => p(u ? right : left, v ? bottom + h : base, radius - edge - .02),
+          [repeat * (right - left) / (2 * radius), (bottom + h - base) / vertical],
+          [repeat * (.5 + left / (2 * radius)), (base - bottom) / vertical]));
+      }
+      if (!low) for (const y of [.143, 3.167])
+        b.box(m.sand, p((a + d) / 2, y, -.033), [d - a, .263, .257], 0, yaw);
+    }
+    b.add(m.brick, sheet(1, 1, (u, v) => p((u - .5) * (87 - 42.4 * v), 10.464, -.02 - v * 21.2),
+      [10.875, 2.65]));
     battlements(w, p(i === 0 ? 4 : i === 1 ? -4 : 0, 0), yaw, i < 2 ? 72 : 64, 10.71);
     for (let k = -5; k <= 5; k++) {
       if (!k || i === 0 && k === 1) continue;

@@ -40,6 +40,10 @@ public static partial class BrowserBridge
 
     [JSExport]
     [return: JSMarshalAs<JSType.Array<JSType.Number>>]
+    public static double[] Traffic() => Game.World.Traffic?.Interpolate(Game.Alpha) ?? [];
+
+    [JSExport]
+    [return: JSMarshalAs<JSType.Array<JSType.Number>>]
     public static double[] Frame(double elapsed, double strafe, double forward, double yaw, double pitch, int buttons)
     {
         var game = Game;

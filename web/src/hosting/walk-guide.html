@@ -14,6 +14,11 @@
             <path d="m2 5 6-2 8 3 6-2v15l-6 2-8-3-6 2zM8 3v15m8-12v15"/>
           </svg>Guide <kbd>Esc</kbd>
         </button>
+        <button id="camera" type="button" aria-keyshortcuts="B" aria-label="Camera: First person">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.6" aria-hidden="true">
+            <path d="M2 7h5l2-3h6l2 3h5v13H2z"/><circle cx="12" cy="13" r="4"/>
+          </svg><span>First person</span><kbd>B</kbd>
+        </button>
         <button id="magnify" type="button" aria-label="Magnify" aria-pressed="false">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
             <circle cx="10" cy="10" r="6.8"/><path d="m15 15 6 6M7 10h6M10 7v6"/>
@@ -87,6 +92,12 @@
             <div class="small">Rome &middot; North up</div>
             <div class="map-key"><span>Suggested walk</span><span>Via Sacra</span></div>
             <button type="button" id="zoom-map">Nearby streets</button>
+            <div id="inside" role="group" aria-label="Inside the landmarks">
+              <button type="button" value="castel-gate">Castle gate</button>
+              <button type="button" value="castel-chamber">Hall of Urns</button>
+              <button type="button" value="castel-terrace">Angel Terrace</button>
+              <button type="button" value="arena-overlook">Arena overlook</button>
+            </div>
             <div class="source">© <a target="_blank" rel="noopener" href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> &middot; <a id="map-data" download="rome-streets.json">ODbL data</a></div>
           </div>
           <nav id="stops" aria-label="Go to a landmark"></nav>
@@ -97,8 +108,8 @@
             <button type="button" id="sound" aria-pressed="false">Sound: Off</button>
             <button type="button" id="motion" aria-pressed="false">Reduced motion</button>
           </div>
-          <p class="keys">Mouse or arrows to look. WASD to walk. Shift to run. Z to magnify. 1&ndash;9 Vatican &middot; Shift+1&ndash;9 Rome. P for photos. H hides the guide. R restarts.</p>
-          <p class="keys mobile">Drag on the left to walk, farther to run. Drag on the right to look. Tap the lens to study maps and frescoes.</p>
+          <p class="keys">Mouse or arrows to look. WASD to walk. Shift to run. B changes camera: first person, third person or overhead. Z to magnify. 1&ndash;9 Vatican &middot; Shift+1&ndash;9 Rome. P for photos. H hides the guide. R restarts.</p>
+          <p class="keys mobile">Drag on the left to walk, farther to run. Drag on the right to look. Tap the camera for third person, overhead or first person. Tap the lens for details.</p>
           <p class="keys" id="ride-help" hidden>V brings the Vespa to a clear street. E to ride or park. W accelerates, A/D steer, S brakes then reverses. Hold Space to stop. Continue into the Vatican on foot.</p>
           <p class="keys mobile" id="ride-touch" hidden>Tap Ride Vespa. Drag the left thumb up to accelerate, sideways to steer or down to reverse. Hold Brake and stop to park. Continue into the Vatican on foot.</p>
           <p class="credit">Selected streets and interiors. Not live visitor directions.

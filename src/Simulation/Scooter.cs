@@ -4,7 +4,7 @@ public sealed class Scooter
 {
     internal const double Radius = .37;
     internal const double EyeHeight = 1.46;
-    private const double Axle = .63;
+    internal const double Axle = .63;
     private const double Reach = 2.6;
     private const double TopSpeed = 18.5;
     private const double ReverseSpeed = 2.2;
@@ -32,9 +32,12 @@ public sealed class Scooter
         this.world = world;
         this.geometry = geometry;
         minZ = spawn.MinZ ?? double.NegativeInfinity;
-        if (!TryPose(spawn.At[0], spawn.At[1], spawn.At[2], spawn.Yaw, out start))
+        if (!TryRoadPose(spawn.At[0], spawn.At[1], spawn.At[2], spawn.Yaw, out start))
             throw new InvalidDataException("The scooter needs clear, supported ground.");
-        ParkAt(parked is { } p && TryPose(p.X, p.Y, p.Z, p.Yaw, out var saved) ? saved : start);
+        if (parked is { } p && TryPose(p.X, p.Y, p.Z, p.Yaw, out var saved)) ParkAt(saved);
+        else if (geometry.Traffic?.BlocksScooter(start) == true)
+            throw new InvalidDataException("Traffic overlaps the scooter spawn.");
+        else ParkAt(start);
     }
 
     internal void SyncPose() => Previous = Current;
@@ -87,7 +90,9 @@ public sealed class Scooter
         for (var i = 0; i <= steps; i++)
         {
             var t = i / (double)steps;
-            if (!geometry.TryRoad(p.X + (x - p.X) * t, ground, p.Z + (z - p.Z) * t, .08, out ground))
+            var u = p.X + (x - p.X) * t;
+            var v = p.Z + (z - p.Z) * t;
+            if (!geometry.TryRoad(u, ground, v, .08, out ground) || geometry.Traffic?.BlocksWalk(u, ground, v) == true)
                 return false;
         }
         return true;
@@ -167,7 +172,10 @@ public sealed class Scooter
         }
     }
 
-    private bool TryPose(double x, double y, double z, double yaw, out Transform pose)
+    private bool TryPose(double x, double y, double z, double yaw, out Transform pose) =>
+        TryRoadPose(x, y, z, yaw, out pose) && geometry.Traffic?.BlocksScooter(pose) != true;
+
+    private bool TryRoadPose(double x, double y, double z, double yaw, out Transform pose)
     {
         pose = default;
         var (sin, cos) = Math.SinCos(yaw);

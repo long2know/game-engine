@@ -1,10 +1,12 @@
 import { bindMotionSettings } from '../../body-motion';
 import { bindWalkGestures } from '../../engine/walk-gestures';
 import type { photographViewer } from './photographs';
+import type { Perspective } from './perspective';
 import { scooter, type Ride } from './ride';
-import { city, directions, inRome, northWalk, place, positionLabel, routeOrder, stops, street, type Stop } from './route';
+import { city, directions, inRome, level as floor, northWalk, place, positionLabel, routeOrder, stops, street, type Stop } from './route';
 import { cityMap } from './rome/map';
 import { loadTown, planUrl, type Town } from './rome/plan';
+import { castleLevel } from './rome/sites';
 import credits from './credits.txt?url&no-inline';
 import basilicaCredits from './basilica/CREDITS.txt?url&no-inline';
 import mapCredits from './gallery/CREDITS.txt?url&no-inline';
@@ -19,11 +21,12 @@ export const byId = <T extends HTMLElement = HTMLElement>(id: string) => {
 };
 
 export function controls(view: HTMLCanvasElement, visit: (id: string) => void, pause: (value: boolean) => void,
-  photos: ReturnType<typeof photographViewer>, bringScooter: () => boolean) {
+  photos: ReturnType<typeof photographViewer>, bringScooter: () => boolean, perspective: Perspective) {
   const menu = byId<HTMLDialogElement>('menu');
   const hud = byId('hud'), guide = byId('guide'), resume = byId('resume'), loading = byId('loading');
   const title = byId('location'), hint = byId('directions'), note = byId('note');
   const magnify = byId('magnify');
+  const camera = byId('camera'), cameraName = camera.querySelector('span')!;
   const marker = document.querySelector<SVGGElement>('#you')!;
   const level = byId('level');
   let atlas: ReturnType<typeof cityMap> | undefined;
@@ -52,6 +55,21 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     magnify.setAttribute('aria-pressed', String(magnified));
     view.focus({ preventScroll: true });
   }
+  function cameraLabel() {
+    const label = { first: 'First person', chase: 'Third person', overhead: 'Overhead' }[perspective.mode];
+    cameraName.textContent = label;
+    camera.title = `${label} · Change camera (B)`;
+    camera.setAttribute('aria-label', `Camera: ${label}. Change camera (B)`);
+    camera.dataset.mode = perspective.mode;
+  }
+  function cycleCamera() {
+    if (magnified) toggleLens();
+    perspective.cycle();
+    cameraLabel();
+    view.focus({ preventScroll: true });
+  }
+  cameraLabel();
+  camera.onclick = cycleCamera;
 
   function clear() {
     keys.clear();
@@ -185,6 +203,8 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     }
     return { button, stop };
   });
+  for (const button of document.querySelectorAll<HTMLButtonElement>('#inside button'))
+    button.onclick = () => go(button.value);
 
   const look = byId('look');
   byId<HTMLAnchorElement>('credits').href = credits;
@@ -236,6 +256,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     if (menu.open || event.target instanceof HTMLButtonElement) return;
     if (!event.repeat && code === 'KeyE') toggleRide();
     if (!event.repeat && code === 'KeyV') bringHere();
+    if (!event.repeat && code === 'KeyB') cycleCamera();
     if (movement.has(code)) {
       event.preventDefault();
       if (!event.repeat && code === 'Space') jump = true;
@@ -275,6 +296,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     },
     update(x: number, y: number, z: number, yaw: number, detail: string, town?: Town, ride?: Ride) {
       xNow = x; zNow = z; heading = yaw;
+      hud.toggleAttribute('data-external', perspective.avatarVisible);
       updateRide(ride);
       const current = place(x, y, z);
       const rome = inRome(z);
@@ -289,7 +311,8 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
         });
       }
       if (!town && !menu.open) atlas = undefined;
-      const label = town ? map(town).update(x, z, yaw, area) : positionLabel(area, x, y, z);
+      const streetName = town ? map(town).update(x, z, yaw, area) : positionLabel(area, x, y, z);
+      const label = castleLevel(x, y - floor.street, z) ?? streetName;
       if (title.textContent !== label) title.textContent = label;
       const forward = gestures.forward ?? axis('KeyW', 'KeyS');
       const instruction = bike?.riding && z < scooter.minZ + 2 && (Math.cos(bike.yaw) > 0 || forward < 0)

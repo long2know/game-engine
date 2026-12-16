@@ -1,6 +1,7 @@
 import type { Vec2 } from '../../../scene';
 
 export const cityEdge = 288;
+export const avenueAxis = (z: number) => Math.max(0, z - 324) * .042;
 
 // Local north/east metres, projected from the obelisk (41.90223, 12.45727).
 // Heights are relative to the Vatican square. Align the castle to the bridge landings.
@@ -22,6 +23,23 @@ export type Site = typeof castel;
 export function offset(site: Site, x: number, z: number): Vec2 {
   const c = Math.cos(site.turn), s = Math.sin(site.turn);
   return [site.x + c * x + s * z, site.z + c * z - s * x];
+}
+
+export function castleLevel(x: number, rise: number, z: number) {
+  const dx = x - castel.x, dz = z - castel.z;
+  if (Math.abs(dx) > 60 || Math.abs(dz) > 49) return;
+  const c = Math.cos(castel.turn), s = Math.sin(castel.turn);
+  const u = c * dx - s * dz, v = s * dx + c * dz;
+  if (Math.abs(u) > 44.3 || Math.abs(v) > 43.5) return;
+  if (rise > 39.99) return 'Terrazza dell’Angelo';
+  if (rise > 28.45) return 'Terrace stairs';
+  if (rise > 22.71) return 'Palace passage';
+  if (rise > 22.6) return 'Cortile dell’Angelo';
+  if (rise > 12.14) return 'Courtyard stairs';
+  if (rise > 12.09 && Math.abs(u) < 5.7) return 'Sala delle Urne';
+  if (rise > 11 && Math.abs(v) < 3) return 'Upper passage';
+  if (rise > .13 || v > 2.9) return 'Rampa elicoidale';
+  return u < -23.2 ? 'Dromos' : 'Atrium of Hadrian';
 }
 
 type Voice = 'river' | 'fountain' | 'cafe' | 'bells' | 'traffic' | 'pines' | 'ruins' | 'birds';

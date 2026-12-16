@@ -1,18 +1,18 @@
 import type { Vec3 } from '../../../scene';
 import { seed } from '../museums-paint';
 import { point, sides, stem, up, type Yard } from '../piazza-stone';
+import { avenueAxis } from './sites';
 
 export function avenue(w: Yard) {
   const { b, s, m } = w, random = seed(1949);
   const glass = s.finish('glass', '#afb9af'), bronze = s.finish('bronze', '#4e5950');
-  const center = (z: number) => Math.max(0, (z - 324) * .042);
   const flags = ['#a39989', '#978c77', '#90887c', '#a29987', '#948e81'].map(c => s.finish('stone', c));
   const gutter = s.finish('stone', '#554f44');
   const grating = s.finish('bronze', '#443c32'), hole = s.finish('paint', '#211e1a');
   for (const side of sides) {
     for (let i = 0; i < 27; i++) {
       const z = 302 + 17.17 * i;
-      const foot: Vec3 = [center(z) + side * (i < 4 ? 14.22 : 12.27), 0, z];
+      const foot: Vec3 = [avenueAxis(z) + side * (i < 4 ? 14.22 : 12.27), 0, z];
       const island = ![4, 10, 15, 21].includes(i);
       if (island) {
         b.turned(m.pale, foot, up, [[.676, 0], [.676, .78], [.559, .94], [.382, 9.29], [.491, 9.45]], 4);
@@ -26,7 +26,7 @@ export function avenue(w: Yard) {
         }
       }
       const yaw = z < 324 ? 0 : .042;
-      const p = point([center(z), 0, z], yaw);
+      const p = point([avenueAxis(z), 0, z], yaw);
       const stone = () => flags[Math.floor(random() * flags.length)];
       // Raised islands beside the carriageway, interrupted at side streets.
       if (island) {

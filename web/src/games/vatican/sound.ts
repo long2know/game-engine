@@ -2,7 +2,8 @@ import { createFootfalls } from '../../body-motion';
 import type { Ride } from './ride';
 import { createScooterAudio } from './rome/scooter-audio';
 import { createRomeSound } from './rome/sound';
-import { centre, fontana, inRome, place, wing } from './route';
+import { castleLevel } from './rome/sites';
+import { centre, fontana, inRome, level, place, wing } from './route';
 
 function mix(ctx: AudioContext) {
   const noise = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate);
@@ -61,11 +62,13 @@ function mix(ctx: AudioContext) {
       }
     },
     update(tick: number, x: number, y: number, z: number, yaw: number, grounded: boolean, crouched: boolean, running: boolean,
-      ride?: Ride) {
+      ride?: Ride, cars?: readonly number[]) {
       if (tick === lastTick) return;
       lastTick = tick;
       const { id } = place(x, y, z);
-      const outside = id === 'square' || id === 'borgo' || x >= wing.gate || inRome(z);
+      const castle = castleLevel(x, y - level.street, z);
+      const outside = castle ? castle === 'Terrazza dell’Angelo' || castle === 'Cortile dell’Angelo' :
+        id === 'square' || id === 'borgo' || x >= wing.gate || inRome(z);
       engine.update(!!ride?.riding, ride?.speed ?? 0, !!ride?.throttle, !!ride?.braking);
       const step = feet.track(tick / 60, x, z, yaw, grounded && !ride?.riding, crouched, running);
       if (step) {
@@ -77,7 +80,7 @@ function mix(ctx: AudioContext) {
       }
       if (tick - lastSpatial < 4) return;
       lastSpatial = tick;
-      rome.update(tick, x, y, z, yaw);
+      rome.update(tick, x, y, z, yaw, cars);
       for (const [i, spring] of water.entries()) {
         const dx = (i ? fontana : -fontana) - x, dz = centre - z;
         const distance = Math.hypot(dx, dz);

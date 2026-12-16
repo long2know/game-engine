@@ -76,10 +76,13 @@ async function grove(s: Studio, town: Town, trees: Vec2[]) {
         branches.setMatrixAt(j * 6 + k + 1, matrix.compose(start.addScaledVector(tip, .5), q, size.set(.107, tip.length(), .107)));
         const width = h * (.163 + .063 * random()), height = h * (pine ? .118 : .18);
         cores.setMatrixAt(j * 5 + k, matrix.makeScale(.74 * width, .51 * height, .74 * width).setPosition(u, top, v));
-        for (let i = 0; i < n; i++) {
+        // Keep the random sequence for the next trunk's collider independent of leaf detail.
+        for (let i = 0; i < 5; i++) {
           const dir = a + i * 2.4;
-          q.setFromEuler(angle.set((i % 2 ? -.418 : .387) * Math.cos(dir), dir, .17 * (random() - .5), 'YXZ'));
-          start.set(u + .21 * width * Math.sin(dir), top + .39 * height * (random() - .65), v + .21 * width * Math.cos(dir));
+          const twist = .17 * (random() - .5), lift = .39 * height * (random() - .65);
+          if (i >= n) continue;
+          q.setFromEuler(angle.set((i % 2 ? -.418 : .387) * Math.cos(dir), dir, twist, 'YXZ'));
+          start.set(u + .21 * width * Math.sin(dir), top + lift, v + .21 * width * Math.cos(dir));
           foliage.setMatrixAt((j * 5 + k) * n + i, matrix.compose(start, q, size.set(2.71 * width, 2.51 * height, 1)));
         }
       }

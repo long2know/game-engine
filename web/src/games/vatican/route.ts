@@ -1,6 +1,6 @@
 import type { Pose, Vec2 } from '../../scene';
 import { cityGuide, romanForum } from './rome/route.ts';
-import { colosseum, constantine, palatine, pantheon } from './rome/sites.ts';
+import { castel, castleLevel, colosseum, constantine, palatine, pantheon } from './rome/sites.ts';
 
 // Ground plan in metres. Looking at the basilica, +X is north and +Z points back to Rome.
 export const portico = 14;
@@ -150,6 +150,7 @@ export const views: Pose[] = [
 
 export function place(x: number, y: number, z: number) {
   if (inRome(z)) {
+    if (Math.hypot(x - castel.x, z - castel.z) < 78) return city.stops[1];
     if (x < palatine.x + 113 && x > palatine.x - 161 && z > palatine.z - 204 && z < palatine.z + 161) return hill;
     if (romanForum(x, z)) return forum;
     let nearest = city.stops[0], distance = Infinity;
@@ -211,7 +212,8 @@ export function directions(area: Stop, x: number, y: number, z: number, yaw: num
     if (z < 345 && towardRome) return 'Follow the obelisk lamps to Rome. Turn on Sound in Guide for the street ambience.';
     if (z < 757 && Math.abs(x) < 45) return towardRome ? 'Follow the obelisk lamps to Piazza Pia and the Tiber.'
       : 'The avenue leads back to St. Peter’s Square.';
-    if (z < 985 && x > -152) return x > 20 ? 'Cross the bridge of angels for the old city. The castle is on the north bank.'
+    if (z < 985 && x > -152 && x < 35) return towardsNorth
+      ? 'Cross the bridge of angels and enter the open castle gate.'
       : 'North for Castel Sant’Angelo. South for Via di Panico and Via dei Coronari.';
     if (Math.hypot(x - constantine.x, z - constantine.z) < 53)
       return 'The Arch of Constantine stands between the Colosseum and the Palatine entrance.';
@@ -219,11 +221,24 @@ export function directions(area: Stop, x: number, y: number, z: number, yaw: num
       return 'Look up through the oculus. The bronze doorway leads north to Piazza della Rotonda.';
     if (Math.hypot(x - colosseum.x, z - colosseum.z) < 87)
       return 'The arena overlook faces the hypogeum. Retrace the steps to the western arch.';
+    switch (castleLevel(x, y - level.street, z)) {
+      case 'Dromos':
+      case 'Atrium of Hadrian': return 'At the model, turn right onto the spiral ramp. Return through the open doorway for the bridge.';
+      case 'Rampa elicoidale': return 'Follow the curve uphill to the Hall of Urns. The downward spiral leads to the entrance.';
+      case 'Upper passage':
+      case 'Sala delle Urne': return 'Continue through the burial chamber to the stairs. Follow Uscita to go back down the ramp.';
+      case 'Courtyard stairs': return 'Follow the turns to the courtyard. The Hall of Urns is below.';
+      case 'Cortile dell’Angelo': return 'The terrace stair is beside the angel. The paired arches lead back down to the mausoleum.';
+      case 'Palace passage':
+      case 'Terrace stairs': return 'Take the switchback stairs up to the terrace or return to the courtyard.';
+      case 'Terrazza dell’Angelo': return 'Look west for St. Peter’s. Return through the fenced stair opening.';
+    }
     if (area.id === 'palatine' && y > level.street + 19)
       return 'The palace terraces overlook the stadium. Follow the northern edge for views of the Forum.';
     switch (area.id) {
-      case 'via':
-      case 'castel': return 'Via dei Coronari runs east from the bridge district to Piazza Navona.';
+      case 'castel': return x > 34 ? 'Enter the open castle gate facing the bridge of angels.'
+        : 'Follow Via di Panico to the antique shops of Via dei Coronari.';
+      case 'via': return 'Via dei Coronari runs east from the bridge district to Piazza Navona.';
       case 'navona': return 'Take Corsia Agonale on the east side of the square towards the Pantheon.';
       case 'pantheon': return 'Enter the Pantheon from the north, or head east on Via dei Pastini towards Trevi.';
       case 'trevi': return 'Via delle Muratte leads west to Via del Corso. Turn south there for Piazza Venezia.';

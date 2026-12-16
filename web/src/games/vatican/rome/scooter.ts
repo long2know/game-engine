@@ -22,6 +22,7 @@ function finishes(s: Studio) {
     const m = s.finish(kind, color).clone();
     // Moving parts receive the street light pass, but mustn't leave a silhouette in the fixed sun atlas.
     m.userData.noShadow = true;
+    m.userData.movingShadow = true;
     m.roughness = roughness;
     m.metalness = metalness;
     return m;

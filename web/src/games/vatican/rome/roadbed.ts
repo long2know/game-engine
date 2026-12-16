@@ -1,7 +1,7 @@
 import { seed } from '../museums-paint';
 import { views } from '../route';
 import type { Town } from './plan';
-import { castel, cityEdge, colosseum, navona, pantheon, trevi, venezia, type Site } from './sites';
+import { avenueAxis, castel, cityEdge, colosseum, navona, pantheon, trevi, venezia, type Site } from './sites';
 
 // Keep the surveyed grade under the level, individually modeled footprints,
 // including the river crossings and the lift-off from the shared pavement.
@@ -34,7 +34,7 @@ export function streetTerrain({ terrain, roads }: Town): Town['terrain'] {
     const cx = minX + (u + .5) * span, cz = minZ + (v + .5) * span;
     if (!streetSurface(cx, cz, 2) || views.some(p => Math.abs(p.eye[0] - cx) < 2 && Math.abs(p.eye[2] - cz) < 2)) return;
     if (cz < 769) {
-      const distance = Math.abs(cx - Math.max(0, cz - 324) * .042);
+      const distance = Math.abs(cx - avenueAxis(cz));
       if (Math.abs(distance - 4.71) < 1.6 || (distance > 4 && distance < 15)) return;
     }
     const random = seed(Math.imul(index, 0x9e3779b1));
@@ -68,8 +68,7 @@ export function streetTerrain({ terrain, roads }: Town): Town['terrain'] {
   }
   // On the broad dual carriageway the mapped centreline misses the wheel tracks.
   for (let z = 305; z < 755; z += 7 + choose() * 17) {
-    const axis = Math.max(0, z - 324) * .042;
-    patch(axis + (choose() - .5) * 5.5, z);
+    patch(avenueAxis(z) + (choose() - .5) * 5.5, z);
   }
   return { ...terrain, detail: { tiles, steps, offsets } };
 }

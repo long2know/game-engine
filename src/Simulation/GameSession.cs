@@ -70,10 +70,12 @@ public sealed class WalkMode(World world, Relay? relay)
 
     public void Step(int tick, double dt, TickInput input)
     {
+        var before = world.Player;
         var byScooter = world.Scooter?.Step(dt, input) == true;
         world.Look(input.Yaw, input.Pitch);
         if (byScooter) Sprinting = false;
         else Walk(dt, input);
+        world.Traffic?.Step(dt, byScooter ? world.Player : before, world.Player, world.Scooter);
 
         if ((input.Buttons & Buttons.Light) != 0) Flashlight = !Flashlight;
         var consumed = shift?.Step(tick, dt, input) == true;

@@ -107,6 +107,7 @@ Run against the published host, not Vite, to verify the self-contained title mou
 ```sh
 npm run review:vatican -- http://127.0.0.1:5080/game-engine/vatican/ --record
 npm run review:vatican -- http://127.0.0.1:5080/game-engine/rome/ --rome
+npm run review:vatican -- http://127.0.0.1:5080/game-engine/rome/ --castle
 ```
 
 One continuous managed input log covers 46 marks in 40,958 ticks (about
@@ -125,6 +126,11 @@ Colosseum arena overlook. The last climb is to the Palatine terraces.
 The 100 marks check position and ground support; the major landings also
 have explicit height targets. Neither walk uses direct visits in transit.
 
+`--castle` follows a third continuous route from the bridge, through the
+gate, around the spiral and up to the terrace. It returns by the same
+stairs to the starting bank: 108 marks, 23,905 ticks, about 988 m. The
+landing checks distinguish floors above the same plan coordinates.
+
 Separate starts challenge the obelisk, glazing, blocked shortcut at the
 Sacrament grille, belfry landings and side rails. Jumping against either
 stair edge must leave room to retreat. The review also captures the art
@@ -138,7 +144,9 @@ stays still. A separate `trevi-pool` pair checks motion on the water below
 the spillway against a fixed patch of the palace. The `scooter.json` trace covers boarding, a
 full-speed run over uneven ground, steering, braking and dismounting.
 The normal page checks the same vehicle with keyboard input and captures
-the parked scooter and the instrument view.
+the parked scooter, chase, overhead and instrument views. The street-life
+check compares traffic travel at fixed ticks, then switches camera around a
+frozen player, checks that no car moved and repeats the first tick.
 
 A normal page checks both maps, eighteen destinations, return hints, motion,
 sound and all sixteen photographs, including a turn of the 360-degree panorama.
@@ -149,7 +157,7 @@ must not fetch the 3D city. Optional photos are fetched only when opened.
 with the same inputs and endpoint. Allow time for **two** complete walks.
 Results live under `artifacts/review/vatican/<run>/`, not in a W1 packet.
 `smoke:container` also starts each district cold on both mounts. It verifies
-the eighteen Guide starts and four Rome viewpoints, a short scooter ride and stop, and the
+the eighteen Guide starts and eleven Rome viewpoints, a short scooter ride and stop, and the
 prefix, URL, tick and footing across the old railing in both directions.
 
 ## Container, independent findings and verification

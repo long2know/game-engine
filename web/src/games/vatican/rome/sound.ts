@@ -1,3 +1,4 @@
+import { trafficStride } from '../ride';
 import { romeVoices } from './sites';
 
 const reach = { river: 125, fountain: 80, cafe: 58, bells: 245, traffic: 130, pines: 95, ruins: 115, birds: 145 };
@@ -143,6 +144,19 @@ function synth(ctx: AudioContext, clip: Clip) {
 
 export function createRomeSound(ctx: AudioContext) {
   const buffers = new Map<Clip, AudioBuffer>();
+  const motor = ctx.createOscillator(), tyre = ctx.createBufferSource(), engine = ctx.createGain();
+  const pass = ctx.createStereoPanner(), volume = ctx.createGain();
+  const rolling = ctx.createBuffer(1, rate * 2, rate);
+  wash(rolling.getChannelData(0), 220, 1550, .095);
+  tyre.buffer = rolling;
+  tyre.loop = true;
+  volume.gain.value = 0;
+  motor.type = 'triangle';
+  engine.gain.value = .012;
+  motor.connect(engine).connect(pass);
+  tyre.connect(pass);
+  pass.connect(volume).connect(ctx.destination);
+  motor.start(); tyre.start();
   function layer(kind: Kind) {
     const air = ctx.createBiquadFilter(), level = ctx.createGain(), stereo = ctx.createStereoPanner();
     air.Q.value = -3;
@@ -225,17 +239,36 @@ export function createRomeSound(ctx: AudioContext) {
   let last = -Infinity, px = 0, pz = 0;
   function reset() {
     last = -Infinity;
+    volume.gain.cancelScheduledValues(ctx.currentTime);
+    volume.gain.setValueAtTime(0, ctx.currentTime);
     for (const group of groups) {
       group.active?.stop();
       group.active = undefined;
     }
   }
-  function update(tick: number, x: number, y: number, z: number, yaw: number) {
+  function update(tick: number, x: number, y: number, z: number, yaw: number, cars?: readonly number[]) {
     if (tick < last || (x - px) ** 2 + (z - pz) ** 2 > 16 ** 2) reset();
     if (tick - last < 4) return;
     last = tick;
     px = x; pz = z;
     const rightX = Math.cos(yaw), rightZ = Math.sin(yaw);
+    // Only the closest engine needs a moving point source. The distant bed
+    // remains available on side streets, without a source per vehicle.
+    let closest = 34, at = -1;
+    if (cars) for (let i = 0; i < cars.length; i += trafficStride) {
+      const distance = Math.hypot(cars[i] - x, cars[i + 1] - y, cars[i + 2] - z);
+      if (distance < closest) { closest = distance; at = i; }
+    }
+    const t = ctx.currentTime;
+    if (cars && at >= 0) {
+      const dx = cars[at] - x, dz = cars[at + 2] - z, course = cars[at + 3], speed = cars[at + 4];
+      const radial = (Math.sin(course) * dx - Math.cos(course) * dz) * speed / Math.max(1, closest);
+      const gain = (1 - closest / 34) ** 2 / (1 + closest * closest / 65);
+      pass.pan.setTargetAtTime((dx * rightX + dz * rightZ) / Math.max(1, closest), t, .1);
+      motor.frequency.setTargetAtTime((57 + 11 * speed + at % 13) * (1 - radial / 343), t, .086);
+      tyre.playbackRate.setTargetAtTime(.51 + .077 * speed, t, .11);
+      volume.gain.setTargetAtTime(gain * (.25 + .18 * speed), t, .072);
+    } else volume.gain.setTargetAtTime(0, t, .1);
     let baked = false;
     for (const group of groups) {
       const r2 = reach[group.kind] ** 2;

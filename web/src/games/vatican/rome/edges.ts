@@ -8,7 +8,7 @@ import type { Town } from './plan';
 import { streetSurface } from './roadbed';
 import type { WeedAnchor } from './weeds';
 
-function inside(ring: Vec2[], x: number, z: number) {
+export function inside(ring: Vec2[], x: number, z: number) {
   let within = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
     const [a, b] = ring[i], [u, v] = ring[j];
@@ -67,7 +67,7 @@ export function streetEdges(town: Town, boxes: PlacedObject[]) {
   for (const { id, at: [x, y, z], yaw = 0, size, solid } of boxes) {
     if (!solid || z < 280) continue;
     const c = Math.cos(yaw), s = Math.sin(yaw), w = size[0] / 2, d = size[2] / 2;
-    const dx = Math.abs(w * c) + Math.abs(d * s) + .15, dz = Math.abs(w * s) + Math.abs(d * c) + .15;
+    const dx = Math.abs(w * c) + Math.abs(d * s) + .45, dz = Math.abs(w * s) + Math.abs(d * c) + .45;
     const wall = id.startsWith('Rione '), shop = id.startsWith('Conciliazione '), curb = id.startsWith('Via / marciapiede');
     const edge = { x, z, c, s, w, d, curb, top: y + size[1] / 2 - level.street, bottom: y - size[1] / 2 - level.street,
       street: wall || shop || curb || id.startsWith('Via / lamp') || id.startsWith('Piazza Pio XII') };
@@ -99,10 +99,10 @@ export function streetEdges(town: Town, boxes: PlacedObject[]) {
     }
     return y;
   }
-  function blocked(x: number, z: number, y: number) {
+  function blocked(x: number, z: number, y: number, pad = .107, height = .071) {
     const list = grid.get(key(x, z));
     if (list) for (const e of list)
-      if (!e.curb && e.top > y + .012 && e.bottom < y + .071 && overlaps(e, x, z, .107)) return true;
+      if (!e.curb && e.top > y + .012 && e.bottom < y + height && overlaps(e, x, z, pad)) return true;
     return false;
   }
   const open = (x: number, z: number) => streetSurface(x, z) && inside(border, x, z) && !inside(water, x, z)

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Vec3 } from '../../../scene';
+import type { Vec2, Vec3 } from '../../../scene';
 import { brush, type Studio } from '../art';
 import { transfers } from '../borgo-walls';
 import { seed } from '../museums-paint';
@@ -7,6 +7,7 @@ import { shutters } from '../piazza-rome';
 import { point } from '../piazza-stone';
 import type { CommonSurfaces } from '../surfaces';
 import { frontageUnits, weatherPlinths } from './block-weather';
+import { inside } from './edges';
 import { paintPalazzo, palazzo } from './palazzo';
 import fronts from './palazzi.webp';
 import doors from './portoni.webp';
@@ -77,6 +78,7 @@ class BlockBatch {
   private readonly triangles: number[] = [];
   private readonly trim: number[] = [];
   private readonly roofs: number[] = [];
+  private readonly tiles: number[] = [];
   private readonly lids: number[] = [];
 
   panel(a: Vec3, b: Vec3, top: number, slot: number, color: THREE.Color, foot?: Footing) {
@@ -113,11 +115,34 @@ class BlockBatch {
 
   roof(outline: THREE.Vector2[], y: number) {
     const start = this.roofs.length / 3;
-    for (const p of outline) this.roofs.push(p.x, y, p.y);
+    const hue = Math.sin(outline[0].x + 17 * outline[0].y), soot = .78 + .2 * hue;
+    for (const p of outline) {
+      this.roofs.push(p.x, y, p.y);
+      const light = soot + .09 * Math.cos(p.x - p.y);
+      this.tiles.push(light, light * (.81 + .12 * hue), light * (.74 + .18 * hue));
+    }
     for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(outline, [])) this.lids.push(start + i, start + k, start + j);
   }
 
-  finish(s: Studio, walls: THREE.Material, cube: THREE.BufferGeometry) {
+  // Hip roofs sit behind the cornices of individual street fronts. Leave
+  // the triangulated block underneath to close courts and irregular corners.
+  ridge(p: ReturnType<typeof point>, height: number, width: number, depth: number, tone: number) {
+    const lift = depth * .18, half = width / 2, peak = half - depth * .43;
+    const left = p(-peak, height + lift, -depth / 2), right = p(peak, height + lift, -depth / 2);
+    const a = p(-half, height, 0), b = p(half, height, 0), c = p(half, height, -depth), d = p(-half, height, -depth);
+    for (const face of [[a, b, right, left], [b, c, right], [c, d, left, right], [d, a, left]]) {
+      const k = this.roofs.length / 3;
+      for (const v of face) {
+        this.roofs.push(...v);
+        const light = tone * (v[1] > height ? 1.19 : .67);
+        this.tiles.push(light, light * .83, light * .71);
+      }
+      this.lids.push(k, k + 1, k + 2);
+      if (face.length === 4) this.lids.push(k, k + 2, k + 3);
+    }
+  }
+
+  finish(s: Studio, walls: THREE.Material, tile: THREE.Material, cube: THREE.BufferGeometry) {
     const mesh = (xyz: number[], indices: number[], mat: THREE.Material) => {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(xyz, 3));
@@ -132,7 +157,7 @@ class BlockBatch {
     facade.setAttribute('color', new THREE.Uint8BufferAttribute(this.colors, 3, true));
     facade.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     facade.setAttribute('footing', new THREE.Int16BufferAttribute(this.footing, 4));
-    mesh(this.roofs, this.lids, s.finish('roof', '#ac6945'));
+    mesh(this.roofs, this.lids, tile).setAttribute('color', new THREE.Float32BufferAttribute(this.tiles, 3));
     if (!this.trim.length) return;
     const trim = new THREE.InstancedMesh(cube, s.finish('plaster', '#ffffff'), this.trim.length / 8);
     const mat = new THREE.Matrix4(), scale = new THREE.Vector3(), color = new THREE.Color();
@@ -154,6 +179,8 @@ const limewash = [0xfffbf7, 0xeee9e2, 0xfff8ed, 0xe4d8cd, 0xf6e4d1];
 
 export async function buildBlocks(s: Studio, town: Town, art: CommonSurfaces) {
   const material = await elevations(s, art);
+  const tile = s.finish('roof', '#b67854').clone();
+  tile.vertexColors = true;
   const batches = new Map<number, BlockBatch>(), cube = new THREE.BoxGeometry();
   const random = seed(1648), wear = seed(5161), color = new THREE.Color();
   const ground = (x: number, z: number) => grade(town.terrain, x, z);
@@ -171,6 +198,7 @@ export async function buildBlocks(s: Studio, town: Town, art: CommonSurfaces) {
     if (!b) batches.set(id, b = new BlockBatch());
     const roof = hi + Math.max(6.15, height);
     b.roof(points, roof);
+    const ring = points.map((p): Vec2 => [p.x, p.y]);
     for (const [i, start] of points.entries()) {
       const end = points[(i + 1) % points.length];
       const width = end.distanceTo(start);
@@ -184,6 +212,23 @@ export async function buildBlocks(s: Studio, town: Town, art: CommonSurfaces) {
       };
       s.solid(`Rione ${++serial}`, p(0, (lo + roof - 2) / 2, -.129), [width + .107, roof - lo + 2, .382], yaw);
       b.box(p(0, roof - .12, .114), width + .38, .384, .682, yaw, 0xddc5a1);
+      if (width > 12 && z < 1710 && x > -420) {
+        const depth = Math.min(9.8, width * .52), run = Math.min(width - 1, 32);
+        const covers = (u: number) => {
+          const [a, , b] = p(u, 0, -depth);
+          return inside(ring, a, b);
+        };
+        if (covers(0) && covers(-run / 2) && covers(run / 2))
+          b.ridge(p, roof + .034, run, depth, .84 + .25 * Math.cos(x + 6 * z));
+        const stack = p(.18 * width * Math.cos(19 * x), 0, -1.89);
+        if (serial % 3 !== 0 && inside(ring, stack[0], stack[2])) {
+          const h = 1.67 + .74 * Math.cos(z);
+          b.box([stack[0], roof + h / 2 - .08, stack[2]], 1.26, h + .16, .93, yaw, 0xb18e70);
+          b.box([stack[0], roof + h, stack[2]], 1.48, .18, 1.07, yaw, 0x754c35);
+          if (s.high) b.box([stack[0], roof + h - .21, stack[2]], 1.29, .16, .956, yaw, 0x50382c);
+        }
+        b.box(p(0, roof + .235, -.114), width, .42, .206, yaw, 0xc18c64);
+      }
       const count = Math.max(1, Math.round(width / 15.82));
       const span = width / count;
       const lane = z > 1040 && z < 1440 && x > -205 && x < -177;
@@ -258,5 +303,5 @@ export async function buildBlocks(s: Studio, town: Town, art: CommonSurfaces) {
       }
     }
   }
-  for (const b of batches.values()) b.finish(s, material, cube);
+  for (const b of batches.values()) b.finish(s, material, tile, cube);
 }

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { lightDirection } from './daylight';
+import { lightDirection, streetShadowLayer } from './daylight';
 import { chapel, portico, wing } from './route';
 
 export function addSky(scene: THREE.Scene, clouds: THREE.Texture) {
@@ -50,10 +50,29 @@ export function addSky(scene: THREE.Scene, clouds: THREE.Texture) {
 const finish = /* glsl */`
   uniform sampler2D image, depth;
   uniform highp sampler2DShadow sunDepth;
+  uniform highp sampler2DShadow movingDepth;
+  uniform mat4 toMoving;
   uniform mat4 toWorld, toShadow;
   uniform vec2 scale, clip, px;
   uniform vec3 sunlight;
   varying vec2 vUv;
+
+  // Movable silhouettes only occlude the direct sun, not covered arcades
+  // or the building shadows already in the district atlas.
+  float streetShade(vec3 world, vec3 normal) {
+    vec3 q = (toMoving * vec4(world, 1.)).xyz * .5 + .5;
+    float border = max(abs(q.x - .5), abs(q.y - .5));
+    if (border >= .5 || q.z < .0 || q.z > 1.) return .0;
+    vec3 n = mat3(toWorld) * normal;
+    float facing = smoothstep(.07, .64, dot(n, sunlight));
+    if (facing <= .0) return .0;
+    vec3 sun = (toShadow * vec4(world + .115 * n, 1.)).xyz;
+    q.z -= .00064;
+    vec2 tap = .74 / vec2(textureSize(movingDepth, 0));
+    float light = texture(movingDepth, q + vec3(tap, 0.)) + texture(movingDepth, q - vec3(tap, 0.))
+      + texture(movingDepth, q + vec3(-tap.x, tap.y, .0)) + texture(movingDepth, q + vec3(tap.x, -tap.y, .0));
+    return (1. - light * .25) * texture(sunDepth, sun) * facing * (1. - smoothstep(.39, .5, border));
+  }
 
   float distanceAt(vec2 uv) {
     float d = texture2D(depth, uv).x;
@@ -116,6 +135,7 @@ const finish = /* glsl */`
     if (texture2D(depth, vUv).x < 1.0) {
       vec3 world = (toWorld * vec4(p, 1.0)).xyz;
       color *= contact(p, normal);
+      color *= 1. - streetShade(world, normal) * vec3(.74, .70, .61);
       color = airborne(world, toWorld[3].xyz, color);
     }
     vec2 blur = px * 2.35;
@@ -137,15 +157,28 @@ export function presentation(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
   const surface = new THREE.WebGLRenderTarget(1, 1, { depthTexture: depth, type: THREE.HalfFloatType, samples: 2 });
   const quad = new THREE.Scene(), camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const px = new THREE.Vector2(), scale = new THREE.Vector2(), size = new THREE.Vector2();
+  const clip = new THREE.Vector2();
   const sunDepth = { value: null as THREE.DepthTexture | null };
+  // Reuse the animated vertices and instance poses, never redraw the city
+  // into the shadow map for a passing car. Low keeps only contact shadows.
+  const moving = new THREE.OrthographicCamera(-21, 21, 21, -21, .1, 96);
+  moving.layers.set(streetShadowLayer);
+  moving.position.copy(lightDirection);
+  moving.lookAt(0, 0, 0);
+  const movingDepth = new THREE.DepthTexture(768, 768, THREE.UnsignedIntType);
+  movingDepth.compareFunction = THREE.LessEqualCompare;
+  movingDepth.magFilter = movingDepth.minFilter = THREE.LinearFilter;
+  const dynamic = new THREE.WebGLRenderTarget(768, 768, { format: THREE.RedFormat, depthTexture: movingDepth });
+  const toMoving = new THREE.Matrix4();
   const pass = new THREE.ShaderMaterial({
     name: 'Travertine / contact shading and shafts',
     depthTest: false, depthWrite: false, dithering: true,
     uniforms: {
       image: { value: surface.texture }, depth: { value: depth }, sunDepth,
+      movingDepth: { value: movingDepth }, toMoving: { value: toMoving },
       toWorld: { value: eye.matrixWorld }, toShadow: { value: sun.shadow.matrix },
       sunlight: { value: lightDirection }, px: { value: px }, scale: { value: scale },
-      clip: { value: new THREE.Vector2(eye.far * eye.near, eye.far).divideScalar(eye.far - eye.near) },
+      clip: { value: clip },
     },
     vertexShader: /* glsl */`
       varying vec2 vUv;
@@ -160,10 +193,15 @@ export function presentation(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
   return () => {
     renderer.getDrawingBufferSize(size);
     surface.setSize(size.x, size.y);
+    clip.set(eye.far * eye.near, eye.far).divideScalar(eye.far - eye.near);
     px.set(1 / size.x, 1 / size.y);
     scale.set(1 / eye.projectionMatrix.elements[0], 1 / eye.projectionMatrix.elements[5]);
     renderer.setRenderTarget(surface);
     renderer.render(scene, eye);
+    moving.position.copy(eye.position).round().addScaledVector(lightDirection, 48);
+    renderer.setRenderTarget(dynamic);
+    renderer.render(scene, moving);
+    toMoving.multiplyMatrices(moving.projectionMatrix, moving.matrixWorldInverse);
     renderer.setRenderTarget(null);
     sunDepth.value = sun.shadow.map?.depthTexture ?? null;
     renderer.render(quad, camera);

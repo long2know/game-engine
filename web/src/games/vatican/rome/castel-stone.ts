@@ -112,12 +112,27 @@ export function masons(s: Studio) {
   const yard = workshop(s);
   const folds = s.finish('marble', '#ddd1ba').clone();
   folds.side = THREE.DoubleSide;
+  const terra = s.finish('plaster', '#b18263').clone();
+  terra.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', /* glsl */`
+      #include <color_fragment>
+      vec3 p = cameraPosition - transpose(mat3(viewMatrix)) * vViewPosition;
+      vec2 wall = vec2(p.x - p.z, p.y);
+      vec4 rain = texture2D(strata, wall * vec2(.39, .078));
+      float patches = texture2D(mineral, wall * .42).r;
+      float foot = 1. - smoothstep(37.15, 37.31 + .24 * rain.g, p.y);
+      float streak = smoothstep(.46, .71, rain.b + .12 * patches) * smoothstep(36.5, 38.1, p.y);
+      float chip = smoothstep(.63, .83, patches + .14 * rain.a + .17 * foot);
+      diffuseColor.rgb *= (1. + .4 * (patches - .5)) * (1. - .21 * streak - .51 * foot);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.18, .129, .084), chip * .68);
+    `);
+  };
   return {
     ...yard,
     m: {
       ...yard.m, coat: renderCoat(), brick: courses(s.high, 'brick'), core: courses(s.high, 'aggregate'),
       ashlar: courses(s.high, 'travertine'), chalk: s.finish('plaster', '#e5d5b9'),
-      terra: s.finish('plaster', '#b18263'), worn: s.finish('plaster', '#99816a'),
+      terra, worn: s.finish('plaster', '#99816a'),
       soffit: s.finish('plaster', '#735342'), dark: s.finish('plaster', '#3d332d'),
       void: s.finish('plaster', '#241e1a'), verdigris: s.finish('bronze', '#568478'),
       marble: s.finish('marble', '#eae1d0'), folds, patina: s.finish('bronze', '#3e675c'),
