@@ -72,11 +72,28 @@ function bollard(high: boolean) {
   return b.geometry();
 }
 
-function planter(high: boolean) {
+function planter(high: boolean, olive = false) {
   const b = new Pattern([512, 512]), n = high ? 24 : 14;
   b.add(stone, turned(n, [[.433, -.007], [.433, .061], [.352, .097], [.346, .154], [.457, .445],
-    [.463, .488], [.509, .501], [.517, .587], [.495, .613], [.433, .611], [.423, .523]]));
+    [.463, .488], [.509, .501], [.517, .587], [.495, .613], [.433, .611], [.423, .523]]),
+    [0, 0, 0], olive ? 0xc78665 : 0xffffff);
   b.add(iron, new THREE.CircleGeometry(.429, n).rotateX(-half), [0, .53, 0], 0x9b654f);
+  if (olive) {
+    const fork: Vec3 = [.042, 1.06, -.031];
+    b.add(plank(2), strut([0, .518, 0], fork, .047, .029, 6));
+    for (let i = 0; i < 9; i++) {
+      const a = i * 2.4, r = .274 - .027 * i;
+      const tip: Vec3 = [r * Math.sin(a), 1.32 + .071 * i, r * Math.cos(a)];
+      b.add(plank(2), strut(fork, tip, .023, .009));
+      for (let j = 0; j < n; j++) {
+        const slope = (j / n - .5) * 2.51;
+        b.add(leaf, sheet(1, 2, (u, v) => [
+          (u - .5) * .104 * (1 - .89 * v ** 3), .031 * Math.sin(v * Math.PI), v * .243,
+        ]).rotateX(slope).rotateY(j * 2.4 + a), tip, j % 3 ? 0x859a7a : 0xc4c5a9);
+      }
+    }
+    return b.geometry();
+  }
   for (let i = 0; i < n; i++) {
     const t = i / n, h = .383 + .448 * t + .114 * Math.sin(4.7 * i), r = .528 - .419 * t;
     b.add(leaf, sheet(2, high ? 4 : 3, (u, v) => [
@@ -145,7 +162,8 @@ export function buildFurnishings(s: Studio, town: Town) {
   }));
   const agave = paint.clone(), feet = new DressingBatch();
   agave.side = THREE.DoubleSide;
-  instances(s.root, 'Via / fioriere', planter(s.high), agave, pots);
+  instances(s.root, 'Via / fioriere', planter(s.high), agave, [pots[1], pots[2], pots[3]]);
+  instances(s.root, 'Via / olivi', planter(s.high, true), agave, [pots[0], pots[4], pots[5]]);
   for (const [i, { at, yaw }] of pots.entries()) {
     const p = point(at, yaw);
     s.solid(`Via / fioriera ${i}`, p(0, .306), [.911, .612, .911], yaw);

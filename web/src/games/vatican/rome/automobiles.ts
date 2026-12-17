@@ -793,5 +793,5 @@ export async function buildAutomobiles(s: Studio, pause?: () => Promise<void>) {
       }
     }
   }
-  return { begin, place, finish: flush };
+  return { begin, place, finish: flush, atlas: finish.map! };
 }

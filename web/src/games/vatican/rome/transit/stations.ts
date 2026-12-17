@@ -1,19 +1,21 @@
 import * as THREE from 'three';
-import { half } from '../../basilica-masonry';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { half, sheet, strand } from '../../basilica-masonry';
 import { createFigures, type FigurePose } from '../figures';
-import { dark, edge, end, finish, length, mid, start, Station, steel, wall } from './station-kit';
+import { dark, edge, end, length, mid, start, Station, steel, wall } from './station-kit';
 import { underground } from './station-metro';
-import { paving, stops, type StationId } from './station-paint';
+import { stops, type StationId } from './station-paint';
 import { railHall } from './station-rail';
+import { paving } from './station-surfaces';
 
 function platform(s: Station) {
   const y = s.deck, x = (edge + wall) / 2, w = wall - edge;
-  const map = paving(s.high, s.metro);
-  map.wrapT = THREE.RepeatWrapping;
-  map.repeat.y = length / 8;
-  s.b.add(finish(map, s.metro ? .58 : .41, .12), new THREE.PlaneGeometry(w, length).rotateX(-half), [x, y, mid]);
+  s.b.add(paving(s.high, s.metro, length / 8), new THREE.PlaneGeometry(w, length).rotateX(-half), [x, y, mid]);
   s.box(0x514a44, [x + .04, (y - .44) / 2, mid], [w - .08, y + .4, length]);
-  s.box(0xd6ccb6, [edge + .06, y - .095, mid], [.12, .18, length]);
+  const cuts = s.high ? 84 : 12, span = length / cuts;
+  for (let i = 0; i < cuts; i++) {
+    s.box(i % 5 ? 0xc8bda9 : 0xbcb3a3, [edge + .06, y - .095, start + (i + .5) * span], [.12, .18, span - .01]);
+  }
   s.box(dark, [edge + .083, y - .25, mid], [.076, .13, length]);
   s.box(0x292724, [-.9, -.54, mid], [5.56, .21, length]);
   for (let z = start + 2; z < end; z += 4) {
@@ -46,28 +48,59 @@ function hangers(s: Station) {
   for (const z of [-19.8, -5.6, 8.8, 23.3, 39.7, 55.3]) {
     s.box(steel, [4.31, top, z], [3.92, .097, .091]);
     s.sign('direction', [4.06, y, z], [2.56, .8], 0, true);
-    for (const x of [3.05, 5.09, 5.99]) s.box(dark, [x, (top + y) / 2, z], [.061, top - y, .058]);
+    for (const x of [3.05, 5.09, 5.99]) {
+      s.box(dark, [x, (top + y) / 2, z], [.061, top - y, .058]);
+      if (s.high) s.box(steel, [x, y + (x === 5.99 ? .485 : .44), z], [.136, .08, .095]);
+    }
     s.piece(dark, new THREE.CylinderGeometry(.477, .477, .19, s.high ? 36 : 20).rotateX(half), [5.99, y, z]);
     for (const side of [-1, 1]) s.print('roundel', [5.99, y, z + side * .098], [.9, .9], side < 0 ? Math.PI : 0);
   }
 }
 
+// Continuous pressed shell: rolled front lip, a dished pan at the rider's
+// hip height and a narrower lumbar bend. The end returns follow the sides.
+function seat(detail: boolean) {
+  const profile = [
+    [.256, .366, .045], [.217, .376, .027], [.201, .414, .02], [.221, .441, .012],
+    [.267, .453, .003], [.416, .45, .002], [.557, .45, .004], [.631, .473, .012],
+    [.671, .552, .016], [.688, .677, .012], [.727, .808, .005], [.753, .937, .01],
+    [.768, .974, .035], [.799, .98, .056], [.821, .947, .062],
+  ];
+  const rows = detail ? profile : profile.filter((_, i) => i % 2 === 0);
+  return sheet(detail ? 10 : 5, rows.length - 1, (u, v) => {
+    const [x, y, taper] = rows[Math.round(v * (rows.length - 1))], t = Math.sin((u - .5) * Math.PI);
+    const up = THREE.MathUtils.smoothstep(y, .45, .62);
+    const lip = .032 * t ** 4 - (Math.abs(t) === 1 ? .038 : 0);
+    return [x - up * lip, y + (1 - up) * lip, (.291 - taper) * t];
+  });
+}
+
 function bench(s: Station, z: number) {
-  const y = s.deck, color = s.stop.accent;
+  const y = s.deck, detail = s.high && Math.abs(z) < 20;
   s.shadow(7.5, z, 1.78, 3.62);
   s.box(dark, [7.5, y + .3, z], [.22, .13, 2.54]);
   for (const dz of [-.91, .91]) {
     s.box(steel, [7.5, y + .15, z + dz], [.19, .3, .12]);
     s.box(dark, [7.49, y + .022, z + dz], [.56, .044, .17]);
+    if (detail) {
+      s.shadow(7.49, z + dz, .86, .34);
+      for (const x of [7.26, 7.72]) s.box(steel, [x, y + .049, z + dz], [.035, .014, .035]);
+    }
   }
   for (const dz of [-.96, -.32, .32, .96]) {
-    s.box(color, [7.49, y + .406, z + dz], [.49, .088, .583]);
-    s.beam(color, [7.7, y + .425, z + dz], [7.79, y + .98, z + dz], .077, .583);
-    if (s.high) s.pipe(color, [7.244, y + .405, z + dz - .291], [7.244, y + .405, z + dz + .291], .045);
+    s.piece(s.stop.accent, seat(detail), [7, y, z + dz], 'seat');
+    s.box(dark, [7.49, y + .4, z + dz], [.39, .1, .119]);
   }
   for (const dz of [-1.27, 0, 1.27]) {
-    s.pipe(steel, [7.32, y + .34, z + dz], [7.32, y + .66, z + dz], .029);
-    s.pipe(steel, [7.3, y + .66, z + dz], [7.74, y + .66, z + dz], .03);
+    if (detail) {
+      const bar = strand([[.45, .32, 0], [.329, .367, 0], [.31, .565, 0], [.338, .638, 0],
+        [.41, .655, 0], [.654, .655, 0], [.703, .623, 0], [.679, .45, 0], [.581, .335, 0]], .026, 14, 6);
+      s.piece(0xadb7ba, bar, [7, y, z + dz]);
+      s.box(dark, [7.5, y + .663, z + dz], [.265, .043, .06]);
+    } else {
+      s.pipe(steel, [7.32, y + .34, z + dz], [7.32, y + .66, z + dz], .029);
+      s.pipe(steel, [7.3, y + .66, z + dz], [7.74, y + .66, z + dz], .03);
+    }
   }
 }
 
@@ -76,41 +109,78 @@ function equipment(s: Station, nearBench: number) {
   for (const z of [-14.8, nearBench, 17.2, 33.2, 49.2, 65.2]) {
     bench(s, z);
     if (s.high || Math.abs(z) < 17) {
+      const n = s.high ? 16 : 8;
       s.shadow(7.64, z + 1.86, .91, .91);
-      s.pipe(steel, [7.64, y, z + 1.86], [7.64, y + .85, z + 1.86], .204);
-      s.pipe(dark, [7.64, y + .75, z + 1.86], [7.64, y + .89, z + 1.86], .216);
-      s.pipe(0x141719, [7.64, y + .88, z + 1.86], [7.64, y + .896, z + 1.86], .151);
+      s.pipe(dark, [7.64, y, z + 1.86], [7.64, y + .073, z + 1.86], .206);
+      s.piece(0xb6c0c0, new THREE.CylinderGeometry(.204, .198, .73, n, 1, true), [7.64, y + .42, z + 1.86], 'bin');
+      const rim = [[.204, .75], [.216, .78], [.216, .862], [.191, .896], [.149, .887], [.14, .8], [0, .78]];
+      s.piece(dark, new THREE.LatheGeometry(rim.map(([r, h]) => new THREE.Vector2(r, h)), n), [7.64, y, z + 1.86]);
     }
   }
   for (const z of [10.97, 42.97]) {
     s.shadow(7.76, z, 1.6, 1.67);
-    s.box(s.stop.accent, [7.76, y + .966, z], [.62, 1.932, .879]);
+    s.piece(s.stop.accent, new RoundedBoxGeometry(.62, 1.88, .879, 1, .046), [7.76, y + .992, z]);
+    s.box(dark, [7.76, y + .05, z], [.597, .1, .81]);
     s.box(dark, [7.44, y + 1.056, z], [.048, 1.425, .784]);
     s.print('tickets', [7.412, y + 1.056, z], [.731, 1.37]);
     s.box(steel, [7.38, y + .533, z], [.156, .042, .644]);
+    if (s.high) {
+      s.box(dark, [7.392, y + .925, z + .186], [.045, .065, .246]);
+      s.lamp(0x9ff7c8, [7.366, y + .925, z + .186], [.008, .013, .181]);
+      for (const dz of [-.313, .313]) s.box(steel, [7.38, y + .574, z + dz], [.156, .064, .019]);
+    }
     s.lamp(0xe9fffe, [7.43, y + 1.848, z], [.049, .067, .724]);
   }
 }
 
 function suitcase(s: Station, x: number, z: number, color: number, y = s.deck) {
   s.shadow(x, z, .68, .81, y);
-  s.box(color, [x, y + .354, z], [.266, .585, .408]);
-  s.box(dark, [x, y + .352, z], [.031, .596, .426]);
+  s.piece(color, new RoundedBoxGeometry(.266, .585, .408, s.high ? 2 : 1, .05), [x, y + .354, z], 'case');
+  const seam = new RoundedBoxGeometry(.11, .596, .42, 1, .05).scale(.28, 1, 1);
+  s.piece(0x22282b, seam, [x, y + .352, z]);
   for (const dz of [-.128, .128]) {
-    s.pipe(dark, [x - .097, y + .051, z + dz], [x + .097, y + .051, z + dz], .052);
-    s.pipe(steel, [x + .09, y + .64, z + dz], [x + .09, y + .982, z + dz], .015);
+    for (const side of [-1, 1]) {
+      const u = x + side * .086;
+      s.pipe(0x1e2227, [u - .021, y + .038, z + dz], [u + .021, y + .038, z + dz], .038);
+      if (s.high) {
+        s.pipe(steel, [u, y + .038, z + dz], [u + side * .024, y + .038, z + dz], .016);
+        s.box(dark, [u, y + .069, z + dz], [.052, .035, .064]);
+      }
+    }
+    s.pipe(steel, [x + .09, y + .627, z + dz], [x + .09, y + .982, z + dz], .013);
+    s.box(dark, [x + .09, y + .647, z + dz], [.048, .025, .043]);
   }
-  s.box(dark, [x + .09, y + .983, z], [.054, .047, .31]);
-  if (s.high) for (let i = -2; i <= 2; i++) s.box(color, [x - .14, y + .355, z + i * .069], [.02, .49, .034]);
+  s.piece(dark, new RoundedBoxGeometry(.054, .047, .31, 1, .019), [x + .09, y + .983, z]);
+  if (s.high) {
+    const ridges = sheet(30, 4, (u, v) => {
+      const rib = .013 * Math.sin(5 * Math.PI * u) ** 2;
+      return [v === 0 || v === 1 ? -.13 : -.135 - rib, [.114, .136, .347, .565, .587][v * 4], .316 * (u - .5)];
+    });
+    s.piece(color, ridges, [x, y, z], 'case');
+    s.box(steel, [x, y + .518, z - .21], [.018, .065, .006]);
+    s.box(0xbac5cb, [x + .09, y + .995, z], [.023, .022, .068]);
+    if (Math.abs(z) < 17) s.piece(0xffffff, new THREE.PlaneGeometry(.061, .128).rotateZ(.16).rotateY(-half),
+      [x + .064, y + .912, z - .1], 'tag');
+  }
 }
 
 function trolley(s: Station, z: number) {
   s.shadow(9.42, z, 1.1, 1.58);
-  s.box(steel, [9.42, 1.02, z], [.59, .068, .82]);
+  s.piece(steel, new RoundedBoxGeometry(.59, .068, .82, 1, .026), [9.42, 1.02, z]);
   for (const x of [9.18, 9.66]) {
-    for (const dz of [-.31, .31]) s.pipe(dark, [x - .035, .903, z + dz], [x + .035, .903, z + dz], .102);
+    for (const dz of [-.31, .31]) {
+      s.pipe(dark, [x - .032, .903, z + dz], [x + .032, .903, z + dz], .102);
+      if (s.high) {
+        s.pipe(steel, [x - .035, .903, z + dz], [x + .035, .903, z + dz], .061);
+        s.box(steel, [x - .039, .955, z + dz], [.013, .117, .046]);
+      }
+    }
     s.pipe(steel, [x, 1.04, z + .21], [x, 1.95, z + .54], .026);
     s.pipe(steel, [x, 1.06, z - .29], [x, 1.48, z + .36], .023);
+  }
+  if (s.high) for (const h of [1.59, 1.68, 1.77]) {
+    const dz = .21 + (h - 1.04) * .36;
+    s.pipe(steel, [9.18, h, z + dz], [9.66, h, z + dz], .012);
   }
   s.pipe(0x0f5e82, [9.13, 1.95, z + .54], [9.71, 1.95, z + .54], .038);
   suitcase(s, 9.42, z - .122, 0xb65f32, 1.056);

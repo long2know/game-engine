@@ -17,10 +17,14 @@ export function neighbours(edges: StreetEdges) {
   function group(site: Site, x: number, z: number, targetX: number, targetZ: number, count: number) {
     const yaw = Math.atan2(targetX - x, z - targetZ);
     for (let i = 0; i < count; i++) {
-      const across = (i - (count - 1) / 2) * (.78 + .24 * random()), behind = random() * 1.67;
+      const nearPool = site === trevi;
+      const across = (i - (count - 1) / 2) * (.78 + .24 * random()), behind = random() * (nearPool ? .21 : 1.67);
       const at = offset(site, x + across * Math.cos(yaw) - behind * Math.sin(yaw),
         z + across * Math.sin(yaw) + behind * Math.cos(yaw));
-      crowd.watch(at, yaw - site.turn + 1.18 * (random() - .5));
+      const shift = 1.18 * (random() - .5);
+      const talk = i < 2 && count > 2 && !nearPool;
+      crowd.watch(at, yaw - site.turn + (talk ? (i ? -1 : 1) * 1.04 + .45 * shift : shift),
+        undefined, talk ? 'chat' : i === count - 1 ? 'point' : undefined);
     }
   }
   for (const side of [-1, 1]) {
@@ -43,7 +47,7 @@ export function neighbours(edges: StreetEdges) {
     group(pantheon, 72, side * 6.54, 72, 0, 3);
     path(trevi, [side * 16.87, 7.54], [side * 16.87, 14.02], 3, .34);
     path(trevi, [side * 8.45, 27.8], [side * 15.87, 26.77], 5, .57);
-    group(trevi, side * 5.42, 20.93, 0, 5, 3);
+    group(trevi, side * 5.42, 21.06, 0, 5, 3);
     for (const i of [11, 13, 15.6, 18.3, 20, 22.2, 24.6, 26.6]) {
       const [x, z] = station(7.66 + .53 * random(), side < 0 ? i : sections - i);
       crowd.watch(offset(trevi, x, z), Math.atan2(-x, z - 5.91) - trevi.turn + .51 * (random() - .5));
@@ -63,7 +67,7 @@ export function neighbours(edges: StreetEdges) {
     path(constantine, [side * 18, -21], [side * 18, 19], 6);
     group(constantine, side * 6, 20, 0, 0, 3);
   }
-  path(trevi, [-8.97, 21.89], [8.97, 21.89], 6, .286);
+  path(trevi, [-8.97, 22.13], [8.97, 22.13], 6, .39);
   crowd.walk([-187.8, 1063], [-188.7, 1122], 6);
   crowd.walk([-190, 1157], [-194, 1221], 5);
   crowd.walk([-194.5, 1233], [-194.7, 1378], 11);
@@ -75,5 +79,17 @@ export function neighbours(edges: StreetEdges) {
   crowd.walk([-867, 2493], [-950, 2591], 15, 2.4);
   crowd.walk([-1012, 2680], [-1108, 2802], 16, 1.95);
   crowd.walk([-1105, 2805], [-1202, 2930], 12, 1.87);
+  for (const side of [-1, 1]) {
+    path(colosseum, [side * 12, -101], [side * 57, -93], 6, 1.52);
+    group(colosseum, side * 9, -127, 0, -93, 3);
+    group(colosseum, side * 22.3, -99, side * 12, -89, 2);
+    for (const [i, step] of [[20.1, 5], [21.9, 8], [25.8, 5], [26.8, 5]]) {
+      const [x, z] = station(court.radius + step * court.tread + .139, side < 0 ? i : sections - i);
+      crowd.watch(offset(trevi, x, z), Math.atan2(-x + side * court.half, z - court.straight) - trevi.turn,
+        trevi.height - drop + step * court.rise, step > 6 ? 'read' : undefined);
+    }
+    crowd.watch(offset(trevi, side * 2.81, 21.12), -.21 * side - trevi.turn, undefined, 'point');
+    crowd.watch(offset(trevi, side * 3.68, 21.03), -.52 * side - trevi.turn);
+  }
   return crowd;
 }

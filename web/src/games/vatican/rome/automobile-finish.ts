@@ -181,6 +181,39 @@ const reflection = /* glsl */`
   }
 `;
 
+// Non-instanced fairings and chrome use the same finite-distance street
+// reflection as the cars. The panorama is not an albedo texture.
+export function bikeFinish(m: THREE.MeshStandardMaterial, atlas: THREE.Texture) {
+  m.map = atlas;
+  m.onBeforeCompile = shader => {
+    shader.uniforms.coachSun = { value: lightDirection };
+    shader.vertexShader = 'varying vec4 vStreet;\n' + shader.vertexShader
+      .replace('#include <begin_vertex>', /* glsl */`
+        #include <begin_vertex>
+        vStreet.xyz = mat3(modelMatrix) * position;
+        vStreet.w = dot(modelMatrix[3].xz, vec2(.004, -.006));
+        vMapUv = position.zy + vec2(.61, -.32) * position.x;
+      `);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${reflection}`)
+      .replace('#include <map_fragment>', '')
+      .replace('#include <roughnessmap_fragment>', /* glsl */`
+        #include <roughnessmap_fragment>
+        vec4 dust = texture2D(strata, 2.91 * vMapUv);
+        vec2 marks = vec2(.25 + .181 * vMapUv.x, .975 - .228 * clamp(vMapUv.y, .0, .93));
+        float splash = (1. - texture2D(map, marks).g) * (.43 + .57 * dust.g);
+        float chips = smoothstep(.76, .94, dust.a + .29 * (dust.g - .5));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.104, .081, .064), .51 * splash + .32 * chips);
+        roughnessFactor += .21 * splash + .105 * (dust.b - .5);
+      `)
+      .replace('#include <lights_fragment_maps>', /* glsl */`
+        #include <lights_fragment_maps>
+        vec3 reflection = streetLight(map, geometryViewDir, nonPerturbedNormal, .61 * material.roughness);
+        radiance = mix(radiance, reflection, .91 - .37 * splash);
+      `);
+  };
+}
+
 export function glazing(atlas: THREE.Texture) {
   return new THREE.ShaderMaterial({
     name: 'Roma / cristalli', vertexColors: true, uniforms: { atlas: { value: atlas }, coachSun: { value: lightDirection } },

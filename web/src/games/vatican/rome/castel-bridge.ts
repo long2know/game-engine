@@ -4,6 +4,7 @@ import { plaque, point, sides, stem, up } from '../piazza-stone';
 import type { CommonSurfaces } from '../surfaces';
 import { figure, type Subject } from './castel-figures';
 import { arms, south, turn, type Masons } from './castel-stone';
+import { installSetts } from './pavement-setts';
 
 const city = -226, castle = -91, length = castle - city, mid = (city + castle) / 2;
 const span = 25, radius = 9.2, rise = 7.85, spring = -9.64;
@@ -142,6 +143,13 @@ function deck({ b, m, s }: Masons, art: CommonSurfaces) {
   const setts = new THREE.MeshStandardMaterial({
     name: 'Ponte / sampietrini', map, bumpMap, roughness: .67, bumpScale: .023,
   });
+  installSetts(setts, 2.4, /* glsl */`
+    float lane = abs(via.y - 5.49);
+    float gutter = smoothstep(2.42, 3.18, lane + .26 * (grain.r - .5));
+    float polish = (1. - smoothstep(.2, 1.18, abs(lane - 1.26))) * sett.crown;
+    sett.color *= 1. - .31 * gutter - .08 * polish;
+    sett.rough -= .138 * polish;
+  `);
   b.box(m.sand, [mid, -.42, 0], [length, .628, 10.73]);
   b.box(m.ashlar, [mid, -.082, 0], [length, .146, 10.98], 0, 0, [17, .025]);
   b.add(setts, sheet(1, 1, (u, v) => [city + length * u, 0, (1 - 2 * v) * 5.49], [length / 2.4, 10.98 / 2.4]));

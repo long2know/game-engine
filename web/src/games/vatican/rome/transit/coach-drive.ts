@@ -83,7 +83,14 @@ function doorLeaf(c: Car) {
     body.rod(ivory, [-.052, low - .036, -.24], [-.052, low - .036, .24], .015);
     for (const s of sides) body.rod(steel, [-.052, low - .036, s * .24], [0, low - .036, s * .24], .015);
     body.add(tile.white, new THREE.CylinderGeometry(.069, .069, .019, 14).rotateZ(half), [.039, low - .026, 0], seal);
-    body.add(tile.white, new THREE.CircleGeometry(.042, 14).rotateY(half), [.05, low - .026, 0], 0x92db67);
+    body.add(tile.button, new THREE.CircleGeometry(.054, 18).rotateY(half), [.05, low - .026, 0]);
+    for (const s of sides) {
+      const z = s * (w * .5 - .047);
+      body.box(iron, [.031, low - .112, z], [.003, .067, .018]);
+      for (const h of [.05, low - .113, 2.034])
+        body.add(tile.white, new THREE.CircleGeometry(.006, 6).rotateY(half),
+          [.036, h, z], h === low - .113 ? silver : iron);
+    }
   }
   return { body: body.geometry(), glass: glass.geometry() };
 }

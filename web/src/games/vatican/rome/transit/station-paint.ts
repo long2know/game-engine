@@ -27,84 +27,30 @@ export function paint(name: string, high: boolean, w: number, h: number, draw: (
   return map;
 }
 
-function flecks(c: Brush, w: number, h: number, high: boolean) {
-  const random = seed(493);
-  for (let i = 0; i < (high ? 14500 : 4700); i++) {
-    c.fillStyle = i % 2 ? '#271e1b29' : '#fffce843';
-    c.fillRect(random() * w, random() * h, 1 + random() ** 6 * 5, 1 + random());
+function particles() {
+  const tile = document.createElement('canvas'), random = seed(493);
+  tile.width = tile.height = 128;
+  const pen = brush(tile), image = pen.createImageData(128, 128);
+  for (let i = 0; i < image.data.length; i += 4) {
+    const light = random() > .5;
+    image.data[i] = light ? 250 : 41;
+    image.data[i + 1] = light ? 246 : 33;
+    image.data[i + 2] = light ? 227 : 29;
+    image.data[i + 3] = random() ** 2 * 255;
   }
+  pen.putImageData(image, 0, 0);
+  return tile;
 }
 
-// One eight-metre bay, including the platform coping. The tactile studs
-// are in the diffuse map so they filter out smoothly down the platform.
-export function paving(high: boolean, metro: boolean) {
-  return paint('Banchina / pietra', high, 768, 896, c => {
-    const random = seed(201);
-    c.fillStyle = metro ? '#545153' : '#7e7b76';
-    c.fillRect(0, 0, 768, 896);
-    for (let y = 0; y < 896; y += 64) for (let x = 0; x < 768; x += 64) {
-      c.fillStyle = metro ? '#a59e90' : '#cdc6b9';
-      c.fillRect(x + 1, y + 1, 63, 63);
-      c.fillStyle = `rgba(29,26,24,${random() * .18})`;
-      c.fillRect(x + 1, y + 1, 63, 63);
-      c.fillStyle = '#fff9e54c';
-      c.fillRect(x + 1, y + 1, 63, 1);
-    }
-    c.fillStyle = '#ded8c6';
-    c.fillRect(0, 0, 58, 896);
-    c.fillStyle = '#47423b';
-    c.fillRect(7, 0, 42, 896);
-    c.fillStyle = '#f7bd2d';
-    c.fillRect(9, 0, 38, 896);
-    for (let y = 0; y < 896; y += 32) {
-      c.fillStyle = '#59462f99';
-      c.fillRect(9, y, 38, 1);
-      for (let i = 0; i < 5; i++) for (let j = 0; j < 4; j++) {
-        const x = 13 + 7.5 * i, v = 4 + y + j * 8;
-        oval(c, x, v + 1, 2.35, 2.4, '#a96b13');
-        oval(c, x, v, 2.2, 2, '#ffdb56');
-      }
-    }
-    const shade = c.createLinearGradient(0, 0, 768, 0);
-    for (const [u, color] of [[0, '#17141c61'], [.13, '#251a1818'], [.25, '#fffae528'],
-      [.46, '#28222618'], [.71, '#fff9dc21'], [1, '#211e2396']] as const) shade.addColorStop(u, color);
-    c.fillStyle = shade;
-    c.fillRect(0, 0, 768, 896);
-    wash(c, 0, 0, 768, 896, ['#18182339', '#ffffff00', '#ffffff13', '#ffffff00', '#18182339']);
-    flecks(c, 768, 896, high);
-  });
-}
-
-export function cladding(id: StationId, high: boolean) {
-  return paint('Rivestimento / ceramica', high, 768, 384, c => {
-    const random = seed(544), block = id === 'colosseo', tile = id === 'cavour';
-    const w = block ? 96 : tile ? 32 : 64, h = tile ? 16 : 48;
-    c.fillStyle = '#77716c';
-    c.fillRect(0, 0, 768, 384);
-    for (let y = 0; y < 384; y += h) {
-      for (let x = block && y % 96 ? -w / 2 : 0; x < 768; x += w) {
-        c.fillStyle = block ? '#e2c9a3' : tile ? '#e3e4cc' : '#e4e3db';
-        c.fillRect(x + 1.4, y + 1.4, w - 1.4, h - 1.4);
-        c.fillStyle = `rgba(57,42,26,${random() * .17})`;
-        c.fillRect(x + 1.4, y + 1.4, w - 1.4, h - 1.4);
-        c.fillStyle = '#fffbe683';
-        c.fillRect(x + 2, y + 1, w - 3, 1.5);
-      }
-    }
-    for (let i = 0; i < 630; i++) {
-      c.fillStyle = '#5e41201a';
-      c.fillRect(random() * 768, random() * 384, block ? random() * 38 : 1, block ? 1 : random() * 36);
-    }
-    wash(c, 0, 0, 768, 384, ['#171423ad', '#fffbeb0e', '#24243416', '#2f211d9e']);
-    for (const x of [176, 592]) {
-      const falloff = c.createRadialGradient(x, 92, 0, x, 92, 192);
-      falloff.addColorStop(0, '#ffffe777');
-      falloff.addColorStop(1, '#ffffe700');
-      c.fillStyle = falloff;
-      c.fillRect(0, 0, 768, 384);
-    }
-    flecks(c, 768, 384, high);
-  });
+// Stretching the grains along one axis gives a brushed or sawn finish.
+let speckle: HTMLCanvasElement | undefined;
+export function grain(c: Brush, w: number, h: number, strength: number, sx = 1, sy = sx) {
+  c.save();
+  c.globalAlpha = strength / 255;
+  c.scale(sx, sy);
+  c.fillStyle = c.createPattern(speckle ??= particles(), 'repeat')!;
+  c.fillRect(0, 0, w / sx, h / sy);
+  c.restore();
 }
 
 export const artwork = {
@@ -115,7 +61,7 @@ export const artwork = {
 } satisfies Record<string, Rect>;
 export type Print = keyof typeof artwork;
 export const sheetSize: [number, number] = [1536, 1024];
-const white = '#fbfdf9', blue = '#064e9e', navy = '#102d52', black = '#131e2b', gold = '#ffce34';
+const white = '#fbfdf9', blue = '#195599', navy = '#143659', black = '#162332', gold = '#ffd04a';
 
 function text(c: Brush, label: string, x: number, y: number, size: number, w: number, color = white) {
   c.font = `bold ${size}px Arial, sans-serif`;
@@ -162,8 +108,12 @@ function connections(c: Brush, air: boolean) {
   c.textAlign = 'left';
   rows.forEach(([code, route, info], i) => {
     const h = 384 / rows.length, y = 89 + h * i + h / 2;
-    c.fillStyle = i % 2 ? '#344251' : '#172333';
-    c.fillRect(10, y - h / 2, 748, h - 3);
+    const top = y - h / 2;
+    wash(c, 10, top, 748, h - 3, i % 2 ? ['#222d38', '#384956', '#27333e'] : ['#101923', '#1b2a38', '#14202b']);
+    c.fillStyle = '#b3c4cf48';
+    c.fillRect(10, top, 748, 1.6);
+    c.fillStyle = '#02070c88';
+    for (const x of [149, 561]) c.fillRect(x, top + 6, 1.5, h - 16);
     text(c, code, 28, y, 47, 113, gold);
     text(c, route, 167, y, 45, 377);
     text(c, info, 584, y, 38, 154, air ? white : '#ffb846');
@@ -217,6 +167,46 @@ function poster(c: Brush, id: StationId) {
   }
 }
 
+function laminate(c: Brush, key: Print, w: number, h: number, metro: boolean) {
+  const board = key === 'board' || key === 'tickets';
+  const light = c.createLinearGradient(0, 0, .18 * h, h);
+  light.addColorStop(0, '#06101f66');
+  light.addColorStop(.11, metro ? '#fff6da20' : '#ccedf82d');
+  light.addColorStop(.33, '#d3eaff0a');
+  light.addColorStop(.79, '#090e1b0c');
+  light.addColorStop(1, '#0a131d45');
+  c.fillStyle = light;
+  c.fillRect(0, 0, w, h);
+  if (key === 'roundel') return;
+  const random = seed(79 + w + h);
+  if (board) {
+    c.fillStyle = '#09111c1a';
+    for (let y = 85; y < h; y += 3) c.fillRect(0, y, w, .85);
+  }
+  const reflection = c.createLinearGradient(0, 0, w, .29 * w);
+  for (let i = 0; i <= 8; i++) {
+    reflection.addColorStop(i / 8, i % 2 ? '#e7f6ff12' : '#d5e7fa00');
+  }
+  c.fillStyle = reflection;
+  c.fillRect(0, 0, w, h);
+  for (let i = 0; i < 75; i++) {
+    const x = random() * w, y = h - 3 - random() ** 3 * (h - 6);
+    line(c, [[x, y], [x + random() ** 3 * 29, y - random() * 3]], i % 3 ? '#eee4cd20' : '#2124313b', .6);
+  }
+  c.lineWidth = 4;
+  c.strokeStyle = '#111923ac';
+  c.strokeRect(4, 4, w - 8, h - 8);
+  c.lineWidth = 1.4;
+  c.strokeStyle = '#efe9d470';
+  c.strokeRect(6, 6, w - 12, h - 12);
+  for (const x of [11, w - 11]) for (const y of [11, h - 11]) {
+    oval(c, x, y + .6, 3.5, 3.6, '#081017a8');
+    oval(c, x, y, 2.5, 2.5, '#9aa4ac');
+    oval(c, x - .5, y - 1.4, 1.7, .6, '#fffbf2');
+    line(c, [[x - 1, y + 1], [x + 1, y - 1]], '#23313b', 1.1);
+  }
+}
+
 export function stationPrint(id: StationId, high: boolean) {
   const { name, exit, track } = stops[id], metro = track === 'B', air = id === 'fiumicino';
   return paint(`${name} / indicazioni`, high, ...sheetSize, c => {
@@ -230,11 +220,12 @@ export function stationPrint(id: StationId, high: boolean) {
       c.fillStyle = color;
       c.fillRect(0, 0, w, h);
       draw();
+      laminate(c, key, w, h, metro);
       c.restore();
     }
     panel('name', metro ? blue : navy, () => {
       if (metro) {
-        c.fillStyle = '#d82d24';
+        c.fillStyle = '#c93429';
         c.fillRect(13, 13, 134, 134);
         text(c, 'M', 80, 88, 123, 117);
         oval(c, 939, 80, 59, 59, white);
@@ -281,6 +272,7 @@ export function stationPrint(id: StationId, high: boolean) {
       for (const x of [38, 132]) for (const y of [144, 186]) {
         c.fillStyle = x === 38 ? '#e5ebeb' : '#e5a63d';
         c.fillRect(x, y, 86, 32);
+        text(c, x === 38 ? y === 144 ? 'IT' : 'FR' : y === 144 ? 'EN' : 'ES', x + 43, y + 17, 18, 54, navy);
       }
       c.fillStyle = '#16222b';
       c.fillRect(14, 279, 97, 15);
@@ -288,6 +280,10 @@ export function stationPrint(id: StationId, high: boolean) {
       c.fillStyle = '#64ff94';
       c.fillRect(151, 282, 84, 9);
       c.fillRect(37, 374, 182, 5);
+      text(c, '€', 65, 322, 28, 57);
+      text(c, 'CARTE', 193, 322, 18, 72);
+      wash(c, 20, 426, 216, 17, ['#8e9ba0', '#4b585e', '#242c31']);
     });
+    grain(c, ...sheetSize, 12);
   });
 }

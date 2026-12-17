@@ -14,6 +14,8 @@ interface Visitor extends FigurePose {
 }
 
 const { smoothstep, lerp } = THREE.MathUtils;
+const sidesteps = [0, .64, -.64, 1.24, -1.24, 1.9, -1.9, 2.52, -2.52, Math.PI]
+  .map(a => ({ c: Math.cos(a), s: Math.sin(a) }));
 
 // A path runs between two stopping places. Derive the pose from simulation
 // time so that an unloaded street needs no ticks, and a replay can seek to it.
@@ -30,7 +32,7 @@ export class Footpaths {
       ({ id, x, z, dx, dz, run, pace, delay, phase }));
   }
 
-  private add(x: number, z: number, yaw: number, run: number, phase: number, seat?: number) {
+  private add(x: number, z: number, yaw: number, run: number, phase: number, seat?: number, gesture?: FigurePose['gesture']) {
     const dx = Math.sin(yaw), dz = -Math.cos(yaw);
     if (this.streets && seat === undefined) {
       // A shop sign, flower tub or angled facade can split a sidewalk.
@@ -51,13 +53,13 @@ export class Footpaths {
     const id = this.people.length + (this.streets ? 1000 : 1);
     this.people.push({
       id, x, y: (seat ?? 0) + level.street, z, yaw, pose: seat === undefined ? 'stand' : 'sit',
-      homeX: x, homeZ: z, heading: yaw, dx, dz, run, phase,
+      homeX: x, homeZ: z, heading: yaw, dx, dz, run, phase, gesture,
       pace: .87 + this.random() * .65, delay: .9 + this.random() * 2.8, range: 0,
     });
   }
 
-  watch([x, z]: Vec2, yaw: number, seat?: number) {
-    this.add(x, z, yaw, 0, 0, seat);
+  watch([x, z]: Vec2, yaw: number, seat?: number, gesture?: FigurePose['gesture']) {
+    this.add(x, z, yaw, 0, 0, seat, gesture);
   }
 
   walk([x, z]: Vec2, [u, v]: Vec2, count: number, spread = .48) {
@@ -94,12 +96,35 @@ export class Footpaths {
           p.x = px; p.z = pz;
           ground = this.streets.ground(px, pz);
         }
+        ground = separate(p, out, ground, x, z, this.streets);
         if (Math.hypot(p.x - x, p.z - z) < .58) continue;
         p.y = ground + level.street;
       }
       out.push(p);
     }
   }
+}
+
+// A wall or a second pedestrian can undo the first sidestep. Try the
+// closest clear direction, never moving a seat or crossing a high step.
+function separate(p: Visitor, placed: Visitor[], ground: number, x: number, z: number, streets?: StreetEdges) {
+  for (const q of placed) {
+    const dx = p.x - q.x, dz = p.z - q.z;
+    if (dx * dx + dz * dz >= .61 ** 2 || Math.abs(q.y - ground - level.street) > .5) continue;
+    const d = Math.hypot(dx, dz);
+    const u = d ? dx / d : -p.dz, v = d ? dz / d : p.dx;
+    for (const radius of [.634, .92, 1.18]) for (const { c, s } of sidesteps) {
+      const a = q.x + radius * (u * c - v * s), b = q.z + radius * (u * s + v * c);
+      if ((a - x) ** 2 + (b - z) ** 2 < .68 ** 2) continue;
+      const h = streets?.ground(a, b) ?? 0;
+      if (Math.abs(h - ground) > .18 || streets?.blocked(a, b, h, .3, 1.73)) continue;
+      if (placed.some(n => (n.x - a) ** 2 + (n.z - b) ** 2 < .588 ** 2 &&
+          Math.abs(n.y - h - level.street) < .5)) continue;
+      p.x = a; p.z = b;
+      return h;
+    }
+  }
+  return ground;
 }
 
 function giveWay(p: Visitor, x: number, z: number, clearance: number) {

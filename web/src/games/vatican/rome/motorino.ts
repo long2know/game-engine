@@ -6,11 +6,12 @@ import { buildMotorbike, motorbikeWheelRadius } from './motorbike';
 import { rearViews } from './rear-views';
 import { buildScooter } from './scooter';
 
-export async function motorino(s: Studio, ground: (x: number, z: number) => number, hdr: boolean, pause?: () => Promise<void>) {
-  const vespa = buildScooter(s);
+export async function motorino(s: Studio, ground: (x: number, z: number) => number, hdr: boolean,
+  atlas: THREE.Texture, pause?: () => Promise<void>) {
+  const vespa = buildScooter(s, atlas);
   const mirrors = rearViews(vespa, s.high, hdr);
   await pause?.();
-  const sport = buildMotorbike(s);
+  const sport = buildMotorbike(s, atlas);
   sport.root.visible = false;
   for (const { root } of [vespa, sport]) {
     root.position.set(scooter.at[0], scooter.at[1] - level.street, scooter.at[2]);

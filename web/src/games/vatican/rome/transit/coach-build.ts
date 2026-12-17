@@ -11,10 +11,10 @@ export const ivory = 0xece8d9, amber = 0xf8ac27, red = 0xc82934;
 const models = {
   bus: { title: 'Roma / autobus 40', width: 2.5, length: 12, floor: .34, nose: .31, waist: .80,
     doors: [-4.32, 0, 4.32], leaf: .65, axles: [-3, 3], radius: .48,
-    enamel: 0xb32433, stripe: 0xf2b550, door: 0x28323a, pole: 0xf9bb32, cloth: 0x466c90 },
+    enamel: 0xa32a32, stripe: 0xdba652, door: 0x28323a, pole: 0xe7b64b, cloth: 0x577b9e },
   metro: { title: 'Roma / Metro B', width: 2.8, length: 19, floor: 1.05, nose: .67, waist: .84,
     doors: [-5.34, 0, 5.34], leaf: .74, axles: [-7.28, -5.24, 5.24, 7.28], radius: .405,
-    enamel: 0xd8dddc, stripe: 0xd32c36, door: 0xce2936, pole: 0xe6a336, cloth: 0x3377a6 },
+    enamel: 0xc7cbc7, stripe: 0xb63736, door: 0xba3436, pole: 0xe3a848, cloth: 0x3f7597 },
   express: { title: 'Roma / Leonardo Express', width: 2.8, length: 19, floor: .8, nose: 1.48, waist: .91,
     doors: [0], leaf: .70, axles: [-7.28, -5.24, 5.24, 7.28], radius: .36,
     enamel: 0xf1f1e9, stripe: 0x087769, door: 0xe33e35, pole: 0xbfcfd0, cloth: 0x1d5867 },

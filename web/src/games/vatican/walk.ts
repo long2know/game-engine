@@ -359,7 +359,6 @@ async function start() {
       mix(state[2], state[7], a) + height + sway.rise, mix(state[3], state[8], a) + Math.sin(yaw) * sway.sway);
     camera.rotation.set(mix(state[5], state[10], a), -yaw, sway.roll);
     const seconds = (state[0] + a) / 60;
-    const station = trip && current.transit?.draw(trip, state[6], state[8], input?.motion.reduced ? 0 : seconds, light);
     if (trip?.aboard) {
       camera.rotation.y = -state[9];
       current.transit?.passengerCamera(camera, perspective.mode, trip.fleet[0], !!input?.motion.reduced);
@@ -376,6 +375,8 @@ async function start() {
       camera.rotation.x += ride.pitch * .69;
       camera.rotation.z = lean * .46;
     }
+    const station = trip && current.transit?.draw(trip, state[6], state[8], input?.motion.reduced ? 0 : seconds,
+      camera.position, light);
     // From the Angel Terrace the dome is just over a kilometre away.
     const far = camera.position.y > 30 && Math.abs(camera.position.x - castel.x) < 45 &&
       Math.abs(camera.position.z - castel.z) < 45 ? 1180 : 790;
@@ -405,7 +406,7 @@ async function start() {
     if (!state[12]) sound.active?.update(state[0], state[6], state[7], state[8], yaw, grounded, crouch, run, ride, cars,
       current.traffic?.movingCount, trip);
     current.mirrors?.render(renderer, scene);
-    draw();
+    draw(!input?.motion.reduced && !input?.zoom && !external && !car?.driving && !ride?.riding && !trip?.aboard);
     if (replay && state[18]) {
       replay.resolve(snapshot(state, ride, trip));
       replay = undefined;

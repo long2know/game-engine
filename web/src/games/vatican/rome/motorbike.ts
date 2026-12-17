@@ -4,6 +4,7 @@ import type { Vec3 } from '../../../scene';
 import type { Finish, Studio } from '../art';
 import { sheet, strand, turn } from '../basilica-masonry';
 import { plaque, sides, stem, up } from '../piazza-stone';
+import { bikeFinish } from './automobile-finish';
 import { barPivot, barYaw } from '../ride';
 import { cockpit } from './motorbike-cockpit';
 import { suspension, wheel } from './motorbike-wheels';
@@ -12,12 +13,13 @@ import type { ScooterState } from './scooter';
 export const motorbikeWheelRadius = .29;
 const axle = .63, across: Vec3 = [1, 0, 0];
 
-function finishes(s: Studio) {
+function finishes(s: Studio, atlas: THREE.Texture) {
   function local(kind: Finish, color: string, roughness: number, metalness = 0) {
     const m = s.finish(kind, color).clone();
     m.userData.noShadow = m.userData.movingShadow = true;
     m.roughness = roughness;
     m.metalness = metalness;
+    if (s.high && (kind === 'bronze' || (kind === 'paint' && metalness < .35))) bikeFinish(m, atlas);
     return m;
   }
   const red = local('paint', '#ec1925', .19, .18), dark = local('paint', '#232832', .36, .31);
@@ -156,7 +158,7 @@ function chassis(b: DressingBatch, m: MotorbikeFinishes, high: boolean) {
   stem(b, m.steel, [0, .391, .365], [0, .68, .238], .022, .022, 12);
 }
 
-export function buildMotorbike(s: Studio) {
+export function buildMotorbike(s: Studio, atlas: THREE.Texture) {
   const root = new THREE.Group(), bars = new THREE.Group(), fork = new THREE.Group(), stand = new THREE.Group();
   root.name = 'Roma / moto sportiva';
   root.userData.cameraIgnore = true;
@@ -168,7 +170,7 @@ export function buildMotorbike(s: Studio) {
   bars.position.set(...barPivot);
   stand.name = 'Cavalletto';
   stand.position.set(-.109, .199, .119);
-  const m = finishes(s), b = new DressingBatch();
+  const m = finishes(s, atlas), b = new DressingBatch();
   body(b, m, s.high);
   chassis(b, m, s.high);
   const instruments = cockpit(root, bars, b, m, s.high);

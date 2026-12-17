@@ -173,5 +173,5 @@ export async function buildTraffic(s: Studio, town: Town, pause?: () => Promise<
     }
     fleet.finish();
   }
-  return { lanes, parking, sync, draw, clip, info, movingCount: moving.length };
+  return { lanes, parking, sync, draw, clip, info, movingCount: moving.length, atlas: fleet.atlas };
 }

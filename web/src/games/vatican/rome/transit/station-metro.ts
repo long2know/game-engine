@@ -1,9 +1,8 @@
-import * as THREE from 'three';
 import type { Vec3 } from '../../../../scene';
 import { half, sheet } from '../../basilica-masonry';
 import { dark, end, ivory, length, mid, start, steel, wall, type Station } from './station-kit';
 
-const left = -2.75, enamel = 0x114f8a;
+const left = -2.75, enamel = 0x214d78;
 
 function stairs(s: Station, z: number, height: number) {
   const y = s.deck, stone = 0xb9ae99, count = 16, run = .32, rise = .16;
@@ -27,6 +26,7 @@ function stairs(s: Station, z: number, height: number) {
     for (let i = 0; i <= count; i += 4) {
       const x = foot + i * run, h = y + i * rise;
       s.pipe(steel, [x, h, z + dz], [x, h + 1.07, z + dz], .032);
+      if (s.high) s.box(dark, [x, h + .016, z + dz], [.132, .032, .108]);
     }
   }
   s.box(stone, [(top + 17.4) / 2, landing - .08, z], [17.4 - top, .16, 4.6]);
@@ -62,11 +62,11 @@ function vault(s: Station, h: number) {
     const x = flat ? left + (wall - left) * u : (wall + left) / 2 + (wall - left) / 2 * Math.sin(angle);
     return [x, s.deck + h + (flat ? 0 : crown * Math.cos(angle)) - offset, z];
   };
-  const roof = sheet(segments, 1, (u, v) => arc(u, start + length * v), [2, 24]);
   if (round) {
-    s.tiles.map!.wrapS = s.tiles.map!.wrapT = THREE.RepeatWrapping;
-    s.b.add(s.tiles, roof);
-  } else s.piece(flat ? 0x4a4e50 : 0x988675, roof, [0, 0, 0]);
+    s.b.add(s.tiles, sheet(segments, 1, (u, v) => arc(u, start + length * v), [2, 24]));
+  } else for (let z = start; z < end; z += 8) {
+    s.piece(flat ? 0x7c8182 : 0xb2a492, sheet(segments, 1, (u, v) => arc(u, z + v * 8)), [0, 0, 0], 'soffit');
+  }
   for (let z = start; z <= end; z += round && s.high ? 4 : 8) {
     for (let i = 0; i < segments; i++) {
       s.beam(flat ? steel : round ? 0x537773 : 0xc3aa86,
@@ -75,17 +75,29 @@ function vault(s: Station, h: number) {
     if ((z - start) % 8 === 0) pier(s, z, h);
   }
   if (flat) for (let i = 0; i < 8; i++) s.box(steel, [-2 + i * 1.4, s.deck + h - .075, mid], [.09, .18, length]);
+  const ceiling = (x: number) => s.deck + h + (flat ? 0 :
+    crown * Math.sqrt(1 - ((2 * x - left - wall) / (wall - left)) ** 2));
   for (const x of [2.54, 5.91]) {
     s.box(dark, [x, 4.64, mid], [.44, .19, length]);
+    if (s.high) for (const side of [-1, 1]) s.box(steel, [x + .184 * side, 4.53, mid], [.046, .104, length]);
     for (let z = start + 4; z < end; z += 8) {
-      s.box(steel, [x, 5.18, z], [.065, 1.1, .09]);
+      const top = ceiling(x);
+      s.box(steel, [x, (4.64 + top) / 2, z], [.065, top - 4.64, .09]);
+      if (s.high) s.box(steel, [x, 4.684, z], [.45, .126, .133]);
       for (const dz of [-2, 2]) {
         s.lamp(round ? 0xe5feff : 0xfff0d5, [x, 4.51, z + dz], [.31, .087, 3.69]);
-        if (s.high) s.box(ivory, [x, 4.48, z + dz], [.028, .036, 3.71]);
+        if (s.high) s.box(steel, [x, 4.48, z + dz], [.015, .036, 3.71]);
       }
     }
   }
-  for (const x of [-1.97, -1.74, 1.96]) s.pipe(dark, [x, 4.97, start], [x, 4.97, end], .075);
+  for (const x of [-1.97, -1.74, 1.96]) {
+    s.pipe(dark, [x, 4.97, start], [x, 4.97, end], .075);
+    if (s.high) for (let z = start + 4; z < end; z += 8) {
+      const top = ceiling(x);
+      s.box(steel, [x, (4.97 + top) / 2, z], [.041, top - 4.97, .044]);
+      s.box(steel, [x, 4.97, z], [.174, .172, .058]);
+    }
+  }
 }
 
 export function underground(s: Station) {
@@ -97,6 +109,7 @@ export function underground(s: Station) {
     const name = z % 16 === 0;
     s.b.plane(s.tiles, [left, y + h / 2, z], [8, h], half);
     s.box(enamel, [left + .04, y + 1.76, z], [.08, .74, 8]);
+    if (s.high) s.box(steel, [left + .058, y + 1.391, z], [.055, .024, 7.98]);
     if (name) s.sign('name', [left + .15, y + 1.76, z], [5.28, .825], half);
     else {
       s.sign('poster', [left + .15, y + 1.7, z + 2.05], [2.32, 2.18], half);
@@ -109,6 +122,10 @@ export function underground(s: Station) {
     s.b.plane(s.tiles, [wall, y + h / 2, z], [8, h], -half);
     s.box(dark, [wall - .055, y + .11, z], [.11, .22, 8]);
     s.box(enamel, [wall - .04, y + 2.22, z], [.08, .76, 8]);
+    if (s.high) {
+      s.box(steel, [wall - .067, y + .225, z], [.083, .024, 7.98]);
+      for (const dy of [1.841, 2.599]) s.box(steel, [wall - .062, y + dy, z], [.052, .023, 7.98]);
+    }
     if (name) {
       s.sign('name', [8.24, y + 2.22, z], [5.76, .9]);
       s.sign('route', [8.28, y + 1.28, z - 1.49], [3.14, .69]);

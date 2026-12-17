@@ -35,6 +35,19 @@ function speedometer(bars: THREE.Group, m: ScooterFinishes, n: number) {
       c.fillStyle = color;
       c.fillRect(40 * i - 60, 134, 40, 17);
     }
+    const shade = c.createRadialGradient(0, 24, 136, 0, 1, 253);
+    shade.addColorStop(0, '#331f1200');
+    shade.addColorStop(.78, '#251e1922');
+    shade.addColorStop(1, '#221b18b8');
+    c.fillStyle = shade; c.fillRect(-256, -256, 512, 512);
+    c.fillStyle = '#312e28'; c.fillRect(-78, -98, 156, 45);
+    c.font = 'bold 29px monospace';
+    for (const [n, numeral] of [...'08315'].entries()) {
+      c.fillStyle = n === 4 ? '#e8dfc8' : '#242528';
+      c.fillRect(-73 + n * 30, -94, 26, 36);
+      c.fillStyle = n === 4 ? '#a2331e' : '#ede5d7';
+      c.fillText(numeral, -60 + n * 30, -76);
+    }
   });
   face.emissiveMap = face.map;
   face.emissive.set('#a69971');
@@ -115,7 +128,7 @@ function grip(b: DressingBatch, m: ScooterFinishes, side: number) {
 
 export function cockpit(bars: THREE.Group, m: ScooterFinishes, high: boolean) {
   const b = new DressingBatch(), n = high ? 48 : 32;
-  b.add(m.enamel, sheet(16, 16, (u, v) => {
+  b.add(m.enamel, sheet(high ? 40 : 20, high ? 32 : 16, (u, v) => {
     const x = 2 * v - 1, taper = (1 - Math.abs(x)) ** 2;
     return [.224 * x, .009 - (.028 + .031 * taper) * Math.cos(u * turn),
       .007 + .046 * x * x - (.032 + .058 * taper) * Math.sin(u * turn)];

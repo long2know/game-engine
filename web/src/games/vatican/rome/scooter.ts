@@ -5,6 +5,7 @@ import type { Finish, Studio } from '../art';
 import { sheet, strand, turn } from '../basilica-masonry';
 import { plaque, sides, stem, up } from '../piazza-stone';
 import { barPivot, barYaw } from '../ride';
+import { bikeFinish } from './automobile-finish';
 import { cockpit } from './scooter-cockpit';
 
 export interface ScooterState {
@@ -18,7 +19,7 @@ export interface ScooterState {
 const axle = .63, radius = .23;
 const across: Vec3 = [1, 0, 0], back: Vec3 = [0, 0, 1], front: Vec3 = [0, 0, -1];
 
-function finishes(s: Studio) {
+function finishes(s: Studio, atlas: THREE.Texture) {
   function local(kind: Finish, color: string, roughness: number, metalness = 0) {
     const m = s.finish(kind, color).clone();
     // Moving parts receive the street light pass, but mustn't leave a silhouette in the fixed sun atlas.
@@ -26,6 +27,7 @@ function finishes(s: Studio) {
     m.userData.movingShadow = true;
     m.roughness = roughness;
     m.metalness = metalness;
+    if (s.high && (kind === 'bronze' || (kind === 'paint' && metalness < .5))) bikeFinish(m, atlas);
     return m;
   }
   const enamel = local('paint', '#19b4a3', .221, .135);
@@ -232,9 +234,9 @@ function kickstand(b: DressingBatch, m: ScooterFinishes) {
 }
 
 // Metres; -Z forwards. Ground origin between the axles.
-export function buildScooter(s: Studio) {
+export function buildScooter(s: Studio, atlas: THREE.Texture) {
   const root = pivot(s.root, [0, 0, 0], 'Roma / motorino');
-  const m = finishes(s);
+  const m = finishes(s, atlas);
   const fork = pivot(root, [0, radius, -axle], 'Forcella');
   const bars = pivot(root, barPivot, 'Manubrio');
   const { update: instruments, mirrors } = cockpit(bars, m, s.high);

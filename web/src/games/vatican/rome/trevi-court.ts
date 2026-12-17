@@ -4,6 +4,7 @@ import type { Studio } from '../art';
 import { sheet } from '../basilica-masonry';
 import { point, sides, stem, up, workshop, type Yard } from '../piazza-stone';
 import type { CommonSurfaces } from '../surfaces';
+import { installSetts } from './pavement-setts';
 import { copingRadius, court, drop, sections, station, streetRadius } from './trevi-plan';
 
 function walk(yard: Yard, art: CommonSurfaces) {
@@ -14,6 +15,12 @@ function walk(yard: Yard, art: CommonSurfaces) {
     name: 'Trevi / wet sampietrini', color: '#f6e5d8', map, bumpMap, bumpScale: .036,
     roughness: .66, vertexColors: true,
   });
+  installSetts(paving, 2.44, /* glsl */`
+    float margin = ${(court.radius - copingRadius).toFixed(4)} - via.y + .29 * (grain.b - .5);
+    float spray = 1. - smoothstep(.12, .87, margin + .38 * (district.a - .5));
+    sett.color *= mix(vec3(1.), vec3(.62, .74, .82), spray);
+    sett.rough = mix(sett.rough, .28, spray);
+  `);
   const tones: number[] = [];
   const strips = [[court.radius, .31], [court.radius - .12, .69], [court.radius - .33, .99],
     [copingRadius + .67, .91], [copingRadius + .33, .51], [copingRadius, .19]];

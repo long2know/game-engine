@@ -34,7 +34,8 @@ export function buildService(root: THREE.Group, network: Network, art: CommonSur
   const places = new Map<Platform, ReturnType<typeof station>>();
   const stops = Object.keys(platforms) as Platform[];
   let tracks: ReturnType<typeof railway> | undefined;
-  function draw(data: Journey, x: number, z: number, time: number, light: (node: THREE.Object3D) => void) {
+  const eye = new THREE.Vector3(), inverse = new THREE.Quaternion();
+  function draw(data: Journey, x: number, z: number, time: number, observer: THREE.Vector3, light: (node: THREE.Object3D) => void) {
     const rail = railArea(x);
     if (rail && !tracks) {
       tracks = railway(art, foliage, grass, high);
@@ -85,7 +86,8 @@ export function buildService(root: THREE.Group, network: Network, art: CommonSur
       vehicle.root.visible = true;
       vehicle.root.position.set(v.x, v.y, v.z);
       vehicle.root.rotation.set(v.pitch, -v.yaw, 0, 'YXZ');
-      vehicle.update(v.door, v.metres, v.headsign, time);
+      eye.subVectors(observer, vehicle.root.position).applyQuaternion(inverse.copy(vehicle.root.quaternion).invert());
+      vehicle.update(v.door, v.metres, v.headsign, time, eye);
     }
     for (const kind of Object.keys(fleet) as Mode[])
       for (let i = used[kind]; i < fleet[kind].length; i++) fleet[kind][i].root.visible = false;

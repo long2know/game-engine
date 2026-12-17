@@ -10,6 +10,7 @@ export function avenue(w: Yard) {
   const flags = ['#a39989', '#978c77', '#90887c', '#a29987', '#948e81'].map(c => s.finish('stone', c));
   const gutter = s.finish('stone', '#554f44');
   const grating = s.finish('bronze', '#443c32'), hole = s.finish('paint', '#211e1a');
+  const enamel = s.finish('paint', '#24517c');
   for (const side of sides) {
     // Continue the shared rail past the gap as far as the first palazzi.
     const x = side * 34;
@@ -29,6 +30,19 @@ export function avenue(w: Yard) {
         b.turned(glass, foot, up, [[.232, 10.16], [.472, 10.936]], 6);
         b.turned(bronze, foot, up, [[.53, 10.929], [.53, 11.015], [.157, 11.288], [0, 11.379]], 6);
         s.solid(`Via / lamp ${side}/${i}`, [foot[0], 4.76, z], [.96, 9.52, .96], Math.PI / 4);
+        // Flush inspection covers on the obelisks. Parking markers use the
+        // existing shafts, not additional posts in the pedestrian gaps.
+        const angle = -side * Math.PI * (i % 3 ? .75 : .25), hatch = point(foot, angle);
+        b.plane(i % 4 ? bronze : grating, hatch(0, .407, .479), [.271, .382], angle);
+        if (s.high) b.plane(hole, hatch(.086, .423, .48), [.028, .062], angle);
+        if (i === (side > 0 ? 1 : 2) || i === (side > 0 ? 8 : 12)) {
+          const turn = side > 0 ? Math.PI : 0, at = point(foot, turn);
+          b.box(m.pale, at(0, 2.996, .539), [.513, .673, .118], 0, turn);
+          b.plane(enamel, at(0, 2.996, .601), [.474, .632], turn);
+          for (const [u, v, w, h] of [[-.09, 0, .067, .43], [.022, .182, .194, .066],
+            [.022, -.012, .194, .066], [.111, .082, .059, .194]])
+            b.plane(m.pale, at(u, 2.996 + v, .606), [w, h], turn);
+        }
         for (let k = 0; k < 6; k++) {
           const q = point(foot, k * Math.PI / 3);
           stem(b, m.iron, q(0, 10.112, .23), q(0, 10.956, .483), .039);

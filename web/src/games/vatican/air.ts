@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { lightDirection, streetShadowLayer } from './daylight';
+import { lens } from './lens';
+import { underground } from './rome/transit/layout';
 import { chapel, portico, wing } from './route';
 
 export function addSky(scene: THREE.Scene, clouds: THREE.Texture) {
@@ -53,7 +55,8 @@ const finish = /* glsl */`
   uniform highp sampler2DShadow movingDepth;
   uniform mat4 toMoving;
   uniform mat4 toWorld, toShadow;
-  uniform vec2 scale, clip, px;
+  uniform vec2 scale, clip;
+  uniform bool metro;
   uniform vec3 sunlight;
   varying vec2 vUv;
 
@@ -62,13 +65,13 @@ const finish = /* glsl */`
   float streetShade(vec3 world, vec3 normal) {
     vec3 q = (toMoving * vec4(world, 1.)).xyz * .5 + .5;
     float border = max(abs(q.x - .5), abs(q.y - .5));
-    if (border >= .5 || q.z < .0 || q.z > 1.) return .0;
+    if (metro || border >= .5 || q.z < .0 || q.z > 1.) return .0;
     vec3 n = mat3(toWorld) * normal;
     float facing = smoothstep(.07, .64, dot(n, sunlight));
     if (facing <= .0) return .0;
     vec3 sun = (toShadow * vec4(world + .115 * n, 1.)).xyz;
-    q.z -= .00064;
-    vec2 tap = .74 / vec2(textureSize(movingDepth, 0));
+    q.z -= .00024 + .00049 * (1. - facing);
+    vec2 tap = .81 / vec2(textureSize(movingDepth, 0));
     float light = texture(movingDepth, q + vec3(tap, 0.)) + texture(movingDepth, q - vec3(tap, 0.))
       + texture(movingDepth, q + vec3(-tap.x, tap.y, .0)) + texture(movingDepth, q + vec3(tap.x, -tap.y, .0));
     return (1. - light * .25) * texture(sunDepth, sun) * facing * (1. - smoothstep(.39, .5, border));
@@ -82,7 +85,7 @@ const finish = /* glsl */`
     return vec3((uv * 2.0 - 1.0) * scale, -1.0) * distanceAt(uv);
   }
   float contact(vec3 p, vec3 n) {
-    float radius = clamp(-p.z * .063, .13, .69);
+    float radius = clamp(-p.z * .065, .052, .69);
     vec2 dir = vec2(.941, .337);
     float sum = .0;
     for (int i = 0; i < 12; i++) {
@@ -90,10 +93,10 @@ const finish = /* glsl */`
       vec2 uv = vUv + dir * (.075 + t * t) * radius / (-2.0 * scale * p.z);
       vec3 delta = samplePoint(clamp(uv, .0, 1.0)) - p;
       float d = max(.0001, length(delta));
-      sum += max(.0, (dot(delta, n) - .002) / d - .071) * (1.0 - smoothstep(.0, radius * 1.6, d));
+      sum += max(.0, (dot(delta, n) - min(.002, radius * .014)) / d - .071) * (1.0 - smoothstep(.0, radius * 1.6, d));
       dir = mat2(-.73737, .67549, -.67549, -.73737) * dir;
     }
-    return 1.0 - min(.52, sum * .164) * (1.0 - smoothstep(34.0, 75.0, -p.z));
+    return 1.0 - min(.58, sum * .18) * (1.0 - smoothstep(34.0, 75.0, -p.z));
   }
   vec3 airborne(vec3 world, vec3 eye, vec3 light) {
     vec3 delta = world - eye;
@@ -123,30 +126,33 @@ const finish = /* glsl */`
       float glow = .000235 * reach * lit * indoor;
       light += vec3(1.0, .806, .489) * glow * (.54 + .86 * pow(max(.0, dot(ray, sunlight)), 3.0));
     }
-    float air = 1.0 - exp(-max(range - 9.0, .0) * mix(.000315, .00065, indoor));
-    vec3 haze = mix(vec3(.345, .462, .661), vec3(.144, .132, .172), indoor);
+    if (metro) {
+      return mix(light, vec3(.042, .047, .053), 1. - exp(-max(.0, range - 9.) * .005));
+    }
+    float scatter = pow(max(.0, dot(ray, sunlight)), 5.);
+    float horizon = 1. - smoothstep(.0, .6, abs(ray.y));
+    float air = 1.0 - exp(-max(range - 6.0, .0) * mix(.00041 + .00043 * horizon + .00061 * scatter, .00065, indoor));
+    vec3 daylight = mix(vec3(.391, .503, .718), vec3(.97, .824, .635), .19 * horizon + .81 * scatter);
+    vec3 haze = mix(daylight, vec3(.144, .132, .172), indoor);
     return mix(light, haze, air);
   }
+
   void main() {
     vec3 p = samplePoint(vUv);
-    vec3 normal = cross(dFdx(p), dFdy(p));
+    vec3 dx = dFdx(p), dy = dFdy(p);
+    vec3 normal = cross(dx, dy);
     normal *= inversesqrt(max(dot(normal, normal), 1e-18));
     vec3 color = texture2D(image, vUv).rgb;
     if (texture2D(depth, vUv).x < 1.0) {
       vec3 world = (toWorld * vec4(p, 1.0)).xyz;
-      color *= contact(p, normal);
-      color *= 1. - streetShade(world, normal) * vec3(.74, .70, .61);
+      // A derivative across a silhouette is not a usable surface normal.
+      float seam = smoothstep(.009, .043, (abs(dx.z) + abs(dy.z)) / -p.z);
+      float occlusion = mix(contact(p, normal), 1., seam);
+      color *= mix(vec3(1.03, .99, .96), vec3(1.), occlusion) * occlusion;
+      color *= 1. - streetShade(world, normal) * (1. - seam) * vec3(.74, .70, .61);
       color = airborne(world, toWorld[3].xyz, color);
     }
-    vec2 blur = px * 2.35;
-    vec3 lit = texture2D(image, vUv + blur).rgb + texture2D(image, vUv - blur).rgb
-      + texture2D(image, vUv + vec2(-blur.x, blur.y)).rgb + texture2D(image, vUv + vec2(blur.x, -blur.y)).rgb;
-    vec2 edge = vUv - .5;
-    color = (color + min(vec3(.105), .026 * max(.25 * lit - .93, .0))) * (1.0 - .23 * dot(edge, edge));
     gl_FragColor = vec4(color, 1.0);
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
-    #include <dithering_fragment>
   }
 `;
 
@@ -155,29 +161,32 @@ export function presentation(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
   if (!hdr) return () => renderer.render(scene, eye);
   const depth = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
   const surface = new THREE.WebGLRenderTarget(1, 1, { depthTexture: depth, type: THREE.HalfFloatType, samples: 2 });
-  const quad = new THREE.Scene(), camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const shaded = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, type: THREE.HalfFloatType });
+  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const px = new THREE.Vector2(), scale = new THREE.Vector2(), size = new THREE.Vector2();
-  const clip = new THREE.Vector2();
+  const clip = new THREE.Vector2(), metro = { value: false };
   const sunDepth = { value: null as THREE.DepthTexture | null };
   // Reuse the animated vertices and instance poses, never redraw the city
   // into the shadow map for a passing car. Low keeps only contact shadows.
-  const moving = new THREE.OrthographicCamera(-21, 21, 21, -21, .1, 96);
+  const moving = new THREE.OrthographicCamera(-15, 15, 15, -15, .1, 96);
   moving.layers.set(streetShadowLayer);
   moving.position.copy(lightDirection);
   moving.lookAt(0, 0, 0);
-  const movingDepth = new THREE.DepthTexture(768, 768, THREE.UnsignedIntType);
+  const inverseLight = moving.quaternion.clone().invert();
+  const resolution = 1024, texel = (moving.right - moving.left) / resolution;
+  const movingDepth = new THREE.DepthTexture(resolution, resolution, THREE.UnsignedIntType);
   movingDepth.compareFunction = THREE.LessEqualCompare;
   movingDepth.magFilter = movingDepth.minFilter = THREE.LinearFilter;
-  const dynamic = new THREE.WebGLRenderTarget(768, 768, { format: THREE.RedFormat, depthTexture: movingDepth });
+  const dynamic = new THREE.WebGLRenderTarget(resolution, resolution, { format: THREE.RedFormat, depthTexture: movingDepth });
   const toMoving = new THREE.Matrix4();
   const pass = new THREE.ShaderMaterial({
     name: 'Travertine / contact shading and shafts',
-    depthTest: false, depthWrite: false, dithering: true,
+    depthTest: false, depthWrite: false,
     uniforms: {
       image: { value: surface.texture }, depth: { value: depth }, sunDepth,
       movingDepth: { value: movingDepth }, toMoving: { value: toMoving },
       toWorld: { value: eye.matrixWorld }, toShadow: { value: sun.shadow.matrix },
-      sunlight: { value: lightDirection }, px: { value: px }, scale: { value: scale },
+      sunlight: { value: lightDirection }, metro, scale: { value: scale },
       clip: { value: clip },
     },
     vertexShader: /* glsl */`
@@ -187,23 +196,35 @@ export function presentation(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
         gl_Position = vec4(position.xy, .0, 1.0);
       }
     `,
-    fragmentShader: `#include <common>\n#include <dithering_pars_fragment>\n${finish}`,
+    fragmentShader: finish,
   });
-  quad.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), pass));
-  return () => {
+  const photo = lens(shaded.texture, depth, scale, clip, px);
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), pass);
+  return (closeFocus = true) => {
     renderer.getDrawingBufferSize(size);
     surface.setSize(size.x, size.y);
+    shaded.setSize(size.x, size.y);
     clip.set(eye.far * eye.near, eye.far).divideScalar(eye.far - eye.near);
     px.set(1 / size.x, 1 / size.y);
     scale.set(1 / eye.projectionMatrix.elements[0], 1 / eye.projectionMatrix.elements[5]);
     renderer.setRenderTarget(surface);
     renderer.render(scene, eye);
-    moving.position.copy(eye.position).round().addScaledVector(lightDirection, 48);
-    renderer.setRenderTarget(dynamic);
-    renderer.render(scene, moving);
-    toMoving.multiplyMatrices(moving.projectionMatrix, moving.matrixWorldInverse);
-    renderer.setRenderTarget(null);
+    metro.value = underground(eye.position.x);
+    if (!metro.value) {
+      moving.position.copy(eye.position).applyQuaternion(inverseLight)
+        .multiplyScalar(1 / texel).round().multiplyScalar(texel).applyQuaternion(moving.quaternion)
+        .addScaledVector(lightDirection, 48);
+      renderer.setRenderTarget(dynamic);
+      renderer.render(scene, moving);
+      toMoving.multiplyMatrices(moving.projectionMatrix, moving.matrixWorldInverse);
+    }
     sunDepth.value = sun.shadow.map?.depthTexture ?? null;
+    renderer.setRenderTarget(shaded);
+    quad.material = pass;
+    renderer.render(quad, camera);
+    renderer.setRenderTarget(null);
+    photo.closeFocus.value = closeFocus;
+    quad.material = photo.material;
     renderer.render(quad, camera);
   };
 }

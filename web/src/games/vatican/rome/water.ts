@@ -115,7 +115,9 @@ export function flowingWater(s: Studio, shape: THREE.BufferGeometry, y: number, 
   s.root.add(surface);
   const uniforms = (surface.material as THREE.ShaderMaterial).uniforms;
   if (surface instanceof Reflector) {
-    // Use the Low water shading in a mirror instead of triggering a nested city render.
+    // A reflection can see another body of water. Only the primary eye
+    // needs a planar pass: never reflect a second copy of the entire city.
+    surface.camera.userData.rearView = true;
     const reflect = surface.onBeforeRender;
     surface.onBeforeRender = function (...args) {
       uniforms.rearView.value = args[2].userData.rearView === true;

@@ -182,6 +182,9 @@ const bounced = /* glsl */`
     irradiance += platform * (vec3(.59, .54, .51) + vec3(2.41, 2.39, 2.3) * lamp);
     radiance = vec3(.104, .135, .159) * (.61 + platform) + vec3(1.82, 1.89, 1.97)
       * platform * pow(max(.0, dot(ray, normalize(delta))), 12.0);
+    #if NUM_DIR_LIGHTS > 0
+      directLight.color = vec3(.0);
+    #endif
     reflectedLight.directDiffuse = vec3(.0);
     reflectedLight.directSpecular = vec3(.0);
   }

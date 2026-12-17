@@ -1,14 +1,17 @@
 import * as THREE from 'three';
 import { brush } from '../../art';
 import { line, oval, seed, wash, type Rect } from '../../museums-paint';
-import type { Kind } from './coach-build';
+import { streetPanorama } from '../car-paint';
+import type { Car, Kind } from './coach-build';
+import { response } from './coach-response';
 
 export const tile = {
   display: [0, 0, 1024, 144], route: [0, 144, 1024, 144],
   name: [0, 288, 664, 104], number: [664, 288, 360, 104],
   fabric: [0, 392, 256, 256], floor: [256, 392, 256, 256],
   vents: [512, 392, 256, 256], glass: [768, 392, 256, 256],
-  console: [0, 648, 440, 120], exit: [440, 648, 268, 120], white: [740, 672, 256, 72],
+  console: [0, 648, 440, 120], exit: [440, 648, 268, 120], tray: [712, 648, 136, 120],
+  button: [852, 648, 80, 80], white: [940, 656, 76, 104],
 } satisfies Record<string, Rect>;
 
 const services = {
@@ -59,13 +62,25 @@ function atlas(kind: Kind, high: boolean) {
     g.fillStyle = i % 3 ? '#34404242' : '#fffef6aa';
     g.fillRect(256 + random() * 254, 392 + random() * 254, .6 + random() * 2, 1.4);
   }
-  for (let y = 400; y < 644; y += 16) for (let x = 8; x < 256; x += 16) {
-    const edge = (x + y) % 48 ? '#67738e' : '#a6b2bc';
-    line(g, [[x - 5, y], [x, y + 4], [x + 5, y - 4]], edge, 3);
+  for (let i = 0; i < 37; i++) {
+    const x = 272 + 209 * random(), y = 420 + 203 * random();
+    line(g, [[x, y], [x + random() * 14, y + random() * 16]], '#47392947', .7 + 1.2 * random());
   }
+  wash(g, 0, 392, 256, 256, ['#b0aa9a', '#dedbd7', '#f5f4eb', '#c5c3b7']);
+  for (let y = 401; y < 644; y += 15) for (let x = 9; x < 253; x += 17) {
+    const edge = (x + y) % 5 ? '#756e69' : '#f4deab';
+    line(g, [[x - 6, y + 4], [x - 4, y - 3], [x + 4, y - 3], [x + 6, y + 4]], edge, 2.6);
+    line(g, [[x - 2, y + 5], [x + 3, y + 5]], '#443949', 1.5);
+  }
+  for (let y = 393; y < 648; y += 2) line(g, [[0, y], [256, y]], '#111a3930', .92);
+  for (const x of [6, 249]) line(g, [[x, 392], [x, 648]], '#3e373a', 2);
   g.fillStyle = '#142028'; g.fillRect(512, 392, 256, 256);
   for (let y = 397; y < 648; y += 16) wash(g, 512, y, 256, 8, ['#768287', '#313e43']);
-  wash(g, 768, 392, 256, 256, ['#254460', '#6c9eb2', '#c6e5e3', '#597f90']);
+  if (kind === 'bus') {
+    g.save(); g.translate(768, 392); g.scale(.25, 1);
+    streetPanorama(g);
+    g.restore();
+  }
   g.fillStyle = '#11212c'; g.fillRect(0, 648, 440, 120);
   for (const x of [72, 202]) {
     oval(g, x, 708, 50, 50, '#829495'); oval(g, x, 708, 46, 46, '#202328');
@@ -81,6 +96,23 @@ function atlas(kind: Kind, high: boolean) {
   }
   g.fillStyle = '#146955'; g.fillRect(440, 648, 268, 120);
   g.fillStyle = '#ffffff'; g.font = 'bold 62px sans-serif'; g.fillText('USCITA', 574, 710);
+  wash(g, 712, 648, 136, 120, ['#646765', '#9b9d98', '#b9b7b0', '#898a87']);
+  wash(g, 719, 656, 122, 104, ['#212729', '#e1dfdc', '#bfc0bc', '#bbbdb8', '#848583']);
+  wash(g, 767, 654, 26, 12, ['#353839', '#333737', '#9a9a95']);
+  wash(g, 728, 672, 104, 79, ['#9b9992', '#cdc9c0', '#c6c6bf']);
+  for (const x of [725, 835]) {
+    wash(g, x - 4, 752, 8, 9, ['#353331', '#cdc8bc', '#45433e']);
+    oval(g, x, 660, 2, 2, '#343532');
+  }
+  oval(g, 892, 688, 40, 40, '#262623');
+  oval(g, 892, 688, 36, 36, '#a6b1af');
+  oval(g, 892, 688, 32, 32, '#163827');
+  oval(g, 892, 688, 29, 29, '#86b653');
+  for (const d of [-1, 1]) {
+    const x = 892 + 17 * d;
+    line(g, [[x, 688], [892 + d * 4, 688]], '#173321', 4);
+    line(g, [[x - 8 * d, 679], [x, 688], [x - 8 * d, 697]], '#173321', 4);
+  }
   const map = new THREE.CanvasTexture(canvas);
   map.name = name; map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = high ? 8 : 2;
@@ -94,19 +126,14 @@ function atlas(kind: Kind, high: boolean) {
   return { map, headsign };
 }
 
-export function finishes(kind: Kind, high: boolean) {
-  const { map, headsign } = atlas(kind, high);
+export function finishes(c: Car) {
+  const { map, headsign } = atlas(c.kind, c.high);
   const common = { map, side: THREE.DoubleSide, vertexColors: true };
   const paint = new THREE.MeshStandardMaterial({ ...common, name: 'Smalto', roughness: .52, metalness: .09 });
   const light = new THREE.MeshBasicMaterial({ ...common, name: 'Indicatori' });
   const glass = new THREE.MeshStandardMaterial({ ...common, name: 'Cristalli', roughness: .14, metalness: .18,
     transparent: true, depthWrite: false, opacity: .32, forceSinglePass: true });
-  // A tinted reflection outside, but very little of the darker cabin reflected back at riders.
-  glass.onBeforeCompile = shader => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
-      float incidence = clamp(abs(dot(normal, normalize(vViewPosition))), 0., 1.);
-      diffuseColor.a *= gl_FrontFacing ? 1. + 1.85 * pow(1. - incidence, 3.) : .28;
-      #include <opaque_fragment>`);
-  };
+  response(glass, c);
+  if (c.high) response(paint, c);
   return { paint, light, glass, headsign };
 }

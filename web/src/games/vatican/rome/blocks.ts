@@ -2,10 +2,12 @@ import * as THREE from 'three';
 import type { Vec2, Vec3 } from '../../../scene';
 import { brush, type Studio } from '../art';
 import { transfers } from '../borgo-walls';
-import { seed } from '../museums-paint';
+import { seed, type Rect } from '../museums-paint';
 import { shutters } from '../piazza-rome';
 import { point } from '../piazza-stone';
 import type { CommonSurfaces } from '../surfaces';
+import { display, entryFinishes, photoFront, shutterFront } from './block-paint';
+import { closeFronts, openingFor, photographs, reveal, shuttersRow, upperCrop, type Opening } from './block-relief';
 import { frontageUnits, weatherPlinths } from './block-weather';
 import { inside } from './edges';
 import { paintPalazzo, palazzo } from './palazzo';
@@ -37,35 +39,43 @@ async function elevations(s: Studio, art: CommonSurfaces, pause?: () => Promise<
   for (let i = 0; i < 8; i++) {
     if (pause) await pause();
     const x = i % 4 * 1024, y = Math.floor(i / 4) * 1024;
+    g.save();
+    g.translate(x, y);
     g.fillStyle = ['#c38f67', '#ddac79', '#c29978', '#cd8d71', '#e1bea0', '#dbbd9a', '#cc9362', '#d0a074'][i];
-    g.fillRect(x, y, 1024, 1024);
-    if (i < 3) g.drawImage(art.street.image, 6 + 512 * i, 8, 500, 514, x, y, 1024, 1024);
-    else if (i < 5) g.drawImage(houses, i === 3 ? 0 : 768, 4, 1010, 580, x, y, 1024, 1024);
-    else {
-      for (let j = 0; j < 4; j++) {
-        const h = y + 256 * j;
-        g.fillStyle = '#6b352824'; g.fillRect(x, h, 1024, 23);
-        g.fillStyle = '#ffdab488'; g.fillRect(x, h + 6, 1024, 5);
-        for (let k = 0; k < 4; k++) {
-          const pick = Math.floor(random() * 8);
-          g.drawImage(windows, pick % 4 * 256, Math.floor(pick / 4) * 384, 256, 384,
-            x + k * 256 + 40, h, 176, 256);
-        }
-      }
-    }
+    g.fillRect(0, 0, 1024, 1024);
+    if (i < 5) photoFront(g, i, art, houses);
+    else shutterFront(g, windows, houses, art, random);
+    g.restore();
   }
+  const size = venues.width / 4;
   for (let i = 0; i < 8; i++) {
     if (pause) await pause();
-    const size = venues.width / 4;
-    g.drawImage(shopsImage, i % 4 * size, Math.floor(i / 4) * size, size, size, i * 512, 2048, 512, 512);
+    g.save();
+    g.translate(i * 512, 2048);
+    if (i < 7) {
+      g.drawImage(shopsImage, i % 4 * size, Math.floor(i / 4) * size, size, size, 0, 0, 512, 512);
+      if (i < 6) display(g, i);
+      else entryFinishes(g, 14, houses);
+    } else {
+      // The unused second door cell holds four striped canvas patterns.
+      for (let j = 0; j < 4; j++)
+        g.drawImage(shopsImage, j * size, 2 * size, size, size / 2, 0, j * 128, 512, 128);
+    }
+    g.restore();
     if (i < 4) g.drawImage(entries, i * 512, 0, 512, 768, i * 512, 2560, 512, 512);
   }
   shopsImage.close();
   await pause?.();
   paintPalazzo(g, art, entries, windows);
+  for (let slot = 16; slot < 24; slot++) {
+    g.save();
+    g.translate((slot % 8) * 512, 2560);
+    entryFinishes(g, slot, houses);
+    g.restore();
+  }
   panes.map!.dispose(); panes.dispose(); shops.map!.dispose(); shops.dispose();
   await pause?.();
-  const bitmap = await createImageBitmap(canvas, { imageOrientation: 'flipY' });
+  const bitmap = await createImageBitmap(canvas, { imageOrientation: 'flipY', premultiplyAlpha: 'none' });
   const map = new THREE.Texture(bitmap);
   map.addEventListener('dispose', () => bitmap.close());
   map.needsUpdate = true;
@@ -73,7 +83,7 @@ async function elevations(s: Studio, art: CommonSurfaces, pause?: () => Promise<
   map.anisotropy = s.high ? 8 : 2;
   const walls = new THREE.MeshStandardMaterial({ name: 'Roma / painted intonaco', map, vertexColors: true, roughness: .84 });
   walls.userData.finish = 'plaster';
-  weatherPlinths(walls);
+  weatherPlinths(walls, s.high);
   return walls;
 }
 
@@ -82,10 +92,10 @@ interface Footing {
   run: number;
   width: number;
   opening: number;
+  inset?: Opening;
 }
 
-// Draw the irregular walls in neighbourhood batches. Only cornices, sills
-// and door reveals use the instanced cube; the plan itself is not a box grid.
+// Street returns and cloth share the wall draw; only solid trim uses the cube.
 class BlockBatch {
   detailedFront = false;
   private readonly xyz: number[] = [];
@@ -98,36 +108,123 @@ class BlockBatch {
   private readonly tiles: number[] = [];
   private readonly lids: number[] = [];
 
-  panel(a: Vec3, b: Vec3, top: number, slot: number, color: THREE.Color, foot?: Footing) {
+  constructor(private readonly high: boolean) {}
+
+  private texel(u: number, v: number) {
+    this.uv.push(Math.round(u * 65535 / 4096), Math.round((3072 - v) * 65535 / 3072));
+  }
+
+  panel(a: Vec3, b: Vec3, top: number, slot: number, color: THREE.Color, foot?: Footing, phase = 0) {
     const width = slot < 8 ? 1024 : 512;
     const u = slot % (4096 / width) * width, v = slot < 8 ? Math.floor(slot / 4) * 1024 : slot < 16 ? 2048 : 2560;
     // The two portoni photographs include a sliver of their original pavement.
     const crop = slot === 16 ? 14 : slot === 17 ? 12 : 4;
-    const rows = foot ? 3 : 2;
+    const floor = width - crop, dx = b[0] - a[0], dz = b[2] - a[2], rise = top - a[1];
+    const run = foot?.width ?? Math.hypot(dx, dz);
+    const upper = slot < 8 ? upperCrop(slot, run, rise, Math.floor(phase * 256)) : undefined;
+    const rows = foot && !foot.inset ? 3 : 2;
     const segments = foot && Math.abs(foot.levels[1] - (foot.levels[0] + foot.levels[2]) * .5) > .012 ? 2 : 1;
+    const toe = slot >= palazzo.grille ? 221 : 185;
+    if (foot?.inset) {
+      const levels = foot.levels;
+      reveal(foot.inset, floor, this.high, this.triangles, (x, y, depth, tx, ty, light) => {
+        const t = (x - 4) / 504, h = (floor - y) / (floor - 4), at = a[1] + rise * h;
+        const i = segments === 1 ? 0 : t < .5 ? 0 : 1;
+        const ground = levels[i] + (levels[i + 2 / segments] - levels[i]) * (t * segments - i);
+        const n = this.xyz.length / 3, shade = (toe + (255 - toe) * h) * light;
+        this.xyz.push(a[0] + dx * t + dz / run * depth, at, a[2] + dz * t - dx / run * depth);
+        this.texel(u + tx, v + ty);
+        this.colors.push(Math.round(color.r * shade), Math.round(color.g * shade), Math.round(color.b * shade));
+        this.footing.push(Math.round((foot.run + run * t) * frontageUnits),
+          Math.round((at - ground) * frontageUnits), Math.round(rise * h * frontageUnits),
+          Math.round((2 * t - 1) / foot.opening * frontageUnits));
+        return n;
+      });
+    }
     for (let i = 0; i <= segments; i++) {
       const t = i / segments, ground = foot?.levels[t * 2] ?? 0;
-      const x = a[0] + (b[0] - a[0]) * t, z = a[2] + (b[2] - a[2]) * t;
+      const x = a[0] + dx * t, z = a[2] + dz * t;
       // Keep the photograph square to the sill; only the stone below the
       // threshold follows the street. Bury its toe past the paving relief.
       for (let row = 0; row < rows; row++) {
         const n = this.xyz.length / 3;
-        const y = row === 0 ? top : row === 1 ? a[1] : ground - .18;
+        const level = foot?.inset ? row + 1 : row;
+        const y = level === 0 ? top : level === 1 ? a[1] : ground - .18;
         this.xyz.push(x, y, z);
-        this.uv.push((u + 4 + t * (width - 8)) / 4096, 1 - (v + (row ? width - crop : 4)) / 3072);
-        const shade = row && slot >= 8 ? (slot >= palazzo.grille ? 221 : 169) : 255;
+        if (upper) this.texel(u + upper[0] + t * upper[2], v + upper[1] + row * upper[3]);
+        else this.texel(u + 4 + t * (width - 8), v + (level ? floor : 4));
+        const shade = level && !upper ? toe : 255;
         this.colors.push(Math.round(color.r * shade), Math.round(color.g * shade), Math.round(color.b * shade));
         if (foot) this.footing.push(Math.round((foot.run + foot.width * t) * frontageUnits),
           Math.round((y - ground) * frontageUnits), Math.round((y - a[1]) * frontageUnits),
           Math.round((2 * t - 1) / foot.opening * frontageUnits));
+        else if (upper) this.footing.push(Math.round((phase + t * run) * frontageUnits),
+          Math.round((4.13 + y - a[1]) * frontageUnits), Math.round((top - y) * frontageUnits), 0);
         else this.footing.push(0, 10 * frontageUnits, 10 * frontageUnits, 0);
         if (i && row) this.triangles.push(n - rows, n, n - rows - 1, n - rows - 1, n, n - 1);
       }
     }
+    return upper;
   }
 
   box(at: Vec3, w: number, h: number, d: number, yaw: number, color: number) {
     if (!this.detailedFront) this.trim.push(...at, w, h, d, yaw, color);
+  }
+
+  private sheet(corners: Vec3[], [u, v, w, h]: Rect, back = false) {
+    const a = this.xyz.length / 3, b = a + (back ? 2 : 1), c = a + 3, d = a + (back ? 1 : 2);
+    for (let i = 0; i < 4; i++) {
+      this.xyz.push(...corners[i]);
+      this.texel(u + (i < 2 ? 0 : w), v + i % 2 * h);
+      this.footing.push(0, 10 * frontageUnits, 10 * frontageUnits, 0);
+      this.colors.push(235, 222, 207);
+    }
+    this.triangles.push(a, b, c, a, c, d);
+  }
+
+  awning(p: ReturnType<typeof point>, center: number, sill: number, width: number, height: number, style: number) {
+    if (this.detailedFront) return;
+    const l = center - width / 2, r = center + width / 2;
+    const fold = (y: number, z: number, v: number, h: number, d: number, t: number) => {
+      const corners = [p(l, sill - y, z), p(l, sill - h, d), p(r, sill - y, z), p(r, sill - h, d)];
+      const tile: Rect = [3589, 2048 + style * 128 + v, 502, t - v];
+      this.sheet(corners, tile);
+      this.sheet(corners, tile, true);
+    };
+    fold(.156 * height, -.014, 4, 1.075, .972, 101);
+    fold(1.075, .972, 101, 1.286, .964, 125);
+  }
+
+  joinery(p: ReturnType<typeof point>, u: number, w: number, sill: number, height: number,
+    yaw: number, slot: number, inset: Opening) {
+    // Register the fittings to the same pixels as the aperture, not to the
+    // pavement grade. At head height new trim stays inside the 62 mm wall lip.
+    const rail = (x: number, y: number, d: number, width: number, h: number, depth: number, tint: number) =>
+      this.box(p(u + (x - 4) / 504 * w, sill - (y - 4) / 504 * height, d), width, h, depth, yaw, tint);
+    if (slot < 14) {
+      const frame = [0x353832, 0x553b32, 0x36434a, 0x574336][slot % 4];
+      for (const x of [174, 337]) rail(x, 286, .042 - inset.depth, w * .033, .79 * height, .089, frame);
+      if (!this.high) return;
+      for (const y of [155, 446]) rail(256, y, .031 - inset.depth, .93 * w, .069, .067, frame);
+      rail(305, 307, .066 - inset.depth, .023, .131 * height, .029, 0xbf9858);
+    } else if (slot === 18) {
+      rail(220, 337, .022, w * .746, .085, .076, 0xc7ae94);
+      rail(216, 86, .065, w * .801, .094, .19, 0xebd1b0);
+    } else if (slot === palazzo.shutter) {
+      rail(256, 286, .023, w * .47, .089, .076, 0xd0bd9d);
+      if (!this.high) return;
+      // One leaf is folded back against the plaster, the other is ajar.
+      const top = sill - 72 * height / 504, base = sill - 274 * height / 504;
+      for (const x of [111, 257]) {
+        const l = u + (x - 4) * w / 504, r = l + 67 * w / 504;
+        const a = x === 111 ? .057 : .044, b = x === 111 ? .023 : -.011;
+        this.box(p((l + r) / 2, (top + base) / 2, (a + b) / 2 - .019), Math.hypot(r - l, b - a),
+          top - base, .029, yaw - Math.atan2(b - a, r - l), 0x384339);
+        this.sheet([p(l, top, a), p(l, base, a), p(r, top, b), p(r, base, b)], [3584 + x, 2636, 67, 202]);
+      }
+    } else if (slot === palazzo.grille || slot === palazzo.grille + 1) {
+      for (const x of [201, 256, 311]) rail(x, 176, -.022, .021, height * .45, .026, 0x413932);
+    }
   }
 
   roof(outline: THREE.Vector2[], y: number) {
@@ -171,8 +268,14 @@ class BlockBatch {
       return g;
     };
     const facade = mesh(this.xyz, this.triangles, walls);
+    // Fixed geometry: keep full world positions, but quantize the normals
+    // and UVs. Even on High the worst atlas error is 1/32 of a pixel.
+    const normals = facade.getAttribute('normal').array;
+    const packed = new THREE.Int16BufferAttribute(normals.length, 3, true);
+    for (let i = 0; i < normals.length; i++) packed.array[i] = Math.round(normals[i] * 32767);
+    facade.setAttribute('normal', packed);
     facade.setAttribute('color', new THREE.Uint8BufferAttribute(this.colors, 3, true));
-    facade.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    facade.setAttribute('uv', new THREE.Uint16BufferAttribute(this.uv, 2, true));
     facade.setAttribute('footing', new THREE.Int16BufferAttribute(this.footing, 4));
     mesh(this.roofs, this.lids, tile).setAttribute('color', new THREE.Float32BufferAttribute(this.tiles, 3));
     if (!this.trim.length) return;
@@ -189,7 +292,7 @@ class BlockBatch {
   }
 }
 
-const colors = [0xf8eee3, 0xefcbad, 0xe4a885, 0xffedce, 0xe3dddb, 0xfce6da, 0xffddc0, 0xd4bbb0];
+const colors = [0xf8eee3, 0xefcfb4, 0xe8b8a2, 0xffedce, 0xdcded9, 0xfce6da, 0xffe2ca, 0xd4c1b5];
 const shades = [0xbb8968, 0x8f5844, 0x386353, 0x6d3331, 0xa99c83];
 const thresholds = [0x98846f, 0xaa9c87, 0x887663, 0x998772];
 const limewash = [0xfffbf7, 0xeee9e2, 0xfff8ed, 0xe4d8cd, 0xf6e4d1];
@@ -200,10 +303,16 @@ export async function buildBlocks(s: Studio, town: Town, art: CommonSurfaces, pa
   tile.vertexColors = true;
   const batches = new Map<number, BlockBatch>(), cube = new THREE.BoxGeometry();
   const color = new THREE.Color();
+  const close = closeFronts(town, s.high);
+  // Keep the survey order for collision IDs, but release each neighbourhood's
+  // staging arrays as soon as its last mapped outline has been drawn.
+  const ids = town.blocks.map(([, x, z]) => Math.floor(x / 174) * 100 + Math.floor(z / 174));
+  const last = new Map<number, number>();
+  ids.forEach((id, index) => last.set(id, index));
   const ground = (x: number, z: number) => grade(town.terrain, x, z);
   let serial = 0;
   for (const [index, [height, ...outline]] of town.blocks.entries()) {
-    if (pause && index % 36 === 0) await pause();
+    if (pause && index % 16 === 0) await pause();
     const points: THREE.Vector2[] = [];
     let lo = Infinity, hi = -Infinity;
     for (let i = 0; i < outline.length; i += 2) {
@@ -211,9 +320,9 @@ export async function buildBlocks(s: Studio, town: Town, art: CommonSurfaces, pa
       lo = Math.min(lo, h); hi = Math.max(hi, h);
       points.push(p);
     }
-    const id = Math.floor(outline[0] / 174) * 100 + Math.floor(outline[1] / 174);
+    const id = ids[index];
     let b = batches.get(id);
-    if (!b) batches.set(id, b = new BlockBatch());
+    if (!b) batches.set(id, b = new BlockBatch(s.high));
     // The long rear wing of Palazzo Poli climbs a hill. Taking its highest
     // ground sample as datum projected a false gable above the fountain.
     const poli = points.some(p => p.x === -112.1 && p.y === 2355.7) && points.some(p => p.x === -129.2 && p.y === 2309.1);
@@ -267,7 +376,23 @@ export async function buildBlocks(s: Studio, town: Town, art: CommonSurfaces, pa
         const front = residence ? 5 + address % 3 : z < 771 && Math.abs(x) < 54 ? style % 3 : style;
         color.setHex(colors[Math.floor(random() * colors.length)]);
         if (residence) color.setHex(limewash[address % limewash.length]);
-        b.panel(p(u, sill), p(u + span, sill), roof, front, color);
+        const at = p(u + span * .5, sill);
+        const near = !b.detailedFront && close(at[0], at[2]);
+        const crop = b.panel(p(u, sill), p(u + span, sill), roof, front, color, undefined, offset);
+        if (crop && near && span > 2.7 && roof - sill > 2.6) {
+          const row = photographs[front] ?? shuttersRow;
+          const scale = span * 1024 / (crop[2] * row.w), width = row.width * scale;
+          const y = sill + (roof - sill) * (1020 - (row.sill - row.y) * 1024 / row.h) / crop[3];
+          for (const [column, pane] of row.panes.entries()) {
+            const x = (pane - row.x) * scale - crop[0] * span / crop[2];
+            if (x < width / 2 || x + width / 2 > span) continue;
+            b.box(p(u + x, y, .106), width, .108, .29, yaw, 0xe2cfaf);
+            if (!s.high || (front < 5 && front !== 0) || (address + j + column) % 5 !== 1 || width < 1.4) continue;
+            b.box(p(u + x, y + .83, .24), width * .75, .047, .051, yaw, 0x433c35);
+            for (let post = -3; post <= 3; post++)
+              b.box(p(u + x + post * width * .117, y + .428, .24), .023, .798, .025, yaw, 0x36332d);
+          }
+        }
         b.box(p(u + span * .5, sill, .078), span + .04, .196, .353, yaw, 0xd9c2a7);
         let left = street(u);
         const toe = left - .18, shoe = left + .24 + .17 * wear();
@@ -281,7 +406,7 @@ export async function buildBlocks(s: Studio, town: Town, art: CommonSurfaces, pa
           for (const h of [.14, 1.26, 2.95, 5.7, 8.3])
             if (h < height) b.box(p(pipe, baseY + h, .077), .154, .057, .16, yaw, 0x292a24);
         }
-        const shade = shades[Math.floor(random() * shades.length)];
+        const fabric = Math.floor(random() * shades.length), shade = shades[fabric];
         for (let k = 0; k < bays; k++) {
           const a = u + w * k, center = a + w / 2;
           const middle = street(center), right = street(a + w);
@@ -294,9 +419,11 @@ export async function buildBlocks(s: Studio, town: Town, art: CommonSurfaces, pa
           const threshold = Math.max(left, middle, right) +
             (residence ? .087 : door === 18 ? .14 + .105 * wear() : .074 + .05 * wear());
           if (!residence) color.setHex(shop ? 0xfff9ed : colors[(address + j) % colors.length]);
+          const inset = near && w > 2.2 && sill - threshold > 2.15 ? openingFor(door) : undefined;
           b.panel(p(a, threshold), p(a + w, threshold), sill, door, color, {
-            levels: [left, middle, right], run: offset + w * k, width: w, opening,
+            levels: [left, middle, right], run: offset + w * k, width: w, opening, inset,
           });
+          if (inset) b.joinery(p, a, w, sill, sill - threshold, yaw, door, inset);
           left = right;
           if (residence && door !== palazzo.shutter) {
             const h = sill - threshold;
@@ -311,23 +438,23 @@ export async function buildBlocks(s: Studio, town: Town, art: CommonSurfaces, pa
           }
           if (door === 16 || door === 17 || shop || portal) {
             const thickness = .052 + .026 * wear();
-            b.box(p(center, threshold - thickness / 2, .042), w * (portal ? .57 : opening), thickness, .178, yaw,
+            const back = shop ? 0 : inset?.depth ?? 0;
+            b.box(p(center, threshold - thickness / 2, .042 - back / 2),
+              w * (portal ? .57 : opening), thickness, .178 + back, yaw,
               thresholds[Math.floor(wear() * thresholds.length)]);
           }
           if (!shop) continue;
           b.box(p(center, sill - .101, .094), w, .134, .324, yaw, shade);
-          if (k % 2 === 0 && s.high) {
-            b.box(p(center, sill - 1.086, .492), w - .093, .082, .984, yaw, shade);
-            b.box(p(center, sill - 1.195, .949), w - .097, .195, .059, yaw, shade);
-          }
+          if (k % 2 === 0 && s.high) b.awning(p, center, sill, w - .093, sill - threshold, fabric % 4);
         }
         if (span > 6 && random() < .19)
           b.panel(p(u + .16, 2.71 + base, .185), p(u + 1.42, 2.71 + base, .185), 4.63 + base, 19, color.setHex(0xfff4d9));
       }
     }
-  }
-  for (const b of batches.values()) {
-    if (pause) await pause();
-    b.finish(s, material, tile, cube);
+    if (index === last.get(id)) {
+      if (pause) await pause();
+      b.finish(s, material, tile, cube);
+      batches.delete(id);
+    }
   }
 }

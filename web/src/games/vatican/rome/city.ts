@@ -57,7 +57,7 @@ export async function buildAvenue(s: Studio, art: CommonSurfaces, plan: Town,
   buildFurnishings(s, town);
   await pause?.();
   const street = await streetEdges(town, [...piazza, ...objects], pause);
-  const vehicle = await motorino(s, street.ground, hdr, pause);
+  const vehicle = await motorino(s, street.ground, hdr, traffic.atlas, pause);
   const trails = skids(s, street.ground), wave = resonance(s);
   function road(camera: THREE.Camera, frame?: readonly number[], ride?: Ride, reduced = false) {
     surface.update(camera.position.x, camera.position.z);

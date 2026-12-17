@@ -37,11 +37,13 @@ function seating(c: Car) {
   const top = express ? 1.277 : bus ? 1.019 : .924, width = bus ? .217 : .227;
   const edge = (t: number) => Math.sign(t) * Math.abs(t) ** .38;
   function pad(y: number, z: number, h: number, depth: number, rake: number) {
-    const rows = high ? [[-1, 0], [-1, .78], [-.81, 1], [.78, 1], [1, .83], [1, 0]]
+    const rows = high ? [[-1, 0], [-1, .78], [-.92, .95], [-.73, 1], [.68, 1], [.88, .97], [1, .79], [1, 0]]
       : [[-1, 0], [-.91, 1], [.91, 1], [1, 0]];
-    b.add(tile.white, sheet(high ? 12 : 8, rows.length - 1, (u, v) => {
+    b.add(tile.white, sheet(high ? 20 : 8, rows.length - 1, (u, v) => {
       const [t, k] = rows[Math.round(v * (rows.length - 1))];
-      return [width * k * edge(Math.sin(u * turn)), y + t * h, z + t * rake + k * depth * edge(Math.cos(u * turn))];
+      const lateral = k * edge(Math.sin(u * turn));
+      const wrap = rake ? -.044 * lateral ** 4 : 0;
+      return [width * lateral, y + t * h, z + wrap + t * rake + k * depth * edge(Math.cos(u * turn))];
     }), [0, 0, 0], express ? iron : cloth);
   }
   b.box(iron, [0, .182, .03], [.086, .364, .142]);
@@ -49,17 +51,25 @@ function seating(c: Car) {
   pad(.407, -.102, .043, .226, 0);
   pad((top + .418) / 2, .163, (top - .418) / 2, .064, .047);
   b.add(tile.fabric, new THREE.PlaneGeometry(.345, .342).rotateX(-half), [0, .452, -.11], cloth);
-  b.add(tile.fabric, sheet(4, 1, (u, v) => {
+  b.add(tile.fabric, sheet(8, 1, (u, v) => {
     const x = 2 * u - 1;
-    return [.171 * x, .511 + (top - .605) * v, .044 + .079 * v + .008 * x * x];
+    return [.171 * x, .511 + (top - .605) * v, .044 + .079 * v - .019 * x ** 4];
   }), [0, 0, 0], cloth);
   if (express) {
-    b.box(ivory, [0, top - .084, .196], [.334, .137, .16]);
+    b.add(tile.white, sheet(high ? 20 : 8, 5, (u, v) => {
+      const w = [.0, .88, 1, 1, .82, .0][Math.round(v * 5)];
+      return [.18 * w * edge(Math.sin(u * turn)), top - .154 + .164 * v, .18 + .091 * w * edge(Math.cos(u * turn))];
+    }), [0, 0, 0], 0xdcd2bd);
     for (const s of sides) {
       b.box(iron, [s * .225, .64, -.042], [.035, .046, .345]);
       if (high) b.rod(steel, [s * .221, .426, .066], [s * .221, .64, -.126], .015);
     }
-    if (high) b.box(steel, [0, .833, .246], [.326, .293, .018]);
+    if (high) {
+      b.box(steel, [0, .863, .243], [.337, .31, .029]);
+      b.plate(tile.tray, [0, .863, .259], [.334, .303]);
+      b.rod(seal, [-.169, .591, .246], [.169, .591, .246], .012, 8);
+      for (let i = -6; i <= 6; i++) b.rod(iron, [i * .026, .5, .174], [i * .026, .591, .246], .004, 4);
+    }
   } else if (bus) {
     b.add(tile.white, strand([[-.134, top - .047, .197], [-.119, top + .068, .224],
       [.119, top + .068, .224], [.134, top - .047, .197]], .016, high ? 9 : 5, 5), [0, 0, 0], amber);
@@ -144,9 +154,16 @@ function rails(c: Car) {
       for (let z = from; z < to; z += 1.416) body.rod(steel, [x, y, z], [x, y + .18, z], .017);
       for (let z = from + .282; z < to; z += high ? .708 : 1.416) {
         if ((!bus || s > 0) && c.doors.some(door => Math.abs(z - door) < c.leaf + .1)) continue;
-        body.box(iron, [x, y - .047, z], [.031, .116, .046]);
-        body.add(tile.white, strand([[x, y - .101, z], [x, y - .214, z - .086],
-          [x, y - .214, z + .086], [x, y - .101, z]], .014, high ? 10 : 5, 4), [0, 0, 0], bus ? amber : red);
+        body.box(iron, [x, y - .047, z], [.022, .116, .042]);
+        if (high) {
+          body.rod(steel, [x, y, z - .025], [x, y, z + .025], .026, 10);
+          body.rod(seal, [x - .018, y - .096, z], [x + .018, y - .096, z], .019, 8);
+          body.rod(steel, [x - .021, y - .096, z], [x + .021, y - .096, z], .008);
+        }
+        body.add(tile.white, strand([[x, y - .101, z], [x, y - .117, z - .028],
+          [x, y - .195, z - .079], [x, y - .214, z - .067], [x, y - .214, z + .067],
+          [x, y - .195, z + .079], [x, y - .117, z + .028], [x, y - .101, z]],
+        .012, high ? 20 : 8, high ? 7 : 4), [0, 0, 0], bus ? 0xd6a043 : 0x9a2c35);
       }
     }
     for (const door of c.doors) for (const d of sides) {
@@ -160,7 +177,11 @@ function rails(c: Car) {
       body.box(iron, [u, floor + .046, z], [.069, .091, .069]);
       if (bus) {
         body.box(amber, [u, floor + 1.173, z], [.073, .151, .096]);
-        body.box(red, [u - s * .039, floor + 1.183, z], [.022, .072, .064]);
+        body.add(tile.white, new THREE.CylinderGeometry(.035, .035, .016, high ? 16 : 8).rotateZ(half),
+          [u - s * .041, floor + 1.183, z], seal);
+        body.add(tile.white, new THREE.CylinderGeometry(.026, .026, .016, high ? 16 : 8).rotateZ(half),
+          [u - s * .047, floor + 1.183, z], red);
+        if (high) for (const h of [1.087, 1.259]) body.rod(steel, [u, floor + h - .012, z], [u, floor + h + .012, z], .029, 12);
       } else if (!express) {
         body.box(silver, [s * 1.046, floor + .557, z], [.499, .624, .037]);
         body.rod(steel, [u, floor + .89, z], [s * 1.276, floor + .89, z], .023);
@@ -224,8 +245,7 @@ export function cabin(root: THREE.Group, c: Car, paint: THREE.Material) {
   }
   instances(root, 'Sedili', seating(c), paint, seats);
   const people = createFigures(root, c.high, riders.length);
-  const eye = { x: 0, y: c.floor + 1.55, z: 1.6 };
-  return (seconds: number) => {
+  return (seconds: number, eye: THREE.Vector3) => {
     people.begin(seconds, eye);
     for (const pose of riders) people.place(pose);
     people.end();

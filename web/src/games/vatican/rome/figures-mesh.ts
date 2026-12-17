@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 export type Point = [x: number, y: number, z: number];
-type Vertex = [...Point, light?: number | Point, grain?: [number, number]];
+type Vertex = [...Point, light?: number | Point, grain?: [number, number], follow?: number];
 export type Ring = [y: number, width: number, depth: number, z?: number, x?: number, light?: number];
 export const turn = 2 * Math.PI;
 
@@ -18,8 +18,9 @@ export const sides = [-1, 1].map(s => ({
   shoulder: joint(s * .193, .479), elbow: joint(s * .193, .174), hand: joint(s * .193, -.089),
   fingers: joint(s * .193, -.169),
 }));
-export const pigments = ['white', 'skin', 'hair', 'coat', 'shirt', 'trim', 'trousers', 'leather', 'bag', 'iris'] as const;
-export const paletteOffset = count * 4, gazeOffset = paletteOffset + pigments.length, rowWidth = gazeOffset + 1;
+export const pigments = ['white', 'skin', 'hair', 'coat', 'shirt', 'trim', 'trousers', 'leather', 'bag', 'iris', 'face'] as const;
+export const paletteOffset = count * 4, gazeOffset = paletteOffset + pigments.length;
+export const expressionOffset = gazeOffset + 1, detailOffset = expressionOffset + 1, rowWidth = detailOffset + 1;
 type Dye = typeof pigments[number];
 type Ink = Dye | number | ((row: number) => Dye);
 type Seam = [joint: Joint, start: number, end: number];
@@ -32,6 +33,8 @@ export class Pattern {
   private bindings: number[] = [];
   private triangles: number[] = [];
   private joins: number[] = [];
+  private muscle?: { first: number; weights: number[] };
+  private follows: number[] = [];
   private joint = pelvis;
   private seam?: Binding;
   private upper?: Seam;
@@ -39,6 +42,28 @@ export class Pattern {
 
   constructor(detail: number) {
     this.detail = detail;
+  }
+
+  // The local sun map resolves about three centimetres per texel. The
+  // shoulder, hands and soles matter there, but seams and lashes do not.
+  static silhouette() {
+    const b = new Pattern(0);
+    b.bind(pelvis, [chest, .02, .19]);
+    b.loft('coat', [[-.048, .149, .092], [.14, .155, .102], [.391, .18, .114],
+      [.473, .175, .091], [.519, .086, .069], [.603, .043, .043]]);
+    b.bind(head);
+    b.oval('hair', [0, .008, .009], .078, .119, .093);
+    for (const { hip, ankle, knee, shoulder, elbow, hand } of sides) {
+      b.bind(hip, [knee, -.363, -.477]);
+      b.loft('trousers', [[-.826, .049, .054], [-.422, .06, .064], [-.157, .079, .087], [.009, .075, .091]]);
+      b.bind(ankle);
+      b.loft('leather', [[-.087, .046, .113, -.056], [-.028, .046, .113, -.056], [.02, .037, .05]]);
+      b.bind(shoulder, [elbow, -.25, -.37]);
+      b.loft('coat', [[-.555, .03, .031], [-.307, .046, .048], [-.067, .057, .059], [.014, .041, .042]]);
+      b.bind(hand);
+      b.oval('skin', [0, -.073, 0], .021, .076, .038);
+    }
+    return b.geometry();
   }
 
   n(high: number, low: number, far: number) {
@@ -53,6 +78,25 @@ export class Pattern {
     this.upper = upper;
   }
 
+  // Baked head coordinates are in tenths of a millimetre relative to
+  // the head pivot. Mirror Z and reverse the winding to face local -Z.
+  face(form: number[], surface: { quads: number[]; shade: number[]; blink: number[]; uv: number[]; motion: number[] }) {
+    const { quads, shade, blink, uv } = surface;
+    const first = this.positions.length / 3, slot = pigments.indexOf('face');
+    this.muscle = { first, weights: surface.motion };
+    for (let i = 0; i < shade.length; i++) {
+      const light = Math.round(32767 * shade[i] / 255);
+      this.positions.push(form[3 * i] / 10000, head.at.y + form[3 * i + 1] / 10000, head.at.z - form[3 * i + 2] / 10000);
+      this.colors.push(light, light, light);
+      this.grain.push(uv[2 * i], uv[2 * i + 1]);
+      this.bindings.push(head.index, eyes.index, blink[i], slot);
+    }
+    for (let i = 0; i < quads.length; i += 4) {
+      const a = first + quads[i], b = first + quads[i + 1], c = first + quads[i + 2], d = first + quads[i + 3];
+      this.triangles.push(a, d, b, b, d, c);
+    }
+  }
+
   grid(ink: Ink, columns: number, rows: number,
     sample: (u: number, v: number, row: number) => Vertex, loop: boolean | 'seam' = true) {
     const color = new THREE.Color(typeof ink === 'number' ? ink : 0xffffff);
@@ -60,8 +104,9 @@ export class Pattern {
     const width = columns + Number(loop !== true);
     const origin = this.joint.at;
     for (let j = 0; j <= rows; j++) for (let i = 0; i < width; i++) {
-      const [x, y, z, light = 1, grain] = sample(i / columns, j / rows, j);
+      const [x, y, z, light = 1, grain, follow] = sample(i / columns, j / rows, j);
       const k = this.positions.length / 3;
+      if (follow !== undefined) this.follows.push(k, follow);
       const seam = this.upper && y > this.upper[1] ? this.upper :
         typeof this.seam === 'function' ? this.seam(x, y, z) : this.seam;
       const weight = seam ? Math.round(255 * THREE.MathUtils.smoothstep((y - seam[1]) / (seam[2] - seam[1]), 0, 1)) : 0;
@@ -123,6 +168,18 @@ export class Pattern {
     mesh.setAttribute('color', new THREE.Uint16BufferAttribute(this.colors, 3, true));
     mesh.setAttribute('uv', new THREE.Int16BufferAttribute(this.grain, 2, true));
     mesh.setAttribute('binding', new THREE.Uint8BufferAttribute(this.bindings, 4));
+    if (this.muscle) {
+      const { first, weights } = this.muscle, n = this.positions.length / 3;
+      const lift = new Int8Array(n * 4), part = new Int8Array(n * 3);
+      const attach = (to: number, source: number) => {
+        for (let k = 0; k < 4; k++) lift[4 * to + k] = weights[7 * source + k];
+        for (let k = 0; k < 3; k++) part[3 * to + k] = weights[7 * source + 4 + k];
+      };
+      for (let i = 0; i < weights.length / 7; i++) attach(first + i, i);
+      for (let i = 0; i < this.follows.length; i += 2) attach(this.follows[i], this.follows[i + 1]);
+      mesh.setAttribute('lift', new THREE.BufferAttribute(lift, 4));
+      mesh.setAttribute('part', new THREE.BufferAttribute(part, 3));
+    }
     mesh.setIndex(this.triangles);
     mesh.computeVertexNormals();
     const normal = mesh.getAttribute('normal'), a = new THREE.Vector3(), b = new THREE.Vector3();

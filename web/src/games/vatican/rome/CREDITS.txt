@@ -30,9 +30,13 @@ survey, a live map or real visitor/access advice.
 
 PORTRAITS
 
-The heads and bodies are original models. Facial colour variation is
-adapted from CC0 texture details by toigo, Mindfront and onlytheghosts
-in MakeHuman Community skins01 and skins02. No character models imported.
+Near faces adapt the CC0 MakeHuman HM08 head, adult and expression morphs,
+fitted to the game's eyes and skeleton. Facial colour variation uses
+CC0 face regions by toigo, Mindfront and onlytheghosts. The bodies,
+clothing, hair and animation are original.
+  https://github.com/makehumancommunity/mpfb2/blob/232321450cb8f1090efb30dd70465c6749dc94d6/src/mpfb/data/3dobjs/base.obj
+  https://github.com/makehumancommunity/makehuman/tree/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/macrodetails
+  https://github.com/makehumancommunity/makehuman/tree/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/expression/units/caucasian
   https://static.makehumancommunity.org/assets/assetpacks/skins01.html
   https://static.makehumancommunity.org/assets/assetpacks/skins02.html
   https://creativecommons.org/publicdomain/zero/1.0/

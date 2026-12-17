@@ -14,6 +14,17 @@ function lower(c: Car, s: number, from: number, to: number) {
     body.box(c.enamel, [s * (w - .04), (belt + sill) / 2, (a + b) / 2], [.08, belt - sill, b - a]);
     body.box(ivory, [s * (w - .091), (belt + floor) / 2, (a + b) / 2], [.022, c.waist, b - a]);
     body.box(iron, [s * (w - .106), floor + .063, (a + b) / 2], [.016, .126, b - a]);
+    if (!high) return;
+    body.box(iron, [s * w, sill + .04, (a + b) / 2], [.008, .022, b - a]);
+    body.box(steel, [s * (w - .103), floor + .144, (a + b) / 2], [.012, .013, b - a]);
+    const n = Math.ceil((b - a) / 1.74);
+    for (let i = 1; i < n; i++) {
+      const z = lerp(a, b, i / n);
+      body.box(iron, [s * w, (sill + belt) / 2, z], [.003, belt - sill - .08, .008]);
+      body.box(steel, [s * (w - .104), floor + .47, z], [.011, .64, .012]);
+      for (const y of [sill + .103, belt - .102])
+        body.add(tile.white, new THREE.CircleGeometry(.009, 6).rotateY(s * half), [s * (w + .005), y, z + .024], steel);
+    }
   };
   let start = from;
   if (c.bus) for (const axle of c.axles) {
@@ -63,7 +74,6 @@ function flank(c: Car, s: number) {
         body.box(iron, [s * (w - .023), top - .229, z], [.028, .024, span - .065]);
         body.box(steel, [s * (w - .043), top - .206, z], [.02, .03, .125]);
       }
-      if (high && c.bus && i) body.box(iron, [x, .603, z - span / 2], [.005, .723, .007]);
     }
   }
   const doors = c.bus && s < 0 ? [] : c.doors;
@@ -83,6 +93,12 @@ function flank(c: Car, s: number) {
     }
     body.box(steel, [s * (w - .083), floor - .036, z], [.169, .072, 2 * leaf]);
     body.box(amber, [s * (w - .15), floor + .004, z], [.084, .008, 2 * leaf]);
+    if (high) {
+      for (let j = 0; j < 5; j++) body.box(iron, [s * (w - .016 - .018 * j), floor + .0006, z],
+        [.007, .002, 2 * leaf - .019]);
+      for (let j = -3; j <= 3; j++) body.add(tile.white, new THREE.CircleGeometry(.008, 6).rotateX(-half),
+        [s * (w - .049), floor + .002, z + .28 * leaf * j], silver);
+    }
     lights.plate(tile.route, [s * (w - .124), top + .068, z], [1.351, .133], -s * half);
     lights.box(0xffb030, [x, top + .133, z], [.015, .045, .178]);
     from = z + leaf;

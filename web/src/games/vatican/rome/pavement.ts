@@ -1,12 +1,9 @@
 import type * as THREE from 'three';
+import { settFeatures, settNormal, settScan } from './pavement-setts';
 import { pantheon } from './sites';
 
 const features = /* glsl */`
-  vec3 viaSeed(vec2 cell) {
-    vec3 h = fract(cell.xyx * vec3(.1031, .1137, .0973));
-    h += dot(h, h.yzx + 19.19);
-    return fract((h.xxy + h.yzz) * h.zyx);
-  }
+  ${settFeatures}
 
   // Stagger the rows and keep the full extent of each cut inside its own cell.
   vec2 viaLocal(vec2 p, float span, out vec3 seed) {
@@ -23,11 +20,9 @@ const features = /* glsl */`
   }
 `;
 
-// Bend the courses, not the land-use mask. The colour and relief scans have
-// twenty rows of sampietrini per tile; keep their sockets registered.
+// Bend the courses, not the land-use or contact masks.
 const courses = /* glsl */`
   vec2 via = vMapUv * 2.44;
-  vec4 district = texture2D(strata, mat2(.0161, .0077, -.0077, .0161) * via);
   vec2 settUV = vMapUv;
   vec2 axis = vec2(${Math.cos(pantheon.turn)}, ${Math.sin(pantheon.turn)});
   vec2 piazza = mat2(axis, -axis.y, axis.x) * (via - vec2(${pantheon.x}, ${pantheon.z}));
@@ -35,24 +30,20 @@ const courses = /* glsl */`
   float border = min(limits.x, limits.y);
   float apron = step(.0, border);
   if (apron > .0) {
-    // Bow the rows between shared spring lines. Both scans follow the same
-    // arc; the two straight courses around the perimeter close the cut ends.
+    // Stagger along the arcs, not across them. Two straight courses around
+    // the perimeter close the cut ends.
     float lateral = mod(piazza.y + .854, 1.708) - .854;
     float rise = sqrt(1.26 - lateral * lateral) - .729;
-    settUV = (piazza + vec2(border > .244 ? rise : .0, .0)) / 2.44;
+    settUV = (piazza + vec2(border > .244 ? rise : .0, .0)).yx / 2.44;
   }
-  settUV += mix(.148, .041, apron) * (district.rg - .5) + .027 * (district.ba - .5);
-  diffuseColor *= texture2D(map, settUV);
+  float courseShift = mix(2.96, .82, apron);
+  ${settScan}
 `;
 
 function wear(high: boolean) {
   return /* glsl */`
   float viaPaved = 1. - smoothstep(.02, .62, cover.g);
   float viaHeight = .0, viaRough = roughness;
-  float pixel = max(.001, length(fwidth(via)));
-  float closeUp = 1. - smoothstep(.023, .092, pixel);
-  float relief = texture2D(bumpMap, settUV).r;
-  vec4 grit = texture2D(strata, mat2(.54, -.37, .37, .54) * via);
   float chip = ${high ? 'texture2D(mineral, via.yx * 1.61).r' : 'speckle'} - .5;
   float damp = viaPaved * smoothstep(.41, .7, district.b + .12 * grain.b);
   float waterline = -vSettlement + .013 * (grain.r - .5) + .005 * (grit.g - .5);
@@ -61,27 +52,27 @@ function wear(high: boolean) {
   if (viaPaved > .0) {
     // Blue distinguishes minor (.38) and arterial (.77+) roads. Old lanes
     // change surface by stretch, rather than showing stone joints through tar.
+    Sett sett = weatherSetts(stone, grid, relief, district, grain, grit, chip, closeUp);
     float asphalt = (1. - apron) * smoothstep(.34, .45, cover.b + .35 * (district.r - .5)
-      + .09 * (district.b - .5) + .052 * (grain.g - .5) + .023 * (grit.r - .5));
-    vec2 sett = settUV * 20.;
-    vec3 key = viaSeed(floor(sett));
-    vec2 off = fract(sett) - .5;
-    vec2 a = abs(off);
-    float inset = .5 - max(max(a.x, a.y), .62 * (a.x + a.y)) + .053 * (grit.b - .5) + .051 * chip;
-    float face = smoothstep(.008, .097, inset) * closeUp;
-    float crown = smoothstep(.23, .49, relief);
+      + .09 * (district.b - .5) + .075 * (grain.g - .5) + .04 * (grit.r - .5)
+      + .06 * (sett.key.z - .5) * closeUp);
 
     // Utility cuts follow whole courses on stone. On asphalt a torn, oxidised
     // lip surrounds the newer binder, with loose aggregate at the join.
     vec3 cut;
-    vec2 q = viaLocal(via - off * (.122 * closeUp * (1. - asphalt)), 4.74, cut);
+    vec2 offset = sett.off / scale;
+    if (apron > .0) offset = mat2(axis.x, -axis.y, axis.y, axis.x) * offset.yx;
+    vec2 q = viaLocal(via - offset * (.122 * closeUp * (1. - asphalt)), 4.74, cut);
     vec3 work = fract(cut.zxy * vec3(7.71, 13.32, 9.61));
-    vec2 box = abs(q) - vec2(.17 + .39 * work.x, .41 + .76 * work.y);
+    q.x += .19 * (work.z - .5) * q.y;
+    vec2 box = abs(q) - vec2(.19 + .43 * work.x, .41 + .76 * work.y);
+    box.x += .19 * step(.61, work.y) * smoothstep(-.045, .045, q.y + .21);
     float edge = length(max(box, .0)) + min(.0, max(box.x, box.y)) - .033 - .17 * cut.x;
-    edge += (.13 + .16 * cut.x) * (grain.g - .5) + .081 * (grain.b - .5) + .034 * (grit.b - .5) + .037 * chip;
+    edge += (.13 + .23 * cut.x) * (grain.g - .5) + .103 * (grain.b - .5) + .043 * (grit.b - .5) + .037 * chip;
     float cutIn = step(.21 + .61 * apron, work.z) * (1. - smoothstep(.11, .39, pixel));
     float repair = cutIn * (1. - smoothstep(-.012 - .5 * pixel, .012 + .5 * pixel, edge));
     float joint = cutIn * closeUp * (1. - smoothstep(.006, .026 + .4 * pixel, abs(edge)));
+    float lip = cutIn * (1. - repair) * (1. - smoothstep(.023, .14, abs(edge)));
 
     // Warp a common frame for the trunk and its tapering forks so that the
     // branches stay attached even at the sharpest changes of direction.
@@ -108,66 +99,94 @@ function wear(high: boolean) {
     float eroded = smoothstep(.62, .8, dot(grain.gb, vec2(.28, .24)) + dot(grit.ra, vec2(.31, .17))
       + .17 * joint + .21 * shoulder + .13 * (district.g - .5));
     float fleck = smoothstep(.6, .86, grit.a + .81 * chip);
-    float wear = mix(district.g, district.b, .58);
-    vec3 tar = road * mix(vec3(.67, .72, .82), vec3(1.37, 1.26, 1.14), wear);
-    tar *= mix(vec3(1.), mix(vec3(.47, .53, .61), vec3(1.31, 1.22, 1.09), cut.z), repair);
-    tar *= max(.12, 1. + .84 * chip + .29 * (grit.a - .5) + eroded * (1.12 * fleck - .28) - .42 * joint);
+    float wear = smoothstep(.21, .79, .48 * district.g + .32 * district.b + .2 * grain.b);
+    vec3 tar = road * mix(vec3(.61, .67, .77), vec3(1.38, 1.27, 1.15), wear);
+    tar *= mix(vec3(1.), mix(vec3(.44, .49, .56), vec3(1.28, 1.18, 1.07), cut.z), repair);
+    tar *= max(.12, 1. + .84 * chip + .29 * (grit.a - .5) + eroded * (1.12 * fleck - .28) - .52 * joint + .2 * lip);
     float tarHeight = .0017 * chip + .0011 * (grit.a - .5) + .003 * repair - .0032 * joint
       - .0037 * eroded * (1. - .7 * fleck);
 
-    float missing = max(step(key.y, .0014), step(key.y, .028) * smoothstep(.69, .84, district.g));
-    float broken = max(missing, eroded * (1. - smoothstep(.06, .26, inset)));
-    float cavity = face * broken * (1. - .93 * repair);
+    float missing = max(step(sett.key.y, .0014), step(sett.key.y, .028) * smoothstep(.69, .84, district.g));
+    float broken = max(missing, eroded * (1. - smoothstep(.06, .26, sett.inset)));
+    float cavity = sett.face * broken * (1. - .93 * repair);
     vec3 fill = vec3(.061, .046, .032) * (.55 + .73 * grit.g + 1.24 * fleck + chip)
-      * (.48 + .52 * smoothstep(.065, .27, inset));
-    vec3 basalt = stone * mix(vec3(.73, .77, .85), vec3(1.26, 1.21, 1.14), mix(.5, key.x, face));
-    basalt *= (.65 + .29 * wear + .14 * crown) * (1. - .22 * joint);
-    basalt *= vec3(1.14, 1.04, .94) * (1. - .34 * (1. - smoothstep(.0, .026, abs(border - .244))));
-    basalt *= mix(vec3(1.), mix(vec3(.62, .71, .83), vec3(1.31, 1.19, 1.07), cut.z), repair);
+      * (.48 + .52 * smoothstep(.065, .27, sett.inset));
+    vec3 basalt = sett.color * (1. - .27 * joint + .12 * lip - .34 * (1. - smoothstep(.0, .026, abs(border - .244))));
+    basalt *= mix(vec3(1.), mix(vec3(.49, .58, .72), vec3(1.33, 1.24, 1.085), cut.z), repair);
     basalt = mix(basalt, fill, cavity);
-    float stoneHeight = mix(.74 * bumpScale * (relief - .37) + .003 * (key.z - .5) * face,
-      -.013 + .002 * (grit.a - .5) + .002 * fleck, cavity);
+    float stoneHeight = mix(sett.height, -.013 + .002 * (grit.a - .5) + .002 * fleck, cavity);
 
     float fissure = split * mix(.38, 1., asphalt);
     vec3 worn = mix(basalt, tar, asphalt) * (1. + .14 * shoulder - .86 * fissure);
-    float tyreWear = .0;
-    if (via.y > 296. && via.y < 754.) {
+    float track = .0, traffic = .0, oil = .0;
+    if (via.y > 288. && via.y < 754.) {
       float axisX = via.x - .042 * max(0., via.y - 324.);
       float lateral = abs(axisX);
       if (lateral < 10.78) {
-        // Tyre-polished tracks, oil near parked engines, broken pigment in
-        // the crowns of the stones. Keep paint out of the open cross streets.
+        // The outer lanes turn back at both ends of the boulevard. Fainter
+        // through tracks continue across the stone apron onto the asphalt.
         float lane = mix(6.86, 5.45, smoothstep(375., 393., via.y));
-        float groove = abs(abs(lateral - lane) - .74) + .27 * (district.b - .5);
-        float polish = (1. - smoothstep(.09, .49, groove)) * smoothstep(333., 350., via.y);
-        float forecourt = smoothstep(7.9, 8.6, lateral);
-        float oil = forecourt * smoothstep(.59, .77, .47 * grain.r + .38 * grit.g + .15 * district.b);
-        worn *= 1. - .22 * polish - .51 * oil;
+        float cap = max(.0, max(297. - via.y, via.y - 729.));
+        float loop = abs(length(vec2(lateral, cap)) - lane);
+        float through = abs(lateral - 2.12 + .46 * (district.g - .5));
+        track = min(loop, through) - .74;
+        traffic = smoothstep(288., 292., via.y) * (1. - smoothstep(738., 754., via.y));
+        traffic *= mix(.74, 1., step(loop, through));
+
+        // Keep the kerb sediment, engine drips and worn parking marks out of
+        // the cross streets between islands.
         float station = via.y + .042 * axisX - 302.;
         float crossing = mod(station + 9., 17.17);
         float island = floor((station + 9.) / 17.17);
         float open = min(min(abs(island - 4.), abs(island - 10.)), min(abs(island - 15.), abs(island - 21.)));
+        float bay = step(.5, open) * smoothstep(.0, 1., crossing) * smoothstep(295., 297., via.y);
+        float drips = abs(lateral - 9.33 + .37 * (grain.r - .5));
+        oil = bay * (1. - smoothstep(.12, .85, drips)) * smoothstep(.51, .73, .47 * grain.g + .38 * grit.g + .15 * district.b);
+        float gutter = bay * smoothstep(10.18, 10.78, lateral + .26 * (grit.r - .5));
+        worn *= 1. - vec3(.28, .32, .39) * gutter * (.41 + .59 * grain.g);
         float chalk = abs(lateral - 7.89);
         float end = abs(fract((via.y - 304.) / 6.1) - .5) * 6.1;
         float notch = max(end, 7.84 - lateral);
         float paintEdge = min(chalk, notch) + .059 * (grit.r - .5);
         float stripe = 1. - smoothstep(.034, .065 + pixel * .33, paintEdge);
         float scuff = .28 * grain.r + .4 * grit.g + .31 * grit.b + .52 * chip;
-        float pigment = smoothstep(.33, .59, scuff) * (.29 + .71 * crown) * (1. - fissure);
+        float pigment = smoothstep(.33, .59, scuff) * (.29 + .71 * mix(sett.crown, .84, asphalt)) * (1. - fissure);
         vec3 paint = mix(vec3(.62, .54, .383), vec3(.752, .429, .061), step(.55, district.r));
-        worn = mix(worn, paint, stripe * pigment * step(.5, open) * smoothstep(.0, 1., crossing) * closeUp);
-        tyreWear = max(polish, oil);
+        worn = mix(worn, paint, stripe * pigment * bay * closeUp);
       }
+    }
+    // Bus 40 bends at its Termini stop. Match the inbound and outbound
+    // tangents without introducing a second road mask.
+    if (abs(via.y - 3665.) < 17. && abs(via.x + 68.) < 17.) {
+      vec2 bus = via - vec2(-68., 3665.);
+      float along = dot(bus, vec2(-.67, .742));
+      float side = dot(bus, mix(vec2(.583, .812), vec2(.857, .515), smoothstep(-2., 3., along)));
+      track = abs(side) - .93;
+      traffic = asphalt * (1. - smoothstep(9., 15., abs(along)));
+      oil = traffic * (1. - smoothstep(.13, .84, abs(side))) * smoothstep(.55, .77, .66 * grain.r + .34 * grit.g);
+    }
+    float tyreWear = oil;
+    if (traffic > .0 || oil > .0) {
+      // A broad wheel-polished band remains between intermittent rubber
+      // streaks. A fresh repair or recessed joint picks up much less rubber.
+      float groove = abs(track + .27 * (district.b - .5) + .068 * (grain.r - .5));
+      float contact = traffic * mix(.37 + .63 * sett.crown, 1., asphalt) * (1. - .67 * repair);
+      float polish = contact * (1. - smoothstep(.09, .56, groove)) * (.64 + .36 * district.a);
+      float tread = abs(groove - .051) + .017 * (grit.g - .5);
+      float rubber = contact * closeUp * (1. - smoothstep(.012, .061 + .21 * pixel, tread))
+        * smoothstep(.41, .71, .53 * district.a + .31 * grain.r + .16 * grit.r);
+      worn *= (1. - .24 * polish - .33 * rubber) * (1. - .55 * oil);
+      tyreWear = max(oil, polish);
     }
     // Apply a ratio so terrain's contact shading and dip tint survive.
     diffuseColor.rgb *= mix(vec3(1.), worn / max(mix(stone, road, cover.b), vec3(.01)), viaPaved);
     viaHeight = viaPaved * (mix(stoneHeight, tarHeight, asphalt) - .0041 * fissure);
-    float stoneRough = mix(.88 - .27 * crown, .94, cavity);
+    float stoneRough = mix(sett.rough, .94, cavity);
     viaRough = clamp(mix(stoneRough, .71 + .17 * wear - .11 * repair, asphalt)
       + .16 * eroded + .12 * fissure, .48, .98);
     viaRough = mix(viaRough, .43, tyreWear);
     viaRough = mix(viaRough, .17, film);
-    viaHeight *= 1. - .92 * film;
+    viaHeight *= (1. - .92 * film) * (1. - .18 * tyreWear);
     diffuseColor.rgb *= 1. - .36 * damp * smoothstep(-.005, .013, waterline + .022 * shadow);
   }
 `;
@@ -186,16 +205,7 @@ export function installPavement(surface: THREE.MeshStandardMaterial, high: boole
         #include <roughnessmap_fragment>
         roughnessFactor = mix(roughnessFactor, viaRough, viaPaved);
       `)
-      .replace('#include <normal_fragment_maps>', /* glsl */`
-        // The composite height already includes the sett scan. Keep daylight's
-        // normal hook but don't emboss the unmodified scan over tar or grass.
-        vec2 slope = vec2(dFdx(viaHeight), dFdy(viaHeight)) /
-          max(vec2(.002), vec2(length(dFdx(vViewPosition)), length(dFdy(vViewPosition))));
-        normal = perturbNormalArb(-vViewPosition, normal, clamp(slope, -.67, .67), faceDirection);
-        #undef USE_BUMPMAP
-        #include <normal_fragment_maps>
-        #define USE_BUMPMAP
-      `)
+      .replace('#include <normal_fragment_maps>', settNormal)
       .replace('#include <opaque_fragment>', /* glsl */`
         // Warm light returning from the lime and brick walls of the lanes.
         outgoingLight += viaPaved * diffuseColor.rgb * vec3(.205, .142, .081);
