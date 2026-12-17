@@ -2,7 +2,7 @@ import { bindMotionSettings } from '../../body-motion';
 import { bindWalkGestures } from '../../engine/walk-gestures';
 import type { photographViewer } from './photographs';
 import type { Perspective } from './perspective';
-import { bikes, scooter, streetKeys, type Bike, type Ride } from './ride';
+import { bikes, outbreakOnFoot, scooter, streetKeys, type Bike, type Ride } from './ride';
 import { city, directions, inRome, level as floor, northWalk, place, positionLabel, routeOrder, stops, street, transitViews, type Stop } from './route';
 import { cityMap } from './rome/map';
 import { gps, type Destination, type PilotBridge } from './rome/gps';
@@ -110,7 +110,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
   }
   function cameraLabel() {
     const label = (trip?.aboard ? { first: 'Passenger', chase: 'Window', overhead: 'Aisle' } :
-      { first: 'First person', chase: 'Third person', overhead: 'Overhead' })[perspective.mode];
+      { first: outbreakOnFoot(bike) ? 'Bodycam' : 'First person', chase: 'Third person', overhead: 'Overhead' })[perspective.mode];
     cameraName.textContent = label;
     camera.title = `${label} · Change camera (B)`;
     camera.setAttribute('aria-label', `Camera: ${label}. Change camera (B)`);
@@ -317,7 +317,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     if (!bike || trip?.aboard || railArea(xNow) || bike.car?.busy) return;
     if (menu.open) closeGuide();
     streetAction |= mode;
-    if (mode !== streetKeys.explore && !bike.arcade && perspective.mode === 'first') cycleCamera();
+    if (mode === streetKeys.brawl && !bike.arcade && perspective.mode === 'first') cycleCamera();
     view.focus({ preventScroll: true });
   }
   explore.onclick = () => gameMode(streetKeys.explore);
@@ -353,7 +353,9 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
   };
   brake.onlostpointercapture = () => { braking = false; };
   function updateRide(next?: Ride) {
+    const changeCamera = outbreakOnFoot(next) !== outbreakOnFoot(bike);
     bike = next;
+    if (changeCamera) cameraLabel();
     const { car, arcade } = bike ?? {};
     const mount = car?.driving ? car : bike?.riding ? bike : undefined;
     const riding = !!mount;

@@ -14,10 +14,11 @@ import { createPerspective, type PerspectiveMode } from './perspective';
 import { photographViewer } from './photographs';
 import { buildPiazza } from './piazza';
 import { prepareCollision, type Preparation } from './prepare-collision';
-import { readRide, type Bike, type Ride } from './ride';
-import { castel } from './rome/sites';
+import { isOutbreak, outbreakOnFoot, readRide, type Bike, type Ride } from './ride';
+import { buildBodycamHands } from './rome/bodycam-hands';
+import { castel, sheltered } from './rome/sites';
 import { journey, type Journey } from './rome/transit/journey';
-import { destinations, districtAt, piazzaExit, place } from './route';
+import { destinations, districtAt, level, piazzaExit, place } from './route';
 import { tourSound } from './sound';
 import { streetBudget, warmStreet } from './streaming';
 import { loadCommonSurfaces } from './surfaces';
@@ -132,7 +133,6 @@ async function start() {
   const [{ BrowserBridge: bridge }, surfaces] = await Promise.all([
     startManaged<{ BrowserBridge: WalkBridge }>(titleAssetBase(), 'Browser.dll'), loadCommonSurfaces(high),
   ]);
-  const sky = addSky(scene, surfaces.clouds);
   const fountains = await buildPiazza(studio, surfaces);
   const hdr = high && renderer.extensions.has('EXT_color_buffer_float');
   const load = (id: District, pause?: () => Promise<void>) =>
@@ -143,11 +143,13 @@ async function start() {
   current.collision = '';
   if (arrival) bridge.Visit(arrival.id);
   const people = visitors(scene, high);
+  const hands = buildBodycamHands(scene, high);
   let visitorCount = 0, cars: readonly number[] = [];
-  const { sun, light, setHorizon } = illuminate(scene, high, surfaces);
+  const { sun, light, setHorizon, weather, setWeather } = illuminate(scene, high, surfaces);
+  addSky(scene, surfaces.clouds, weather);
   setHorizon(current.horizon);
   const sunlight = followSun(sun, renderer);
-  const draw = presentation(renderer, scene, camera, sun, hdr);
+  const draw = presentation(renderer, scene, camera, sun, hdr, weather);
   const identify = magnifier(world);
   const warm = (district: Scenery, poses: (Pose | null)[]) => warmViewports(renderer, scene, camera, poses.map((pose, i) => () => {
     if (pose) {
@@ -354,6 +356,9 @@ async function start() {
     const run = state[poseFields.sprinting] === 1;
     ride = vehicles();
     const car = ride?.car;
+    const outbreak = isOutbreak(ride);
+    const first = perspective.mode === 'first' && !trip?.aboard && !input?.zoom;
+    const bodycam = first && outbreakOnFoot(ride);
     const gait = trip?.aboard || ride?.riding || car?.driving || car?.busy || !input?.motion.body || state[12] ? 'off' :
       !grounded ? 'air' : crouch ? 'crouch' : run ? 'run' : 'walk';
     const speed = 60 * Math.hypot(state[6] - state[1], state[8] - state[3]);
@@ -363,6 +368,13 @@ async function start() {
       mix(state[2], state[7], a) + height + sway.rise, mix(state[3], state[8], a) + Math.sin(yaw) * sway.sway);
     camera.rotation.set(mix(state[5], state[10], a), -yaw, sway.roll);
     const seconds = (state[0] + a) / 60;
+    if (bodycam) {
+      const stun = input?.motion.body && !state[12] ? ride?.arcade?.stun ?? 0 : 0;
+      const stagger = stun * Math.sin(Math.PI * stun);
+      camera.position.y -= .16;
+      camera.rotation.x += .044 + .27 * sway.rise + .056 * stagger;
+      camera.rotation.z += .42 * sway.roll - .053 * stagger;
+    }
     if (trip?.aboard) {
       camera.rotation.y = -state[9];
       current.transit?.passengerCamera(camera, perspective.mode, trip.fleet[0], !!input?.motion.reduced);
@@ -387,7 +399,7 @@ async function start() {
     // Keep both grips in view on portrait displays without widening the chase camera.
     const ridingFov = ride?.riding && perspective.mode === 'first'
       ? THREE.MathUtils.clamp(2 * THREE.MathUtils.radToDeg(Math.atan(.56 / camera.aspect)), 68, 108) : 68;
-    const target = input?.zoom ? 27 : car?.driving ? 74 : ride?.riding ? ridingFov : fov;
+    const target = input?.zoom ? 27 : car?.driving ? 74 : ride?.riding ? ridingFov : bodycam ? 75 : fov;
     if (camera.far !== far) {
       camera.far = far;
       camera.updateProjectionMatrix();
@@ -413,8 +425,11 @@ async function start() {
     input?.update(state[6], state[7], state[8], state[9], caption, current.town, ride, trip, state[0], current.navigate);
     current.update?.(camera, input?.motion.reduced ? seconds * .52 : seconds, state, input?.motion.reduced, ride);
     visitorCount = people(camera, state, external, ride, current.people, input?.motion.reduced);
-    sunlight(camera.position);
-    sky(input?.motion.reduced ? 0 : seconds);
+    hands(camera, ride, state[0] + a, first && !ride?.riding && !car?.driving && !car?.busy, !!input?.motion.reduced);
+    const wetLens = bodycam && !input?.motion.reduced && !state[12] &&
+      !sheltered(state[6], state[7] - level.street, state[8]);
+    setWeather(input?.motion.reduced ? 0 : seconds, outbreak, wetLens);
+    sunlight(camera.position, weather.lightDirection.value);
     fountains(input?.motion.reduced ? seconds * .52 : seconds);
     if (!state[12]) sound.active?.update(state[0], state[6], state[7], state[8], yaw, grounded, crouch, run, ride, cars,
       current.traffic?.movingCount, trip);

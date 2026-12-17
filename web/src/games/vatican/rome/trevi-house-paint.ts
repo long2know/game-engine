@@ -208,8 +208,9 @@ export function shopGlass(material: THREE.MeshStandardMaterial, palace: THREE.Te
           span *= smoothstep(-.9, .54, hit.y) * (1. - smoothstep(roof, roof + .4, hit.y));
           vec3 sky = mix(vec3(.093, .081, .074), vec3(.48, .63, .86), smoothstep(.04, .67, reflected.y));
           vec3 opposite = mix(sky, image * vec3(.78, .91, 1.15), span);
+          if (outbreak) opposite *= vec3(.055, .078, .131);
           float grazing = 1. - saturate(dot(geometryViewDir, normal));
-          if (vMapUv.y < .35) outgoingLight += glass * diffuseColor.rgb * vec3(.83, .59, .34);
+          if (!outbreak && vMapUv.y < .35) outgoingLight += glass * diffuseColor.rgb * vec3(.83, .59, .34);
           outgoingLight = mix(outgoingLight, opposite, glass * (.103 + .57 * pow4(grazing)));
         }
         #include <opaque_fragment>

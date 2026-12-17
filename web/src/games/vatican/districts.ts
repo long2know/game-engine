@@ -55,7 +55,7 @@ export interface Scenery {
   root: THREE.Group;
   collision: string;
   town?: Town;
-  horizon?: { skyline: THREE.Texture; grid: THREE.Vector4 };
+  horizon?: { skyline: THREE.Texture; grid: THREE.Vector4; lights: THREE.Vector4[] };
   people?: Footpaths;
   traffic?: Awaited<ReturnType<typeof buildTraffic>>;
   transit?: ReturnType<typeof buildService>;

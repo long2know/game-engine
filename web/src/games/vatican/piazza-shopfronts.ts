@@ -14,6 +14,19 @@ const tenants = [
   [1, 10, 11, 7, 3, office, 6, portone],
 ];
 
+export function* shopRows(side: number) {
+  let near = 294.22;
+  for (let i = 0; i < 2; i++) {
+    const style = (i + (side < 0 ? 0 : 1)) % 3, index = side < 0 ? i : 2 + i;
+    const span = [15.71, 10.03, 20.11][style], height = [20.3, 22.1, 17.75][style];
+    const n = style === 1 ? 3 : 2, width = n * span;
+    const yaw = -side * Math.PI / 2;
+    const p = point([side * 21.27, 0, near + width / 2], yaw);
+    yield { row: i, index, style, span, height, n, width, yaw, p, units: tenants[index].length };
+    near += width;
+  }
+}
+
 // Bottom casements in the three photographic panels of borgo.webp.
 const openings = [
   { x: [71, 199, 326, 446], w: 40, head: 404, sill: 506, end: 526, course: 188 },
@@ -23,6 +36,7 @@ const openings = [
 
 export function shopfronts({ s, b, m }: Yard, street: THREE.Texture) {
   const fronts = new THREE.MeshStandardMaterial({ name: 'Borgo / Via della Conciliazione', map: street, roughness: .77 });
+  fronts.userData.exposedWall = true;
   const ink = shopPaint(s.high, street.image as CanvasImageSource);
   // The room, glazing and rails are at different depths. Use a very faint
   // second image of the street, not another camera or a new reflection pass.

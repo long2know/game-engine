@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Vec3 } from '../../scene';
 import { inset } from './basilica-masonry';
-import { shopfronts } from './piazza-shopfronts';
+import { shopfronts, shopRows } from './piazza-shopfronts';
 import { arms, plaque, point, sides, stem, up, type Yard } from './piazza-stone';
 import { centre, focus, northWalk, squareScale, street } from './route';
 
@@ -161,24 +161,17 @@ function conciliazione(w: Yard, street: THREE.Texture) {
     b.box(m.limestone, front(-side * 24, 21.61, -9.76), [43.12, 4.64, 12.52]);
     b.box(roof, front(-side * 24, 24.29, -9.76), [43.33, .86, 13.29]);
     for (let j = 0; j < 10; j++) b.box(m.shade, front(-side * (4.63 + 4.26 * j), 22.37, -3.477), [1.72, 2.02, .071]);
-    let near = 294.22;
-    for (let i = 0; i < 2; i++) {
-      const style = (i + (side < 0 ? 0 : 1)) % 3;
-      const span = [15.71, 10.03, 20.11][style], height = [20.3, 22.1, 17.75][style];
-      const n = style === 1 ? 3 : 2, width = n * span;
-      const yaw = -side * Math.PI / 2;
-      const p = point([side * 21.27, 0, near + width / 2], yaw);
+    for (const { row, index, style, span, height, n, width, yaw, p } of shopRows(side)) {
       const box = (mat: THREE.Material, u: number, y: number, d: number, w: number, h: number, depth: number) =>
         b.box(mat, p(u, y, d), [w, h, depth], 0, yaw);
       // Keep the original back wall and collider; the display cases and
       // portoni occupy the front 62 cm of the visible shell.
       box(m.limestone, 0, height / 2, -4.355, width, height, 7.38);
-      s.solid(`Conciliazione ${side}/${i}`, p(0, height / 2, -4.045), [width + .04, height, 8.24], yaw);
+      s.solid(`Conciliazione ${side}/${row}`, p(0, height / 2, -4.045), [width + .04, height, 8.24], yaw);
       box(m.white, 0, height, .022, width + .49, .528, 1.29);
       box(roof, 0, height + .091, -3.999, width + .32, .472, 8.24);
-      building(p, yaw, side < 0 ? i : 2 + i, style, n, span, height);
+      building(p, yaw, index, style, n, span, height);
       box(pale, 0, 4.223, .162, width, .254, .641);
-      near += width;
     }
   }
 }

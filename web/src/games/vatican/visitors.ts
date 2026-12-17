@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Vec2 } from '../../scene';
 import { poseFields } from '../../world-snapshot';
 import { seed } from './museums-paint';
-import type { Ride } from './ride';
+import { isOutbreak, type Ride } from './ride';
 import type { StreetEdges } from './rome/edges';
 import { createFigures, type FigurePose } from './rome/figures';
 import { level } from './route';
@@ -239,7 +239,7 @@ export function visitors(scene: THREE.Scene, high: boolean) {
         speed: chase ? 1.25 : 0, zombie: arcade.zombies && actor.stamina > 0 });
       count++;
     }
-    if (!arcade?.zombies || arcade.result === 'no-room') {
+    if (!isOutbreak(ride)) {
       if (z < 258 + reach) square.collect(nearby, x, z, seconds, reach, ride);
       city?.collect(nearby, x, z, seconds, reach, ride);
     }

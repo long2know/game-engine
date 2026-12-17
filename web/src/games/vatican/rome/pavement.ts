@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import { settFeatures, settNormal, settScan } from './pavement-setts';
+import { rainRipple, settFeatures, settNormal, settScan, wetFinish } from './pavement-setts';
 import { pantheon } from './sites';
 
 const features = /* glsl */`
@@ -100,7 +100,7 @@ function wear(high: boolean) {
       d = min(d, 1.56 * viaSplit(p - .32 * down, vec2(.23 + .56 * fork.r, .74 * fork.b - .38)));
       ${high ? `d = min(d, 2.07 * viaSplit(elbow - .49 * arm, vec2(-.26, .28 * fork.g - .36)));
       d = min(d, 2.31 * viaSplit(p - .62 * down, vec2(.45 * fork.r - .39, -.23)));` : ''}
-      float width = .006 + .009 * fork.r + .006 * (grit.a - .5);
+      float width = (.006 + .009 * fork.r + .006 * (grit.a - .5)) * (outbreak ? 3.4 : 1.);
       float exposed = closeUp * (1. - .86 * repair);
       split = exposed * (1. - smoothstep(.0, width * 1.7 + .45 * pixel, d)) * min(1., 2. * width / pixel);
       shoulder = exposed * (1. - smoothstep(.009, .057, d));
@@ -195,6 +195,20 @@ function wear(high: boolean) {
       worn *= (1. - .31 * polish - .38 * rubber) * (1. - .55 * oil);
       tyreWear = max(oil, polish);
     }
+    if (outbreak) {
+      // Runoff pools in the modeled dips. Soot collects between setts and
+      // at the edge of the film, leaving the wheel tracks relatively clean.
+      float drift = dot(district, vec4(.43, .25, .21, .11)) + .33 * (grain.g - .5) + .18 * (grit.b - .5);
+      float bed = drift + .36 * shadow + .13 * (1. - sett.crown) - .32 * tyreWear - .29 * film;
+      float ash = smoothstep(.47, .72, bed) * (1. - .84 * fissure);
+      vec3 dust = vec3(.18, .153, .132) * (.67 + .54 * grit.g + .84 * chip);
+      worn = mix(worn * (.46 + .45 * grain.b), dust, .72 * ash);
+      worn *= 1. - .62 * smoothstep(.53, .73, district.b + .26 * (grain.r - .5));
+      float puddle = .47 * district.b + .28 * grain.r + .19 * grain.g + .06 * grit.a
+        - .16 * ash + 9. * waterline + .21 * tyreWear + .09 * (1. - sett.crown);
+      film = max(film, .25 + .75 * smoothstep(.465, .64, puddle));
+      worn *= 1. - .52 * film;
+    }
     // Apply a ratio so terrain's contact shading and dip tint survive.
     diffuseColor.rgb *= mix(vec3(1.), worn / max(mix(stone, road, cover.b), vec3(.01)), viaPaved);
     viaHeight = viaPaved * (mix(stoneHeight, tarHeight, asphalt) - .0041 * fissure);
@@ -204,6 +218,7 @@ function wear(high: boolean) {
     viaRough = mix(viaRough, .43, tyreWear);
     viaRough = mix(viaRough, .17, film);
     viaHeight *= (1. - .92 * film) * (1. - .18 * tyreWear);
+    ${rainRipple}
     diffuseColor.rgb *= 1. - .36 * damp * smoothstep(-.005, .013, waterline + .022 * shadow);
   }
 `;
@@ -225,15 +240,8 @@ export function installPavement(surface: THREE.MeshStandardMaterial, high: boole
       .replace('#include <normal_fragment_maps>', settNormal)
       .replace('#include <opaque_fragment>', /* glsl */`
         // Warm light returning from the lime and brick walls of the lanes.
-        outgoingLight += viaPaved * diffuseColor.rgb * vec3(.205, .142, .081);
-        if (film > .0) {
-          vec3 reflection = inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix);
-          float sky = smoothstep(.14, .74, reflection.y + .12 * (grit.r - .5));
-          float fresnel = pow(1. - clamp(dot(normalize(vViewPosition), normal), .0, 1.), 4.);
-          vec3 gleam = mix(vec3(.15, .107, .067), vec3(.62, .79, 1.), sky);
-          outgoingLight = mix(outgoingLight, gleam, film * (.12 + .65 * fresnel));
-        }
-        #include <opaque_fragment>
+        outgoingLight += viaPaved * diffuseColor.rgb * vec3(.205, .142, .081) * (outbreak ? .31 : 1.);
+        ${wetFinish}
       `);
   };
 }

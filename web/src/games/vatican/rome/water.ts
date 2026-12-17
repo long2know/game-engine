@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import type { Studio } from '../art';
+import { ashWater } from '../ash';
 import { lightDirection } from '../daylight';
 
 type Basin = 'river' | { eddies: THREE.DataTexture; half: number; straight: number; radius: number };
@@ -36,7 +37,7 @@ export function flowingWater(s: Studio, shape: THREE.BufferGeometry, y: number, 
     name: river ? 'Tevere / current' : 'Trevi / Aqua Virgo',
     uniforms: {
       time: { value: 0 }, rearView: { value: false }, color: { value: null }, textureMatrix: { value: new THREE.Matrix4() },
-      tDiffuse: { value: null }, sun: { value: lightDirection },
+      tDiffuse: { value: null }, sun: { value: lightDirection }, outbreak: { value: false },
     },
     vertexShader: /* glsl */`
       varying vec4 mirror;
@@ -55,7 +56,7 @@ export function flowingWater(s: Studio, shape: THREE.BufferGeometry, y: number, 
       varying vec3 world;
       varying vec2 local;
       uniform float time;
-      uniform bool rearView;
+      uniform bool rearView, outbreak;
       uniform vec3 sun;
       uniform sampler2D tDiffuse;
       ${river ? '' : shallows}
@@ -102,6 +103,7 @@ export function flowingWater(s: Studio, shape: THREE.BufferGeometry, y: number, 
         `}
         water += crest * vec3(4.36, 3.92, 2.96);
         gl_FragColor = vec4(water, 1.0);
+        ${ashWater}
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ashWater } from '../ash';
 import { sheet } from '../basilica-masonry';
 import { seed } from '../museums-paint';
 import { sides, up, type Yard } from '../piazza-stone';
@@ -49,7 +50,7 @@ function eddyTexture() {
 function cascades(time: { value: number }, eddies: THREE.DataTexture) {
   const material = new THREE.ShaderMaterial({
     name: 'Trevi / travertine spillways', transparent: true, depthWrite: false, side: THREE.DoubleSide,
-    uniforms: { time, eddies: { value: eddies } },
+    uniforms: { time, eddies: { value: eddies }, outbreak: { value: false } },
     vertexShader: /* glsl */`
       uniform float time;
       uniform sampler2D eddies;
@@ -71,6 +72,7 @@ function cascades(time: { value: number }, eddies: THREE.DataTexture) {
     `,
     fragmentShader: /* glsl */`
       uniform sampler2D eddies;
+      uniform bool outbreak;
       varying vec2 stream;
       varying vec3 flow;
       void main() {
@@ -101,6 +103,7 @@ function cascades(time: { value: number }, eddies: THREE.DataTexture) {
           alpha = mix(alpha,foam * (.25 + .7 * air) * (.5 + .5 * flux),impact);
           gl_FragColor = vec4(mix(water,spray,foam),edge * alpha);
         }
+        ${ashWater}
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }

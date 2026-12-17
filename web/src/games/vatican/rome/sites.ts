@@ -69,6 +69,12 @@ export function castleLevel(x: number, rise: number, z: number) {
   return u < -23.2 ? 'Dromos' : 'Atrium of Hadrian';
 }
 
+export function sheltered(x: number, rise: number, z: number) {
+  const castle = castleLevel(x, rise, z);
+  if (castle) return castle !== 'Terrazza dell’Angelo' && castle !== 'Cortile dell’Angelo';
+  return (x - pantheon.x) ** 2 + (z - pantheon.z) ** 2 < 23 ** 2;
+}
+
 type Voice = 'river' | 'fountain' | 'cafe' | 'bells' | 'traffic' | 'pines' | 'ruins' | 'birds';
 function voice(kind: Voice, [x, z]: Vec2) { return { kind, x, z }; }
 

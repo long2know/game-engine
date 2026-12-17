@@ -226,20 +226,20 @@ async function riderCockpit(page, dir) {
 }
 
 async function streetGames(page, dir) {
-  const shot = async (name, start, inputs, mode = 'chase') => {
+  const shot = async (name, start, inputs, mode = 'chase', pixels = false) => {
     const result = await page.evaluate(async ({ start, inputs, mode }) => {
       const api = window.vatican;
       api.setCamera(mode);
       return api.playReplay({ version: 1, zone: 'vatican', start, inputs });
     }, { start, inputs, mode });
     await still(page);
-    await page.screenshot({ path: join(dir, `${name}.png`) });
+    const frame = await page.screenshot({ path: join(dir, `${name}.png`) });
     assert.ok(result.grounded, `Unsupported ${name}`);
-    return result;
+    return pixels ? { ...result, image: PNG.sync.read(frame) } : result;
   };
   const wait = n => [n, 0, 0, 0, 0, 0];
   const press = (mask, ticks = 1) => [ticks, 0, 0, 0, 0, mask];
-  const enter = press(128), fight = press(512), outbreak = press(1024);
+  const enter = press(128), fight = press(512), outbreak = press(1024), explore = press(2048);
   const board = [enter, wait(55)];
   const { hands, mirrors } = await riderCockpit(page, dir);
   const curb = await shot('sprint-curb', 'via', [[1, 0, 0, -Math.PI / 2 - .044, 0, 0], [183, 0, 1, 0, 0, 32]]);
@@ -282,11 +282,29 @@ async function streetGames(page, dir) {
       `Could not drive, stop and leave the ${kind}`);
     classics[kind] = { drive, parked };
   }
+  // Use the same chase lens in all four shots; on foot the bodycam changes the field of view.
+  const via = (name, start = wait(1), change = wait(1)) =>
+    shot(`via-${name}`, 'via', [start, wait(29), change, wait(29)], 'chase', true);
+  const normal = await via('explore'), brawl = await via('brawl', fight);
+  const rush = await via('zombie-rush', outbreak), restored = await via('restored', outbreak, explore);
+  assert.ok(!normal.arcade && brawl.arcade?.zombies === false && rush.arcade?.zombies &&
+    rush.arcade.result === 'playing' && !restored.arcade, 'Unexpected street modes on the Via');
+  const pose = ({ tick, x, y, z, yaw, pitch }) => [tick, x, y, z, yaw, pitch];
+  for (const view of [brawl, rush, restored]) assert.deepEqual(pose(view), pose(normal), 'Via viewpoint drifted');
+  // Upper façades and sky, above both the crowd and its moving shadows.
+  const scenery = [80, 560, 1040].map(x => {
+    const delta = view => difference(normal.image, view.image, { x, y: 36, w: 160, h: 84 });
+    return { x, rush: delta(rush), restored: delta(restored), brawl: delta(brawl) };
+  });
+  assert.ok(scenery.filter(s => s.rush > 8).length >= 2 && scenery.every(s => s.restored < 2 && s.brawl < 2),
+    `Expected a scenery change only during Zombie rush: ${JSON.stringify(scenery)}`);
   const pulse = await shot('outbreak', 'car', [...board, outbreak, wait(22), press(256, 12)]);
   assert.ok(pulse.arcade.zombies && pulse.arcade.event.type === 'pulse' && pulse.arcade.cleared > 0);
   const clear = await shot('street-clear', 'car', [...board, outbreak, [355, 0, 0, .038, 0, 256]]);
   assert.ok(clear.car.driving && clear.arcade.result === 'clear' && clear.arcade.cleared === clear.arcade.total);
-  await writeJson(join(dir, 'street-games.json'), { hands, mirrors, curb, across, open, won, seated, slide, glass, wreck, damage, classics, pulse, clear });
+  await writeJson(join(dir, 'street-games.json'), {
+    hands, mirrors, curb, across, open, won, seated, slide, glass, wreck, damage, classics, scenery, pulse, clear,
+  });
   await page.evaluate(() => window.vatican.setCamera('first'));
 }
 
@@ -774,6 +792,13 @@ async function guide(browser, url, dir) {
     await page.locator('#location').filter({ hasText: city.stops[0].name }).waitFor();
     await page.locator('#ride').waitFor();
     await page.screenshot({ path: join(dir, 'vespa.png') });
+    await page.keyboard.press('KeyN');
+    await page.locator('#camera[data-mode="first"]').filter({ hasText: 'Bodycam' }).waitFor();
+    await page.locator('#attack').filter({ hasText: 'Punch' }).waitFor();
+    await page.screenshot({ path: join(dir, 'zombie-bodycam.png') });
+    await page.keyboard.press('KeyN');
+    await page.locator('#encounter').waitFor({ state: 'hidden' });
+    await page.locator('#camera[data-mode="first"]').filter({ hasText: 'First person' }).waitFor();
     await page.keyboard.press('Escape');
     await menu.locator('#sport').click();
     assert.equal(await menu.locator('#sport').getAttribute('aria-pressed'), 'true');

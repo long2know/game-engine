@@ -78,6 +78,44 @@ export const settNormal = /* glsl */`
   #define USE_BUMPMAP
 `;
 
+export const rainRipple = /* glsl */`
+  if (outbreak && closeUp > .0) {
+    vec2 cell = via * 2.7;
+    vec3 drop = viaSeed(floor(cell));
+    float age = fract(weatherTime * 1.68 + drop.z);
+    float radius = length(fract(cell) - .5 - .43 * (drop.xy - .5));
+    float ring = 1. - smoothstep(.0, .037, abs(radius - .28 * age));
+    viaHeight += .0014 * film * ring * closeUp * (1. - age);
+  }
+`;
+
+// Moonlight and street lamps remain available outside the frame and on Low.
+// The High contact pass also uses the inverse film weight in the alpha channel.
+export const wetFinish = /* glsl */`
+  if (film > .0) {
+    vec3 reflection = inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix);
+    float sky = smoothstep(.14, .74, reflection.y + .12 * (grit.r - .5));
+    float fresnel = pow(1. - clamp(dot(normalize(vViewPosition), normal), .0, 1.), 4.);
+    vec3 gleam = mix(vec3(.15, .107, .067), vec3(.62, .79, 1.), sky);
+    if (outbreak) {
+      gleam = ashLight(reflection);
+      float moon = pow(max(.0, dot(lightDirection, reflection)), 243.);
+      gleam += vec3(.53, .74, 1.12) * moon;
+      for (int i = 0; i < streetLights.length(); i++) {
+        vec3 delta = streetLights[i].xyz - tourPoint;
+        float energy = streetLights[i].w;
+        vec3 colour = energy > .0 ? vec3(1., .183, .023) : vec3(.51, .72, 1.);
+        float alignment = max(.0, dot(reflection, normalize(delta)));
+        float streak = pow(alignment, 39. + 92. * film);
+        gleam += colour * abs(energy) * streak / (1. + .067 * dot(delta, delta));
+      }
+    }
+    outgoingLight = mix(outgoingLight, gleam, film * (.12 + .65 * fresnel));
+  }
+  #include <opaque_fragment>
+  if (outbreak) gl_FragColor.a = 1. - viaPaved * film;
+`;
+
 export function installSetts(surface: THREE.MeshStandardMaterial, tile: number, inlay = '') {
   surface.customProgramCacheKey = () => `roma-setts/${surface.name}/${tile}`;
   surface.onBeforeCompile = shader => {
@@ -91,10 +129,14 @@ export function installSetts(surface: THREE.MeshStandardMaterial, tile: number, 
         vec3 grain = texture2D(strata, via * .1885).rgb;
         Sett sett = weatherSetts(diffuseColor.rgb, grid, relief, district, grain, grit, .45 * (grit.a - .5), closeUp);
         ${inlay}
-        diffuseColor.rgb = sett.color;
-        float viaHeight = sett.height;
+        float puddle = .57 * district.b + .31 * grain.r + .12 * grit.g + .087 * (1. - sett.crown);
+        float viaPaved = 1., film = outbreak ? .28 + .67 * smoothstep(.48, .71, puddle) : .0;
+        diffuseColor.rgb = sett.color * (1. - .47 * film);
+        float viaHeight = sett.height * (1. - .87 * film);
+        ${rainRipple}
       `)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = sett.rough;')
-      .replace('#include <normal_fragment_maps>', settNormal);
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(sett.rough, .18, film);')
+      .replace('#include <normal_fragment_maps>', settNormal)
+      .replace('#include <opaque_fragment>', wetFinish);
   };
 }

@@ -91,3 +91,11 @@ export function readRide(frame: readonly number[], kind: Bike, data: readonly nu
 }
 
 export type Ride = NonNullable<ReturnType<typeof readRide>>;
+
+export function isOutbreak(ride?: Ride) {
+  return !!ride?.arcade?.zombies && ride.arcade.result !== 'no-room';
+}
+
+export function outbreakOnFoot(ride?: Ride) {
+  return isOutbreak(ride) && !ride?.riding && !ride?.car?.driving && !ride?.car?.busy;
+}

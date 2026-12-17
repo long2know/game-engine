@@ -74,6 +74,25 @@ test('only nearby observers in front draw a pedestrianâ€™s gaze, never a driverâ
   assert.deepEqual(gaze(near), first);
 });
 
+test('pursuers can lead with either hand and recover their own gait after a cure', async t => {
+  const { row, head, sides, pose: animate } = await rig(t);
+  const walker = { id: 4, x: 0, y: 0, z: 0, yaw: 0, speed: 1.25, distance: .23 };
+  const at = joint => joint.at.clone().applyMatrix4(new THREE.Matrix4().fromArray(row, 16 * joint.index));
+  function stride(seed, zombie) {
+    animate({ ...walker, zombie }, 0, 2, 1, 1, 1, seed);
+    const reach = sides.map(({ shoulder, hand }) => at(shoulder).z - at(hand).z);
+    return { height: at(head).y, reach };
+  }
+  const leads = [.44, .72].map(seed => {
+    const healthy = stride(seed, false), infected = stride(seed, true);
+    const [left, right] = infected.reach;
+    assert.ok(infected.height < healthy.height && Math.max(left, right) > .4 && Math.min(left, right) < .3);
+    assert.deepEqual(stride(seed, false), healthy);
+    return Math.sign(left - right);
+  });
+  assert.notEqual(leads[0], leads[1]);
+});
+
 test('travellers keep a hand on each case grip through a weight shift', async t => {
   const { row, sides, pose: animate } = await rig(t);
   for (const { s, hand } of sides) {

@@ -211,6 +211,7 @@ export function bikeFinish(m: THREE.MeshStandardMaterial, atlas: THREE.Texture) 
       .replace('#include <lights_fragment_maps>', /* glsl */`
         #include <lights_fragment_maps>
         vec3 reflection = streetLight(map, geometryViewDir, nonPerturbedNormal, .61 * material.roughness);
+        if (outbreak) reflection *= vec3(.074, .103, .164);
         radiance = mix(radiance, reflection, .91 - .37 * splash);
       `);
   };
@@ -218,7 +219,8 @@ export function bikeFinish(m: THREE.MeshStandardMaterial, atlas: THREE.Texture) 
 
 export function glazing(atlas: THREE.Texture) {
   return new THREE.ShaderMaterial({
-    name: 'Roma / cristalli', vertexColors: true, uniforms: { atlas: { value: atlas }, coachSun: { value: lightDirection } },
+    name: 'Roma / cristalli', vertexColors: true,
+    uniforms: { atlas: { value: atlas }, coachSun: { value: lightDirection }, outbreak: { value: false } },
     transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
     vertexShader: /* glsl */`
       ${mechanism}
@@ -241,6 +243,7 @@ export function glazing(atlas: THREE.Texture) {
       ${reflection}
       ${fractures}
       uniform sampler2D atlas;
+      uniform bool outbreak;
       varying vec3 toEye, surface, tint;
       varying vec3 pane;
       void main() {
@@ -252,6 +255,7 @@ export function glazing(atlas: THREE.Texture) {
         float border = 1. - smoothstep(.0, .018, min(margin.x, margin.y));
         float tinting = 1. - smoothstep(.011, .034, tint.r);
         vec3 sky = streetLight(atlas, eye, n, .068) * vec3(.86, .99, 1.05);
+        if (outbreak) sky *= vec3(.071, .117, .166);
         // Two interfaces reflect about 8% head-on. Absorption tints only
         // transmitted light; keep the reflection independent of the tint.
         float fresnel = .079 + .89 * edge;
@@ -348,6 +352,11 @@ export function carFinish(high: boolean, fronts: CanvasImageSource) {
         vec2 grit = texture2D(strata, vWear.xy * vec2(13., 4.7)).ba;
         dirt = vWear.z * saturate(residue * (.95 + .69 * grit.x) + .22 * smoothstep(.48, .84, grit.y));
       }
+      if (outbreak && vFinish.z > .0) {
+        vec3 ash = texture2D(strata, vWear.xy * vec2(2.3, 1.7)).rgb;
+        float soot = smoothstep(.28, .77, .57 * ash.r + .28 * ash.g + .15 * ash.b);
+        dirt = max(dirt, .21 + .65 * soot);
+      }
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.124, .092, .068), dirt);
       roughnessFactor = vFinish.x + .39 * dirt;
       metalnessFactor = vFinish.y * (1. - dirt);
@@ -370,6 +379,7 @@ export function carFinish(high: boolean, fronts: CanvasImageSource) {
       if (vFinish.z > .0 || vFinish.y > .5) {
         float gloss = vFinish.z > .0 ? material.clearcoatRoughness : material.roughness;
         vec3 street = streetLight(map, geometryViewDir, nonPerturbedNormal, gloss);
+        if (outbreak) street *= vec3(.074, .103, .164);
         radiance = mix(radiance, street, .29 + .68 * metalnessFactor);
         clearcoatRadiance = street * vWear.w;
       }

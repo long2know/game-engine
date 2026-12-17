@@ -7,6 +7,15 @@ export const faceVertex = /* glsl */`
   bool eyelashOrEye = binding.x == ${eyes.index}.0;
   bool complexion = binding.w == ${pigments.indexOf('face')}.0;
   vec3 cornealNormal = vec3(.0);
+  if (vAsh > .0 && binding.x == ${head.index}.0 && binding.w == ${pigments.indexOf('white')}.0 && uv.y == -1.) {
+    // The coarse lid has no globe. Keep a sliver of coverage and use the
+    // same iris-relative coordinates as the near reflection, not a billboard.
+    vec2 offset = vec2(uv.x, position.y - ${head.at.y + .004});
+    float opening = swatch(${gazeOffset}).z;
+    rest.y += (2.1 * opening - 1.) * offset.y;
+    vGarment.xy = offset / .0061;
+    vPortrait.w = -opening;
+  }
   if (binding.w == ${pigments.indexOf('skin')}.0 && binding.y == ${head.index}.0) {
     // The throat is a separate loft. Roll the shade up its front to
     // meet the underside of the jaw without putting a stripe on the nape.
@@ -84,6 +93,11 @@ export const faceVertex = /* glsl */`
       rest.x += mood.w * p.x * .041 * jaw + .0016 * mood.y * (nose - jaw);
       rest.z -= .0027 * jaw * mood.w + .0043 * mood.y * nose;
       float fullness = .0026 * cheek * (raise + mood.w + .47 * bias - .57 * age);
+      if (vAsh > .0) {
+        float hollow = front * smoothstep(.022, .044, side) * (1. - smoothstep(.004, .026, abs(p.y + .051)));
+        fullness -= .004 * hollow;
+        rest.x -= .0031 * sign(p.x) * hollow;
+      }
       float tuck = raise * (.00081 * laugh + .00124 * corner);
       rest.z += tuck - fullness;
       rest.y += .0045 * cheek * (raise - .57 * age) + .0011 * laugh * raise;
@@ -154,6 +168,26 @@ export const skinSurface = /* glsl */`
     roughnessFactor = clamp(roughnessFactor + .116 * mottle.a - .064 * tone + .17 * growth, .344, .86);
     relief = vCut.w + (.036 * grain.r + .071 * mottle.a + .107 * clamp(tone, -.6, .5) + .14 * growth * grain.r) * .001;
   }
+  if (vAsh > .0) {
+    // The far head has no atlas. Locate the orbital shadows, cheek planes
+    // and mouth in the same rest frame on both meshes, clear of the throat.
+    vec3 p = vCut.xyz - vec3(.0, ${head.at.y}, ${head.at.z});
+    vec3 dust = texture2D(strata, (p.xy + vec2(.58, -.26) * p.z) * 2.27 + vAsh).rgb - .5;
+    float mottling = .53 * dust.g + .36 * dust.b + .18 * grain.g;
+    float front = smoothstep(.036, .073, -p.z);
+    float side = abs(p.x);
+    vec2 eye = vec2(side - .032, p.y + .003 - .19 * (side - .032)) * vec2(32., 44.);
+    vec2 cheek = vec2(side - .048, p.y + .048 - .52 * (side - .048)) * vec2(39., 51.);
+    vec2 mouth = vec2(p.x, p.y + .065 + p.x * (vAsh - 1.5) * .27) * vec2(44., 87.);
+    float socket = (1. - smoothstep(.09, 1.44, dot(eye, eye) + .38 * mottling)) * (.96 + .24 * dust.r);
+    float hollow = (1. - smoothstep(.02, 1.24, dot(cheek, cheek) + .5 * mottling)) * (.7 + .4 * fract(4.2 * vAsh));
+    float lip = face ? max(.0, -vPortrait.z) : 1. - smoothstep(.23, 1.24, dot(mouth, mouth));
+    float grey = dot(diffuseColor.rgb, vec3(.24, .62, .14));
+    diffuseColor.rgb = mix(vec3(grey), diffuseColor.rgb, .59) * (.94 + .39 * mottling + .21 * dust.r);
+    diffuseColor.rgb *= vec3(1.) - front * (vec3(.69, .77, .66) * socket
+      + vec3(.43, .49, .46) * hollow + vec3(.58, .65, .56) * lip);
+    roughnessFactor = clamp(roughnessFactor + .17 + .15 * mottling, .56, .89);
+  }
 `;
 
 export const eyeSurface = /* glsl */`
@@ -171,6 +205,10 @@ export const eyeSurface = /* glsl */`
   float duct = smoothstep(1.28, 1.97, -vPortrait.x);
   vec3 white = mix(vec3(.371, .332, .299), vec3(.274, .114, .091), max(.46 * edge, duct));
   diffuseColor.rgb = mix(iris, white, smoothstep(.969 - aa, .969 + aa, r));
+  if (vAsh > .0) {
+    float haze = smoothstep(.17, .48, r) * (1. - smoothstep(.81, 1.13, r));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.234, .268, .241) * (.73 + .52 * fibre), .12 + .71 * haze);
+  }
   diffuseColor.rgb *= (1. - .26 * edge) * (1. - .54 * lid);
   wet = (1. - smoothstep(.28, .85, pixel)) * smoothstep(.07, .62, vPortrait.w)
     * (1. - .59 * edge) * (1. - .36 * lid);
@@ -213,6 +251,16 @@ export const eyeLighting = /* glsl */`
   reflectedLight.indirectSpecular = wet * (.48 * reflectedLight.indirectSpecular
     + reflectedSky * (.019 * sky + .156 * pane + .312 * spark + .046 * line));
   reflectedLight.directSpecular *= .066 * wet;
+  if (vAsh > .0) {
+    // Broaden the off-centre glint as the iris drops below a pixel. It
+    // reflects available light and fades at grazing angles or closed lids.
+    vec2 radius = vec2(.21, .11) + vec2(1., .64) * min(1.28, .53 * pixel);
+    vec2 offset = (vGarment.xy - vec2(-.19, .13)) / radius;
+    float coverage = vPortrait.w < .0 ? .44 : 1.;
+    float glint = coverage * exp(-dot(offset, offset)) * smoothstep(.08, .6, abs(vPortrait.w))
+      * smoothstep(.27, .81, dot(normal, geometryViewDir)) * (1. - smoothstep(4., 9., pixel));
+    reflectedLight.indirectSpecular += min(reflectedSky, vec3(.74)) * vec3(.41, .49, .52) * glint;
+  }
   #if NUM_DIR_LIGHTS > 0
     float key = 1. - smoothstep(.022, .134 + .32 * pixel, length(rayEye - directLight.direction));
     reflectedLight.directSpecular += wet * .047 * key * directLight.color;

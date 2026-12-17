@@ -74,7 +74,9 @@ Look around with the mouse or arrow keys independently of steering. In first per
 | Game | How to play |
 |---|---|
 | Street brawl (**G**) | Try **Waiting driver** (`rome/#driver`). From the driver’s door, **F** pulls the driver out. Face the rival, use **Q** or **Punch**, and step away to dodge. After winning, press **F** to drive. Occupied cars on the traffic routes also participate. |
-| Zombie rush (**N**) | A local crowd turns into zombies. Cure them before your stamina runs out. Face a zombie and use **Q** for a close punch on foot or a turquoise cure pulse from a car or bike. On touch, use **Punch** or **Pulse**. With mouse look captured, the left button works too. |
+| Zombie rush (**N**) | Rome goes dark in a rainstorm. Cure the infected before your stamina runs out. Face a zombie and use **Q** for a close punch on foot or a turquoise cure pulse from a car or bike. On touch, use **Punch** or **Pulse**. With mouse look captured, the left button works too. |
+
+**Zombie rush at night.** Start at `rome/#via` and press **N** for the quarantined avenue, or try `rome/#castel` for an encounter on the bridge. First person on foot becomes a wide-angle bodycam. **B** still switches views. Enable **Guide → Sound** to hear the nearest zombie breathing through the rain. High reflects nearby scenery in the wet road; Low uses the moon and nearby lights. **Reduced motion** removes falling rain, lens drops and camera jolts, and holds the street fires and smoke still. Press **N** again during play or choose **Guide → Rome → Explore** to return to daylight. After a round, **N** starts another one.
 
 Follow Via della Conciliazione toward Castel Sant’Angelo. Three bridges cross the Tiber. Take the one lined with angels for Via di Panico and Via dei Coronari. Leave Piazza Navona on the east side, cross to the Pantheon and head through Via dei Pastini to the Trevi Fountain. Turn south along Via del Corso for the steps of the Vittoriano, the Imperial Fora and the ruins along the Via Sacra.
 

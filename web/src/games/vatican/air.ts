@@ -1,14 +1,14 @@
 import * as THREE from 'three';
-import { lightDirection, streetShadowLayer } from './daylight';
+import { ashHorizon } from './ash';
+import { streetShadowLayer, type Weather } from './daylight';
 import { lens, lowLens } from './lens';
 import { underground } from './rome/transit/layout';
 import { chapel, portico, wing } from './route';
 
-export function addSky(scene: THREE.Scene, clouds: THREE.Texture) {
-  const time = { value: 0 };
+export function addSky(scene: THREE.Scene, clouds: THREE.Texture, weather: Weather) {
   const sky = new THREE.Mesh(new THREE.SphereGeometry(320, 48, 24), new THREE.ShaderMaterial({
-    name: 'Rome / morning light', side: THREE.BackSide, depthWrite: false,
-    uniforms: { lightDirection: { value: lightDirection }, time, clouds: { value: clouds } },
+    name: 'Rome / sky', side: THREE.BackSide, depthWrite: false,
+    uniforms: { ...weather, clouds: { value: clouds } },
     vertexShader: /* glsl */`
       varying vec3 bearing;
       void main() {
@@ -18,16 +18,18 @@ export function addSky(scene: THREE.Scene, clouds: THREE.Texture) {
       }
     `,
     fragmentShader: /* glsl */`
-      uniform float time;
+      uniform float weatherTime;
+      uniform bool outbreak;
       uniform vec3 lightDirection;
-      uniform sampler2D clouds;
+      uniform sampler2D clouds, strata;
       varying vec3 bearing;
+      ${ashHorizon}
       void main() {
         vec3 ray = normalize(bearing);
         float mu = max(0.0, dot(ray, lightDirection));
         // Register the sun in the equirectangular source to the direct light.
         float turn = atan(ray.x, -ray.z) - atan(lightDirection.x, -lightDirection.z);
-        float u = .593 + .15915494 * turn + .009 * sin(time * .029) * (1.0 - pow(mu, 8.0));
+        float u = .593 + .15915494 * turn + .009 * sin(weatherTime * .029) * (1.0 - pow(mu, 8.0));
         float v = .63661977 * asin(clamp(ray.y, .0, 1.0));
         // A raw derivative across the longitude seam selects the coarsest mip.
         vec2 du = vec2(dFdx(u), dFdy(u));
@@ -36,6 +38,21 @@ export function addSky(scene: THREE.Scene, clouds: THREE.Texture) {
         vec3 sky = scan * (1.21 + 1.32 * scan) + vec3(.046, .042, .033) * (1.0 - v);
         sky += vec3(1.0, .88, .69) * (.21 * pow(mu, 11.0) + 1.19 * pow(mu, 214.0)
           + 4.0 * pow(mu, 945.0) + 11.0 * smoothstep(.999936, .99997, mu));
+        if (outbreak) {
+          vec2 drift = vec2(-.0017, .00053) * weatherTime;
+          vec2 deck = ray.xz * (.175 / (.16 + max(.0, ray.y)));
+          vec4 low = texture2D(strata, deck + drift);
+          vec4 high = texture2D(strata, deck * 1.71 + .083 * low.rg + .54 * drift);
+          float layer = dot(low, vec4(.38, .21, .09, .04)) + dot(high, vec4(.15, .08, .04, .01));
+          float gap = smoothstep(.24, .81, layer - .23 * scan.g);
+          vec3 ceiling = mix(vec3(.003, .007, .013), vec3(.051, .082, .129), gap);
+          float glare = .22 * pow(mu, 9.) + .71 * pow(mu, 155.) + 1.09 * pow(mu, 735.);
+          ceiling += vec3(.61, .79, 1.) * glare * (.036 + .79 * gap);
+          sky = mix(ashLight(ray), ceiling, smoothstep(.0, .29, ray.y));
+          vec4 maria = texture2D(strata, ray.xy * 3.7);
+          float lunar = dot(maria, vec4(.46, .26, .18, .1));
+          sky += vec3(1.09, 1.47, 1.93) * smoothstep(.99943, .99957, mu) * (.19 + .91 * gap) * (.47 + lunar);
+        }
         gl_FragColor = vec4(sky, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -46,17 +63,16 @@ export function addSky(scene: THREE.Scene, clouds: THREE.Texture) {
   sky.frustumCulled = false;
   sky.renderOrder = 12;
   scene.add(sky);
-  return (seconds: number) => { time.value = seconds; };
 }
 
 const finish = /* glsl */`
-  uniform sampler2D image, depth;
+  uniform sampler2D image, depth, strata;
   uniform highp sampler2DShadow sunDepth;
   uniform highp sampler2DShadow movingDepth;
   uniform mat4 toMoving;
   uniform mat4 toWorld, toShadow;
   uniform vec2 scale, clip;
-  uniform bool metro;
+  uniform bool metro, outbreak;
   uniform vec3 sunlight;
   varying vec2 vUv;
 
@@ -78,11 +94,53 @@ const finish = /* glsl */`
   }
 
   float distanceAt(vec2 uv) {
-    float d = texture2D(depth, uv).x;
+    float d = textureLod(depth, uv, .0).x;
     return clip.x / max(.00001, clip.y - d);
   }
   vec3 samplePoint(vec2 uv) {
     return vec3((uv * 2.0 - 1.0) * scale, -1.0) * distanceAt(uv);
+  }
+  vec2 projectPoint(vec3 p) {
+    return .5 - .5 * p.xy / (p.z * scale);
+  }
+  vec3 wetStreet(vec3 colour, vec3 p, vec3 world, vec3 normal, float film) {
+    vec3 up = vec3(.0, 1., .0) * mat3(toWorld);
+    if (dot(normal, up) < .8 || -p.z > 55.) return colour;
+    vec3 noise = texture2D(strata, world.xz * .19).gba - .5;
+    vec3 n = normalize(normal + noise * mix(.084, .016, film));
+    vec3 ray = reflect(normalize(p), n);
+    float facing = clamp(dot(-normalize(p), n), .0, 1.);
+    float fresnel = .18 + .69 * pow(1. - facing, 3.);
+    float blend = film * fresnel * (1. - smoothstep(28., 55., -p.z));
+    vec3 from = p + .056 * n;
+    float stepSize = .112 + .024 * abs(p.z);
+    for (int i = 0; i < 25; i++) {
+      vec3 to = from + stepSize * ray;
+      if (to.z > -.11) break;
+      vec2 uv = projectPoint(to);
+      vec2 margin = min(uv, 1. - uv);
+      if (min(margin.x, margin.y) < .0) break;
+      float behind = -to.z - distanceAt(uv);
+      if (behind > .0) {
+        // Resolve the first crossing. Reject disocclusions instead of
+        // stretching a foreground car or a passer-by across the street.
+        for (int j = 0; j < 4; j++) {
+          vec3 mid = .5 * (from + to);
+          if (-mid.z > distanceAt(projectPoint(mid))) to = mid;
+          else from = mid;
+        }
+        uv = projectPoint(to);
+        float gap = -to.z - distanceAt(uv);
+        margin = min(uv, 1. - uv);
+        float confidence = smoothstep(.0, .069, min(margin.x, margin.y))
+          * (1. - smoothstep(.26, .63 + .11 * stepSize, gap));
+        vec3 bounce = textureLod(image, uv, .0).rgb;
+        return mix(colour, bounce * .84, confidence * blend);
+      }
+      from = to;
+      stepSize *= 1.18;
+    }
+    return colour;
   }
   float contact(vec3 p, vec3 n) {
     float radius = clamp(-p.z * .078, .062, .82);
@@ -146,7 +204,8 @@ const finish = /* glsl */`
     vec3 dx = dFdx(p), dy = dFdy(p);
     vec3 normal = cross(dx, dy);
     normal *= inversesqrt(max(dot(normal, normal), 1e-18));
-    vec3 color = texture2D(image, vUv).rgb;
+    vec4 surface = texture2D(image, vUv);
+    vec3 color = surface.rgb;
     if (texture2D(depth, vUv).x < 1.0) {
       vec3 world = (toWorld * vec4(p, 1.0)).xyz;
       // A derivative across a silhouette is not a usable surface normal.
@@ -154,16 +213,20 @@ const finish = /* glsl */`
       float occlusion = -p.z < 72. ? mix(contact(p, normal), 1., seam) : 1.;
       color *= mix(vec3(1.03, .99, .96), vec3(1.), occlusion) * occlusion;
       color *= 1. - streetShade(world, normal) * (1. - seam) * vec3(.74, .70, .61);
-      color = airborne(world, toWorld[3].xyz, color);
+      if (!outbreak) color = airborne(world, toWorld[3].xyz, color);
+      else if (surface.a < .94 && seam < .3) color = wetStreet(color, p, world, normal, 1. - surface.a);
     }
     gl_FragColor = vec4(color, 1.0);
   }
 `;
 
 export function presentation(renderer: THREE.WebGLRenderer, scene: THREE.Scene, eye: THREE.PerspectiveCamera,
-  sun: THREE.DirectionalLight, hdr: boolean) {
-  if (!hdr) return renderer.getContext().getContextAttributes()?.antialias
-    ? () => renderer.render(scene, eye) : lowLens(renderer, scene, eye);
+  sun: THREE.DirectionalLight, hdr: boolean, weather: Weather) {
+  if (!hdr) {
+    const resolve = lowLens(renderer, scene, eye, weather);
+    if (!renderer.getContext().getContextAttributes()?.antialias) return resolve;
+    return () => weather.bodycam.value ? resolve() : renderer.render(scene, eye);
+  }
   const depth = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
   const surface = new THREE.WebGLRenderTarget(1, 1, { depthTexture: depth, type: THREE.HalfFloatType, samples: 2 });
   const shaded = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, type: THREE.HalfFloatType });
@@ -175,9 +238,8 @@ export function presentation(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
   // into the shadow map for a passing car. Low keeps only contact shadows.
   const moving = new THREE.OrthographicCamera(-15, 15, 15, -15, .1, 96);
   moving.layers.set(streetShadowLayer);
-  moving.position.copy(lightDirection);
-  moving.lookAt(0, 0, 0);
-  const inverseLight = moving.quaternion.clone().invert();
+  let axis: THREE.Vector3 | undefined;
+  const inverseLight = new THREE.Quaternion();
   const resolution = 1024, texel = (moving.right - moving.left) / resolution;
   const movingDepth = new THREE.DepthTexture(resolution, resolution, THREE.UnsignedIntType);
   movingDepth.compareFunction = THREE.LessEqualCompare;
@@ -191,7 +253,7 @@ export function presentation(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
       image: { value: surface.texture }, depth: { value: depth }, sunDepth,
       movingDepth: { value: movingDepth }, toMoving: { value: toMoving },
       toWorld: { value: eye.matrixWorld }, toShadow: { value: sun.shadow.matrix },
-      sunlight: { value: lightDirection }, metro, scale: { value: scale },
+      sunlight: weather.lightDirection, metro, outbreak: weather.outbreak, strata: weather.strata, scale: { value: scale },
       clip: { value: clip },
     },
     vertexShader: /* glsl */`
@@ -203,7 +265,7 @@ export function presentation(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
     `,
     fragmentShader: finish,
   });
-  const photo = lens(shaded.texture, depth, scale, clip, px);
+  const photo = lens(shaded.texture, depth, scale, clip, px, weather);
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), pass);
   return (closeFocus = true) => {
     renderer.getDrawingBufferSize(size);
@@ -216,9 +278,15 @@ export function presentation(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
     renderer.render(scene, eye);
     metro.value = underground(eye.position.x);
     if (!metro.value) {
+      if (axis !== weather.lightDirection.value) {
+        axis = weather.lightDirection.value;
+        moving.position.copy(axis);
+        moving.lookAt(0, 0, 0);
+        inverseLight.copy(moving.quaternion).invert();
+      }
       moving.position.copy(eye.position).applyQuaternion(inverseLight)
         .multiplyScalar(1 / texel).round().multiplyScalar(texel).applyQuaternion(moving.quaternion)
-        .addScaledVector(lightDirection, 48);
+        .addScaledVector(axis, 48);
       renderer.setRenderTarget(dynamic);
       renderer.render(scene, moving);
       toMoving.multiplyMatrices(moving.projectionMatrix, moving.matrixWorldInverse);

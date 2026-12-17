@@ -3,12 +3,12 @@ import { romeVoices } from './sites';
 
 const reach = { river: 125, fountain: 80, cafe: 58, bells: 245, traffic: 130, pines: 95, ruins: 115, birds: 145 };
 type Kind = keyof typeof reach;
-type Clip = Kind | 'china' | 'echo';
+type Clip = Kind | 'china' | 'echo' | 'wind' | 'shutter';
 const seconds: Record<Clip, number> = {
   river: 5.7, fountain: 4.3, cafe: 5.1, bells: 6.8, traffic: 5.2, pines: 6.1, ruins: 4.7, birds: .49,
-  china: .49, echo: 1.45,
+  china: .49, echo: 1.45, wind: 8.6, shutter: 2.2,
 };
-const beds = new Set<Clip>(['river', 'fountain', 'cafe', 'pines', 'ruins']);
+const beds = new Set<Clip>(['river', 'fountain', 'cafe', 'pines', 'ruins', 'wind']);
 const rate = 16000, radians = 2 * Math.PI / rate, seam = 1600;
 const between = (a: number, b: number) => a + Math.random() * (b - a);
 
@@ -65,8 +65,29 @@ function draw(clip: Clip, a: Float32Array, side: number) {
       [1.506, .009, 3.6], [2, .019, 3.1], [2.006, .008, 2.8], [2.687, .011, 1.6],
       [3.04, .01, .92], [4.18, .008, .59], [5.46, .007, .24], [6.54, .004, .12],
     ]) ring(a, 0, 293 * ratio, strength, tail);
-    const delay = Math.round(rate * (side ? .138 : .094));
-    for (let i = delay; i < a.length; i++) a[i] += .18 * a[i - delay];
+  } else if (clip === 'wind') {
+    wash(a, 42, 215, .051);
+    wash(a, 310, 1480, .009);
+    // A short, muffled return between façades gives the gusts a hollow pitch.
+    const gap = Math.round(rate * (side ? .0083 : .0088));
+    let bounce = 0;
+    for (let i = gap; i < a.length; i++) {
+      bounce += .22 * (a[i - gap] - bounce);
+      a[i] += .76 * bounce;
+    }
+    // Keep rain outside the wind resonator: a soft wash and uneven drops on stone.
+    wash(a, 590, 3980, .0045);
+    for (let t = between(0, .018); t < duration; t += between(.003, .038)) {
+      const drop = between(.002, .009);
+      ring(a, t, between(680, 2340), drop, between(.016, .04));
+      ring(a, t + .0015, between(2360, 4490), .46 * drop, .012);
+    }
+  } else if (clip === 'shutter') {
+    for (const [at, level] of [[0, .017], [.16, .008], [.47, .004]]) {
+      ring(a, at, 158, level, .73);
+      ring(a, at, 381, .74 * level, .48);
+      ring(a, at, 1165, .41 * level, 1.5);
+    }
   } else if (clip === 'river' || clip === 'fountain') {
     const jets = clip === 'fountain';
     wash(a, jets ? 240 : 48, jets ? 1650 : 330, jets ? .048 : .087);
@@ -121,10 +142,14 @@ function draw(clip: Clip, a: Float32Array, side: number) {
         Math.sin(Math.PI * u) / (1 + 29 * pass * pass);
     }
   }
+  if (clip === 'bells' || clip === 'shutter') {
+    const delay = Math.round(rate * (side ? .138 : .094));
+    for (let i = delay; i < a.length; i++) a[i] += .18 * a[i - delay];
+  }
 }
 
 function synth(ctx: AudioContext, clip: Clip) {
-  const loop = beds.has(clip), stereo = loop || clip === 'bells' || clip === 'echo';
+  const loop = beds.has(clip), stereo = loop || clip === 'bells' || clip === 'shutter' || clip === 'echo';
   const buffer = ctx.createBuffer(stereo ? 2 : 1, Math.round(seconds[clip] * rate), rate);
   for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
     const a = buffer.getChannelData(ch);
@@ -157,7 +182,7 @@ export function createRomeSound(ctx: AudioContext) {
   tyre.connect(pass);
   pass.connect(volume).connect(ctx.destination);
   motor.start(); tyre.start();
-  function layer(kind: Kind) {
+  function layer(kind: Kind | 'wind') {
     const air = ctx.createBiquadFilter(), level = ctx.createGain(), stereo = ctx.createStereoPanner();
     air.Q.value = -3;
     level.gain.value = 0;
@@ -191,7 +216,7 @@ export function createRomeSound(ctx: AudioContext) {
       source.start(at, source.loop ? between(0, source.loopEnd) : 0);
     }
     if (beds.has(kind)) play(kind, ctx.currentTime, between(.94, 1.06));
-    let next = 0, lastGain = 0, lastPan = 0;
+    let next = kind === 'wind' ? ctx.currentTime + between(3, 7) : 0, lastGain = 0, lastPan = 0;
     return {
       position(strength: number, pan: number) {
         const now = ctx.currentTime;
@@ -206,7 +231,11 @@ export function createRomeSound(ctx: AudioContext) {
         }
         if (now < next) return;
         const at = now + between(.3, kind === 'traffic' ? 5 : 1.6), direction = Math.random() < .5 ? -1 : 1;
-        if (kind === 'bells') {
+        if (kind === 'wind') {
+          if (Math.random() < .35) play('bells', at, between(.53, .66), .24);
+          else play('shutter', at, between(.72, 1.05), between(.65, .95));
+          next = at + between(13, 26);
+        } else if (kind === 'bells') {
           const pitch = Math.random() < .5 ? 1 : .84;
           play(kind, at, pitch);
           play(kind, at + between(1.85, 2.6), pitch, .8);
@@ -236,20 +265,23 @@ export function createRomeSound(ctx: AudioContext) {
   const groups = (Object.keys(reach) as Kind[]).map(kind => ({
     kind, sites: romeVoices.filter(v => v.kind === kind), active: undefined as ReturnType<typeof layer> | undefined,
   }));
+  let wind: ReturnType<typeof layer> | undefined;
   let last = -Infinity, px = 0, pz = 0;
   function reset() {
     last = -Infinity;
     volume.gain.cancelScheduledValues(ctx.currentTime);
     volume.gain.setValueAtTime(0, ctx.currentTime);
+    wind?.stop();
+    wind = undefined;
     for (const group of groups) {
       group.active?.stop();
       group.active = undefined;
     }
   }
   function update(tick: number, x: number, y: number, z: number, yaw: number, cars?: readonly number[],
-    movingCount = 0, taken?: readonly number[]) {
+    movingCount = 0, taken?: readonly number[], outbreak = false) {
     if (tick < last || (x - px) ** 2 + (z - pz) ** 2 > 16 ** 2) reset();
-    if (tick - last < 4) return;
+    if (tick - last < 4 && outbreak === !!wind) return;
     last = tick;
     px = x; pz = z;
     const rightX = Math.cos(yaw), rightZ = Math.sin(yaw);
@@ -271,11 +303,18 @@ export function createRomeSound(ctx: AudioContext) {
       tyre.playbackRate.setTargetAtTime(.51 + .077 * speed, t, .11);
       volume.gain.setTargetAtTime(gain * (.25 + .18 * speed), t, .072);
     } else volume.gain.setTargetAtTime(0, t, .1);
-    let baked = false;
+    let baked = outbreak && !buffers.has('wind');
+    if (outbreak) {
+      wind ??= layer('wind');
+      wind.position(.71 + .14 * Math.sin(.47 * t) + .08 * Math.sin(1.07 * t), 0);
+    } else if (wind) {
+      wind.stop();
+      wind = undefined;
+    }
     for (const group of groups) {
       const r2 = reach[group.kind] ** 2;
       let strength = 0, pan = 0, weight = 0;
-      for (const site of group.sites) {
+      if (!outbreak || group.kind === 'river' || group.kind === 'fountain') for (const site of group.sites) {
         const dx = site.x - x, dz = site.z - z, d2 = dx * dx + dz * dz + y * y;
         if (d2 >= r2) continue;
         const u = d2 / r2, gain = (1 - u) ** 2 / (1 + 5 * u);
@@ -290,7 +329,7 @@ export function createRomeSound(ctx: AudioContext) {
           baked = true;
         }
         group.active ??= layer(group.kind);
-        group.active.position(strength, .8 * pan / weight);
+        group.active.position(outbreak ? .3 * strength : strength, .8 * pan / weight);
       } else {
         group.active?.stop();
         group.active = undefined;

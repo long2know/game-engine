@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import { makeWeather } from '../../dressing-response';
 import type { Finish } from './art';
+import { ashHorizon, ashLighting, ashMasonry, lightPools } from './ash';
 import type { Scenery } from './districts';
 import { platformLight } from './rome/transit/platform-light';
 import { chapel, elevation, level, portico, wing } from './route';
 import type { CommonSurfaces } from './surfaces';
 
 export const lightDirection = new THREE.Vector3(-.54, .75, .38).normalize();
+const moon = new THREE.Vector3(-.19, .318, .929).normalize();
 export const streetShadowLayer = 1;
 
 const surfaces: Record<Finish, number> = {
@@ -19,6 +21,12 @@ const stone = /* glsl */`
   uniform sampler2D streetSky;
   uniform vec4 streetBounds;
   uniform float finishId;
+  uniform bool outbreak, exposedWall;
+  uniform float weatherTime;
+  uniform vec3 lightDirection;
+  ${ashHorizon}
+  ${ashLighting}
+  ${ashMasonry}
 
   const float galleryZ = ${wing.axis}.0;
   const float palazzo = ${wing.south}.0;
@@ -135,6 +143,7 @@ const patina = /* glsl */`
   vec3 tourNormal = inverseTransformDirection(normal, viewMatrix);
   vec3 tourDetail = geography(tourPoint, tourNormal);
   diffuseColor.rgb *= tourDetail.x;
+  if (outbreak && exposedWall) scar(tourPoint, tourNormal, diffuseColor.rgb, tourDetail.y);
   roughnessFactor = clamp(roughnessFactor + tourDetail.z, .135, 1.0);
   vec3 tourDx = dFdx(-vViewPosition), tourDy = dFdy(-vViewPosition);
   vec3 tourR = cross(tourDy, normal), tourS = cross(normal, tourDx);
@@ -182,6 +191,7 @@ const bounced = /* glsl */`
   vec3 interior = vec3(.095, .082, .076) + vec3(.29, .237, .217) * light
     + vec3(2.07, 1.74, 1.38) * highlight;
   radiance += streetBounce * mix(environment, interior * (1.0 - .23 * naveShade), inside) * contact;
+  if (outbreak) nightLight(tourPoint, vcN, ray, roughnessFactor, irradiance, radiance);
   if (tourPoint.x > 1400.) {
     railLight(tourPoint, vcN, ray, roughnessFactor, irradiance, radiance);
     if (tourPoint.x < 2500.) {
@@ -197,10 +207,10 @@ const bounced = /* glsl */`
 // Leave the full Vatican shadow atlas fixed during indoor visits. In the
 // city, recenter it in overlapping neighbourhoods, never on every frame.
 export function followSun(sun: THREE.DirectionalLight, renderer: THREE.WebGLRenderer) {
-  let city = false;
-  return ({ x, z }: THREE.Vector3) => {
+  let city = false, axis = lightDirection;
+  return ({ x, z }: THREE.Vector3, direction = lightDirection) => {
     const outside = z > 358;
-    if (outside === city && (!outside || Math.abs(x - sun.target.position.x) < 112 &&
+    if (direction === axis && outside === city && (!outside || Math.abs(x - sun.target.position.x) < 112 &&
         Math.abs(z - sun.target.position.z) < 112)) return;
     const camera = sun.shadow.camera;
     if (outside) {
@@ -211,7 +221,8 @@ export function followSun(sun: THREE.DirectionalLight, renderer: THREE.WebGLRend
       Object.assign(camera, { left: -234, right: 425, top: 364, bottom: -178 });
     }
     city = outside;
-    sun.position.copy(sun.target.position).addScaledVector(lightDirection, 314);
+    axis = direction;
+    sun.position.copy(sun.target.position).addScaledVector(direction, 314);
     camera.updateProjectionMatrix();
     renderer.shadowMap.needsUpdate = true;
   };
@@ -219,7 +230,8 @@ export function followSun(sun: THREE.DirectionalLight, renderer: THREE.WebGLRend
 
 export function illuminate(scene: THREE.Scene, high: boolean, scans: CommonSurfaces) {
   const sun = new THREE.DirectionalLight(new THREE.Color(1, .915, .799), 4.45);
-  sun.name = 'Daylight over the piazza';
+  const fill = new THREE.HemisphereLight('#c0d5ff', '#eadcc7', 1.16);
+  sun.name = 'Light over the piazza';
   sun.target.position.set(0, 23, 45);
   sun.position.copy(sun.target.position).addScaledVector(lightDirection, 314);
   sun.castShadow = true;
@@ -229,11 +241,30 @@ export function illuminate(scene: THREE.Scene, high: boolean, scans: CommonSurfa
   sun.shadow.bias = high ? -.00009 : -.00016;
   sun.shadow.normalBias = high ? .088 : .158;
   sun.shadow.radius = 1;
-  scene.add(sun, sun.target, new THREE.HemisphereLight('#c0d5ff', '#eadcc7', 1.16));
-  const strata = { value: makeWeather(1564, high ? 4 : 1) };
+  scene.add(sun, sun.target, fill);
+  const weather = {
+    strata: { value: makeWeather(1564, high ? 4 : 1) },
+    lightDirection: { value: lightDirection },
+    weatherTime: { value: 0 }, outbreak: { value: false }, bodycam: { value: false },
+  };
+  function setWeather(seconds: number, outbreak: boolean, wetLens: boolean) {
+    weather.weatherTime.value = seconds;
+    weather.bodycam.value = wetLens;
+    if (weather.outbreak.value === outbreak) return;
+    weather.outbreak.value = outbreak;
+    weather.lightDirection.value = outbreak ? moon : lightDirection;
+    if (outbreak) sun.color.setRGB(.56, .745, 1);
+    else sun.color.setRGB(1, .915, .799);
+    sun.intensity = outbreak ? .89 : 4.45;
+    fill.color.setHex(outbreak ? 0xa9c7f3 : 0xc0d5ff);
+    fill.groundColor.setHex(outbreak ? 0x898487 : 0xeadcc7);
+    fill.intensity = outbreak ? .4 : 1.16;
+  }
   const streetSky = { value: null as THREE.Texture | null }, streetBounds = { value: new THREE.Vector4() };
+  const dark = lightPools(), streetLights = { value: dark };
   function setHorizon(horizon: Scenery['horizon']) {
     streetSky.value = horizon?.skyline ?? null;
+    streetLights.value = horizon?.lights ?? dark;
     if (horizon) streetBounds.value.copy(horizon.grid);
     else streetBounds.value.set(0, 0, 0, 0);
   }
@@ -254,7 +285,9 @@ export function illuminate(scene: THREE.Scene, high: boolean, scans: CommonSurfa
           .replace('#include <lights_fragment_begin>', '#include <alphatest_fragment>\n#include <lights_fragment_begin>');
       }
       const mineral = kind === 'marble' ? scans.marble : kind === 'granite' ? scans.crystal : scans.plaster;
-      Object.assign(shader.uniforms, { strata, streetSky, streetBounds, mineral: { value: mineral }, finishId: { value: surfaces[kind] } });
+      const wall = kind === 'plaster' || kind === 'stone' || kind === 'roof' || !!material.userData.exposedWall;
+      Object.assign(shader.uniforms, weather, { streetSky, streetBounds, streetLights, exposedWall: { value: wall },
+        mineral: { value: mineral }, finishId: { value: surfaces[kind] } });
       if (kind === 'cloth') shader.uniforms.portraitAtlas = { value: scans.portraits };
       // Faces and garments already carry their own microstructure. Projecting
       // world-space masonry grain onto them makes the features crawl in motion.
@@ -262,14 +295,19 @@ export function illuminate(scene: THREE.Scene, high: boolean, scans: CommonSurfa
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <normal_pars_fragment>', `#include <normal_pars_fragment>\n${stone}\n${platformLight}`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${surfacePoint}\n${wear}`)
-        .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${bounced}`);
+        .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${bounced}`)
+        .replace('#include <opaque_fragment>', /* glsl */`
+          if (outbreak) outgoingLight = throughAsh(outgoingLight, tourPoint - cameraPosition);
+          #include <opaque_fragment>
+        `);
     };
   }
   function light(node: THREE.Object3D) {
     if (node instanceof THREE.Light) node.layers.enable(streetShadowLayer);
-    if (!(node instanceof THREE.Mesh)) return;
+    if (!(node instanceof THREE.Mesh || node instanceof THREE.Points)) return;
     const materials = Array.isArray(node.material) ? node.material : [node.material];
     for (const m of materials) {
+      if (m instanceof THREE.ShaderMaterial && m.uniforms.outbreak) m.uniforms.outbreak = weather.outbreak;
       if (!(m instanceof THREE.MeshStandardMaterial)) continue;
       if (m.userData.movingShadow) node.layers.enable(streetShadowLayer);
       bind(m);
@@ -283,5 +321,7 @@ export function illuminate(scene: THREE.Scene, high: boolean, scans: CommonSurfa
     }
   }
   scene.traverse(light);
-  return { sun, light, setHorizon };
+  return { sun, light, setHorizon, weather, setWeather };
 }
+
+export type Weather = ReturnType<typeof illuminate>['weather'];

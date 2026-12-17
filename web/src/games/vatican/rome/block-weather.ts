@@ -175,6 +175,10 @@ export function weatherPlinths(walls: THREE.MeshStandardMaterial, high: boolean)
         reflectedLight.directSpecular *= frontSun;
       `)
       .replace('#include <opaque_fragment>', /* glsl */`
+        if (outbreak) {
+          frontGlow *= .036;
+          frontReflection.rgb *= vec3(.049, .075, .126);
+        }
         outgoingLight += frontGlow + .117 * frontWood * diffuseColor.rgb;
         outgoingLight = mix(outgoingLight, frontReflection.rgb, frontReflection.a);
         #include <opaque_fragment>

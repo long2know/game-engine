@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Vec2, Vec3 } from '../../../scene';
+import { ashWater } from '../ash';
 import { half, sheet, turn } from '../basilica-masonry';
 import { lightDirection } from '../daylight';
 import { sides, stem, up } from '../piazza-stone';
@@ -167,6 +168,7 @@ function mask(f: Face, crest: boolean) {
 
 const water = /* glsl */`
   uniform float time;
+  uniform bool outbreak;
   uniform vec3 sun;
   varying vec3 p, eye;
   varying vec2 phase;
@@ -224,6 +226,7 @@ const fragment = /* glsl */`
       vec3 color = mix(bed,sky,fresnel) + glint * vec3(4.,3.2,2.3) + splash * (.49 + .46 * wave);
       gl_FragColor = vec4(color, 1.);
     #endif
+    ${ashWater}
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
@@ -237,7 +240,7 @@ export function fontana(w: Works) {
   const sun = lightDirection.clone().applyQuaternion(s.root.getWorldQuaternion(new THREE.Quaternion()).invert());
   function material(kind: string) {
     return new THREE.ShaderMaterial({
-      name: `Acqua Vergine / ${kind}`, defines: { [kind]: 1 }, uniforms: { time, sun: { value: sun } },
+      name: `Acqua Vergine / ${kind}`, defines: { [kind]: 1 }, uniforms: { time, sun: { value: sun }, outbreak: { value: false } },
       transparent: kind !== 'POOL', depthWrite: kind === 'POOL', vertexShader: water + vertex, fragmentShader: water + fragment,
     });
   }

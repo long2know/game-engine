@@ -75,12 +75,15 @@ export function resonance(s: Studio) {
     [0, 0, 4, 3, 1.1, 1], [.79, 0, 3, 1.33, .02, 1],
     [.81, 0, .035, .019, .065, 1], [1, 0, .035, .019, .065, 1],
   ]), 3);
-  group.add(...rings, gold, comic);
+  const spray = stars(sweep(9, 1, [
+    [0, 0, .93, 1.86, 1.48, .92], [.29, 0, .14, 1.36, 1.21, .69], [1, 0, .08, .71, .52, 0],
+  ]), s.high ? 26 : 14);
+  group.add(...rings, gold, comic, spray);
   for (const mesh of group.children) mesh.raycast = () => {};
 
   const origin = new THREE.Vector3(), target = new THREE.Vector3(), axis = new THREE.Vector3(0, 0, 1);
   const direction = new THREE.Vector3(), size = new THREE.Vector3(), matrix = new THREE.Matrix4();
-  return (tick: number, event: ResonanceEvent | undefined, reduced: boolean) => {
+  return (tick: number, event: ResonanceEvent | undefined, reduced: boolean, outbreak: boolean) => {
     group.visible = false;
     if (!event || (event.type === 'punch' && !event.hit)) return;
     const age = tick - event.tick, t = age / (event.type === 'punch' ? 16 : 30);
@@ -99,10 +102,24 @@ export function resonance(s: Studio) {
       ring.position.lerpVectors(origin, target, travel);
       ring.quaternion.setFromUnitVectors(axis, direction);
       ring.scale.setScalar((.23 + .35 * travel + spread) * (1 - .16 * i));
-      ring.material.opacity = fade * (1 - .23 * i);
+      ring.material.opacity = .66 * fade * (1 - .31 * i);
     }
-    gold.visible = event.type === 'cure';
+    spray.visible = outbreak && event.hit && (event.type === 'cure' || age >= 12);
+    gold.visible = !outbreak && event.type === 'cure';
     comic.visible = event.type === 'punch';
+    if (spray.visible) {
+      const delay = event.type === 'pulse' ? 12 : 0;
+      const elapsed = reduced ? .31 : (age - delay) / (30 - delay);
+      spray.position.copy(target);
+      spray.material.opacity = .83 * fade;
+      for (let i = 0; i < spray.count; i++) {
+        const a = i * 2.4, r = .12 + elapsed * (.19 + .061 * (i % 7)), w = .009 + .007 * (i % 3);
+        matrix.makeRotationZ(a).scale(size.set(w, 2.1 * w, 1));
+        matrix.setPosition(r * Math.cos(a), (.14 * (i % 9) - .38) * elapsed, r * Math.sin(a));
+        spray.setMatrixAt(i, matrix);
+      }
+      spray.instanceMatrix.needsUpdate = true;
+    }
     if (!gold.visible && !comic.visible) return;
 
     const batch = gold.visible ? gold : comic, progress = reduced ? .46 : 1 - (1 - t) ** 2;

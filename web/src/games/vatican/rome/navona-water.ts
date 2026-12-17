@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Vec2, Vec3 } from '../../../scene';
+import { ashWater } from '../ash';
 import { lightDirection } from '../daylight';
 import type { Yard } from '../piazza-stone';
 import type { CommonSurfaces } from '../surfaces';
@@ -7,6 +8,7 @@ import { skin, turn } from './navona-carving';
 
 const shared = /* glsl */`
   uniform float time;
+  uniform bool outbreak;
   uniform vec3 sun;
   varying vec2 vUv;
   varying vec3 vEye, vN, vP;
@@ -96,6 +98,7 @@ const fragment = /* glsl */`
     #else
       gl_FragColor = vec4(pool(eye), 1.);
     #endif
+    ${ashWater}
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
@@ -105,7 +108,7 @@ export function aqueduct({ s, b }: Yard, art: CommonSurfaces) {
   const time = { value: 0 };
   const water = (kind: string) => new THREE.ShaderMaterial({
     name: `Acqua Vergine / ${kind}`, defines: { [kind]: 1 },
-    uniforms: { time, sun: { value: lightDirection }, eddies: { value: art.plaster } },
+    uniforms: { time, sun: { value: lightDirection }, eddies: { value: art.plaster }, outbreak: { value: false } },
     transparent: kind !== 'POOL', depthWrite: kind === 'POOL',
     vertexShader: shared + vertex, fragmentShader: shared + fragment,
   });

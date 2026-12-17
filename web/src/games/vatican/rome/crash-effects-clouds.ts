@@ -7,8 +7,7 @@ const { smoothstep } = THREE.MathUtils;
 
 // The same soft billows carry steam, soot and fire. Face each camera in the
 // shader so the mirrors can use the same instances as the driver's view.
-export function crashClouds(s: Studio, ground: (x: number, z: number) => number) {
-  const capacity = s.high ? 192 : 96, reserve = s.high ? 40 : 22;
+export function cloudBatch(s: Studio, name: string, capacity: number, reserve = 0) {
   const g = new THREE.InstancedBufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0], 3));
   g.setIndex([0, 1, 2, 2, 1, 3]);
@@ -19,7 +18,7 @@ export function crashClouds(s: Studio, ground: (x: number, z: number) => number)
   }
   const origin = field('origin', 4), extent = field('extent', 2), vapour = field('vapour', 3);
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    name: 'Roma / fumo e fiamme', transparent: true, depthWrite: false,
+    name, transparent: true, depthWrite: false,
     defines: { FIRE_DETAIL: s.high ? 1 : 0 },
     vertexShader: /* glsl */`
       attribute vec4 origin;
@@ -54,7 +53,10 @@ export function crashClouds(s: Studio, ground: (x: number, z: number) => number)
         if (rim <= 0.) discard;
         float a = layer.x * smoothstep(.0, .32, rim);
         vec3 rgb;
-        if (layer.z > 0.) {
+        if (layer.z < 0.) {
+          rgb = mix(vec3(.29, .53, .92), vec3(1.22, .18, .012), layer.y);
+          a *= exp(-4.3 * dot(p, p));
+        } else if (layer.z > 0.) {
           // Warp the rising flow before sampling the smaller folds. The quad
           // bounds only feather the outer fringe, not the shape of each flame.
           float jet = layer.y;
@@ -101,6 +103,17 @@ export function crashClouds(s: Studio, ground: (x: number, z: number) => number)
     extent.setXY(i, rx, ry);
     vapour.setXYZ(i, alpha, profile, heat);
   }
+
+  function begin() { g.instanceCount = 0; }
+  function finish() {
+    mesh.visible = g.instanceCount > 0;
+    if (mesh.visible) origin.needsUpdate = extent.needsUpdate = vapour.needsUpdate = true;
+  }
+  return { begin, puff, finish };
+}
+
+export function crashClouds(s: Studio, ground: (x: number, z: number) => number) {
+  const { begin, puff, finish } = cloudBatch(s, 'Roma / fumo e fiamme', s.high ? 192 : 96, s.high ? 40 : 22);
 
   // Skids retain the individual contact wisps. Only build a wake on a sustained slide.
   function drift(v: EffectsVehicle, tick: number) {
@@ -187,7 +200,7 @@ export function crashClouds(s: Studio, ground: (x: number, z: number) => number)
   }
 
   return (tick: number, reduced: boolean, vehicles: readonly EffectsVehicle[]) => {
-    g.instanceCount = 0;
+    begin();
     if (Number.isFinite(tick)) for (const v of vehicles) {
       const d = v.damage;
       if (!reduced && !d?.wreckTick) drift(v, tick);
@@ -196,7 +209,6 @@ export function crashClouds(s: Studio, ground: (x: number, z: number) => number)
       fumes(v, d, tick, reduced, burn);
       if (!reduced && burn >= 0 && burn < 4.3) ignite(v, d, burn);
     }
-    mesh.visible = g.instanceCount > 0;
-    if (mesh.visible) origin.needsUpdate = extent.needsUpdate = vapour.needsUpdate = true;
+    finish();
   };
 }

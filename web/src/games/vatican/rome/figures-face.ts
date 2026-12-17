@@ -16,7 +16,9 @@ function distant(b: Pattern, cut: Cut) {
     [.016, .005, .007, -.089]], 5);
   for (const s of [-1, 1]) b.grid(0x37251f, 6, 1, (u, v) => {
     const sun = cut === 'straw', x = s * (.032 + (sun ? .029 : .015) * v * sin(turn * u));
-    return [x, .004 + (sun ? .019 : .005) * v * cos(turn * u), -.105 + 6 * x * x];
+    // Tag the narrow, uncovered eyes, never the opaque sunglasses.
+    return [x, .004 + (sun ? .019 : .005) * v * cos(turn * u), -.105 + 6 * x * x,
+      1, sun ? undefined : [x - .032 * s, -1]];
   });
   if (beard) b.loft('hair', [[-.113, .026, .034, -.045], [-.07, .063, .084, -.014]], 10);
 }

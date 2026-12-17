@@ -5,7 +5,7 @@ import { phone } from './figures-clothing-hands';
 import { createGait } from './figures-gait';
 import { hairSurface, hairVertex } from './figures-hair-locks';
 import { detailOffset, expressionOffset, gazeOffset, paletteOffset, Pattern, pigments, rowWidth, shadeCount, shadeOffset } from './figures-mesh';
-import { cuts, portrait, zombieMask } from './figures-portrait';
+import { cuts, portrait } from './figures-portrait';
 import { eyeLighting, eyeSurface, faceVertex, skinLighting, skinSurface } from './figures-skin';
 
 /** Local metres from the root. Yaw 0 faces -Z, positive turns towards +X. */
@@ -22,7 +22,7 @@ export interface FigurePose {
   /** Blend from standing (0) to the low walking pose (1). */
   crouch?: number;
   player?: boolean;
-  /** Add a costume mask and a reaching, uneven stride on foot. */
+  /** Weather the person's own clothes and complexion; stagger and reach on foot. */
   zombie?: boolean;
   /** Punch progress, 0 to 1; full extension at .4. */
   punch?: number;
@@ -125,7 +125,7 @@ function fabric(rows: THREE.DataTexture) {
     shader.uniforms.figureFibres = { value: tile };
     // Keep interpolated swatches inside the covered triangle. On MSAA
     // targets a thin stripe may cover a sample but not the pixel centre.
-    const varyings = 'centroid varying vec4 vGarment, vPortrait, vColor, vCut;\ncentroid varying vec2 vCover;\n';
+    const varyings = 'centroid varying vec4 vGarment, vPortrait, vColor, vCut;\ncentroid varying vec2 vCover;\nflat varying float vAsh;\n';
     shader.vertexShader = varyings + joints + /* glsl */`
       attribute vec4 lift;
       attribute vec3 part;
@@ -135,9 +135,10 @@ function fabric(rows: THREE.DataTexture) {
         #include <color_vertex>
         vec4 dye = swatch(${paletteOffset} + int(binding.w));
         vColor.rgb *= 2.0 * dye.rgb;
-        vGarment = vec4(uv * 12.5, binding.w, dye.a);
+        vGarment = vec4(uv * 12.5, binding.w, abs(dye.a));
         vPortrait = vec4(.0);
         float phase = swatch(${detailOffset}).w;
+        vAsh = dye.a < .0 ? abs(phase) : .0;
         vCut = vec4(position, abs(phase) - 1.);
         vec3 rest = position;
         mat4 pose = skinning();
@@ -188,6 +189,10 @@ function fabric(rows: THREE.DataTexture) {
           ${skinSurface}
         } else if (hair) {
           ${hairSurface}
+          if (vAsh > .0) {
+            diffuseColor.rgb += vec3(.026, .024, .019) * smoothstep(-.38, .51, streak + .28 * grain.g);
+            roughnessFactor += .16;
+          }
         } else if (cornea) {
           ${eyeSurface}
         } else if (vGarment.w > .8) {
@@ -225,6 +230,22 @@ function fabric(rows: THREE.DataTexture) {
           diffuseColor.rgb += vec3(.067, .059, .051) * max(.0, worn);
           roughnessFactor = clamp(roughnessFactor + .12 * fleck - .09 * worn, .64, .96);
           relief = .00024 * grain.a + .00011 * grain.r + .0037 * pinch + .00046 * nap.b;
+          if (vAsh > .0) {
+            // Dust catches on the yoke, knees and elbows; dark damp patches
+            // climb the hems. Use the same rest-space folds at both distances.
+            float rub = max(stretch * limb, smoothstep(.36, .51, p.y));
+            float hem = 1. - smoothstep(-.82, -.59, p.y);
+            vec2 streak = texture2D(strata, warp * vec2(1.71, .73) + vAsh).gb - .5;
+            float soot = smoothstep(-.11, .41, .66 * streak.x + .48 * nap.r + .38 * nap.g + .33 * hem + .31 * fleck);
+            float scuff = smoothstep(.04, .49, .47 * streak.y + .42 * nap.b + .31 * grain.r + .27 * rub + .19 * pinch);
+            float value = dot(diffuseColor.rgb, vec3(.24, .62, .14));
+            diffuseColor.rgb = mix(vec3(value), diffuseColor.rgb, .61) * (.83 - .45 * soot) / (1. + 1.43 * value);
+            diffuseColor.rgb += vec3(.073, .067, .054) * scuff * (1. - .58 * soot);
+            roughnessFactor = min(.97, roughnessFactor + .09 * scuff);
+          }
+        } else if (vAsh > .0) {
+          diffuseColor.rgb *= vec3(.61, .65, .66);
+          roughnessFactor += .19;
         }
       `).replace('#include <normal_fragment_maps>', /* glsl */`
         #include <normal_fragment_maps>
@@ -259,7 +280,7 @@ function fabric(rows: THREE.DataTexture) {
             reflectedLight.directSpecular += directLight.color *
               (band * (.011 + .009 * grain.b) * (vec3(.5) + pigment) + .013 * scatter * pigment);
           #endif
-        } else if (cornea) {
+        } else if (cornea || vPortrait.w < .0) {
           ${eyeLighting}
         } else if (vGarment.w > .8) {
           float fuzz = pow(1. - saturate(dot(normal, geometryViewDir)), 3.);
@@ -295,6 +316,7 @@ function contactShadows(capacity: number) {
 }
 
 const skin = [0xac7154, 0xd9a487, 0x7b4b38, 0xca9374, 0xb98066, 0xe8b498, 0x985f46, 0xcf967b];
+const ashen = [0x9ca099, 0xc3c5b3, 0x858780, 0xb1b29d, 0xa6aaa1, 0xcecbbd, 0x92978d, 0xbabab0];
 const hair = [0x221d1b, 0x58382b, 0x30241f, 0x4b362d, 0x714331, 0x48362b, 0x5a4a41, 0x906744];
 const irises = [0x563a25, 0x3f4a47, 0x39281e, 0x72512c, 0x595837, 0x3b3029, 0x674531, 0x3f4f56];
 const outer = [0x334546, 0x80583f, 0xc5b8ab, 0x263544, 0x756a5d, 0x984e44,
@@ -369,7 +391,6 @@ export function createFigures(root: THREE.Object3D, high: boolean, capacity: num
   const levels = [0, high ? 2 : 1].map(detail => ({
     suits: outfits.map(style => batch(style, detail, () => clothes(style, detail))),
     heads: cuts.map(style => batch(style, detail, () => portrait(style, detail))),
-    mask: batch('maschera', detail, () => zombieMask(detail)),
   }));
   const depth = high ? shadowMaterial(texture) : undefined;
   const cast = depth && batch('ombra', 0, Pattern.silhouette, depth);
@@ -397,19 +418,20 @@ export function createFigures(root: THREE.Object3D, high: boolean, capacity: num
     else level.suits[suit](count);
     if (!p.firstPerson) {
       level.heads[style](count);
-      if (p.zombie) level.mask(count);
       if ((reading && level !== levels[0]) || (p.gesture === 'photo' && d2 < 400)) handset(count);
     }
     const key = p.player ? -Infinity : p.id;
-    if (swatches[count] !== key) {
-      const complexion = skin[b >> 8 & 7], silver = (a >> 19 & 3) === 3;
+    const start = 4 * (rowWidth * count + paletteOffset);
+    // A cure often leaves the same person in the same slot. Store the
+    // condition in the sign of each finish so it changes with the palette.
+    if (swatches[count] !== key || (data[start + 3] < 0) !== !!p.zombie) {
+      const complexion = (p.zombie ? ashen : skin)[b >> 8 & 7], silver = (a >> 19 & 3) === 3;
       const palette = p.player ? traveller : [0xffffff, complexion, silver ? 0x75675d : hair[c >> 12 & 7],
         outer[(a >>> 12) % outer.length], shirts[(c >>> 9) % shirts.length], trims[(b >>> 14) % trims.length],
         trousers[a >> 17 & 7], leather[b >> 24 & 3], bags[(c >>> 19) % bags.length], irises[a >> 22 & 7], complexion];
-      const start = 4 * (rowWidth * count + paletteOffset);
       for (let i = 0; i < pigments.length; i++) {
         color.setHex(palette[i]).toArray(data, start + i * 4);
-        data[start + i * 4 + 3] = finishes[pigments[i]];
+        data[start + i * 4 + 3] = (p.zombie ? -1 : 1) * finishes[pigments[i]];
       }
       swatches[count] = key;
     }
@@ -425,7 +447,15 @@ export function createFigures(root: THREE.Object3D, high: boolean, capacity: num
     // Encode the near-body flag in the sign, keeping seed zero unambiguous.
     data[controls + 3] = (shadeBody ? 1 : -1) * (1 + seed);
     data[(count * rowWidth + gazeOffset) * 4 + 3] = (cuts[style] === 'beard' ? 8 : slim ? 4 : 0) + (a >> 19 & 3);
-    if (shadeBody) {
+    if (shadeBody && p.zombie) {
+      const expression = (count * rowWidth + expressionOffset) * 4;
+      const catchBreath = Math.sin(seconds * (1.4 + .5 * seed) + 51 * seed);
+      data[expression] = -.29 - .13 * Math.cos(37 * seed);
+      data[expression + 1] = .68 * Math.sin(47 * seed);
+      data[expression + 2] = -.46 + .37 * Math.cos(23 * seed);
+      data[expression + 3] = (c >> 8 & 255) / 127.5 - 1;
+      data[controls] = .64 + .26 * Math.cos(32 * seed) + .1 * catchBreath;
+    } else if (shadeBody) {
       const expression = (count * rowWidth + expressionOffset) * 4;
       const t = seconds + seed * 37;
       const interest = Math.max(0, Math.sin(t * .81 + 13 * seed));

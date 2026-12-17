@@ -173,7 +173,7 @@ function sunshine(s: Studio) {
   // scattering along each visible chord of the same slant cylinder.
   const haze = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    uniforms: { slope: { value: slope }, hole: { value: eye }, radius: { value: radius } },
+    uniforms: { slope: { value: slope }, hole: { value: eye }, radius: { value: radius }, outbreak: { value: false } },
     vertexShader: /* glsl */`
       varying vec3 p, fromEye;
       void main() {
@@ -185,8 +185,10 @@ function sunshine(s: Studio) {
     fragmentShader: /* glsl */`
       uniform vec2 slope;
       uniform float hole, radius;
+      uniform bool outbreak;
       varying vec3 p, fromEye;
       void main() {
+        if (outbreak) discard;
         if (length(vec3(p.xz, max(p.y - radius, .0))) > radius) discard;
         vec3 ray = normalize(fromEye);
         vec2 d = ray.xz - slope * ray.y;

@@ -1,5 +1,5 @@
 import { createFootfalls } from '../../body-motion';
-import type { Ride } from './ride';
+import { isOutbreak, type Ride } from './ride';
 import { createScooterAudio } from './rome/scooter-audio';
 import { ignitionDelay } from './rome/damage';
 import { createRomeSound } from './rome/sound';
@@ -38,6 +38,7 @@ function mix(ctx: AudioContext) {
     return { pan: stereo.pan, level: gain.gain, hz: band.frequency };
   }
   const heel = voice(185), stone = voice(1370), latch = voice(384), spark = voice(1080);
+  const breath = voice(322);
   const water = [voice(985), voice(1310)];
   const wheels = voice(82), motor = voice(154), air = voice(2440);
   const thump = voice(103), crunch = voice(760), glass = voice(4100), flames = voice(261);
@@ -63,7 +64,7 @@ function mix(ctx: AudioContext) {
       feet.reset();
       rome.reset();
       engine.reset();
-      for (const { level } of [heel, stone, latch, spark, wheels, motor, air, thump, crunch, glass, flames, ...water]) {
+      for (const { level } of [heel, stone, latch, spark, breath, wheels, motor, air, thump, crunch, glass, flames, ...water]) {
         level.cancelScheduledValues(ctx.currentTime);
         level.setValueAtTime(0, ctx.currentTime);
       }
@@ -115,8 +116,23 @@ function mix(ctx: AudioContext) {
         strike(heel, .39 * weight, .045);
         strike(stone, (outside ? .063 : .037) * weight, .026);
       }
+      rome.update(tick, x, y, z, yaw, cars, movingCount, ride?.taken, isOutbreak(ride));
       if (tick - lastSpatial < 4) return;
       lastSpatial = tick;
+      // From the bodycam the closest pursuer can be just outside the frame.
+      let distance = 9, side = 0, rasp = 0;
+      if (arcade?.zombies && arcade.result === 'playing') for (const actor of arcade.actors) {
+        if (!actor.stamina) continue;
+        const dx = actor.x - x, dz = actor.z - z, d = Math.hypot(dx, dz, actor.y - y);
+        if (d >= distance) continue;
+        distance = d;
+        side = (dx * Math.cos(yaw) + dz * Math.sin(yaw)) / Math.max(.3, d);
+        const phase = tick * .063 + actor.id;
+        rasp = .15 + .69 * Math.max(0, Math.cos(phase)) ** 3 + .33 * Math.max(0, -Math.cos(phase)) ** 6;
+      }
+      breath.hz.setTargetAtTime(182 + 295 * rasp, ctx.currentTime, .07);
+      breath.level.setTargetAtTime(.33 * rasp * (1 - distance / 9) ** 2, ctx.currentTime, .06);
+      breath.pan.setTargetAtTime(.86 * side, ctx.currentTime, .08);
       flames.level.setTargetAtTime(.14 * fire, ctx.currentTime, .15);
       const service = trip?.fleet.find(v => Math.hypot(v.x - x, v.z - z) < 52);
       const speed = service?.speed ?? 0, rail = railArea(x);
@@ -132,7 +148,6 @@ function mix(ctx: AudioContext) {
         strike(air, gain * .081, .22);
         strike(latch, gain * .31, .082);
       }
-      rome.update(tick, x, y, z, yaw, cars, movingCount, ride?.taken);
       for (const [i, spring] of water.entries()) {
         const dx = (i ? fontana : -fontana) - x, dz = centre - z;
         const distance = Math.hypot(dx, dz);
