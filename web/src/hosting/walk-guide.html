@@ -28,6 +28,7 @@
         <div id="stick" hidden><span></span></div>
         <div id="vehicle" hidden>
           <span id="speed" hidden></span>
+          <span id="condition" hidden></span>
           <span id="drift" hidden>Drift</span>
           <button type="button" id="brake" hidden>Brake</button>
           <button type="button" id="ride"><span>Ride Vespa</span> <kbd>E</kbd></button>
@@ -49,6 +50,8 @@
         </div>
         <div id="directions"></div>
         <div id="locator" hidden>
+          <button id="gps-open" type="button" aria-keyshortcuts="J" aria-haspopup="dialog">GPS <kbd>J</kbd></button>
+          <button id="gps-toggle" type="button" aria-keyshortcuts="K" hidden>Self-drive</button>
           <canvas id="compass" width="320" height="320" aria-label="Nearby streets and suggested walk, north up"></canvas>
           <span>© OpenStreetMap</span>
         </div>
@@ -71,6 +74,18 @@
           </div>
           <h2 id="guide-title">Vatican City</h2>
           <p id="note"></p>
+          <section id="gps-panel" hidden aria-label="GPS navigation">
+            <label class="small" for="gps-destination">GPS &middot; Rome</label>
+            <p>Choose a destination or tap the map to drop a pin. Directions start from here.</p>
+            <div class="options">
+              <select id="gps-destination" aria-label="GPS destination"></select>
+              <button type="button" id="gps-go">Directions</button>
+              <button type="button" id="gps-drive" aria-keyshortcuts="K">Self-drive</button>
+              <button type="button" id="gps-clear">Clear route</button>
+            </div>
+            <p id="gps-status" role="status"></p>
+            <p class="source">Self-drive steers and brakes in Explore. Steer, accelerate or brake to take over. Some routes end a short walk from the pin.</p>
+          </section>
           <div class="map" id="vatican-map">
             <svg viewBox="-214 -569 514 728" aria-label="North-up site plan. The basilica opens onto the square. Walk round the walls to the separate museum entrance. The chapel is by the palace, south of the galleries." role="img">
               <g transform="rotate(-90)">
@@ -170,8 +185,8 @@
           </div>
           <p class="keys">Mouse or arrows to look. WASD to walk. Shift to run. B changes camera: first person, third person or overhead. Z to magnify. 1&ndash;9 Vatican &middot; Shift+1&ndash;9 Rome. P for photos. H hides the guide. R restarts.</p>
           <p class="keys mobile">Drag on the left to walk, farther to run. Drag on the right to look. Tap the camera for third person, overhead or first person. Tap the lens for details.</p>
-          <p class="keys" id="ride-help" hidden>E rides or parks a bike. V brings it to a clear street. F opens the driver’s door of a car or exits at a stop. W accelerates, A/D steer, S brakes then reverses. Space is the handbrake; tap it in a hard turn to drift. Q or click while looking to punch or send a cure pulse. Continue into the Vatican on foot.</p>
-          <p class="keys mobile" id="ride-touch" hidden>Tap Ride or approach the driver’s door and tap Enter car. Drag left to drive, right to look. Tap Brake during a hard turn to drift, or hold to stop and park. In street games, tap Punch or Pulse. Continue into the Vatican on foot.</p>
+          <p class="keys" id="ride-help" hidden>E rides or parks a bike. V brings it to a clear street. F opens the driver’s door of a car or exits at a stop. W accelerates, A/D steer, S brakes then reverses. At 30+ km/h hold W and steer hard, tap Space and countersteer to recover. Release W and hold Space to stop. J opens GPS, K toggles self-drive on a route. Hard crashes can wreck vehicles; R restarts. Q or click while looking to punch or send a cure pulse. Continue into the Vatican on foot.</p>
+          <p class="keys mobile" id="ride-touch" hidden>Tap Ride or approach the driver’s door and tap Enter car. Drag left to drive, right to look. At speed, keep accelerating and tap Brake while turning hard to drift. Countersteer to recover. Release the stick and hold Brake to park. Tap GPS for directions or self-drive. Choose a stop to reset wrecked vehicles. In street games, tap Punch or Pulse. Continue into the Vatican on foot.</p>
           <p class="credit">Selected streets and interiors. Not live visitor directions.
             <a id="credits" target="_blank" rel="noopener">Art &amp; photos</a> &middot;
             <a id="basilica-credits" target="_blank" rel="noopener">Basilica</a> &middot;

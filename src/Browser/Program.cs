@@ -63,6 +63,19 @@ public static partial class BrowserBridge
 
     [JSExport]
     [return: JSMarshalAs<JSType.Array<JSType.Number>>]
+    public static double[] Condition() => Game.World.VehicleCondition();
+
+    [JSExport]
+    public static bool DriveRoute([JSMarshalAs<JSType.Array<JSType.Number>>] double[] points) => Game.DriveRoute(points);
+
+    [JSExport]
+    public static void StopPilot() => Game.StopPilot();
+
+    [JSExport]
+    public static int Pilot() => (int)Game.Pilot;
+
+    [JSExport]
+    [return: JSMarshalAs<JSType.Array<JSType.Number>>]
     public static double[] Encounter() => Game.World.Traffic?.Encounter(Game.Tick) ?? [];
 
     [JSExport]

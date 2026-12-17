@@ -7,6 +7,7 @@ import { poseFields } from '../../world-snapshot';
 import { addSky, presentation } from './air';
 import { createStudio, magnifier } from './art';
 import { byId, controls } from './controls';
+import type { PilotBridge } from './rome/gps';
 import { followSun, illuminate } from './daylight';
 import { address, buildDistrict, districts, poseDistrict, releaseDistrict, type District, type Scenery } from './districts';
 import { createPerspective, type PerspectiveMode } from './perspective';
@@ -23,12 +24,13 @@ import { loadCommonSurfaces } from './surfaces';
 import { visitors } from './visitors';
 import './walk.css';
 
-interface WalkBridge extends Preparation {
+interface WalkBridge extends Preparation, PilotBridge {
   Load(json: string): void;
   Frame(elapsed: number, x: number, z: number, yaw: number, pitch: number, buttons: number): number[];
   Traffic(): number[];
   Transit(): number[];
   Driving(): number[];
+  Condition(): number[];
   Encounter(): number[];
   Pause(paused: boolean): void;
   Visit(pose: string): void;
@@ -167,7 +169,7 @@ async function start() {
     const traffic = current.traffic;
     cars = traffic ? bridge.Traffic() : noCars;
     if (!traffic) return;
-    const pose = readRide(state, bridge.Bike(), bridge.Driving(), cars, bridge.Encounter(), traffic.info);
+    const pose = readRide(state, bridge.Bike(), bridge.Driving(), cars, bridge.Encounter(), traffic.info, bridge.Condition());
     traffic.sync(cars, pose);
     return pose;
   }
@@ -198,6 +200,7 @@ async function start() {
     avenue.people = city.people;
     avenue.canPark = city.canPark;
     avenue.transit = city.transit;
+    avenue.navigate = city.navigate;
     avenue.beyond = undefined;
     if (active) {
       world.add(avenue.root);
@@ -276,6 +279,7 @@ async function start() {
   async function visit(id: string) {
     if (replay) throw new Error('Finish the active walk before visiting another location.');
     const district = poseDistrict(id);
+    input?.cancelRoute();
     if (district !== current.id || current.beyond) await change(district, false);
     bridge.Visit(id);
     state = bridge.Frame(0, ...idle);
@@ -295,7 +299,7 @@ async function start() {
   }
   const photos = review ? null : photographViewer(renderer);
   const input = photos && controls(view, id => { void visit(id).catch(fail); }, pause, photos, bringScooter,
-    kind => bridge.SelectBike(kind), perspective);
+    kind => bridge.SelectBike(kind), perspective, bridge);
   if (review) window.vatican = {
     snapshot: () => snapshot(state, ride, trip), identify: () => identify(camera), visit, pause,
     setCamera: mode => { perspective.mode = mode; },
@@ -397,7 +401,16 @@ async function start() {
     const external = !trip?.aboard && perspective.update(camera, station ? { root: station } : current, state[12] ? 0 : dt, ride, input?.motion.reduced,
       input?.zoom, current.traffic?.clip);
     if (car?.driving) car.firstPerson = !external;
-    input?.update(state[6], state[7], state[8], state[9], caption, current.town, ride, trip);
+    const driver = car?.driving ? car : ride?.riding ? ride : undefined;
+    if (!input?.motion.reduced && !input?.zoom && driver?.damage) {
+      const age = state[0] - driver.damage.hitTick;
+      if (age < 23) {
+        const jolt = Math.min(1, driver.damage.impact / 22) * (1 - age / 23) ** 2;
+        camera.rotation.x -= .071 * Math.cos(.45 * age) * jolt;
+        camera.rotation.z += .042 * Math.sin(.74 * age) * jolt;
+      }
+    }
+    input?.update(state[6], state[7], state[8], state[9], caption, current.town, ride, trip, state[0], current.navigate);
     current.update?.(camera, input?.motion.reduced ? seconds * .52 : seconds, state, input?.motion.reduced, ride);
     visitorCount = people(camera, state, external, ride, current.people, input?.motion.reduced);
     sunlight(camera.position);

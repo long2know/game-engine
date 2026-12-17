@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { brush } from '../art';
 import { lightDirection } from '../daylight';
 import { line, oval, wash, type Brush, type Rect } from '../museums-paint';
+import { crumple, fractures, scarring } from './car-damage';
 import { coachTextures, streetPanorama } from './car-paint';
 
 // The paint, optics and upholstery share an atlas. Only clear glass needs a second pass.
@@ -139,6 +140,7 @@ const mechanism = /* glsl */`
   attribute vec4 mount;
   attribute vec4 motor;
   attribute vec4 controls;
+  ${crumple}
   varying vec4 vStreet;
   void locateStreet(vec3 local) {
     vStreet.xyz = mat3(modelMatrix) * (mat3(instanceMatrix) * local);
@@ -224,7 +226,7 @@ export function glazing(atlas: THREE.Texture) {
       varying vec3 pane;
       void main() {
         mat4 mv = modelViewMatrix * instanceMatrix;
-        vec3 local = mount.yzw + articulate(position - mount.yzw);
+        vec3 local = mount.yzw + articulate(crumple(position) - mount.yzw);
         locateStreet(local);
         vec4 p = mv * vec4(local, 1.);
         surface = mat3(mv) * articulate(normal);
@@ -237,6 +239,7 @@ export function glazing(atlas: THREE.Texture) {
     fragmentShader: /* glsl */`
       #include <common>
       ${reflection}
+      ${fractures}
       uniform sampler2D atlas;
       varying vec3 toEye, surface, tint;
       varying vec3 pane;
@@ -261,6 +264,11 @@ export function glazing(atlas: THREE.Texture) {
         if (pane.z > .5) glass = mix(glass, vec3(.24, .108, .042), heat);
         // Inside the car the glass reflects the darker cabin, not a second skyline.
         if (facing < .0) { film = .046 + .054 * tinting; glass = tint; }
+        if (vCrash.w < 0.) {
+          float crack = fractures();
+          glass = mix(glass, vec3(.61, .77, .83), crack);
+          film = mix(film, .83, crack);
+        }
         gl_FragColor = vec4(glass * (1. - .67 * border), min(.98, film + .34 * border));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -280,12 +288,11 @@ export function carFinish(high: boolean) {
     shader.uniforms.coachSun = { value: lightDirection };
     shader.vertexShader = `${varyings}
       ${mechanism}
-      attribute float coach;
     ${shader.vertexShader}`.replace('#include <color_vertex>', /* glsl */`
       vColor = vec4(color, 1.);
       vFinish = vec4(.78, 0., 0., 0.);
       vWear = vec4(.25 + .078 * position.z + .045 * position.x, .985 - .219 * min(1., position.y), 0., 1.);
-      float part = coach;
+      float part = coach.x;
       if (part == 1. || part == 10. || (part == 8. && mod(motor.w, 5.) < 2.)) {
         vMapUv = vec2(${whiteUV});
         if (part != 10.) vColor.rgb *= instanceColor;
@@ -296,7 +303,10 @@ export function carFinish(high: boolean) {
         vWear.z = (.32 + .51 * age) * (1. - smoothstep(.28, .97, position.y));
         vFinish = vec4(.33 + .074 * age, .056 + .29 * pearl, .94 - .21 * age, 0.);
       } else if (part == 2.) vFinish = vec4(.137, .97, 0., 0.);
-      else if (part == 3.) vFinish = vec4(.186, .14, .96, 0.);
+      else if (part == 3.) {
+        vMapUv = vec2(${whiteUV});
+        vFinish = vec4(.186, .14, .96, 0.);
+      }
       else if (part == 4.) vFinish = vec4(.265, .42, .91, .87 * step(.5, motor.z));
       else if (part == 5.) vFinish = vec4(.238, .11, .81, .065 * motor.z + 1.86 * step(1.5, motor.z));
       else if (part == 6. || part == 8.) vMapUv.x += mod(motor.w, 4.) * .25;
@@ -305,11 +315,16 @@ export function carFinish(high: boolean) {
       else if (part == 11.) vFinish = vec4(.647, .0, .0, .0);
       else if (part == 12.) vFinish = vec4(.254, .21, .79, .0);
       else if (part == 13.) vFinish = vec4(.073, .99, .0, .0);
+      if (part == 4. || part == 5.) {
+        float dead = smoothstep(.19, .52, max(condition.y, part == 4. ? zones.x : zones.y));
+        vColor.rgb *= 1. - .93 * dead;
+        vFinish.w *= 1. - dead;
+      } else if (part == 9.) vFinish.w *= 1. - condition.y;
     `).replace('#include <beginnormal_vertex>', /* glsl */`
       #include <beginnormal_vertex>
       objectNormal = articulate(objectNormal);
     `).replace('#include <begin_vertex>', /* glsl */`
-      vec3 transformed = mount.yzw + articulate(position - mount.yzw);
+      vec3 transformed = mount.yzw + articulate(crumple(position) - mount.yzw);
       locateStreet(transformed);
       vWear.w = .68 + .32 * smoothstep(.11, .62, transformed.y);
       if (mount.x == ${fitting.wheel}.) {
@@ -319,7 +334,7 @@ export function carFinish(high: boolean) {
         vColor.rgb *= .59 + .41 * vWear.w;
       }
     `);
-    shader.fragmentShader = varyings + shader.fragmentShader
+    shader.fragmentShader = varyings + fractures + shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${reflection}`)
       .replace('#include <metalnessmap_fragment>', /* glsl */`
       #include <metalnessmap_fragment>
@@ -327,10 +342,18 @@ export function carFinish(high: boolean) {
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.124, .092, .068), dirt);
       roughnessFactor = vFinish.x + .39 * dirt;
       metalnessFactor = vFinish.y * (1. - dirt);
+      ${scarring}
+    `).replace('#include <normal_fragment_begin>', /* glsl */`
+      #include <normal_fragment_begin>
+      if (vCrash.w >= 0. && vCrash.z > 0.) {
+        vec3 fold = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
+        normal = normalize(mix(normal, fold, min(.87, 1.58 * vCrash.z)));
+        nonPerturbedNormal = normal;
+      }
     `).replace('#include <lights_physical_fragment>', /* glsl */`
       #include <lights_physical_fragment>
-      material.clearcoat *= vFinish.z * (1. - dirt);
-      material.clearcoatRoughness = min(1., material.clearcoatRoughness + .44 * dirt + .12 * (1. - vFinish.z));
+      material.clearcoat *= vFinish.z * (1. - dirt) * (1. - scuff);
+      material.clearcoatRoughness = min(1., material.clearcoatRoughness + .44 * dirt + .12 * (1. - vFinish.z) + .32 * scuff);
     `).replace('#include <lights_fragment_maps>', /* glsl */`
       #include <lights_fragment_maps>
       // Feed the reflection into Three's two BRDF lobes before Fresnel and

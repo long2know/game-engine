@@ -1,6 +1,6 @@
 import type { Pose, Vec2 } from '../../../scene';
 import { islandHeight } from './curbs.ts';
-import { avenueAxis, castel, colosseum, constantine, navona, offset, palatine, pantheon, trevi, venezia, type Site } from './sites.ts';
+import { avenueAxis, castel, colosseum, constantine, navona, offset, palatine, pantheon, roadBridges, trevi, venezia, type Site } from './sites.ts';
 import { drop } from './trevi-plan.ts';
 
 // The marked route is one suggestion, not a corridor: the surrounding network
@@ -28,7 +28,7 @@ const sacredWay: Vec2[] = [[89, 63], [0, 63], [0, 0], [0, 63], [0, 196], [4, 246
   .map(([u, v]) => offset(severus, u, v));
 export const sacra = [corso[10], ...sacredWay, corso[14]];
 export const bridgeLoop: Vec2[] = [pilgrimage[8], [-116, 930], [-130, 879], [-146, 835],
-  [-169, 813], [-160, 805], [-82, 726], [-61, 722], [-31, 752], [-7, 781], [23, 781], pilgrimage[5]];
+  [-169, 813], roadBridges[0].east, roadBridges[0].west, [-61, 722], [-31, 752], [-7, 781], [23, 781], pilgrimage[5]];
 
 export function romanForum(x: number, z: number) {
   const u = x - severus.x, v = z - severus.z;

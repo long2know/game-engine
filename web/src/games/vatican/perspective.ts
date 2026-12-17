@@ -204,7 +204,11 @@ export function createPerspective(piazza?: THREE.Object3D): Perspective {
       const { clamp, damp } = THREE.MathUtils, step = dt > 0 ? dt : 0;
       // The rider can look independently of the handlebars. Damping angles
       // rather than Cartesian camera positions keeps the player in the frame.
-      const look = car?.busy ? -car.yaw - .91 : camera.rotation.y, turn = look - yaw;
+      // On a slide, trail the path of travel rather than rotating with the
+      // nose. The yaw offset from mouse or touch look is still independent.
+      const slide = vehicle && vehicle.speed > 0 && vehicle.slip && !reduced && !overhead
+        ? .75 * Math.asin(clamp(vehicle.slip / vehicle.speed, -1, 1)) : 0;
+      const look = car?.busy ? -car.yaw - .91 : camera.rotation.y - slide, turn = look - yaw;
       const pitch = car?.busy ? -.23 : camera.rotation.x;
       const angle = overhead ? clamp(1.34 - pitch * .21, 1.07, 1.54) : clamp(.32 - pitch * .78, -.22, 1.14);
       yaw = snap ? look : damp(yaw, yaw + Math.atan2(Math.sin(turn), Math.cos(turn)), 18, step);

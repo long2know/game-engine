@@ -71,6 +71,21 @@ internal static class TransitChecks
             "Overlapping scheduled buses or a bus crossed the player");
         for (int i = 0; i < 10; i++) pedestrian.Advance(.2, new(1, 0, 0, 0, 0));
         Check(pedestrian.World.Transit.Vehicles.Single().Speed > 0, "Bus did not resume after a crossing");
+        var convoy = new GameSession(crossing with
+        {
+            Poses = [new("bay", [-3, 1.65, 67], 0, 0)],
+            Parking = [new(0, 67, 0, new(0, 2, 4))],
+            Transit = plan with { Start = 125 },
+        });
+        convoy.Advance(1.0 / 60, new(0, 0, 0, 0, Buttons.Car));
+        for (var i = 0; i < 5; i++) convoy.Advance(.2, default);
+        Check(convoy.DriveRoute([0, 67, 0, -15]), "Could not join the bus lane");
+        for (var i = 0; i < 330; i++) convoy.Advance(.2, default);
+        Check(convoy.Pilot == PilotStatus.Yielding && convoy.World.Player.Z is > 8 and < 14,
+            "Did not queue behind a bus during a scheduled stop");
+        for (var i = 0; i < 235; i++) convoy.Advance(.2, default);
+        Check(convoy.Pilot == PilotStatus.Arrived && convoy.World.Player.Z < -13 && convoy.World.Traffic!.DamageOf(0) == default,
+            "Self-drive failed to pull away after a long stop or hit the bus");
         Reject(scene with { Transit = plan with { Lines = [line with { Runs = [[140, 130, 260]] }, .. plan.Lines[1..]] } });
         Reject(scene with { Transit = plan with { Lines = [line with { Calls = [0, 50, 97] }, .. plan.Lines[1..]] } });
         Reject(scene with { Transit = plan with { Stops = [plan.Stops[0] with { Links = [5] }, .. plan.Stops[1..]] } });

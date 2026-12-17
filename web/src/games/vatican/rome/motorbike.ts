@@ -195,5 +195,5 @@ export function buildMotorbike(s: Studio, atlas: THREE.Texture) {
     m.amber.emissiveIntensity = state.riding ? .53 : .06;
   }
   update({ steer: 0, spin: 0, speed: 0, braking: false, riding: false });
-  return { root, update };
+  return { root, fork, update };
 }

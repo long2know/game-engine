@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { PlacedObject } from '../../../scene';
+import type { PlacedObject, Vec2 } from '../../../scene';
 import { position, type Studio } from '../art';
 import type { Ride } from '../ride';
 import { level } from '../route';
@@ -17,6 +17,7 @@ import { buildImperial } from './imperial';
 import { buildLitter } from './litter';
 import { motorino } from './motorino';
 import { buildNavona } from './navona';
+import { createNavigation } from './navigation';
 import { neighbours } from './neighbours';
 import { buildPalatine } from './palatine';
 import { buildPantheon } from './pantheon';
@@ -61,11 +62,11 @@ export async function buildAvenue(s: Studio, art: CommonSurfaces, plan: Town,
   const trails = skids(s, street.ground), wave = resonance(s);
   function road(camera: THREE.Camera, frame?: readonly number[], ride?: Ride, reduced = false) {
     surface.update(camera.position.x, camera.position.z);
-    vehicle.update(frame, ride);
+    vehicle.update(frame, ride, reduced);
     if (frame) {
       const car = ride?.car, tick = frame[0] + frame[11];
       const rear = vehicle.mirrors.prepare(camera, tick, !!frame[12] || !!frame[18]);
-      traffic.draw(camera, reduced ? 0 : tick / 60, rear);
+      traffic.draw(camera, tick, reduced, rear);
       const tyre = car?.driving ? { ...car, axle: car.wheelbase / 2, track: car.width - .37 }
         : ride?.riding ? { ...ride, axle: .63, track: 0 } : undefined;
       trails(tyre, tick, reduced);
@@ -121,6 +122,16 @@ export async function buildCity(s: Studio, art: CommonSurfaces, avenue: Awaited<
   const transit = buildService(rail.root, avenue.network, art, foliage, avenue.grass, s.high);
   await pause?.();
   const edges = await streetEdges(town, [...piazza, ...objects], pause);
+  let finder: ReturnType<typeof createNavigation> | undefined, parkingKey = '';
+  function navigate(from: Vec2, to: Vec2, clearance?: number) {
+    const parked = avenue.traffic.obstacles();
+    const key = parked.map(o => `${o.id}:${o.at[0]},${o.at[2]},${o.yaw}`).join(';');
+    if (!finder || key !== parkingKey) {
+      finder = createNavigation(town, [...piazza, ...objects, ...parked]);
+      parkingKey = key;
+    }
+    return finder(from, to, clearance);
+  }
   await pause?.();
   const people = neighbours(edges);
   commuters(people, avenue.network);
@@ -146,5 +157,5 @@ export async function buildCity(s: Studio, art: CommonSurfaces, avenue: Awaited<
     fountains(time);
     water(x, z, time);
   }
-  return { update, people, transit, canPark: edges.open };
+  return { update, people, transit, navigate, canPark: edges.open };
 }

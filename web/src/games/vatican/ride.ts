@@ -2,6 +2,7 @@ import { poseFields } from '../../world-snapshot';
 import type { Vec3 } from '../../scene';
 import { level } from './route';
 import type { AutomobileKind } from './rome/automobiles';
+import { readCondition } from './rome/damage';
 
 export const scooter = { at: [-.87, level.street, 298.34], yaw: Math.PI - .031, minZ: 295 };
 export type Bike = 'vespa' | 'sport';
@@ -28,13 +29,15 @@ const effects = ['punch', 'pulse', 'cure'] as const;
 interface CarInfo {
   kind: AutomobileKind;
   width: number;
+  length: number;
   height: number;
   doorZ: number;
   wheelbase: number;
   seat: { x: number; y: number; z: number };
 }
 
-function readCar(data: readonly number[], cars: readonly number[], vehicle?: (id: number) => CarInfo) {
+function readCar(data: readonly number[], cars: readonly number[], condition: ReturnType<typeof readCondition>,
+  vehicle?: (id: number) => CarInfo) {
   if (!data.length) return;
   if (data.length < 12 || !phases[data[1]]) throw new Error('Invalid street controls.');
   const id = data[2], k = id * trafficStride;
@@ -45,6 +48,7 @@ function readCar(data: readonly number[], cars: readonly number[], vehicle?: (id
     ...vehicle(id), id, phase, driving: phase === 'driving', busy: phase !== 'walking' && phase !== 'driving',
     occupied: !!data[3], available: !!data[4], door: data[5], progress: data[6], steer: data[7],
     slip: data[8], throttle: data[9] > 0, speed: data[10], pitch: data[11], braking: !!cars[k + 5],
+    drifting: condition.carDrift, damage: condition.vehicles.get(id),
     x: cars[k], y: cars[k + 1], z: cars[k + 2], yaw: cars[k + 3], firstPerson: false,
   };
 }
@@ -69,14 +73,16 @@ function readArcade(data: readonly number[]) {
 
 // Doorless exploration frames append a vehicle only in a rideable district.
 export function readRide(frame: readonly number[], kind: Bike, data: readonly number[] = [], cars: readonly number[] = [],
-  encounter: readonly number[] = [], vehicle?: (id: number) => CarInfo) {
+  encounter: readonly number[] = [], vehicle?: (id: number) => CarInfo, conditionFrame: readonly number[] = []) {
   const i = poseFields.doorCount + 1;
   if (frame.length === i) return undefined;
   if (frame.length !== i + 17 || frame[poseFields.doorCount]) throw new Error('Invalid scooter frame.');
   const mix = (offset: number) => frame[i + offset] + frame[11] * (frame[i + offset + 5] - frame[i + offset]);
   const speed = frame[i + 3], steer = frame[i + 4];
+  const condition = readCondition(conditionFrame, cars.length / trafficStride);
   return {
-    kind, slip: data[0] ?? 0, car: readCar(data, cars, vehicle), taken: data.slice(12), arcade: readArcade(encounter),
+    kind, slip: data[0] ?? 0, car: readCar(data, cars, condition, vehicle), taken: data.slice(12), arcade: readArcade(encounter),
+    drifting: condition.bikeDrift, damage: condition.vehicles.get(-1), damageById: condition.vehicles,
     riding: frame[i] === 1, canMount: frame[i + 1] === 1, canDismount: frame[i + 2] === 1,
     speed, steer, throttle: frame[i + 5] > 0, braking: frame[i + 6] === 1,
     x: mix(7), y: mix(8), z: mix(9), yaw: mix(10), pitch: mix(11), chassisY: mix(8),

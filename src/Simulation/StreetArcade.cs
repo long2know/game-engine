@@ -45,8 +45,11 @@ public sealed partial class RoadTraffic
         // hands after the bout. A cancelled round returns it to the driver.
         if (contested >= 0)
         {
-            cars[contested].Current = cars[contested].Current with { Taken = false };
-            taken.Remove(contested);
+            if (!DamageOf(contested).Wrecked)
+            {
+                cars[contested].Current = cars[contested].Current with { Taken = false };
+                taken.Remove(contested);
+            }
             contested = -1;
         }
         arcade = Arcade.Off;

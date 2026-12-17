@@ -3,7 +3,9 @@ import type { Vec3 } from '../../../scene';
 import type { Studio } from '../art';
 import { carFinish, contactShade, fitting, footprint, glazing, lensUV, skins, whiteUV, type Skin } from './automobile-finish';
 import { beetle, beetleSeat } from './beetle';
+import { bonnetWell, damageForm, damageInstances, panel } from './car-damage';
 import { interior, windowFrames } from './car-interior';
+import type { VehicleDamage } from './damage';
 import { createFigures } from './figures';
 import { microbus, microbusSeat } from './microbus';
 
@@ -31,6 +33,9 @@ export interface AutomobileState {
   steer?: number;
   /** Metres / second for the instrument cluster. */
   speed?: number;
+  damage?: VehicleDamage;
+  /** Simulation clock for loose fittings. */
+  seconds?: number;
 }
 
 const colours = {
@@ -83,12 +88,15 @@ export class Press {
   private tint = new THREE.Color();
   private joint = 0;
   private pivot: Vec3 = [0, 0, 0];
+  private readonly stamp: ReturnType<typeof damageForm>;
   readonly high: boolean;
   readonly distant: boolean;
 
-  constructor(high: boolean, distant: boolean) {
+  constructor(high: boolean, distant: boolean, kind: AutomobileKind) {
     this.high = high && !distant;
     this.distant = distant;
+    const cowl = kind === 'beetle' ? .823 : kind === 'microbus' ? 1.88 : -models[kind].cabin[0];
+    this.stamp = damageForm(kind, models[kind].w, automobileSize[kind], cowl);
   }
 
   bind(joint = 0, pivot: Vec3 = [0, 0, 0]) {
@@ -102,16 +110,16 @@ export class Press {
   }
 
   sheet(skin: Skin, columns: number, rows: number, at: (u: number, v: number) => Vec3,
-    layout?: (u: number, v: number) => [number, number]) {
+    layout?: (u: number, v: number) => [number, number], strip = false) {
     const colour = this.tint.setHex(skin.colour), tile = skin.tile;
-    const clear = skin.finish === 3 && !this.distant;
-    const triangles = clear ? this.panes : this.indices;
+    const glass = skin.finish === 3, first = this.xyz.length;
+    const triangles = glass && !this.distant ? this.panes : this.indices;
     const grid: number[] = [], stride = columns + 1;
     for (let j = 0; j <= rows; j++) for (let i = 0; i <= columns; i++) {
       const u = i / columns, v = j / rows, [x, y, z] = at(u, v);
       const [s, t] = layout ? layout(u, v) : [u, v];
-      const a = tile ? (tile[0] + 3 + (tile[2] - 6) * s) / 1024 : clear ? s : whiteUV;
-      const b = tile ? (tile[1] + 3 + (tile[3] - 6) * (1 - t)) / 1024 : clear ? t : whiteUV;
+      const a = tile ? (tile[0] + 3 + (tile[2] - 6) * s) / 1024 : glass ? s : whiteUV;
+      const b = tile ? (tile[1] + 3 + (tile[3] - 6) * (1 - t)) / 1024 : glass ? t : whiteUV;
       // Share the poles and wrap of each turned part, but never weld across
       // a panel break. UV seams need two vertices with the same normal.
       const p = grid.length, start = grid[p - i];
@@ -123,7 +131,6 @@ export class Press {
         const gain = this.joint === fitting.wheel ? 1 : .58 + .42 * THREE.MathUtils.smoothstep(y, .10, .51);
         this.xyz.push(x, y, z);
         this.colours.push(gain * colour.r, gain * colour.g, gain * colour.b);
-        this.parts.push(skin.finish ?? 0);
         this.mounts.push(this.joint, ...this.pivot);
         this.uv.push(a, b);
       }
@@ -134,6 +141,8 @@ export class Press {
         if (before !== k && k !== left && before !== left) triangles.push(before, k, left);
       }
     }
+    const part = this.stamp(this.parts, this.xyz, first, skin.finish ?? 0, this.joint >= fitting.wheel, strip ? rows + 1 : 0);
+    if (part === panel.bonnet && skin === enamel) bonnetWell(this, at);
   }
 
   oval(skin: Skin, [x, y, z]: Vec3, [w, h, l]: Vec3, n = this.high ? 10 : 8) {
@@ -156,7 +165,7 @@ export class Press {
       }
       const p = r * Math.cos(u * tau), q = r * Math.sin(u * tau);
       return [x + p * normal.x + q * binormal.x, y + p * normal.y + q * binormal.y, z + p * normal.z + q * binormal.z];
-    });
+    }, undefined, true);
   }
 
   geometry() {
@@ -164,7 +173,7 @@ export class Press {
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.xyz, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.colours, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
-    g.setAttribute('coach', new THREE.Float32BufferAttribute(this.parts, 1));
+    g.setAttribute('coach', new THREE.Int8BufferAttribute(this.parts, 4));
     g.setAttribute('mount', new THREE.Float32BufferAttribute(this.mounts, 4));
     if (this.panes.length) {
       g.addGroup(0, this.indices.length, 0);
@@ -672,7 +681,7 @@ function wheels(b: Press, kind: AutomobileKind, axle: number) {
 }
 
 function bodywork(kind: AutomobileKind, high: boolean, distant: boolean) {
-  const b = new Press(high, distant);
+  const b = new Press(high, distant, kind);
   if (kind === 'beetle') beetle(b);
   else if (kind === 'microbus') microbus(b);
   else {
@@ -710,7 +719,7 @@ export async function buildAutomobiles(s: Studio, pause?: () => Promise<void>) {
     const mesh = instances(kind + (distant ? ' / distanza' : ''), g, distant ? finish : [finish, glass], capacity);
     mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3 * capacity), 3);
     mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
-    return { mesh, motor, controls };
+    return { mesh, motor, controls, setDamage: damageInstances(g, capacity) };
   }
   async function fleet(kind: AutomobileKind) {
     await pause?.();
@@ -761,7 +770,7 @@ export async function buildAutomobiles(s: Studio, pause?: () => Promise<void>) {
     if (view === viewCount) return;
     // In the small mirrors only close cars need modeled cabins.
     const near = d2 < (view === 0 ? detail : 14 ** 2);
-    const { mesh, motor, controls } = near ? group.near : group.far;
+    const { mesh, motor, controls, setDamage } = near ? group.near : group.far;
     const i = mesh.count++, palette = colours[kind];
     const steer = THREE.MathUtils.clamp(state?.steer ?? 0, -.7, .7);
     const driver = state?.driver ?? (distance === undefined ? 'none' : 'npc');
@@ -769,7 +778,9 @@ export async function buildAutomobiles(s: Studio, pause?: () => Promise<void>) {
     const spin = -(distance ?? 0) / models[kind].r + (serial & 31);
     motor.setXYZW(i, Math.cos(spin), Math.sin(spin), braking ? 2 : distance === undefined ? 0 : 1, serial >>> 16);
     controls.setXYZW(i, Math.cos(1.16 * open), Math.sin(1.16 * open), steer, Math.abs(state?.speed ?? 0));
-    mesh.setColorAt(i, colour.setHex(palette[(serial >>> 8) % palette.length]).multiplyScalar(.91 + .18 * (serial & 255) / 255));
+    setDamage(i, state?.damage, state?.seconds, state?.speed);
+    const paint = palette[(serial >>> 8) % palette.length];
+    mesh.setColorAt(i, colour.setHex(paint).multiplyScalar(.91 + .18 * (serial & 255) / 255));
     matrix.makeRotationFromEuler(angles.set(pitch, -yaw, roll)).setPosition(x, y, z);
     mesh.setMatrixAt(i, matrix);
     if (near && driver !== 'none') {
@@ -779,6 +790,7 @@ export async function buildAutomobiles(s: Studio, pause?: () => Promise<void>) {
         pose: 'drive', steer, player: driver === 'player', zombie: state?.zombie, firstPerson: state?.firstPerson });
     }
     shades.setMatrixAt(shades.count++, matrix.scale(group.shadow));
+    return paint;
   }
   function flush() {
     drivers.end();
@@ -790,6 +802,8 @@ export async function buildAutomobiles(s: Studio, pause?: () => Promise<void>) {
         mesh.instanceColor.needsUpdate = true;
         mesh.geometry.attributes.motor.needsUpdate = true;
         mesh.geometry.attributes.controls.needsUpdate = true;
+        mesh.geometry.attributes.zones.needsUpdate = true;
+        mesh.geometry.attributes.condition.needsUpdate = true;
       }
     }
   }

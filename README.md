@@ -57,7 +57,13 @@ The game starts at **09:04:46 on 16 December 2026**, Rome time. Choose another d
 
 **Volkswagen classics.** Look for the rounded fenders and whitewalls of a Beetle or the two-tone nose and split windshield of a Microbus. Both turn up in traffic and at the curb. For an empty one, use **Guide → Rome → VW Beetle** (`rome/#beetle`) or **VW Microbus** (`rome/#microbus`). Press **F** or tap the entry button to drive.
 
-**Driving and drifting.** **W** accelerates, **A/D** steer, and **S** brakes then reverses. **Space** is the handbrake. Hard turns at speed can break traction; tap **Space** mid-turn to start a stronger slide. Ease off the steering or countersteer to recover. The **Drift** indicator tracks actual sideways movement. Walk, run or drive across low curbs; stairs, walls, lamps and parked cars still stop vehicles.
+**Driving and drifting.** **W** accelerates, **A/D** steer, and **S** brakes then reverses. To drift, get above 30 km/h on an open stretch, keep holding **W**, steer hard and tap **Space**. Hold it for a longer slide. Ease off the steering or briefly steer the other way to catch the slide. Hard turns at speed can also break traction without the handbrake. **Drift** shows the angle between the vehicle and its direction of travel. Press **B** for a chase view of the skid.
+
+**GPS.** Press **J** or tap **GPS**. Choose a destination or tap the map to drop a pin. **Directions** draws a bright green route and gives turn distances without moving you. If you go off course, it replans. A route can stop short of an inaccessible pin, leaving the last stretch on foot.
+
+**Self-drive.** In Explore, get into a working car or onto a bike. Choose **Self-drive** in GPS or press **K** on an active route. The driver steers, accelerates, brakes, waits for traffic and stops on arrival. Looking around doesn't steer. Take over with **W/A/S/D**, **Space**, the touch stick, **Brake** or **K**. The directions stay on until you clear them. If a street is blocked or you hit something, move clear manually before resuming.
+
+**Crashes.** Walk, run or drive across low curbs. Stairs, walls, lamps and parked cars still stop vehicles. Watch the **Body** gauge: a scrape does less damage than a head-on collision. Repeated hits can crumple panels, break glass, tear off trim, cut engine power and leave a burning wreck. The driver tries to get out automatically when there is room. Wrecked vehicles can't be driven. **R** or a Guide visit resets the street. **Reduced motion** suppresses camera jolts, flying debris and moving flames.
 
 Look around with the mouse or arrow keys independently of steering. In first person on either bike, your hands stay on the grips and your fingers pull the brake levers. The Vespa's two mirrors show live views of the road and traffic behind you, even while stopped. Turn the handlebars to change their angle. Hold **Space** to stop without reversing, then press **E** to dismount.
 

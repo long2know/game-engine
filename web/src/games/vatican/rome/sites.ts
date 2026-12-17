@@ -32,6 +32,26 @@ export function offset(site: Site, x: number, z: number): Vec2 {
   return [site.x + c * x + s * z, site.z + c * z - s * x];
 }
 
+// Share the actual Tiber landings with the street graph and the Guide.
+export const angelBridge = { city: -226, castle: -91 };
+export const roadBridges: { name: string; west: Vec2; east: Vec2; halfWidth: number }[] = [
+  { name: 'Vittorio Emanuele II', west: [-82, 726], east: [-160, 805], halfWidth: 8 },
+  { name: 'Principe Amedeo', west: [-279, 637], east: [-274, 749], halfWidth: 9.6 },
+];
+export const crossings = [
+  { west: offset(castel, angelBridge.castle, 0), east: offset(castel, angelBridge.city, 0), halfWidth: 4.2 },
+  ...roadBridges,
+];
+
+export function inside(ring: Vec2[], x: number, z: number) {
+  let within = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [a, b] = ring[i], [u, v] = ring[j];
+    if ((z > b) !== (z > v) && x < a + (z - b) * (u - a) / (v - b)) within = !within;
+  }
+  return within;
+}
+
 export function castleLevel(x: number, rise: number, z: number) {
   const dx = x - castel.x, dz = z - castel.z;
   if (Math.abs(dx) > 60 || Math.abs(dz) > 49) return;

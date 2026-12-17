@@ -8,8 +8,15 @@ public sealed partial class RoadTraffic
     private int selected = -1, actionTicks;
     private Transform doorstep, rival;
     private double steering, slip, reverseDelay, throttle;
+    private PlanarGrip grip;
 
     public bool Driving => action == Action.Driving;
+    internal RoadPilot.Vehicle? Driver => Driving
+        ? new(cars[selected].Current.Pose, cars[selected].Current.Speed, steering, grip, DamageOf(selected),
+            false, cars[selected].Size.Height > 1.75, cars[selected].Size.Length, cars[selected].Size.Width) : null;
+    internal bool Preview(World world, double x, double y, double z, double yaw, out Transform pose, out VehicleContact contact) =>
+        RoadPose(world, cars[selected], x, y, z, yaw, out pose, out contact);
+    internal bool Drifting => grip.Drifting;
     public bool DoorBusy => action is Action.Entering or Action.Exiting or Action.Pulling;
     public bool InCar => action != Action.Walking;
     public double EyeHeight => cars[selected].Size.Height - .25;
@@ -21,6 +28,7 @@ public sealed partial class RoadTraffic
         selected = -1;
         actionTicks = 0;
         steering = slip = reverseDelay = throttle = 0;
+        grip = default;
         ResetArcade();
     }
 
@@ -34,7 +42,7 @@ public sealed partial class RoadTraffic
 
     // Trace the gap between the sill and the pavement, not just its end:
     // a short rail, queueing car or lamp can occupy the door sweep.
-    private bool Doorway(World world, Car car, out Transform foot, double forward = 0)
+    private bool Doorway(World world, Car car, out Transform foot, double forward = 0, int side = -1)
     {
         var p = car.Current.Pose;
         var (s, c) = Math.SinCos(p.Yaw);
@@ -43,11 +51,11 @@ public sealed partial class RoadTraffic
         foot = default;
         for (var i = 0; i <= 5; i++)
         {
-            var d = car.Size.Width * .5 + .12 + .127 * i;
-            var x = p.X - c * d + s * along;
-            var z = p.Z - s * d - c * along;
+            var d = side * (car.Size.Width * .5 + .12 + .127 * i);
+            var x = p.X + c * d + s * along;
+            var z = p.Z + s * d - c * along;
             if (z < minZ || !ClearFoot(world, car, x, ground, z, out ground)) return false;
-            foot = new(x, ground, z, p.Yaw + Math.PI / 2, -.14);
+            foot = new(x, ground, z, p.Yaw - side * Math.PI / 2, -.14);
         }
         return true;
     }
@@ -77,7 +85,7 @@ public sealed partial class RoadTraffic
         if (world.Mounted || !world.Grounded || world.Crouched) return -1;
         for (var i = 0; i < cars.Count; i++)
         {
-            if (!CanReach(world, cars[i], out var exit)) continue;
+            if (DamageOf(i).Wrecked || !CanReach(world, cars[i], out var exit)) continue;
             var d = double.Hypot(exit.X - world.Player.X, exit.Z - world.Player.Z);
             if (d >= nearest) continue;
             (index, nearest, foot) = (i, d, exit);
@@ -97,7 +105,8 @@ public sealed partial class RoadTraffic
     {
         landing = default;
         if (!Driving || cars[selected].Current.Speed != 0) return false;
-        return Doorway(world, cars[selected], out landing);
+        return Doorway(world, cars[selected], out landing) ||
+            DamageOf(selected).Wrecked && Doorway(world, cars[selected], out landing, side: 1);
     }
 
     internal bool Control(World world, int tick, double dt, TickInput input, StreetWalker[]? population)
@@ -120,14 +129,16 @@ public sealed partial class RoadTraffic
         }
         if (Driving)
         {
-            if (!interact || !Exit(world, out doorstep))
+            var condition = DamageOf(selected);
+            if ((!interact && !condition.Wrecked) || !Exit(world, out doorstep))
             {
-                Drive(world, dt, input);
+                if (!condition.Wrecked) Drive(world, tick, dt, condition.Limit(input));
                 return true;
             }
             action = Action.Exiting;
             actionTicks = 0;
             steering = slip = throttle = reverseDelay = 0;
+            grip = default;
             cars[selected].Current = cars[selected].Current with { Braking = false };
         }
 
@@ -159,14 +170,16 @@ public sealed partial class RoadTraffic
         return true;
     }
 
-    private bool RoadPose(World world, Car car, double x, double y, double z, double yaw, out Transform pose)
+    private bool RoadPose(World world, Car car, double x, double y, double z, double yaw, out Transform pose,
+        out VehicleContact contact)
     {
         pose = default;
+        contact = default;
         var (s, c) = Math.SinCos(yaw);
         var radius = car.Size.Width * .5 - .065;
         var reach = Math.Max(0, car.Size.Length * .5 - radius);
         if (z - reach * Math.Abs(c) - radius < minZ ||
-            !world.Streets.TryRoad(x, y, z, .16, out var ground, radius)) return false;
+            !world.Streets.WheelProbe(x, y, z, .16, radius, out var ground, out contact)) return false;
         var samples = Math.Max(1, (int)Math.Ceiling(reach / radius));
         var front = ground;
         var rear = ground;
@@ -174,35 +187,41 @@ public sealed partial class RoadTraffic
         {
             var d = reach * i / samples;
             var tolerance = .14 + d * .24;
-            if (!world.Streets.TryRoad(x + s * d, ground, z - c * d, tolerance, out front, radius) ||
-                !world.Streets.TryRoad(x - s * d, ground, z + c * d, tolerance, out rear, radius)) return false;
+            if (!world.Streets.WheelProbe(x + s * d, ground, z - c * d, tolerance, radius, out front, out contact) ||
+                !world.Streets.WheelProbe(x - s * d, ground, z + c * d, tolerance, radius, out rear, out contact)) return false;
         }
         pose = new(x, ground, z, yaw, Math.Atan2(front - rear, 2 * reach));
-        if (world.Scooter is { } bike && car.Separation(pose, Body.Bike(bike.Current)) < 0) return false;
-        return !Blocks(new Body(x, ground, z, radius, s * reach, -c * reach), ignore: car);
+        if (world.Scooter is { } bike && car.Separation(pose, Body.Bike(bike.Current)) < 0)
+        {
+            contact = VehicleContact.Against(bike.Current, Scooter.Radius * 2, (Scooter.Radius + Scooter.Axle) * 2,
+                x, z, s * reach, -c * reach, -1, 0);
+            return false;
+        }
+        return !Blocks(new Body(x, ground, z, radius, s * reach, -c * reach), out contact, ignore: car);
     }
 
-    private void Drive(World world, double dt, TickInput input)
+    private void Drive(World world, int tick, double dt, TickInput input)
     {
         static double Approach(double value, double target, double amount) => value + Math.Clamp(target - value, -amount, amount);
         var car = cars[selected];
         var p = car.Current.Pose;
         var speed = car.Current.Speed;
-        var pedal = input.Forward;
+        var pedal = Math.Clamp(input.Forward, -1, 1);
+        var steer = Math.Clamp(input.Strafe, -1, 1);
         var handbrake = (input.Buttons & Buttons.Jump) != 0;
         reverseDelay = pedal >= 0 || handbrake ? 0 : speed > 0 ? .2 : Math.Max(0, reverseDelay - dt);
         var braking = handbrake || pedal * speed < 0 || reverseDelay > 0;
         throttle = braking ? 0 : Math.Max(0, pedal);
         var van = car.Size.Height > 1.75;
         var limit = van ? 28 : 35;
-        if (braking) speed = Approach(speed, 0, (handbrake ? 13 : 10) * dt);
+        if (braking) speed = Approach(speed, 0, (handbrake ? 13 * PlanarGrip.BrakeScale(speed, steer, pedal) : 10) * dt);
         else if (pedal < 0) speed = Approach(speed, 5 * pedal, 3.2 * dt);
         else if (pedal > 0) speed = Approach(speed, limit * pedal,
             ((van ? 5.3 : 7.2) * (1 - .41 * speed / limit) - 4 * Math.Sin(p.Pitch)) * dt);
         else speed = Approach(speed, 0, (1.29 + .0032 * speed * speed) * dt);
-        steering = Approach(steering, input.Strafe, (input.Strafe * slip > 0 ? 7.7 : 4.7) * dt);
-        var yawRate = steering * Math.Clamp(speed * .258, -1.31, 1.31) / (1 + .0037 * speed * speed);
-        var motion = PlanarGrip.Step(dt, speed, steering, yawRate, handbrake && input.Strafe * steering > 0, slip);
+        var lockRate = PlanarGrip.LockRate(speed, false, van);
+        var motion = grip.Step(dt, speed, steering, steer, lockRate, handbrake);
+        steering = motion.Steering;
         speed = motion.Speed;
         slip = motion.Slip;
         var steps = Math.Max(1, (int)Math.Ceiling((Math.Abs(speed) * dt + car.Size.Length * .5 * Math.Abs(motion.Turn)) / .1));
@@ -213,9 +232,13 @@ public sealed partial class RoadTraffic
             var (s, c) = Math.SinCos(p.Yaw + .5 * turn);
             var x = p.X + (s * motion.Forward + c * slip) * dt / steps;
             var z = p.Z + (s * slip - c * motion.Forward) * dt / steps;
-            if (!RoadPose(world, car, x, p.Y, z, p.Yaw + turn, out var candidate))
+            if (!RoadPose(world, car, x, p.Y, z, p.Yaw + turn, out var candidate, out var contact))
             {
+                world.Crash(tick, selected, p, contact, s * motion.Forward + c * slip, s * slip - c * motion.Forward);
+                throttle = 0;
+                braking = true;
                 speed = slip = 0;
+                grip = default;
                 break;
             }
             distance += motion.Forward * dt / steps;

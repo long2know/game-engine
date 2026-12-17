@@ -82,12 +82,12 @@ public sealed class WalkMode(World world, Relay? relay)
         var passenger = transit?.Step(world, tick, input.Buttons) == true;
         var street = !passenger && transit?.OnPlatform != true;
         var byCar = street && traffic?.Control(world, tick, dt, input, population) == true;
-        var byScooter = street && !byCar && world.Scooter?.Step(dt, input) == true;
+        var byScooter = street && !byCar && world.Scooter?.Step(tick, dt, input) == true;
         world.Look(input.Yaw, input.Pitch);
         if (byCar || byScooter || passenger) Sprinting = false;
         else Walk(dt, input);
         transit?.Finish(world);
-        traffic?.Step(dt, byScooter || byCar || passenger ? world.Player : before, world.Player, world.Scooter);
+        traffic?.Step(tick, dt, byScooter || byCar || passenger ? world.Player : before, world.Player, world.Scooter);
         if (street) traffic?.Play(world, tick, input);
 
         if ((input.Buttons & Buttons.Light) != 0) Flashlight = !Flashlight;
@@ -118,6 +118,7 @@ public sealed class GameSession
     private const Buttons HeldButtons = Buttons.Crouch | Buttons.Sprint;
     private readonly List<double[]> recorded = [];
     private readonly List<BikeChange> bikeChanges = [];
+    private readonly RoadPilot pilot = new();
     private Replay? replay;
     private int replayIndex;
     private int replayBikeIndex;
@@ -142,6 +143,9 @@ public sealed class GameSession
     public bool Paused { get; private set; }
     public bool ReplayDone { get; private set; }
     public double Alpha => accumulator / Dt;
+    public PilotStatus Pilot => pilot.Status;
+    public bool DriveRoute(double[] points) => replay == null && pilot.Engage(World, points);
+    public void StopPilot() => pilot.Cancel();
 
     public GameSession(Scene scene, string? bike = null)
     {
@@ -176,6 +180,7 @@ public sealed class GameSession
         if (ready == null) CheckNeighbour(next);
         next.FindPose(start);
         var previous = World.SwitchGeometry(next, ready, Tick);
+        pilot.Cancel();
         neighbour = ready == null ? null : (Scene, previous);
         Scene = next;
     }
@@ -215,6 +220,7 @@ public sealed class GameSession
     private void Reset(string pose, BikeProfile bike)
     {
         World.Spawn(Scene.FindPose(pose));
+        pilot.Cancel();
         start = pose;
         World.Bike = bike;
         startBike = bike.Id;
@@ -305,6 +311,7 @@ public sealed class GameSession
 
     private void Step(TickInput input)
     {
+        if (pilot.Active) input = pilot.Control(World, Tick + 1, input);
         if (releasingBrake)
         {
             releasingBrake = (input.Buttons & Buttons.Jump) != 0;

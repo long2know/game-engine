@@ -145,6 +145,10 @@ export function skids(s: Studio, ground: (x: number, z: number) => number) {
     const elapsed = tick - clock.value;
     clock.value = tick;
     const distance = pose ? Math.hypot(pose.x - px, pose.z - pz) : 0;
+    if (!elapsed && pose && pose.track === track && pose.axle === axle && distance < .4) {
+      if (reduced) mist.clear();
+      return;
+    }
     // Fractional 60 Hz ticks stop on pause. Never bridge a visit, vehicle change or teleport.
     if (!pose || !(elapsed > 0 && elapsed <= 15) || pose.track !== track || pose.axle !== axle || distance > .4 + .7 * elapsed) {
       marks.clear();

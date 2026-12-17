@@ -19,6 +19,7 @@ public sealed class World
     private readonly DoorState[] doors;
     private Geometry geometry;
     private Transform? lastParking;
+    private VehicleDamage lastBikeDamage;
     private RoadTraffic.Snapshot? lastTraffic;
     private long serviceOffset;
     private readonly List<WorldEvent> events = [];
@@ -63,8 +64,11 @@ public sealed class World
             || next.Blocked(x, y, z, BodyHeight))
             throw new InvalidDataException("The player is not in a shared walkable overlap.");
         var parking = Scooter?.Current ?? lastParking;
+        var bikeDamage = Scooter?.Damage ?? lastBikeDamage;
         Scooter = scene.Scooter is { } spawn ? new(this, next, spawn, parking) : null;
+        if (Scooter is { } bike) bike.Damage = bikeDamage;
         lastParking = parking;
+        lastBikeDamage = bikeDamage;
         lastTraffic = next.Traffic == null ? traffic : null;
         if (Transit != null) serviceOffset = Transit.Elapsed - tick;
         var previous = geometry;
@@ -86,6 +90,7 @@ public sealed class World
         events.Clear();
         Activity.Reset();
         lastParking = null;
+        lastBikeDamage = default;
         lastTraffic = null;
         serviceOffset = 0;
         Scooter?.Reset();
@@ -94,6 +99,36 @@ public sealed class World
     }
 
     internal void SetDown(Transform pose) => (Player, Crouched, Grounded, fallSpeed) = (pose, false, true, 0);
+
+    internal void Crash(int tick, int id, Transform pose, VehicleContact contact, double vx, double vz)
+    {
+        var impact = contact.ClosingSpeed(vx, vz);
+        if (impact < 3) return;
+        if (id < 0 && Scooter is { } bike)
+            bike.Damage = bike.Damage.Strike(tick, pose, contact.X, contact.Z, impact, .8);
+        else Traffic?.Strike(id, tick, pose, contact.X, contact.Z, impact, false);
+        if (contact.Other >= 0 && Traffic is { } traffic)
+            traffic.Strike(contact.Other, tick, traffic.PoseOf(contact.Other), -contact.X, -contact.Z, impact, true);
+        else if (contact.Other == -1 && Scooter is { } parked)
+            parked.Damage = parked.Damage.Strike(tick, parked.Current, -contact.X, -contact.Z, impact);
+    }
+
+    public double[] VehicleCondition()
+    {
+        var bike = Scooter?.Damage ?? default;
+        var count = (Traffic?.DamageCount ?? 0) + (bike.HitTick > 0 ? 1 : 0);
+        var values = new double[2 + VehicleDamage.Stride * count];
+        values[0] = Scooter?.Drifting == true ? 1 : 0;
+        values[1] = Traffic?.Drifting == true ? 1 : 0;
+        var offset = 2;
+        if (bike.HitTick > 0)
+        {
+            bike.Write(values.AsSpan(offset), -1);
+            offset += VehicleDamage.Stride;
+        }
+        Traffic?.WriteDamage(values, offset);
+        return values;
+    }
 
     public void Look(double yaw, double pitch) => Player = Player with
     {
@@ -312,6 +347,21 @@ public sealed class World
             return Math.Abs(ground - y) <= tolerance && !Blocked(x, ground, z, HeadHeight, radius);
         }
 
+        public bool WheelProbe(double x, double y, double z, double tolerance, double radius,
+            out double ground, out VehicleContact contact)
+        {
+            contact = default;
+            if (TryRoad(x, y, z, tolerance, out ground, radius)) return true;
+            foreach (var wall in Nearby(x, z))
+            {
+                if (wall.Curb || wall.Step || wall.Top <= y + Epsilon || wall.Bottom >= y + HeadHeight ||
+                    !wall.Overlaps(x, z, radius)) continue;
+                contact = wall.Contact(x, z);
+                break;
+            }
+            return false;
+        }
+
         public bool Blocked(double x, double y, double z, double height, double radius = Radius)
         {
             if (Terrain != null && Terrain.At(x, z) > y + Epsilon) return true;
@@ -337,6 +387,18 @@ public sealed class World
 
         // A small contact patch spans paving joints, not the whole body radius.
         public bool SupportsFeet(double x, double z) => Overlaps(x, z, Curb ? CurbContact : Radius);
+
+        public VehicleContact Contact(double x, double z)
+        {
+            var dx = x - box.At[0];
+            var dz = z - box.At[2];
+            var u = dx * cosine - dz * sine;
+            var v = dx * sine + dz * cosine;
+            var a = Math.Clamp(u, -box.Size[0] / 2, box.Size[0] / 2) - u;
+            var b = Math.Clamp(v, -box.Size[2] / 2, box.Size[2] / 2) - v;
+            var length = double.Hypot(a, b);
+            return length < Epsilon ? default : new((a * cosine + b * sine) / length, (b * cosine - a * sine) / length);
+        }
 
         public (int, int, int, int) Coverage(double padding)
         {

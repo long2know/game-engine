@@ -24,16 +24,20 @@ public sealed class Scooter
     private readonly Transform start;
     private readonly double minZ;
     private double reverseDelay;
+    private PlanarGrip grip;
 
     public Transform Previous { get; private set; }
     public Transform Current { get; private set; }
     public bool Riding { get; private set; }
+    public VehicleDamage Damage { get; internal set; }
+    internal RoadPilot.Vehicle Driver => new(Current, Speed, Steering, grip, Damage, true, false, 2 * (Axle + Radius), 2 * Radius);
     public double Speed { get; private set; }
     public double Slip { get; private set; }
+    internal bool Drifting => grip.Drifting;
     public double Steering { get; private set; }
     public double Throttle { get; private set; }
     public bool Braking { get; private set; }
-    public bool CanMount => !Riding && ClearPath(Current.X, Current.Z, out var ground)
+    public bool CanMount => !Riding && !Damage.Wrecked && ClearPath(Current.X, Current.Z, out var ground)
         && Math.Abs(ground - Current.Y) < .01
         && (world.Doors.Count == 0 || TryPose(Current.X, Current.Y, Current.Z, Current.Yaw, out _));
     public bool CanDismount => ExitPose() != null;
@@ -43,7 +47,7 @@ public sealed class Scooter
         this.world = world;
         this.geometry = geometry;
         minZ = spawn.MinZ ?? double.NegativeInfinity;
-        if (!TryRoadPose(spawn.At[0], spawn.At[1], spawn.At[2], spawn.Yaw, out start))
+        if (!TryRoadPose(spawn.At[0], spawn.At[1], spawn.At[2], spawn.Yaw, out start, out _))
             throw new InvalidDataException("The scooter needs clear, supported ground.");
         if (parked is { } p && TryPose(p.X, p.Y, p.Z, p.Yaw, out var saved)) ParkAt(saved);
         else if (geometry.Traffic?.BlocksScooter(start) == true)
@@ -52,13 +56,18 @@ public sealed class Scooter
     }
 
     internal void SyncPose() => Previous = Current;
-    internal void Reset() => ParkAt(start);
+    internal void Reset()
+    {
+        Damage = default;
+        ParkAt(start);
+    }
 
     private void ParkAt(Transform pose)
     {
         Previous = Current = pose;
         Riding = Braking = false;
         Speed = Slip = Steering = Throttle = reverseDelay = 0;
+        grip = default;
     }
 
     internal bool Park(double x, double z, double yaw)
@@ -67,6 +76,7 @@ public sealed class Scooter
             || !ClearPath(x, z, out var ground) || !TryPose(x, ground, z, yaw, out var pose)
             || ChassisDistance(pose, world.Player.X, world.Player.Z) < .65) return false;
         ParkAt(pose);
+        if (Damage.Wrecked) Damage = default;
         return true;
     }
 
@@ -122,7 +132,7 @@ public sealed class Scooter
         return null;
     }
 
-    internal bool Step(double dt, TickInput input)
+    internal bool Step(int tick, double dt, TickInput input)
     {
         SyncPose();
         var toggle = (input.Buttons & Buttons.Ride) != 0;
@@ -133,14 +143,16 @@ public sealed class Scooter
             Riding = true;
             look = Current with { Pitch = -.15 };
         }
-        else if (toggle && ExitPose() is { } exit)
+        else if ((toggle || Damage.Wrecked) && ExitPose() is { } exit)
         {
             ParkAt(Current);
-            world.SetDown(exit);
+            world.SetDown(Damage.Wrecked ? exit with
+                { Yaw = Math.Atan2(Current.X - exit.X, exit.Z - Current.Z), Pitch = -.51 } : exit);
             return true;
         }
 
-        Drive(dt, input);
+        if (Damage.Wrecked) return true;
+        Drive(tick, dt, Damage.Limit(input));
         // Steering turns the rider too, but looking around doesn't steer.
         world.SetDown(Current with { Yaw = look.Yaw + (Current.Yaw - Previous.Yaw), Pitch = look.Pitch });
         return true;
@@ -149,10 +161,11 @@ public sealed class Scooter
     private static double Approach(double value, double target, double change) =>
         value + Math.Clamp(target - value, -change, change);
 
-    private void Drive(double dt, TickInput input)
+    private void Drive(int tick, double dt, TickInput input)
     {
         var bike = world.Bike;
         var pedal = Math.Clamp(input.Forward, -1, 1);
+        var steer = Math.Clamp(input.Strafe, -1, 1);
         var brake = (input.Buttons & Buttons.Jump) != 0;
         if (pedal >= 0 || brake) reverseDelay = 0;
         else if (Speed > 0) reverseDelay = .2;
@@ -160,16 +173,15 @@ public sealed class Scooter
         Braking = brake || pedal * Speed < 0 || reverseDelay > 0;
         Throttle = Braking ? 0 : Math.Max(0, pedal);
         var grade = Math.Sin(Current.Pitch);
-        if (Braking) Speed = Approach(Speed, 0, bike.Brake * (brake ? 1 : .8) * dt);
+        if (Braking) Speed = Approach(Speed, 0, bike.Brake * (brake ? PlanarGrip.BrakeScale(Speed, steer, pedal) : .8) * dt);
         else if (pedal < 0) Speed = Approach(Speed, ReverseSpeed * pedal, 2.1 * dt);
         else if (pedal > 0) Speed = Approach(Speed, bike.TopSpeed * pedal,
             (bike.Acceleration * (1 - .4 * Speed / bike.TopSpeed) - 3 * grade) * dt);
         else Speed = Approach(Speed, 0, (1.1 + .005 * Speed * Speed + 2 * grade * Math.Sign(Speed)) * dt);
 
-        var steer = Math.Clamp(input.Strafe, -1, 1);
-        Steering = Approach(Steering, steer, (steer * Slip > 0 ? 8 : 5) * dt);
-        var yawRate = Steering * Math.Clamp(Speed * .5, -1.6, 1.6) / (1 + .0055 * Speed * Speed);
-        var motion = PlanarGrip.Step(dt, Speed, Steering, yawRate, brake && steer * Steering > 0, Slip);
+        var lockRate = PlanarGrip.LockRate(Speed, true, false);
+        var motion = grip.Step(dt, Speed, Steering, steer, lockRate, brake);
+        Steering = motion.Steering;
         Speed = motion.Speed;
         Slip = motion.Slip;
         if (Speed == 0) return;
@@ -183,9 +195,13 @@ public sealed class Scooter
             var (sin, cos) = Math.SinCos((Current.Yaw + yaw) * .5);
             var x = Current.X + (sin * distance + cos * drift) / steps;
             var z = Current.Z + (sin * drift - cos * distance) / steps;
-            if (!TryPose(x, Current.Y, z, yaw, out var next))
+            if (!Preview(x, Current.Y, z, yaw, out var next, out var contact))
             {
+                world.Crash(tick, -1, Current, contact, (sin * distance + cos * drift) / dt, (sin * drift - cos * distance) / dt);
+                Throttle = 0;
+                Braking = true;
                 Speed = Slip = 0;
+                grip = default;
                 break;
             }
             Current = next;
@@ -193,20 +209,25 @@ public sealed class Scooter
     }
 
     private bool TryPose(double x, double y, double z, double yaw, out Transform pose) =>
-        TryRoadPose(x, y, z, yaw, out pose) && geometry.Traffic?.BlocksScooter(pose) != true;
+        Preview(x, y, z, yaw, out pose, out _);
 
-    private bool TryRoadPose(double x, double y, double z, double yaw, out Transform pose)
+    internal bool Preview(double x, double y, double z, double yaw, out Transform pose, out VehicleContact contact) =>
+        TryRoadPose(x, y, z, yaw, out pose, out contact) && geometry.Traffic?.BlocksScooter(pose, out contact) != true;
+
+    private bool TryRoadPose(double x, double y, double z, double yaw, out Transform pose, out VehicleContact contact)
     {
         pose = default;
+        contact = default;
         var (sin, cos) = Math.SinCos(yaw);
-        if (z - Axle * Math.Abs(cos) - Radius < minZ || !geometry.TryRoad(x, y, z, .08, out var center, Radius))
+        if (z - Axle * Math.Abs(cos) - Radius < minZ ||
+            !geometry.WheelProbe(x, y, z, .08, Radius, out var center, out contact))
             return false;
         // Overlapping circles cover the length of the scooter. Allow road
         // grade and small paving relief, but not a cliff under either wheel.
-        bool Probe(double offset, out double level) => geometry.TryRoad(x + offset * sin, center,
-            z - offset * cos, .06 + .30 * Math.Abs(offset), out level, Radius);
-        if (!Probe(Axle, out var front) || !Probe(-Axle, out var rear) ||
-            !Probe(Axle / 2, out _) || !Probe(-Axle / 2, out _)) return false;
+        bool Probe(double offset, out double level, out VehicleContact hit) => geometry.WheelProbe(x + offset * sin, center,
+            z - offset * cos, .06 + .30 * Math.Abs(offset), Radius, out level, out hit);
+        if (!Probe(Axle, out var front, out contact) || !Probe(-Axle, out var rear, out contact) ||
+            !Probe(Axle / 2, out _, out contact) || !Probe(-Axle / 2, out _, out contact)) return false;
         pose = new(x, center, z, yaw, Math.Atan2(front - rear, 2 * Axle));
         return true;
     }

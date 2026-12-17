@@ -181,6 +181,37 @@ internal static class ScooterChecks
             Check(bike.Speed is > 2 and < 7 && bike.Slip == 0 && bike.Current.Yaw > Math.PI, $"{kind} slid at low speed");
             game.Reset(course.Entrance);
             game.Advance(Dt, Ride);
+            var city = Forward with { Forward = 8d / speed };
+            Repeat(game, city, 120);
+            var corner = bike.Current;
+            Repeat(game, city with { Strafe = 1 }, 54);
+            Check(bike.Current.Yaw - corner.Yaw > Math.PI / 2 && corner.X - bike.Current.X > 3
+                && bike.Current.Z - corner.Z < 5.5 && bike.Slip == 0, $"{kind} could not turn a city corner at 8 m/s");
+
+            game.Reset(course.Entrance);
+            game.Advance(Dt, Ride);
+            var cruise = Forward with { Forward = 16d / speed };
+            Repeat(game, cruise, 240);
+            var turn = cruise with { Strafe = 1 };
+            game.Advance(Dt, turn with { Buttons = Buttons.Jump });
+            Repeat(game, turn, 44);
+            var slide = bike.Slip;
+            Check(bike.Drifting && !bike.Braking && slide < -7 && bike.Speed > 15,
+                $"{kind} failed to sustain a slide after a handbrake tap");
+            CheckReplay(game);
+            var from = bike.Current;
+            Repeat(game, cruise with { Strafe = -1 }, 9);
+            Check(bike.Steering < 0 && bike.Slip > slide && bike.Slip < -2
+                && double.Hypot(bike.Current.X - from.X, bike.Current.Z - from.Z) > 2,
+                $"{kind} lost momentum or flipped its slide under countersteer");
+            Repeat(game, cruise, 45);
+            Check(!bike.Drifting && bike.Slip == 0, $"{kind} did not hook up after countersteering");
+            Repeat(game, right with { Buttons = Buttons.Jump }, 75);
+            Check(bike.Drifting && bike.Braking && bike.Speed > 8 && bike.Slip < -.35 * bike.Speed,
+                $"{kind} stopped sliding while holding throttle and handbrake");
+            game.Reset(course.Entrance);
+            Check(!bike.Drifting && bike.Slip == 0, $"{kind} retained a slide after reset");
+            game.Advance(Dt, Ride);
             Repeat(game, Forward, throttle);
             Repeat(game, right, 6);
             Repeat(game, Forward, 12);
@@ -192,7 +223,7 @@ internal static class ScooterChecks
             var (sin, cos) = Math.SinCos((bike.Previous.Yaw + bike.Current.Yaw) / 2);
             var dx = bike.Current.X - bike.Previous.X;
             var dz = bike.Current.Z - bike.Previous.Z;
-            Check(slip is < -3 and > -8 && Math.Abs((dx * cos + dz * sin) / Dt - slip) < .01
+            Check(bike.Drifting && slip is < -3 and > -8 && Math.Abs((dx * cos + dz * sin) / Dt - slip) < .01
                 && double.Hypot(dx, dz) <= speed * Dt, $"{kind} did not carry momentum to the outside of a fast turn");
             CheckReplay(game);
             Repeat(game, Forward, 12);
@@ -217,7 +248,7 @@ internal static class ScooterChecks
                 game.Advance(Dt, skid);
                 Check(Math.Abs(bike.Slip - previous) < .75, $"{kind} snapped out of its skid at {bike.Speed} m/s");
             }
-            Check(bike.Speed == 0 && bike.Slip == 0 && bike.CanDismount, $"{kind} could not stop after skidding");
+            Check(bike.Speed == 0 && bike.Slip == 0 && !bike.Drifting && bike.CanDismount, $"{kind} could not stop after skidding");
             game.Advance(Dt, Ride);
             Check(!bike.Riding && bike.CanMount, $"{kind} could not park after skidding");
             CheckReplay(game);
@@ -231,7 +262,8 @@ internal static class ScooterChecks
             Check(sliding.Slip < -2, $"{kind} did not slide into the wall");
             for (var i = 0; i < 30 && sliding.Speed > 0; i++) impact.Advance(Dt, right);
             var edge = sliding.Current.X - Scooter.Radius - Scooter.Axle * Math.Abs(Math.Sin(sliding.Current.Yaw));
-            Check(edge is > -4 and < -3.9 && sliding.Speed == 0 && sliding.Slip == 0, $"{kind} slid through a thin wall");
+            Check(edge is > -4 and < -3.9 && sliding.Speed == 0 && sliding.Slip == 0 && !sliding.Drifting,
+                $"{kind} slid through a thin wall or retained a slide on impact");
             CheckReplay(impact);
         }
 
@@ -244,7 +276,8 @@ internal static class ScooterChecks
                 var copy = play(game.Scene, replay, hz);
                 var other = copy.World.Scooter!;
                 Check(copy.World.Player == game.World.Player && other.Current == bike.Current
-                    && other.Speed == bike.Speed && other.Slip == bike.Slip, $"{game.Bike} slide changed at {hz} Hz");
+                    && other.Speed == bike.Speed && other.Slip == bike.Slip && other.Drifting == bike.Drifting,
+                    $"{game.Bike} slide changed at {hz} Hz");
             }
         }
     }
@@ -345,7 +378,8 @@ internal static class ScooterChecks
         Check(pose.Y > .2 && Math.Abs(pose.Y + .1 * pose.Z) < 1e-8 && pose.Pitch > .09 && hill.World.Grounded,
             "The chassis did not follow a rising street");
         Repeat(hill, Forward, 110);
-        Check(hill.World.Scooter.Speed == 0 && hill.World.Player.Z is > -9.4 and < -9.2, "Rode off an unsupported bank");
+        Check(hill.World.Scooter.Speed == 0 && hill.World.Player.Z is > -9.4 and < -9.2 &&
+            hill.World.Scooter.Damage == default, "An unsupported bank allowed travel or caused a false crash");
     }
 
     private static void Repeat(GameSession game, TickInput input, int count)

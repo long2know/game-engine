@@ -59,6 +59,7 @@ export interface Scenery {
   people?: Footpaths;
   traffic?: Awaited<ReturnType<typeof buildTraffic>>;
   transit?: ReturnType<typeof buildService>;
+  navigate?: ReturnType<typeof import('./rome/navigation').createNavigation>;
   mirrors?: ReturnType<typeof rearViews>;
   beyond?: { vista: THREE.Group; build: () => Promise<Scenery> };
   update?: (camera: THREE.PerspectiveCamera, seconds: number, frame?: readonly number[], reduced?: boolean, ride?: Ride) => void;
@@ -77,6 +78,7 @@ export async function buildDistrict(id: District, common: CommonSurfaces, piazza
   let mirrors: Scenery['mirrors'];
   let horizon: Scenery['horizon'];
   let network: Network | undefined, transit: Scenery['transit'];
+  let navigate: Scenery['navigate'];
   let beyond: Scenery['beyond'];
   if (id === 'rome') {
     await progress('Laying out the streets of Rome...');
@@ -105,7 +107,7 @@ export async function buildDistrict(id: District, common: CommonSurfaces, piazza
         },
       };
     } else {
-      ({ update, people, canPark, transit } = await buildCity(street, common, avenue, hdr, piazza, objects));
+      ({ update, people, canPark, transit, navigate } = await buildCity(street, common, avenue, hdr, piazza, objects));
     }
   } else {
     const { buildVatican } = await import('./interiors');
@@ -129,7 +131,7 @@ export async function buildDistrict(id: District, common: CommonSurfaces, piazza
     parking: traffic?.parking,
     population: people?.population(),
   });
-  return { id, root: studio.root, collision, town, horizon, update, people, traffic, mirrors, transit, canPark, beyond };
+  return { id, root: studio.root, collision, town, horizon, update, people, traffic, mirrors, transit, navigate, canPark, beyond };
 }
 
 export function releaseDistrict({ root, mirrors }: Pick<Scenery, 'root' | 'mirrors'>, common: CommonSurfaces) {

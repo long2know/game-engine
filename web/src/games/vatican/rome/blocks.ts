@@ -9,13 +9,12 @@ import type { CommonSurfaces } from '../surfaces';
 import { display, entryFinishes, photoFront, shutterFront } from './block-paint';
 import { closeFronts, openingFor, photographs, reveal, shuttersRow, upperCrop, type Opening } from './block-relief';
 import { frontageUnits, weatherPlinths } from './block-weather';
-import { inside } from './edges';
 import { paintPalazzo, palazzo } from './palazzo';
 import fronts from './palazzi.webp';
 import doors from './portoni.webp';
 import { grade, type Town } from './terrain';
 import { treviFront } from './trevi-houses';
-import { streetSeed, trevi } from './sites';
+import { inside, streetSeed, trevi } from './sites';
 
 async function elevations(s: Studio, art: CommonSurfaces, pause?: () => Promise<void>) {
   const image = new THREE.ImageLoader();

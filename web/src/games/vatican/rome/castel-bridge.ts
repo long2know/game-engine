@@ -5,8 +5,9 @@ import type { CommonSurfaces } from '../surfaces';
 import { figure, type Subject } from './castel-figures';
 import { arms, south, turn, type Masons } from './castel-stone';
 import { installSetts } from './pavement-setts';
+import { angelBridge } from './sites';
 
-const city = -226, castle = -91, length = castle - city, mid = (city + castle) / 2;
+const { city, castle } = angelBridge, length = castle - city, mid = (city + castle) / 2;
 const span = 25, radius = 9.2, rise = 7.85, spring = -9.64;
 const plinths = [-224.75, -196, -171, -146, -121, -96];
 

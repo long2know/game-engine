@@ -2,15 +2,16 @@ import type { Vec2 } from '../../../scene';
 import { brush } from '../art';
 import { city, inRome, type Stop } from '../route';
 import { bridgeLoop, corso, muratte, pilgrimage, romanForum, sacra } from './route';
-import { castel, colosseum, constantine, navona, palatine, pantheon, trevi, venezia } from './sites';
+import { castel, colosseum, constantine, crossings, navona, palatine, pantheon, trevi, venezia } from './sites';
 import type { Town } from './plan';
+import type { gps } from './gps';
 import { entrances, railArea, underground } from './transit/layout';
 
 const paths = [pilgrimage, muratte, corso, bridgeLoop, sacra];
 const pinNames = ['Via', 'Castel', 'Navona', 'Pantheon', 'Trevi', 'Venezia', 'Forum', 'Colosseum', 'Palatine'];
 const nameOffsets = [[-4, -35], [-5, -36], [-18, 49], [4, -35], [12, -36], [95, 7], [-85, 7], [42, -36], [-45, 50]];
 
-export function cityMap(town: Town, plan: HTMLCanvasElement, compass: HTMLCanvasElement) {
+export function cityMap(town: Town, plan: HTMLCanvasElement, compass: HTMLCanvasElement, guidance: ReturnType<typeof gps>) {
   const full = brush(plan), inset = brush(compass);
   const blocks = new Path2D(), roads = new Path2D(), river = new Path2D();
   const segments: { name: string; x: number; z: number; dx: number; dz: number; lengthSq: number }[] = [];
@@ -50,15 +51,14 @@ export function cityMap(town: Town, plan: HTMLCanvasElement, compass: HTMLCanvas
     base.beginPath(); base.ellipse(z, -x, rz, rx, -yaw, 0, Math.PI * 2);
     base.fillStyle = '#85775d'; base.fill();
   }
-  const route = (g: CanvasRenderingContext2D, path: Vec2[]) => {
+  const route = (g: CanvasRenderingContext2D, path: Vec2[], start = 0) => {
     g.beginPath();
-    for (const [x, z] of path) g.lineTo(z, -x);
+    for (let i = start; i < path.length; i++) g.lineTo(path[i][1], -path[i][0]);
     g.stroke();
   };
+  let originX = 0, originY = 0, pixels = 0;
   base.strokeStyle = '#a59976'; base.lineWidth = 12;
-  route(base, [[23, 938], [-113, 946]]);
-  route(base, [[-82, 726], [-160, 805]]);
-  route(base, [[-279, 637], [-274, 749]]);
+  for (const { west, east } of crossings) route(base, [west, east]);
   base.beginPath(); base.ellipse(179, 0, 78, 98, 0, 0, Math.PI * 2);
   base.strokeStyle = '#998363'; base.stroke();
   base.fillStyle = '#958262'; base.fillRect(0, -57, 18, 114);
@@ -79,6 +79,7 @@ export function cityMap(town: Town, plan: HTMLCanvasElement, compass: HTMLCanvas
     }
     const scale = close ? w / (large ? 420 : 157) : w / 4120;
     const left = w / 2 - (close ? z : 1950) * scale, top = h / 2 + (close ? x : -686) * scale;
+    if (large) { originX = left; originY = top; pixels = scale; }
     g.fillStyle = '#172525'; g.fillRect(0, 0, w, h);
     g.save();
     g.translate(left, top); g.scale(scale, scale);
@@ -100,6 +101,18 @@ export function cityMap(town: Town, plan: HTMLCanvasElement, compass: HTMLCanvas
         g.beginPath(); g.arc(v, -u, 14 / scale, 0, 2 * Math.PI);
         g.fillStyle = i === 3 ? '#ffa499' : '#92d3ff'; g.fill();
       }
+    }
+    const line = guidance.route;
+    if (!rail && line && guidance.goal) {
+      const width = (large ? 6 : 8) / scale;
+      for (const [color, size] of [['#081b25', 1.7], ['#54ffdb', 1]] as const) {
+        g.strokeStyle = color; g.lineWidth = width * size;
+        route(g, line.points, guidance.segment);
+      }
+      const [gx, gz] = guidance.goal.point;
+      g.beginPath(); g.arc(gz, -gx, 14 / scale, 0, 2 * Math.PI);
+      g.fillStyle = '#54ffdb'; g.fill();
+      g.lineWidth = 4 / scale; g.strokeStyle = '#0d2828'; g.stroke();
     }
     g.restore();
     g.textAlign = 'center';
@@ -163,12 +176,20 @@ export function cityMap(town: Town, plan: HTMLCanvasElement, compass: HTMLCanvas
   }
 
   let lastX = Infinity, lastZ = Infinity, lastYaw = Infinity, label = '';
+  let previous: typeof guidance.route;
   return {
     draw: (x: number, z: number, yaw: number, close: boolean) => draw(full, x, z, yaw, close),
+    pin(clientX: number, clientY: number): Vec2 | undefined {
+      const box = plan.getBoundingClientRect();
+      if (!pixels || !box.width || !box.height) return;
+      const u = (clientX - box.left) * plan.width / box.width, v = (clientY - box.top) * plan.height / box.height;
+      return [(originY - v) / pixels, (u - originX) / pixels];
+    },
     update(x: number, z: number, yaw: number, stop: Stop) {
       if (!inRome(z)) return stop.name;
       const moved = Math.hypot(x - lastX, z - lastZ);
-      if (moved > .47 || Math.abs(yaw - lastYaw) > .023) {
+      if (moved > .47 || Math.abs(yaw - lastYaw) > .023 || previous !== guidance.route) {
+        previous = guidance.route;
         draw(inset, x, z, yaw, true);
         if (moved > .47) {
           label = nearestStreet(x, z, stop);

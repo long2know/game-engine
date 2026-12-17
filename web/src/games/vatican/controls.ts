@@ -3,8 +3,11 @@ import { bindWalkGestures } from '../../engine/walk-gestures';
 import type { photographViewer } from './photographs';
 import type { Perspective } from './perspective';
 import { bikes, scooter, streetKeys, type Bike, type Ride } from './ride';
-import { city, directions, inRome, level as floor, northWalk, place, positionLabel, routeOrder, stops, street, type Stop } from './route';
+import { city, directions, inRome, level as floor, northWalk, place, positionLabel, routeOrder, stops, street, transitViews, type Stop } from './route';
 import { cityMap } from './rome/map';
+import { gps, type Destination, type PilotBridge } from './rome/gps';
+import type { createNavigation } from './rome/navigation';
+import { ignitionDelay } from './rome/damage';
 import { loadTown, planUrl, type Town } from './rome/plan';
 import { castleLevel } from './rome/sites';
 import { transitKeys, type Journey } from './rome/transit/journey';
@@ -41,7 +44,7 @@ function zombieHint(actors: NonNullable<Ride['arcade']>['actors'], x: number, z:
 
 export function controls(view: HTMLCanvasElement, visit: (id: string) => void, pause: (value: boolean) => void,
   photos: ReturnType<typeof photographViewer>, bringScooter: () => boolean, selectBike: (kind: Bike) => boolean,
-  perspective: Perspective) {
+  perspective: Perspective, bridge: PilotBridge) {
   const menu = byId<HTMLDialogElement>('menu');
   const hud = byId('hud'), guide = byId('guide'), resume = byId('resume'), loading = byId('loading');
   const title = byId('location'), hint = byId('directions'), note = byId('note');
@@ -50,10 +53,17 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
   const marker = document.querySelector<SVGGElement>('#you')!;
   const level = byId('level');
   let atlas: ReturnType<typeof cityMap> | undefined;
-  const map = (town: Town) => atlas ??= cityMap(town, byId<HTMLCanvasElement>('plan'), byId<HTMLCanvasElement>('compass'));
+  const guidance = gps(bridge);
+  const plan = byId<HTMLCanvasElement>('plan');
+  const map = (town: Town) => atlas ??= cityMap(town, plan, byId<HTMLCanvasElement>('compass'), guidance);
   const district = byId('district'), locator = byId('locator'), zoomMap = byId<HTMLButtonElement>('zoom-map');
   const vaticanTab = byId('vatican-tab'), romeTab = byId('rome-tab');
   const vehicle = byId('vehicle'), speedometer = byId('speed'), brake = byId<HTMLButtonElement>('brake');
+  const condition = byId('condition');
+  const gpsPanel = byId('gps-panel'), gpsStatus = byId('gps-status');
+  const destination = byId<HTMLSelectElement>('gps-destination'), gpsOpen = byId('gps-open');
+  const drive = byId<HTMLButtonElement>('gps-drive'), guideMe = byId<HTMLButtonElement>('gps-go');
+  const gpsToggle = byId<HTMLButtonElement>('gps-toggle'), gpsClear = byId<HTMLButtonElement>('gps-clear');
   const ride = byId<HTMLButtonElement>('ride'), bring = byId('bring-ride');
   const rideLabel = ride.querySelector('span')!;
   const take = byId<HTMLButtonElement>('take-car'), takeLabel = take.querySelector('span')!, drift = byId('drift');
@@ -163,6 +173,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     byId('rome-map').hidden = byId('rome-stops').hidden = transport.hidden = transitTab.hidden = !rome;
     byId('guide-title').textContent = rome ? 'Rome' : 'Vatican City';
     byId('ride-help').hidden = byId('ride-touch').hidden = !rome;
+    showGps();
     showBikes(bike?.kind);
     if (rome) void showPlan();
     marker.style.display = inRome(zNow) ? 'none' : '';
@@ -198,6 +209,80 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     view.focus({ preventScroll: true });
     pause(false);
   }
+  const targets = new Map<string, Destination>();
+  function addTarget(id: string, name: string) {
+    const pose = [...city.stops, ...city.views, ...transitViews].find(p => p.id === id);
+    if (!pose) throw new Error(`Missing GPS destination: ${id}`);
+    targets.set(id, { name, point: [pose.eye[0], pose.eye[2]] });
+    destination.add(new Option(name, id));
+  }
+  addTarget('avenue', 'Via della Conciliazione · midpoint');
+  addTarget('pia-pia', 'Piazza Pia');
+  for (const stop of city.stops) addTarget(stop.id, stop.name);
+  addTarget('bus', 'Sassia · Bus 40');
+  addTarget('termini-bus', 'Roma Termini');
+  addTarget('metro-entrance', 'Colosseo · Metro B');
+  addTarget('cavour-entrance', 'Cavour · Metro B');
+  const drivingToSelection = () => guidance.auto && targets.get(destination.value) === guidance.goal;
+  function showGps() {
+    gpsPanel.hidden = !showRome || !guidance.available;
+    if (gpsPanel.hidden) return;
+    drive.disabled = !guidance.canDrive;
+    drive.textContent = drivingToSelection() ? 'Take over' : 'Self-drive';
+    gpsClear.disabled = !guidance.goal;
+    gpsStatus.textContent = guidance.hint || guidance.message || (guidance.canDrive
+      ? 'Choose Directions or Self-drive (K).' : 'Ride a bike or drive a car in Explore to use self-drive.');
+  }
+  function openGps() {
+    if (!guidance.available) return;
+    showGuide();
+    if (!menu.open) return;
+    if (!showRome) region(true);
+    gpsPanel.scrollIntoView({ block: 'nearest' });
+    destination.focus({ preventScroll: true });
+  }
+  function startRoute(auto: boolean) {
+    const goal = targets.get(destination.value);
+    if (!goal) return;
+    if (auto && drivingToSelection()) guidance.stop();
+    else if (!guidance.plan(goal, auto)) {
+      showGps();
+      void showPlan();
+      return;
+    }
+    if (menu.open) closeGuide();
+    else view.focus({ preventScroll: true });
+  }
+  function togglePilot() {
+    if (!guidance.goal) { openGps(); return; }
+    if (guidance.auto) guidance.stop();
+    else if (!guidance.plan(guidance.goal, true)) { openGps(); return; }
+    view.focus({ preventScroll: true });
+  }
+  function cancelRoute() {
+    guidance.clear();
+    targets.delete('pin');
+    destination.querySelector('[value="pin"]')?.remove();
+  }
+  gpsOpen.onclick = openGps;
+  gpsToggle.onclick = togglePilot;
+  destination.onchange = showGps;
+  guideMe.onclick = () => startRoute(false);
+  drive.onclick = () => startRoute(true);
+  gpsClear.onclick = () => { cancelRoute(); showGps(); void showPlan(); };
+  plan.onclick = event => {
+    if (!guidance.available) return;
+    const point = atlas?.pin(event.clientX, event.clientY);
+    if (!point) return;
+    if (!targets.has('pin')) destination.add(new Option('Map pin', 'pin'));
+    const target = { name: 'Map pin', point };
+    targets.set('pin', target);
+    destination.value = 'pin';
+    guidance.plan(target);
+    showGps();
+    void showPlan();
+    gpsPanel.scrollIntoView({ block: 'nearest' });
+  };
   function showPhotos() {
     if (photos.open || !loading.hidden || !area || railArea(xNow) || trip?.aboard) return;
     const fromGuide = menu.open;
@@ -261,8 +346,10 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     restart = false;
   };
   brake.onpointerdown = event => {
+    event.preventDefault();
+    view.focus({ preventScroll: true });
     brake.setPointerCapture(event.pointerId);
-    braking = true;
+    braking = jump = true;
   };
   brake.onlostpointercapture = () => { braking = false; };
   function updateRide(next?: Ride) {
@@ -280,7 +367,8 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     vehicle.hidden = !riding && ride.hidden && take.hidden;
     hud.toggleAttribute('data-riding', riding);
     speedometer.hidden = brake.hidden = !riding;
-    drift.hidden = !mount || Math.abs(mount.slip) < .68;
+    condition.hidden = !mount;
+    drift.hidden = !mount?.drifting;
     const action = riding ? 'Park' : bike ? `Ride ${bikes[bike.kind].name}` : '';
     if (rideLabel.textContent !== action) rideLabel.textContent = action;
     encounter.hidden = !arcade;
@@ -297,6 +385,15 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
       encounter.toggleAttribute('data-stun', arcade.stun > 0);
     }
     if (!mount) return;
+    const health = Math.round(100 * (1 - (mount.damage?.damage ?? 0)));
+    const state = mount.damage?.wreckTick ? 'Wrecked' : `Body ${Math.max(1, health)}%`;
+    if (condition.textContent !== state) condition.textContent = state;
+    condition.toggleAttribute('data-critical', health < 35);
+    if (mount.drifting) {
+      const angle = Math.asin(Math.min(1, Math.abs(mount.slip / mount.speed))) * 180 / Math.PI;
+      const text = `Drift ${Math.round(angle)}°`;
+      if (drift.textContent !== text) drift.textContent = text;
+    }
     const value = `${mount.speed < 0 ? 'R ' : ''}${Math.round(Math.abs(mount.speed) * 3.6)} km/h`;
     if (speedometer.textContent !== value) speedometer.textContent = value;
     speedometer.toggleAttribute('data-braking', mount.braking);
@@ -402,7 +499,12 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
   window.addEventListener('keydown', event => {
     const { code } = event;
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || photos.open || !loading.hidden) return;
-    if (event.target instanceof HTMLInputElement) return;
+    if (code === 'KeyK' && !event.repeat && menu.open && !gpsPanel.hidden && guidance.canDrive &&
+        !(event.target instanceof HTMLInputElement)) {
+      event.preventDefault();
+      return startRoute(true);
+    }
+    if (event.target instanceof HTMLInputElement || (event.target instanceof HTMLSelectElement && code !== 'Escape')) return;
     if (code === 'KeyP' && !event.repeat) {
       event.preventDefault();
       showPhotos();
@@ -421,7 +523,9 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
       return;
     }
     if (code === 'KeyT' && !event.repeat && menu.open && showRome) return showTransport();
+    if (code === 'KeyJ' && !event.repeat && guidance.available) return openGps();
     if (menu.open || event.target instanceof HTMLButtonElement) return;
+    if (code === 'KeyK' && !event.repeat && guidance.canDrive) return togglePilot();
     const connection = ['KeyT', 'KeyY', 'KeyU'].indexOf(code);
     if (!event.repeat && connection >= 0) connect(connection);
     if (!event.repeat && (code === 'KeyF' || code === 'KeyE')) {
@@ -461,17 +565,22 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
   });
   const axis = (a: string, b: string) => Number(keys.has(a)) - Number(keys.has(b));
   return {
-    motion, clear,
+    motion, clear, cancelRoute,
     get zoom() { return zoomActive(); },
     input(dt: number) {
       const speed = zoomActive() ? .42 : 1;
       const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || gestures.sprint;
-      const stop = bike?.riding || bike?.car?.driving ? braking || keys.has('Space') : jump;
+      const mounted = bike?.riding || bike?.car?.driving;
+      const stop = jump || mounted && (braking || keys.has('Space'));
+      const strafe = gestures.strafe ?? axis('KeyD', 'KeyA'), forward = gestures.forward ?? axis('KeyW', 'KeyS');
+      // Let a diagonal thumb drag reach full lock and throttle together.
+      const extent = Math.max(Math.abs(strafe), Math.abs(forward));
+      const stick = mounted && gestures.strafe !== undefined && extent ? Math.min(1, Math.hypot(strafe, forward)) : 0;
       const punch = bike?.arcade && (attacking || keys.has('KeyQ'));
       const buttons = (run ? 32 : 0) | (keys.has('KeyC') ? 16 : 0) | (stop ? 8 : 0) | (toggle ? 64 : 0)
         | streetAction | (punch ? streetKeys.attack : 0);
       const input = [
-        gestures.strafe ?? axis('KeyD', 'KeyA'), gestures.forward ?? axis('KeyW', 'KeyS'),
+        stick ? strafe / extent * stick : strafe, stick ? forward / extent * stick : forward,
         speed * (yaw + axis('ArrowRight', 'ArrowLeft') * dt * 1.35),
         speed * (pitch + axis('ArrowUp', 'ArrowDown') * dt * 1.12), buttons,
       ] as const;
@@ -480,11 +589,20 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
       jump = toggle = false;
       return input;
     },
-    update(x: number, y: number, z: number, yaw: number, detail: string, town?: Town, ride?: Ride, transit?: Journey) {
-      xNow = x; zNow = z; heading = yaw;
+    update(x: number, y: number, z: number, yaw: number, detail: string, town: Town | undefined, ride: Ride | undefined,
+      transit: Journey | undefined, tick: number, navigate?: ReturnType<typeof createNavigation>) {
+      xNow = x; zNow = z;
+      heading = ride?.car?.driving ? ride.car.yaw : ride?.riding ? ride.yaw : yaw;
       hud.toggleAttribute('data-external', perspective.avatarVisible);
       timetable(transit);
       updateRide(trip?.aboard || railArea(x) ? undefined : ride);
+      const ready = guidance.available;
+      guidance.update(x, z, yaw, tick, bike, bike ? navigate : undefined);
+      gpsOpen.hidden = !guidance.available;
+      gpsToggle.hidden = !guidance.goal || !guidance.canDrive;
+      const action = guidance.auto ? 'Take over' : 'Self-drive';
+      if (gpsToggle.textContent !== action) gpsToggle.textContent = action;
+      if (menu.open && ready !== guidance.available) showGps();
       const current = place(x, y, z);
       const rome = inRome(z);
       locator.hidden = !rome || railArea(x);
@@ -498,16 +616,22 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
         });
       }
       if (!town && !menu.open) atlas = undefined;
-      const streetName = town && !railArea(x) ? map(town).update(x, z, yaw, area) : positionLabel(area, x, y, z);
+      const streetName = town && !railArea(x) ? map(town).update(x, z, heading, area) : positionLabel(area, x, y, z);
       const label = trip?.name ?? castleLevel(x, y - floor.street, z) ?? streetName;
       if (title.textContent !== label) title.textContent = label;
       const forward = gestures.forward ?? axis('KeyW', 'KeyS');
       const { car, arcade } = bike ?? {};
       const mounted = car?.driving ? car : bike?.riding ? bike : undefined;
       const rival = arcade?.actors.some(person => person.id < 0 && person.stamina > 0);
-      const instruction = mounted && z < scooter.minZ + 4 && (Math.cos(mounted.yaw) > 0 || forward < 0)
+      const wreck = bike && [...bike.damageById.values()].find(d => d.wreckTick &&
+        (Math.hypot(x - d.hitX, z - d.hitZ) < 8 && tick - d.wreckTick < ignitionDelay + 300 || d === mounted?.damage));
+      const instruction = wreck ? 'Vehicle wrecked. Step clear. Restart with R or choose a Guide stop.'
+        : mounted?.damage && tick - mounted.damage.hitTick < 114
+        ? `Impact · ${mounted.damage.side} damaged${mounted.damage.damage > .5 ? ' · engine losing power' : ''}`
+        : mounted && z < scooter.minZ + 4 && (Math.cos(mounted.yaw) > 0 || forward < -.15)
         ? 'Stop and park here. Continue into St. Peter’s Square on foot.'
         : bike && performance.now() < noticeUntil ? 'No room for your bike here. Try a clear street.'
+        : guidance.auto ? guidance.hint
         : car?.driving && !car.speed && !car.available ? 'Move to an open spot with space on the driver’s side.'
         : car?.phase === 'entering' ? 'Getting in...'
         : car?.phase === 'exiting' ? 'Getting out...'
@@ -518,7 +642,8 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
         : car?.occupied ? arcade ? 'Pull the driver out and win the bout to take the car.' : 'Switch on Street brawl to challenge this driver.'
         : arcade && !mounted ? car?.available ? 'The car is yours. Get in at the driver’s door.' : 'Find an occupied car and approach the driver’s door.'
         : bike?.riding && bike.speed === 0 && !bike.canDismount ? 'Move to an open spot to park.' : '';
-      const text = trip?.hint || instruction || detail || (zoomActive() || railArea(x) ? '' : directions(area, x, y, z, yaw, forward < -.15));
+      const text = instruction || trip?.hint || detail || guidance.hint ||
+        (zoomActive() || railArea(x) ? '' : directions(area, x, y, z, yaw, forward < -.15));
       if (hint.textContent !== text) {
         hint.textContent = text;
         hint.toggleAttribute('data-detail', Boolean(detail));

@@ -1,6 +1,7 @@
 import { createFootfalls } from '../../body-motion';
 import type { Ride } from './ride';
 import { createScooterAudio } from './rome/scooter-audio';
+import { ignitionDelay } from './rome/damage';
 import { createRomeSound } from './rome/sound';
 import { castleLevel } from './rome/sites';
 import type { Journey } from './rome/transit/journey';
@@ -39,6 +40,7 @@ function mix(ctx: AudioContext) {
   const heel = voice(185), stone = voice(1370), latch = voice(384), spark = voice(1080);
   const water = [voice(985), voice(1310)];
   const wheels = voice(82), motor = voice(154), air = voice(2440);
+  const thump = voice(103), crunch = voice(760), glass = voice(4100), flames = voice(261);
   source.start();
   const feet = createFootfalls();
   const rome = createRomeSound(ctx);
@@ -61,7 +63,7 @@ function mix(ctx: AudioContext) {
       feet.reset();
       rome.reset();
       engine.reset();
-      for (const { level } of [heel, stone, latch, spark, wheels, motor, air, ...water]) {
+      for (const { level } of [heel, stone, latch, spark, wheels, motor, air, thump, crunch, glass, flames, ...water]) {
         level.cancelScheduledValues(ctx.currentTime);
         level.setValueAtTime(0, ctx.currentTime);
       }
@@ -69,6 +71,7 @@ function mix(ctx: AudioContext) {
     update(tick: number, x: number, y: number, z: number, yaw: number, grounded: boolean, crouched: boolean, running: boolean,
       ride?: Ride, cars?: readonly number[], movingCount = 0, trip?: Journey) {
       if (tick === lastTick) return;
+      const previous = lastTick;
       lastTick = tick;
       const { id } = place(x, y, z);
       const castle = castleLevel(x, y - level.street, z);
@@ -76,6 +79,23 @@ function mix(ctx: AudioContext) {
         id === 'square' || id === 'borgo' || x >= wing.gate || inRome(z);
       engine.update(ride);
       const { car, arcade } = ride ?? {};
+      let fire = 0;
+      if (ride) for (const d of ride.damageById.values()) {
+        const dx = d.hitX - x, dz = d.hitZ - z, distance = Math.hypot(dx, dz);
+        if (distance > 48) continue;
+        const gain = 1 / (1 + .025 * distance * distance);
+        const age = tick - d.wreckTick - ignitionDelay;
+        const ignition = d.wreckTick > 0 && age >= 0 && previous < d.wreckTick + ignitionDelay;
+        if (d.wreckTick && age >= 0) fire = Math.max(fire, gain * Math.max(0, 1 - age / 600));
+        if (previous < 0 || (!ignition && (previous >= d.hitTick || tick < d.hitTick))) continue;
+        const strength = gain * (ignition ? 1 : Math.min(1, d.impact / 24));
+        thump.pan.value = crunch.pan.value = glass.pan.value =
+          (Math.cos(yaw) * dx + Math.sin(yaw) * dz) / Math.max(distance, 2);
+        thump.hz.value = ignition ? 74 : 124;
+        strike(thump, .74 * strength, ignition ? .33 : .088);
+        strike(crunch, .29 * strength, ignition ? .23 : .092);
+        if (!ignition && d.impact > 9) strike(glass, .143 * strength, .19);
+      }
       if (opening !== !!car?.busy) {
         opening = !!car?.busy;
         latch.hz.value = opening ? 610 : 238;
@@ -97,6 +117,7 @@ function mix(ctx: AudioContext) {
       }
       if (tick - lastSpatial < 4) return;
       lastSpatial = tick;
+      flames.level.setTargetAtTime(.14 * fire, ctx.currentTime, .15);
       const service = trip?.fleet.find(v => Math.hypot(v.x - x, v.z - z) < 52);
       const speed = service?.speed ?? 0, rail = railArea(x);
       const gain = service ? trip?.aboard ? .89 : 1 / (1 + .016 * ((service.x - x) ** 2 + (service.z - z) ** 2)) : 0;

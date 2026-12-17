@@ -166,7 +166,7 @@ async function rideAvenue(page, dir, bike) {
     // Brake on the clear side so collision cannot stand in for stopping.
     const drive = bike === 'sport' ? 430 : 540;
     const end = api.playReplay({ version: 1, zone: 'vatican', start: 'via', bike, inputs: [
-      [1, 0, 0, 0, 0, 64], [drive, 0, 1, 0, 0, 0], [25, -1, 0, 0, 0, 0],
+      [1, 0, 0, 0, 0, 64], [drive, 0, 1, 0, 0, 0], [16, -1, 0, 0, 0, 0],
       [180, 0, 0, 0, 0, 8], [20, 0, 0, 0, 0, 0], [1, 0, 0, 0, 0, 64],
     ] });
     requestAnimationFrame(sample);
@@ -185,7 +185,7 @@ async function rideAvenue(page, dir, bike) {
   const braking = riders.filter(p => p.scooter.braking && p.scooter.speed > 0);
   assert.ok(braking.at(-1).tick - braking[0].tick > 120 && braking.at(-1).scooter.speed < 1,
     `${bike} did not brake continuously to a stop`);
-  assert.ok(parked.z > 510 && atSpeed.yaw - parked.yaw > .19 && parked.grounded &&
+  assert.ok(parked.z > 510 && atSpeed.yaw - parked.yaw > .19 && parked.grounded && !parked.scooter?.damage &&
     parked.scooter?.canMount && !parked.scooter.riding && parked.scooter.speed === 0,
     `Could not steer, stop and dismount: ${JSON.stringify(parked)}`);
   await writeJson(join(dir, bike === 'sport' ? 'motorbike.json' : 'scooter.json'), ride);
@@ -243,8 +243,8 @@ async function streetGames(page, dir) {
   const curb = await shot('sprint-curb', 'via', [[1, 0, 0, -Math.PI / 2 - .044, 0, 0], [183, 0, 1, 0, 0, 32]]);
   assert.ok(curb.x > 12 && Math.abs(curb.y - level.street - .082) < .001, 'Sprint hit the sidewalk lip');
   const across = await shot('vespa-curb', 'via', [press(64), [12, 0, 1, 0, 0, 0],
-    [78, -1, 1, 0, 0, 0], [68, 0, 1, 0, 0, 0]]);
-  assert.ok(across.scooter.riding && across.x > 15 && across.scooter.speed > 12 &&
+    [45, -1, 1, 0, 0, 0], [101, 0, 1, 0, 0, 0]]);
+  assert.ok(across.scooter.riding && across.x > 15 && across.scooter.speed > 12 && !across.scooter.damage &&
     Math.abs(across.y - level.street) < .001, 'Bike failed to clear both curb edges');
   const open = await shot('driver-door', 'driver', [fight, enter, wait(33)]);
   assert.equal(open.car.phase, 'pulling');
@@ -255,6 +255,20 @@ async function streetGames(page, dir) {
     !won.car.occupied && won.z > 313, 'Failed to claim, drive and leave the same car');
   const seated = await shot('car-cockpit', 'car', board, 'first');
   assert.ok(seated.car.driving && !seated.arcade, 'An empty parked car required combat');
+  const throttle = (ticks, steer = 0, buttons = 0) => [ticks, steer, 1, 0, 0, buttons];
+  const slide = await shot('car-slide', 'car', [...board, throttle(58), throttle(14, 1), throttle(45),
+    throttle(15, -1), throttle(118), throttle(5, 1, 8), throttle(36, 1)]);
+  assert.ok(slide.car.drifting && !slide.car.braking && !slide.car.damage && slide.car.slip < -.5 * slide.car.speed,
+    'A handbrake tap did not leave a sustained, powered slide');
+  const firstHit = [...board, throttle(190)];
+  const glass = await shot('car-windshield', 'car', firstHit, 'first');
+  assert.ok(glass.car.damage?.front > .5 && !glass.car.damage.wreckTick && glass.car.speed === 0,
+    'First impact did not damage the front of the car');
+  const backUp = [[380, 0, -1, 0, 0, 0], press(8, 40)];
+  const wreck = await shot('car-ignition', 'car', [...firstHit, ...backUp, throttle(180), ...backUp, throttle(180), wait(108)]);
+  const damage = await page.evaluate(() => [...window.vatican.snapshot().scooter.damageById.values()]);
+  assert.ok(!wreck.car?.driving && damage.some(d => d.id === glass.car.id && d.wreckTick > glass.tick)
+    && damage.some(d => d.id !== glass.car.id && d.damage > 0), 'Repeated impacts did not disable the car and damage its neighbour');
   const classics = {};
   for (const kind of ['beetle', 'microbus']) {
     const moving = [...board, [66, 0, 1, 0, 0, 0]];
@@ -270,7 +284,7 @@ async function streetGames(page, dir) {
   assert.ok(pulse.arcade.zombies && pulse.arcade.event.type === 'pulse' && pulse.arcade.cleared > 0);
   const clear = await shot('street-clear', 'car', [...board, outbreak, [355, 0, 0, .038, 0, 256]]);
   assert.ok(clear.car.driving && clear.arcade.result === 'clear' && clear.arcade.cleared === clear.arcade.total);
-  await writeJson(join(dir, 'street-games.json'), { hands, mirrors, curb, across, open, won, seated, classics, pulse, clear });
+  await writeJson(join(dir, 'street-games.json'), { hands, mirrors, curb, across, open, won, seated, slide, glass, wreck, damage, classics, pulse, clear });
   await page.evaluate(() => window.vatican.setCamera('first'));
 }
 
@@ -778,8 +792,15 @@ async function guide(browser, url, dir) {
     await page.screenshot({ path: join(dir, 'ride-overhead.png') });
     await page.keyboard.press('KeyB');
     await page.locator('#hud:not([data-external]) #camera[data-mode="first"]').waitFor();
+    await page.keyboard.press('KeyJ');
+    await menu.locator('#gps-destination').selectOption('avenue');
+    await page.keyboard.press('KeyK');
+    await page.locator('#gps-toggle').filter({ hasText: 'Take over' }).waitFor();
+    await page.waitForFunction(() => parseInt(document.querySelector('#speed').textContent) >= 12);
+    await page.screenshot({ path: join(dir, 'self-drive.png') });
     await page.keyboard.down('KeyW');
     try {
+      await page.locator('#gps-toggle').filter({ hasText: 'Self-drive' }).waitFor();
       await page.waitForFunction(() => parseInt(document.querySelector('#speed').textContent) >= 60);
       await page.screenshot({ path: join(dir, 'cockpit.png') });
     } finally { await page.keyboard.up('KeyW'); }

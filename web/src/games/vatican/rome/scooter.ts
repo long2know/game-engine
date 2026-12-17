@@ -264,5 +264,5 @@ export function buildScooter(s: Studio, atlas: THREE.Texture) {
     m.amber.emissiveIntensity = riding ? .46 : .08;
   }
   update({ steer: 0, spin: 0, speed: 0, braking: false, riding: false });
-  return { root, update, mirrors };
+  return { root, fork, update, mirrors };
 }

@@ -33,9 +33,12 @@ internal static class TrafficChecks
         CheckFastApproach(street, play);
         CheckTakeover(street, play);
         CheckParking(street, play);
+        CheckHandling(street, play);
+        CheckDamage(street, play);
+        CheckPilot(street, play);
         CheckForwardCab(street);
         CheckOutbreak(street, play);
-        Console.WriteLine("PASS: lane interpolation, traffic yields, parking, takeovers, drift and arcade encounters at 30/144 Hz.");
+        Console.WriteLine("PASS: traffic yields, parking, takeovers, drift, crash damage, self-drive and arcade encounters at 30/144 Hz.");
     }
 
     private static void CheckForwardCab(Scene street)
@@ -159,6 +162,180 @@ internal static class TrafficChecks
         var log = game.InputLog();
         var copy = play(road, Replay.Load(log, road), 30);
         Check(Cars(copy).SequenceEqual(Cars(game)), "Car drift changed at a different render rate");
+    }
+
+    private static void CheckHandling(Scene street, Func<Scene, Replay, int, GameSession> play)
+    {
+        foreach (var (kind, height, limit) in new[] { ("car", 1.55, 35), ("van", 1.94, 28) })
+        {
+            var road = street with
+            {
+                Terrain = new(-300, -300, 600, 2, [0, 0, 0, 0]), Traffic = null,
+                Poses = [new("cross", [-3, 1.65, 0], Math.PI / 2, 0)],
+                Parking = [new(0, 0, 0, new(0, 1.9, 4, height))],
+            };
+            var game = new GameSession(road);
+            var traffic = game.World.Traffic!;
+            double Slip() => traffic.Controls(game.World)[8];
+            game.Advance(Dt, new(0, 0, 0, 0, Buttons.Car));
+            Repeat(game, default, 54);
+            var city = Forward with { Forward = 8d / limit };
+            Repeat(game, city, 120);
+            var start = Cars(game);
+            Repeat(game, city with { Strafe = -1 }, 54);
+            var corner = Cars(game);
+            Check(corner[3] < -Math.PI / 2 && corner[0] < -3 && start[2] - corner[2] < 5.5 && Slip() == 0,
+                $"The {kind} could not turn a city corner at 8 m/s");
+
+            Repeat(game, Forward, 420);
+            var heading = Cars(game)[3];
+            var turn = Forward with { Strafe = -1 };
+            Repeat(game, turn, 6);
+            Repeat(game, Forward, 12);
+            Check(Cars(game)[4] == limit && heading - Cars(game)[3] is > 0 and < .025 && Slip() == 0,
+                $"The {kind} overreacted to a steering tap at speed");
+
+            Repeat(game, turn, 35);
+            var power = Slip();
+            Check(traffic.Drifting && power > 3, $"The {kind} could not slide under power");
+            var skid = turn with { Buttons = Buttons.Jump };
+            game.Advance(Dt, skid);
+            Repeat(game, turn, 40);
+            var slide = Slip();
+            Check(traffic.Drifting && slide > 2 * power && Cars(game)[4] > limit - 2,
+                $"The {kind} lost its slide after a handbrake tap");
+            Repeat(game, Forward with { Strafe = 1 }, 9);
+            Check(Slip() < slide && Slip() > 2, $"The {kind} did not progressively unwind under countersteer");
+            Repeat(game, Forward, 45);
+            Check(!traffic.Drifting && Slip() == 0, $"The {kind} did not recover grip");
+
+            Repeat(game, skid, 89);
+            var before = Cars(game);
+            game.Advance(Dt, skid);
+            var drifting = Cars(game);
+            var (sin, cos) = Math.SinCos((before[3] + drifting[3]) / 2);
+            var dx = drifting[0] - before[0];
+            var dz = drifting[2] - before[2];
+            Check(traffic.Drifting && drifting[4] > .6 * limit && Slip() > .5 * drifting[4],
+                $"The {kind} failed to sustain a powered handbrake slide");
+            Check(Math.Abs((dx * cos + dz * sin) / Dt - Slip()) < .01 && double.Hypot(dx, dz) <= drifting[4] * Dt,
+                $"The {kind} slide did not resolve into sideways travel at the reported speed");
+            var replay = Replay.Load(game.InputLog(), road);
+            foreach (var hz in new[] { 30, 144 })
+            {
+                var copy = play(road, replay, hz);
+                Check(copy.World.Traffic!.Drifting && Cars(copy).SequenceEqual(drifting)
+                    && copy.World.Traffic.Controls(copy.World).SequenceEqual(traffic.Controls(game.World)),
+                    $"The {kind} slide changed at {hz} Hz");
+                copy.Reset(road.Entrance);
+                Check(!copy.World.Traffic.Drifting, $"The {kind} retained drift after reset");
+            }
+            var reverse = Forward with { Forward = -1 };
+            for (var i = 0; i < 210 && Cars(game)[4] > 0; i++) game.Advance(Dt, reverse);
+            Repeat(game, reverse, 10);
+            Check(Cars(game)[4] == 0 && !traffic.Drifting && Slip() == 0, $"The {kind} skipped the stop before reverse");
+            Repeat(game, reverse with { Strafe = 1 }, 40);
+            Check(Cars(game)[4] < -1 && Slip() == 0, $"The {kind} slid or could not reverse");
+        }
+    }
+
+    private static Scene TestRoad(Scene street) => street with
+    {
+        Terrain = new(-250, -250, 500, 2, [0, 0, 0, 0]), Traffic = null,
+        Poses = [new("cross", [-3, 1.65, 0], Math.PI / 2, 0)],
+        Parking = [new(0, 0, 0, new(0, 1.9, 4))],
+    };
+
+    private static void CheckDamage(Scene street, Func<Scene, Replay, int, GameSession> play)
+    {
+        var road = TestRoad(street);
+        var wall = new Placement("wall", [0, 1, -32], [40, 2, .02], true, false, 0);
+        var door = new TickInput(0, 0, 0, 0, Buttons.Car);
+        GameSession Crash(Scene scene)
+        {
+            var game = new GameSession(scene);
+            game.Advance(Dt, door);
+            Repeat(game, default, 55);
+            for (var i = 0; i < 600 && game.World.Traffic!.DamageOf(0).HitTick == 0; i++) game.Advance(Dt, Forward);
+            Check(Cars(game)[4] == 0 && game.World.Traffic!.DamageOf(0).HitTick == game.Tick,
+                "Missed a swept impact or recorded damage before contact");
+            return game;
+        }
+
+        var direct = Crash(road with { Objects = [wall] });
+        var head = direct.World.Traffic!.DamageOf(0);
+        var glance = Crash(road with { Objects = [wall with { Yaw = 1.1 }] }).World.Traffic!.DamageOf(0);
+        Check(head is { Front: > 0, Left: 0, Rear: 0, Right: 0 } && glance is { Left: > 0, Front: 0 }
+            && head.Damage > 2 * glance.Damage, "A grazing hit dealt head-on damage or crushed the wrong panel");
+        Repeat(direct, Forward, 90);
+        Check(direct.World.Traffic.DamageOf(0) == head, "Pushing a stationary car into a wall repeated its crash");
+        Repeat(direct, Forward with { Forward = -1 }, 360);
+        Repeat(direct, Forward, 320);
+        var again = direct.World.Traffic.DamageOf(0);
+        Check(again.Damage > head.Damage && again.HitTick > head.HitTick && !again.Wrecked &&
+            again.Limit(Forward).Forward < 1, "Separate impacts failed to accumulate or limit the engine");
+
+        var parked = road.Parking![0] with { Z = -175 };
+        var smashed = Crash(road with { Parking = [road.Parking[0], parked] });
+        var traffic = smashed.World.Traffic!;
+        Check(traffic.DamageOf(0).Wrecked && traffic.DamageOf(1) is { Rear: > 0, Front: 0 },
+            "A high-speed crash missed the parked car, damaged the wrong end or left the engine running");
+        var stopped = Cars(smashed);
+        Check(!smashed.DriveRoute([stopped[0], stopped[2], 0, 0]), "Self-drive started a wreck");
+        Repeat(smashed, default, 55);
+        Check(!traffic.InCar && smashed.World.Grounded, "The driver could not leave a wreck");
+        smashed.Advance(Dt, door);
+        Check(!traffic.InCar && Cars(smashed)[2] == stopped[2], "The wreck was driveable again");
+        var condition = smashed.World.VehicleCondition();
+        foreach (var hz in new[] { 30, 144 })
+        {
+            var copy = play(smashed.Scene, Replay.Load(smashed.InputLog(), smashed.Scene), hz);
+            Check(copy.World.VehicleCondition().SequenceEqual(condition) && copy.World.Player == smashed.World.Player,
+                $"Crash, ignition timing or driver exit changed at {hz} Hz");
+        }
+        var original = smashed.Scene;
+        smashed.SwitchScene(road with { Parking = null });
+        smashed.SwitchScene(original);
+        Check(smashed.World.VehicleCondition().SequenceEqual(condition), "A district return repaired a wreck");
+        smashed.Reset("cross");
+        Check(smashed.World.Traffic!.DamageOf(0) == default && smashed.World.Traffic.DamageOf(1) == default,
+            "Restart left a disabled car or debris");
+    }
+
+    private static void CheckPilot(Scene street, Func<Scene, Replay, int, GameSession> play)
+    {
+        var road = TestRoad(street) with { Objects = [new("block", [20, 1, -20], [24, 2, 25], true, false, 0)] };
+        var game = new GameSession(road);
+        double[] path = [0, 0, 0, -45, 42, -45];
+        Check(!game.DriveRoute(path), "Self-drive started on foot");
+        game.Advance(Dt, new(0, 0, 0, 0, Buttons.Car));
+        Repeat(game, default, 55);
+        Check(!game.DriveRoute([0, 0, double.NaN, 4]) && !game.DriveRoute([0, 0, 0, 0]) &&
+            !game.DriveRoute([12, 0, 12, -5]) && game.DriveRoute(path), "Route validation accepted a bad origin or leg");
+        game.Advance(Dt, new(0, 0, .61, 0, Buttons.None));
+        Check(game.Pilot == PilotStatus.Driving && Near(Cars(game)[3], 0) && Near(game.World.Player.Yaw, .61),
+            "Looking around steered the car or cancelled self-drive");
+        var moving = Cars(game);
+        game.Pause(true);
+        Repeat(game, Forward, 20);
+        Check(Cars(game).SequenceEqual(moving) && game.Pilot == PilotStatus.Driving, "Paused driver advanced or cancelled");
+        game.Pause(false);
+        for (var i = 0; i < 1800 && game.Pilot is PilotStatus.Driving or PilotStatus.Yielding; i++)
+            game.Advance(Dt, default);
+        var at = Cars(game);
+        Check(game.Pilot == PilotStatus.Arrived && at[4] == 0 && double.Hypot(at[0] - 42, at[2] + 45) < 2 &&
+            game.World.Traffic!.DamageOf(0) == default, "Pilot failed to turn and stop clear of the block");
+        foreach (var hz in new[] { 30, 144 })
+        {
+            var copy = play(road, Replay.Load(game.InputLog(), road), hz);
+            Check(Cars(copy).SequenceEqual(at) && copy.World.Player == game.World.Player && copy.Pilot == PilotStatus.Manual,
+                $"Recorded driver inputs required the route planner at {hz} Hz");
+        }
+        Check(game.DriveRoute([at[0], at[2], 90, -45]), "Could not leave the first destination");
+        Repeat(game, default, 40);
+        var rolling = Cars(game)[4];
+        game.Advance(Dt, new(0, 0, 0, 0, Buttons.Jump));
+        Check(game.Pilot == PilotStatus.Manual && Cars(game)[4] < rolling, "The handbrake failed to take over immediately");
     }
 
     private static void CheckOutbreak(Scene street, Func<Scene, Replay, int, GameSession> play)
@@ -332,11 +509,14 @@ internal static class TrafficChecks
             var stopped = Cars(game);
             Check(brakedEarly && approach == speed && bike.Speed == 0 && stopped[4] == 0 && bike.Current.Z - stopped[2] < 3.1,
                 $"Traffic failed to anticipate the {kind}, or failed to stop at full-speed contact");
+            Check(bike.Damage.Front > 0 && game.World.Traffic!.DamageOf(0).Front > 0,
+                $"The {kind} and opposing driver did not share a front impact");
             var log = game.InputLog();
             foreach (var hz in new[] { 30, 144 })
             {
                 var copy = play(road, Replay.Load(log, road), hz);
-                Check(copy.World.Scooter?.Current == bike.Current && Cars(copy).SequenceEqual(stopped),
+                Check(copy.World.Scooter?.Current == bike.Current && Cars(copy).SequenceEqual(stopped) &&
+                    copy.World.VehicleCondition().SequenceEqual(game.World.VehicleCondition()),
                     $"{kind} traffic contact changed at {hz} Hz");
             }
         }

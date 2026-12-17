@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Vec2, Vec3 } from '../../../scene';
 import type { Studio } from '../art';
 import { point, sides, stem, up, workshop, type Yard } from '../piazza-stone';
-import { castel, offset } from './sites';
+import { castel, offset, roadBridges } from './sites';
 import { grade, type Town } from './terrain';
 import { flowingWater } from './water';
 
@@ -11,10 +11,7 @@ function crossing(name: string, west: Vec2, east: Vec2) {
   const length = Math.hypot(east[0] - west[0], east[1] - west[1]);
   return { name, west, east, bearing, length, bridge: point([west[0], 0, west[1]], bearing) };
 }
-const bridges = [
-  crossing('Vittorio Emanuele II', [-82, 726], [-160, 805]),
-  crossing('Principe Amedeo', [-279, 637], [-274, 749]),
-];
+const bridges = roadBridges.map(({ name, west, east }) => crossing(name, west, east));
 
 function roadBridge({ b, m, s }: Yard, spanPlan: ReturnType<typeof crossing>) {
   const { name, bridge, bearing, length } = spanPlan;

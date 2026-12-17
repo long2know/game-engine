@@ -5,6 +5,25 @@ import { level } from '../route';
 import { buildMotorbike, motorbikeWheelRadius } from './motorbike';
 import { rearViews } from './rear-views';
 import { buildScooter } from './scooter';
+import type { VehicleDamage } from './damage';
+
+function scuff(root: THREE.Group) {
+  const paint = new Map<THREE.MeshStandardMaterial, THREE.Color>();
+  root.traverse(node => {
+    if (!(node instanceof THREE.Mesh)) return;
+    for (const m of Array.isArray(node.material) ? node.material : [node.material])
+      if (m instanceof THREE.MeshStandardMaterial && !paint.has(m)) paint.set(m, m.color.clone());
+  });
+  const black = new THREE.Color(0x201b18);
+  let last = 0;
+  return (condition?: VehicleDamage) => {
+    const damage = condition?.damage ?? 0;
+    if (damage === last) return;
+    last = damage;
+    for (const [m, original] of paint)
+      m.color.copy(original).lerp(black, condition?.wreckTick ? .98 : damage * .61);
+  };
+}
 
 export async function motorino(s: Studio, ground: (x: number, z: number) => number, hdr: boolean,
   atlas: THREE.Texture, pause?: () => Promise<void>) {
@@ -12,6 +31,7 @@ export async function motorino(s: Studio, ground: (x: number, z: number) => numb
   const mirrors = rearViews(vespa, s.high, hdr);
   await pause?.();
   const sport = buildMotorbike(s, atlas);
+  const wear = [scuff(vespa.root), scuff(sport.root)];
   sport.root.visible = false;
   for (const { root } of [vespa, sport]) {
     root.position.set(scooter.at[0], scooter.at[1] - level.street, scooter.at[2]);
@@ -34,13 +54,14 @@ export async function motorino(s: Studio, ground: (x: number, z: number) => numb
   s.root.add(shadow);
   const vertices = shadow.geometry.attributes.position;
   let time = 0, spin = 0;
-  function update(frame?: readonly number[], pose?: Ride) {
+  function update(frame?: readonly number[], pose?: Ride, reduced = false) {
     if (!pose || !frame) { shadow.visible = false; return; }
     const racing = pose.kind === 'sport';
     sport.root.visible = racing;
     vespa.root.visible = !racing;
-    const { root, update } = racing ? sport : vespa;
-    const { x, y, z, yaw, pitch, lean, steer, speed, braking, riding } = pose;
+    const { root, fork, update } = racing ? sport : vespa;
+    const { x, y, z, yaw, pitch, lean, steer, speed, braking, riding, damage } = pose;
+    wear[Number(racing)](damage);
     const now = (frame[0] + frame[11]) / 60;
     spin = riding && now >= time ? spin + speed * Math.min(.2, now - time) / (racing ? motorbikeWheelRadius : .23) : 0;
     time = now;
@@ -49,8 +70,12 @@ export async function motorino(s: Studio, ground: (x: number, z: number) => numb
     root.position.set(x, (front + rear) / 2, z);
     // The axle midpoint can differ from the ground at the centre on a curb.
     pose.chassisY = level.street + root.position.y;
-    root.rotation.set(pitch, -yaw, lean);
-    update({ steer, spin, speed, braking, riding });
+    const fall = damage?.wreckTick && !riding
+      ? (reduced ? 1 : THREE.MathUtils.smoothstep(frame[0] - damage.wreckTick, 0, 34)) : 0;
+    root.rotation.set(pitch, -yaw, lean + fall * (damage?.side === 'left' ? -1.31 : 1.31));
+    root.position.y += .136 * fall;
+    fork.rotation.z = -.21 * (damage?.front ?? 0);
+    update({ steer, spin, speed, braking: braking && !damage?.wreckTick, riding: riding && !damage?.wreckTick });
     if (shadow.visible && shadow.position.x === x && shadow.position.z === z && shadow.rotation.y === -yaw) return;
     shadow.visible = true;
     shadow.position.set(x, y - level.street, z);

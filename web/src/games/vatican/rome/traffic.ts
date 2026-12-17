@@ -1,11 +1,12 @@
 import * as THREE from 'three';
-import type { Vec2 } from '../../../scene';
+import type { PlacedObject, Vec2 } from '../../../scene';
 import type { Studio } from '../art';
 import { seed } from '../museums-paint';
 import type { PerspectiveClip } from '../perspective';
 import { trafficStride, type Ride } from '../ride';
 import { automobileSeat, automobileSize, buildAutomobiles, type AutomobileKind } from './automobiles';
 import { circuits } from './circuits';
+import { crashEffects, type EffectsVehicle } from './crash-effects';
 import { streetGround } from './edges';
 import { avenueAxis } from './sites';
 import type { Town } from './plan';
@@ -57,6 +58,8 @@ export async function buildTraffic(s: Studio, town: Town, pause?: () => Promise<
   const parking: { x: number; z: number; yaw: number; occupied: boolean; size: TrafficLane['cars'][number] }[] = [];
   const parked: AutomobileKind[] = [];
   const ground = (x: number, z: number) => streetGround(town, x, z);
+  const effects = crashEffects(s, ground);
+  const affected: EffectsVehicle[] = [];
   function park(x: number, z: number, yaw: number, occupied = false) {
     const regular = models[Math.floor(random() * models.length)];
     const kind = curbside[parked.length] ?? regular;
@@ -118,6 +121,19 @@ export async function buildTraffic(s: Studio, town: Town, pause?: () => Promise<
     traffic = frame;
     ride = current;
   }
+  // The map avoids stationary vehicles, but never treats the car you're
+  // driving as an obstacle. Moving traffic is evaluated by the tick driver.
+  function obstacles() {
+    const out: PlacedObject[] = [];
+    for (let i = 0; i < kinds.length; i++) {
+      if (ride?.car?.driving && i === ride.car.id) continue;
+      if (i < moving.length && !ride?.taken.includes(i)) continue;
+      const k = i * trafficStride, { width, height, length } = automobileSize[kinds[i]];
+      out.push({ id: `Parking ${i}`, at: [traffic[k], traffic[k + 1] + height / 2, traffic[k + 2]],
+        size: [width, height, length], yaw: -traffic[k + 3], solid: true, material: 'paint' });
+    }
+    return out;
+  }
   const ray = new THREE.Ray(), box = new THREE.Box3(), hit = new THREE.Vector3();
   // The car meshes share changing instance buffers. Sweep against their current
   // footprints rather than caching the triangles from a single traffic frame.
@@ -143,35 +159,46 @@ export async function buildTraffic(s: Studio, town: Town, pause?: () => Promise<
     }
     return clear;
   };
-  function vehicle(kind: AutomobileKind, id: number, x: number, z: number, yaw: number, distance: number, braking: boolean) {
-    const { wheelbase, width } = automobileSize[kind];
+  function vehicle(kind: AutomobileKind, id: number, x: number, z: number, yaw: number, distance: number, braking: boolean,
+    seconds: number) {
+    const { wheelbase, width, length, height } = automobileSize[kind];
     const sn = Math.sin(yaw), cs = Math.cos(yaw);
     const u = wheelbase * .5, v = (width - .37) * .5;
     const front = ground(x + sn * u, z - cs * u), rear = ground(x - sn * u, z + cs * u);
     const right = ground(x + cs * v, z + sn * v), left = ground(x - cs * v, z - sn * v);
     const parkedId = id - moving.length;
     const active = ride?.car?.id === id ? ride.car : undefined;
+    const damage = ride?.damageById.get(id), y = (front + rear) / 2;
     const occupied = (parkedId < 0 || parking[parkedId].occupied) && !ride?.taken.includes(id);
     const taking = active?.phase === 'pulling' && active.progress < .25;
     const seated = active?.driving || active?.phase === 'entering' && active.progress >= .7 ||
       active?.phase === 'exiting' && active.progress < .3;
     // Keep paint, trim and wheel phase with the same car when it leaves its lane.
-    fleet.place(kind, parkedId < 0 ? id + parked.length : parkedId, x, (front + rear) / 2, z, yaw,
+    const paint = fleet.place(kind, parkedId < 0 ? id + parked.length : parkedId, x, y, z, yaw,
       Math.atan2(front - rear, wheelbase), Math.atan2(right - left, 2 * v),
       parkedId < 0 || ride?.taken.includes(id) ? distance : undefined, braking, {
-        door: active?.door, driver: seated ? 'player' : occupied || taking ? 'npc' : 'none',
+        damage, seconds, door: active?.door, driver: seated ? 'player' : occupied || taking ? 'npc' : 'none',
         driverId: 2000 + id, zombie: ride?.arcade?.zombies && !seated && ride.arcade.result === 'playing',
         steer: (active?.steer ?? 0) * .5, firstPerson: active?.firstPerson, speed: active?.speed,
       });
+    if (damage || active?.slip) affected.push({ x, y, z, yaw, width, length, height, paint,
+      speed: traffic[id * trafficStride + 4], slip: active?.slip ?? 0, damage });
   }
-  function draw(camera: THREE.Camera, seconds: number, rearViews?: readonly THREE.Camera[]) {
+  function draw(camera: THREE.Camera, tick: number, reduced: boolean, rearViews?: readonly THREE.Camera[]) {
+    const seconds = reduced ? 0 : tick / 60;
     fleet.begin(camera, range, seconds, rearViews);
+    affected.length = 0;
     const near = (x: number, z: number) => (x - camera.position.x) ** 2 + (z - camera.position.z) ** 2 < range * range;
     for (let i = 0; i < kinds.length; i++) {
       const k = i * trafficStride, x = traffic[k], z = traffic[k + 2];
-      if (near(x, z)) vehicle(kinds[i], i, x, z, traffic[k + 3], traffic[k + 6], traffic[k + 5] === 1);
+      if (near(x, z)) vehicle(kinds[i], i, x, z, traffic[k + 3], traffic[k + 6], traffic[k + 5] === 1, seconds);
     }
     fleet.finish();
+    if (ride && (ride.damage || ride.slip) && near(ride.x, ride.z)) {
+      const { x, z, yaw, speed, slip, damage } = ride;
+      affected.push({ x, y: ground(x, z), z, yaw, speed, slip, damage, bike: true, width: .68, length: 1.91, height: 1.23 });
+    }
+    effects(tick, reduced, affected);
   }
-  return { lanes, parking, sync, draw, clip, info, movingCount: moving.length, atlas: fleet.atlas };
+  return { lanes, parking, sync, draw, clip, info, obstacles, movingCount: moving.length, atlas: fleet.atlas };
 }

@@ -92,7 +92,7 @@ kbd {
   position: absolute; top: calc(var(--edge) + 88px); left: var(--edge); display: flex;
   align-items: center; gap: 6px; font-size: 14px;
 }
-#vehicle button, #speed, #drift, #encounter {
+#vehicle button, #speed, #condition, #drift, #encounter {
   padding: 10px 14px; border-radius: 3px; border: 1px solid #eed49a99;
   color: #fff9e9; background: #172220ed;
 }
@@ -100,6 +100,8 @@ kbd {
 #vehicle button:active, #speed[data-braking] { color: var(--ink); background: var(--gold); }
 #vehicle kbd { margin-left: 6px; }
 #speed { font-variant-numeric: tabular-nums; font-weight: 650; }
+#condition { color: #9de3cd; font-variant-numeric: tabular-nums; }
+#condition[data-critical] { border-color: #fb996e; color: #ffbe9d; }
 #brake { display: none; }
 #drift { color: var(--gold); text-transform: uppercase; font-size: .83em; letter-spacing: .13em; }
 #encounter {
@@ -192,6 +194,23 @@ dialog::backdrop { background: #0a1418ab; backdrop-filter: blur(5px); }
 #inside button { border: 1px solid #e6d6b755; padding: 8px 4px; font-size: 12px; }
 .source { font-size: 11px; color: #c8c6b8; }
 #locator { position: absolute; bottom: var(--edge); right: var(--edge); text-align: center; font-size: 10px; }
+#locator button {
+  display: block; pointer-events: auto; margin: 0 auto 7px; border: 1px solid #b7e1ccad; border-radius: 3px;
+  padding: 7px 13px; font-size: 13px; background: #13211fe6; color: #c1f9e5; touch-action: manipulation;
+}
+#gps-open kbd { margin-left: 5px; }
+#gps-panel { grid-column: 1; font-size: 13px; padding: 12px 0; border-top: 1px solid #e6d6b733; }
+#gps-panel:not([hidden]) ~ #rome-map { grid-row: 3 / 6; }
+#gps-panel .options { margin: 7px 0; }
+#gps-panel select, #gps-panel button {
+  min-height: 42px; padding: 7px 12px; font-size: 14px; border-radius: 3px;
+  border: 1px solid #e6d6b755; background: #23312e; color: #fff9e9;
+}
+#gps-panel select { max-width: 100%; min-width: 0; flex: 1 1 100%; }
+#gps-panel #gps-go { background: #a6d7c9; color: var(--ink); font-weight: 650; }
+#gps-panel #gps-drive { border-color: var(--gold); color: var(--gold); }
+#gps-status { color: #b3efdc; }
+.panel:has(#gps-panel:not([hidden])) #plan { cursor: crosshair; }
 #compass { display: block; width: 155px; height: 155px; border: 1px solid #eed49a99; border-radius: 50%; margin-bottom: 2px; }
 #hud:has(#locator:not([hidden])) #directions { max-width: calc(100% - var(--edge) * 2 - 168px); }
 .options { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -245,7 +264,12 @@ a, #photo-open { color: var(--gold); text-underline-offset: .2em; }
   #encounter #attack { position: fixed; bottom: calc(var(--edge) + 188px); right: var(--edge); min-height: 55px; }
   #attack::after, #arcade kbd { display: none; }
   #vehicle { top: calc(var(--edge) + 67px); font-size: 13px; gap: 4px; }
-  #vehicle button, #speed { padding: 9px 11px; }
+  #vehicle button, #speed, #condition, #drift { padding: 8px; }
+  #hud[data-riding] #vehicle { flex-wrap: wrap; max-width: calc(100% - 2 * var(--edge) - 110px); }
+  #locator button { min-height: 44px; padding: 5px 10px; }
+  #gps-open kbd { display: none; }
+  #gps-panel:not([hidden]) ~ #rome-map { grid-row: 5; }
+  #gps-panel button { min-height: 44px; padding-inline: 8px; font-size: 13px; }
   #vehicle kbd { display: none; }
   header { gap: 8px; max-width: calc(100% - 2 * var(--edge) - 98px); }
   header svg { width: 31px; height: 31px; flex: none; }
@@ -297,7 +321,7 @@ a, #photo-open { color: var(--gold); text-underline-offset: .2em; }
   #magnify svg { width: 23px; }
 }
 @media (max-width: 400px) and (pointer: coarse) {
-  #hud[data-riding] #vehicle { top: calc(var(--edge) + 108px); flex-wrap: wrap; max-width: 143px; }
+  #hud[data-riding] #vehicle { top: calc(var(--edge) + 108px); }
   #hud[data-riding] #encounter { top: calc(var(--edge) + 210px); }
 }
 @media (max-height: 440px) {
@@ -306,6 +330,7 @@ a, #photo-open { color: var(--gold); text-underline-offset: .2em; }
   #vehicle { top: calc(var(--edge) + 55px); }
   #brake { right: calc(var(--edge) + 104px); bottom: calc(var(--edge) + 48px); }
   #locator { top: auto; bottom: var(--edge); }
+  #locator button { min-height: 35px; padding: 4px 9px; }
   #compass { width: 86px; height: 86px; }
   #hud:has(#locator:not([hidden])) #directions { max-width: calc(100% - var(--edge) * 2 - 105px); }
   #directions { font-size: 13px; max-width: 70%; bottom: var(--edge); }

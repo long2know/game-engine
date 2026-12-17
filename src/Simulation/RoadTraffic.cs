@@ -57,7 +57,9 @@ public sealed partial class RoadTraffic
     }
 
     internal readonly record struct Motion(double Distance, double Speed, Transform Pose, bool Braking = false, bool Taken = false);
-    internal sealed record Snapshot(TrafficLane[] Plans, ParkedCar[] Parking, Motion[] Cars);
+    internal sealed record Snapshot(TrafficLane[] Plans, ParkedCar[] Parking, Motion[] Cars,
+        Dictionary<int, VehicleDamage> Damage);
+    internal Transform PoseOf(int id) => cars[id].Current.Pose;
     private readonly record struct Segment(double X, double Z, double Dx, double Dz, double Length);
 
     private sealed class Lane
@@ -144,13 +146,15 @@ public sealed partial class RoadTraffic
         }
     }
 
-    private sealed class Car(TrafficCar spec, Motion initial, Lane? lane = null, bool attended = false)
+    private sealed class Car(int id, TrafficCar spec, Motion initial, Lane? lane = null, bool attended = false)
     {
         private readonly double halfWidth = spec.Width / 2, halfLength = spec.Length / 2;
         private readonly double look = (lane?.Speed ?? 0) * (lane?.Speed ?? 0) / (2 * Deceleration) + spec.Length / 2 + 3;
         public double Start => spec.Offset % lane!.Length;
         public TrafficCar Size => spec;
+        public int Id => id;
         public bool Occupied => !Current.Taken && (lane != null || attended);
+        public bool InLane => lane != null && !Current.Taken;
         public Body Footprint
         {
             get
@@ -235,7 +239,7 @@ public sealed partial class RoadTraffic
         foreach (var plan in lanes)
         {
             var lane = new Lane(plan, terrain);
-            var group = plan.Cars.Select(spec => new Car(spec, lane.Sample(spec.Offset, lane.Speed), lane)).ToArray();
+            var group = plan.Cars.Select((spec, i) => new Car(cars.Count + i, spec, lane.Sample(spec.Offset, lane.Speed), lane)).ToArray();
             cars.AddRange(group);
             // No overtaking on authored, non-intersecting loops. Sort only the links, never the export.
             if (group.Length < 2) continue;
@@ -245,14 +249,14 @@ public sealed partial class RoadTraffic
         foreach (var spot in spots)
         {
             var p = new Transform(spot.X, terrain.At(spot.X, spot.Z), spot.Z, spot.Yaw, 0);
-            cars.Add(new Car(spot.Size, new Motion(0, 0, p), attended: spot.Occupied));
+            cars.Add(new Car(cars.Count, spot.Size, new Motion(0, 0, p), attended: spot.Occupied));
         }
         Reset();
     }
 
     // Retain the cars, not an unloaded district's terrain or spatial index.
     internal Snapshot Capture() => new(plans, parking, cars.Select((car, index) =>
-        index == contested ? car.Current with { Taken = false } : car.Current).ToArray());
+        index == contested && !DamageOf(index).Wrecked ? car.Current with { Taken = false } : car.Current).ToArray(), new(damage));
 
     internal void Reset(Snapshot? saved = null)
     {
@@ -261,6 +265,9 @@ public sealed partial class RoadTraffic
             saved = null;
         ResetControls();
         taken.Clear();
+        damage.Clear();
+        if (saved != null)
+            foreach (var (id, state) in saved.Damage) damage.Add(id, state);
         for (var i = 0; i < cars.Count; i++)
         {
             cars[i].Reset(saved?.Cars[i]);
@@ -274,7 +281,19 @@ public sealed partial class RoadTraffic
         foreach (var car in cars) car.Previous = car.Current;
     }
 
-    internal void Step(double dt, Transform before, Transform player, Scooter? scooter)
+    internal double Pace(RoadPilot pilot, RoadPilot.Vehicle driver, double limit)
+    {
+        var p = driver.Pose;
+        foreach (var car in cars)
+            if (car.InLane && car.Near(p.X, p.Z, 40))
+                limit = pilot.Follow(driver, car.Current.Pose, car.Size.Length, car.Size.Width, car.Current.Speed, limit);
+        if (transit != null)
+            foreach (var bus in transit.Vehicles)
+                if (bus.Bus) limit = pilot.Follow(driver, bus.Pose, 12, 2.5, bus.Speed, limit);
+        return limit;
+    }
+
+    internal void Step(int tick, double dt, Transform before, Transform player, Scooter? scooter)
     {
         Body? walker = Driving || scooter?.Riding == true ? null : new(player.X, player.Y, player.Z, World.Radius);
         // Yield to a pedestrian approaching the lane, not just someone already
@@ -298,7 +317,11 @@ public sealed partial class RoadTraffic
                 obstacles.Add(new(p.X, p.Y, p.Z, 1.25, 4.75 * sin, -4.75 * cos,
                     .36 * sin * bus.Speed, -.36 * cos * bus.Speed));
             }
-        foreach (var car in cars) car.Step(dt, walker, crossing, bike, obstacles);
+        foreach (var car in cars)
+        {
+            if (damage.TryGetValue(car.Id, out var state) && (state.Wrecked || tick - state.HitTick < 90)) continue;
+            car.Step(dt, walker, crossing, bike, obstacles);
+        }
         nearX = double.PositiveInfinity;
     }
 
@@ -306,9 +329,13 @@ public sealed partial class RoadTraffic
         Blocks(new(x, y, z, World.Radius), from);
 
     internal bool BlocksScooter(Transform pose) => Blocks(Body.Bike(pose));
+    internal bool BlocksScooter(Transform pose, out VehicleContact contact) => Blocks(Body.Bike(pose), out contact);
 
-    private bool Blocks(Body body, Transform? from = null, Car? ignore = null)
+    private bool Blocks(Body body, Transform? from = null, Car? ignore = null) => Blocks(body, out _, from, ignore);
+
+    private bool Blocks(Body body, out VehicleContact contact, Transform? from = null, Car? ignore = null)
     {
+        contact = default;
         if (transit != null)
             foreach (var bus in transit.Vehicles)
             {
@@ -316,7 +343,11 @@ public sealed partial class RoadTraffic
                 if (!bus.Bus || Math.Abs(p.X - body.X) > 12 || Math.Abs(p.Z - body.Z) > 12 ||
                     Math.Abs(p.Y - body.Y) > 3.2) continue;
                 var gap = bus.Separation(body.X, body.Z, body.Radius, body.AxleX, body.AxleZ);
-                if (gap < 0 && (from == null || gap < bus.Separation(from.Value.X, from.Value.Z, body.Radius))) return true;
+                if (gap < 0 && (from == null || gap < bus.Separation(from.Value.X, from.Value.Z, body.Radius)))
+                {
+                    contact = VehicleContact.Against(p, 2.5, 12, body.X, body.Z, body.AxleX, body.AxleZ, -2, bus.Speed);
+                    return true;
+                }
             }
         // Reuse one neighbourhood across the walking axes, wheel substeps and transfer probes.
         const double margin = 4;
@@ -335,7 +366,11 @@ public sealed partial class RoadTraffic
             if (separation >= 0) continue;
             // A district change can place the walker in a car's bounds. Permit movement out.
             if (from is not { } p || separation < car.Separation(pose, new(p.X, p.Y, p.Z, World.Radius)))
+            {
+                contact = VehicleContact.Against(pose, car.Size.Width, car.Size.Length, body.X, body.Z,
+                    body.AxleX, body.AxleZ, car.Id, car.Current.Speed);
                 return true;
+            }
         }
         return false;
     }

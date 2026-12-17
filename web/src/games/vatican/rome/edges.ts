@@ -7,17 +7,8 @@ import { sidewalkHeight } from './curbs';
 import { grade } from './grade';
 import type { Town } from './plan';
 import { streetSurface } from './roadbed';
-import { streetSeed } from './sites';
+import { inside, streetSeed } from './sites';
 import type { WeedAnchor } from './weeds';
-
-export function inside(ring: Vec2[], x: number, z: number) {
-  let within = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [a, b] = ring[i], [u, v] = ring[j];
-    if ((z > b) !== (z > v) && x < a + (z - b) * (u - a) / (v - b)) within = !within;
-  }
-  return within;
-}
 
 interface Edge {
   x: number; z: number; c: number; s: number;

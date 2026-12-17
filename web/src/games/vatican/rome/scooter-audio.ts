@@ -92,7 +92,7 @@ export function createScooterAudio(ctx: AudioContext) {
   }
   function update(ride?: Ride) {
     const car = ride?.car?.driving ? ride.car : undefined;
-    if (!ride || (!ride.riding && !car)) return reset();
+    if (!ride || (!ride.riding && !car) || (car ?? ride).damage?.wreckTick) return reset();
     if (voice && voice.driving !== !!car) reset();
     const { throttle, braking, speed: velocity, slip = 0 } = car ?? ride;
     const top = car ? (car.height > 1.75 ? 28 : 35) : bikes[ride.kind].speed;
