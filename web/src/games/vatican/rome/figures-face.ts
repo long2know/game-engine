@@ -5,7 +5,7 @@ import type { Cut } from './figures-portrait';
 import surface from './head-forms.json';
 
 const { sin, cos } = Math;
-const { lerp } = MathUtils;
+const { lerp, smoothstep } = MathUtils;
 
 function distant(b: Pattern, cut: Cut) {
   const beard = cut === 'beard', soft = cut === 'bun' || cut === 'bob' || cut === 'straw' || cut === 'loose';
@@ -19,6 +19,30 @@ function distant(b: Pattern, cut: Cut) {
     return [x, .004 + (sun ? .019 : .005) * v * cos(turn * u), -.105 + 6 * x * x];
   });
   if (beard) b.loft('hair', [[-.113, .026, .034, -.045], [-.07, .063, .084, -.014]], 10);
+}
+
+// Shape the planes before computing normals, so the cheek and jaw turn
+// through the light in profile too. Measurements here are millimetres.
+function planes(cut: Cut) {
+  const model = cut === 'helmet' ? 'waves' : cut === 'loose' ? 'straw' : cut;
+  const tapered = model === 'bun' || model === 'bob' || model === 'straw';
+  const form = surface.models[model].slice();
+  for (let i = 0; i < form.length; i += 3) {
+    const x = Math.abs(form[i]) / 10, down = -form[i + 1] / 10, z = form[i + 2] / 10;
+    if (down <= 10 || z <= 15) continue;
+    const front = smoothstep(z, 29, 71);
+    const arch = smoothstep(down, 10, 23) * (1 - smoothstep(down, 29, 49))
+      * smoothstep(x, 16, 39) * (1 - smoothstep(x, 48, 67));
+    const hollow = smoothstep(down, 32, 54) * (1 - smoothstep(down, 56, 77)) * smoothstep(x, 25, 46);
+    const jaw = smoothstep(down, 34, 84) * smoothstep(x, 9, 38) * smoothstep(z, 15, 44);
+    const chin = smoothstep(down, 78, 94) * (1 - smoothstep(x, 10, 29));
+    const fold = smoothstep(down, 35, 44) * (1 - smoothstep(down, 56, 72))
+      * (1 - smoothstep(Math.abs(x - 16 - .41 * (down - 38)), .6, 5.6));
+    form[i] *= 1 + (tapered ? -.074 : .062) * jaw + front * (.019 * arch - .021 * hollow);
+    form[i + 2] += 10 * front * (1.7 * arch - (tapered ? 1.2 : 2.1) * hollow
+      + (tapered ? .6 : 2.1) * chin - .68 * fold);
+  }
+  return form;
 }
 
 // Place short tufts on the actual cheeks and jaw. Sampling by surface
@@ -39,7 +63,7 @@ function stubble(b: Pattern, vertex: (i: number) => Point) {
       const lip = side < .024 && Math.abs(y + .054 + 9 * x * x) < .0048;
       const edge = -.081 + .069 * MathUtils.smoothstep(side, .016, .077);
       if (y < -.109 || z > -.016 || side > .074 || (!lip && y > edge + .007 * (random() - .5))) continue;
-      const width = .00031 + random() * .00064, reach = .0015 + .0031 * random();
+      const width = .00024 + random() * .00048, reach = .0013 + .0029 * random();
       const angle = Math.sign(x) * (lip ? .45 : .21) + (random() - .5) * .5;
       const shade = .49 + random() * .7;
       const anchor = surface.quads[i + (s < .5 ? (t < .5 ? 0 : 1) : (t < .5 ? 3 : 2))];
@@ -52,47 +76,67 @@ function stubble(b: Pattern, vertex: (i: number) => Point) {
   }
 }
 
+function sockets(b: Pattern, vertex: (i: number) => Point) {
+  const lid = surface.lid.map(vertex);
+  const front = Math.min(...lid.map(p => p[2])) - .00085;
+  const blinkY = head.at.y - eyes.at.y;
+  b.bind(eyes);
+  for (const [side, socket] of surface.eyes.entries()) {
+    const rim = socket.map(vertex), sign = side === 0 ? -1 : 1;
+    // The peak of the upper lid is nasal to the visual axis by a
+    // different amount on each form. Centre the globe on the canthi.
+    const across = rim.map(p => p[0]), heights = rim.map(p => p[1]);
+    const center = .5 * (Math.min(...across) + Math.max(...across)) - sign * .00034;
+    const mid = .5 * (Math.min(...heights) + Math.max(...heights));
+    // The upper and lower edges of the socket are much closer together
+    // than its corners. Fit a round globe, then tuck just the last ring
+    // behind the lids. The colour channel measures distance to that rim.
+    b.grid('iris', rim.length, b.n(5, 3, 0), (u, v) => {
+      const p = rim[Math.round(u * rim.length)];
+      const x = lerp(center, p[0], v), y = lerp(mid, p[1], v);
+      const dx = x - center, dy = y - mid;
+      const r2 = dx * dx + dy * dy;
+      const dome = front + 39 * r2 + .00046 * smoothstep(r2, 0, .000046);
+      return [x, y + blinkY, lerp(dome, p[2], smoothstep(v, .74, 1)), v, [dx, dy]];
+    });
+    if (b.detail === 2) {
+      // The scan already includes the lash bed. Break up its outer
+      // margin with separate lashes rather than drawing a second rim.
+      const fringe = (i: number): Point => [-sign * lid[i][0], lid[i][1] + blinkY, lid[i][2] - .00014];
+      for (let i = 0; i < 18; i++) {
+        const t = 1.81 + i * .43 + .11 * sin(4 * i + sign), j = Math.floor(t);
+        const a = fringe(j), c = fringe(j + 1);
+        const x = lerp(a[0], c[0], t - j), y = lerp(a[1], c[1], t - j), z = lerp(a[2], c[2], t - j);
+        const length = .0011 + .0027 * sin(t * .314) + .00062 * sin(t * 8);
+        const fan = sign * (.14 * t - .33 + .12 * cos(4 * i));
+        b.grid(0x533731, 1, 2, (u, v) => {
+          const width = (u - .5) * .00021 * (1 - .91 * v);
+          return [x + width + v * length * fan, y + length * v * (.51 * v - .05), z - v * length, .76 + .69 * v];
+        }, false);
+      }
+    }
+  }
+  b.bind(head);
+}
+
 function features(b: Pattern, cut: Cut) {
-  const form = surface.models[cut === 'helmet' ? 'waves' : cut === 'loose' ? 'straw' : cut];
+  const form = planes(cut);
   b.face(form, surface);
   function vertex(i: number): Point {
     return [form[3 * i] / 10000, form[3 * i + 1] / 10000, -form[3 * i + 2] / 10000];
   }
   const lips = surface.mouth.map(vertex);
-  b.grid(0x351714, lips.length, 1, (u, v) => {
+  b.grid(0x371719, lips.length, 1, (u, v) => {
     const i = Math.round(u * lips.length), [x, y, z] = lips[i];
     return [x * v, lerp(-.064, y, v), lerp(-.064, z, v), 1, undefined, v ? surface.mouth[i] : undefined];
   });
-  if (b.detail === 2) b.grid(0xb09c81, 12, 2, (u, v) => {
+  if (b.detail === 2) b.grid(0xd7bda8, 12, 2, (u, v) => {
     const i = Math.round(2 + u * 12), [x, y, z] = lips[i];
-    return [x, y - .0032 * v, z + .0021 + v * .0013, .62 - .26 * v, undefined, surface.mouth[i]];
+    const arch = 1 - .67 * Math.abs(2 * u - 1);
+    const edge = arch * (.23 + .47 * v);
+    return [x, y - (.002 + .0017 * arch) * v, z + .0022 + v * .0006, edge, undefined, surface.mouth[i]];
   }, false);
-  const lid = surface.lid.map(vertex);
-  const blinkY = head.at.y - eyes.at.y;
-  b.bind(eyes);
-  for (const [side, socket] of surface.eyes.entries()) {
-    const rim = socket.map(vertex), sign = side === 0 ? -1 : 1;
-    const center = rim[0][0], front = Math.min(...rim.map(p => p[2])) - .0043;
-    // Follow the open loop exactly and move the iris behind the blinking
-    // lids in the shader. No separate eyeballs can pierce the brow.
-    b.grid('iris', rim.length, b.n(5, 3, 0), (u, v) => {
-      const p = rim[Math.round(u * rim.length)];
-      const x = lerp(center, p[0], v), y = v * p[1];
-      return [x, y + blinkY, lerp(front, p[2], v * v), .99 - .69 * v ** 3, [x - center, y]];
-    });
-    const fringe = (i: number): Point => [-sign * lid[i][0], lid[i][1] + blinkY, lid[i][2] - .00038];
-    b.line(0x432924, .00053, lid.map((_, i) => fringe(i)));
-    if (b.detail === 2) {
-      for (let i = 0; i < 22; i++) {
-        const t = .82 + i * .397, j = Math.floor(t);
-        const a = fringe(j), c = fringe(j + 1);
-        const x = lerp(a[0], c[0], t - j), y = lerp(a[1], c[1], t - j), z = lerp(a[2], c[2], t - j);
-        const length = .001 + .0023 * Math.sin(t * .314) + .0006 * sin(t * 8);
-        b.line(0x3d2922, .00014, [[x, y, z], [x + sign * .0015, y + length * .36, z - length]], 3);
-      }
-    }
-  }
-  b.bind(head);
+  sockets(b, vertex);
   if (cut === 'beard') stubble(b, vertex);
   if (cut === 'bun' || cut === 'loose') {
     const [x, y, z] = vertex(surface.lobe);

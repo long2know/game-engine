@@ -113,7 +113,7 @@ export function nursery(high: boolean, wood: THREE.Material, leaves: THREE.Mater
     trunks.count = branches.count = crowns.count = 0;
     function plant(x: number, y: number, z: number, h: number, split: number, r: number, pine: boolean) {
       const random = seed(streetSeed(x, z)), yaw = turn * random(), age = random();
-      const n = random() < .36 ? 6 : 7, spread = (pine ? .184 : .149) + .045 * random();
+      const n = random() < .36 ? 6 : 7, spread = (pine ? .184 : .149) + .056 * random();
       bark.setRGB(.87 + .21 * age, .92 + .1 * age, 1.06 - .22 * age).multiplyScalar(.86 + .28 * random());
       size.set(r, split / fork[1], r * (.9 + .18 * random()));
       matrix.compose(start.set(x, y, z), q.setFromAxisAngle(axis, yaw), size);
@@ -128,7 +128,7 @@ export function nursery(high: boolean, wood: THREE.Material, leaves: THREE.Mater
         const t = i ? .89 * (i - 1 + random()) / (n - 1) : .94;
         const a = yaw + i * 2.4 + .5 * (random() - .5);
         const reach = h * (i ? spread * (.91 + .34 * random() - .16 * t) : .036);
-        const rise = i ? (pine ? .762 : .681) + .067 * t + .068 * random() : pine ? .886 : .851;
+        const rise = i ? (pine ? .721 : .54) + (pine ? .113 : .246) * t + .078 * random() : pine ? .886 : .851;
         start.lerpVectors(lower, upper, t);
         tip.set(upper.x + reach * Math.sin(a), y + h * rise, upper.z + reach * Math.cos(a));
         direction.subVectors(tip, start);
@@ -139,11 +139,12 @@ export function nursery(high: boolean, wood: THREE.Material, leaves: THREE.Mater
         branches.setColorAt(branches.count, bark);
         branches.setMatrixAt(branches.count++, matrix.compose(start, q, size));
 
-        const width = h * (i ? .151 + .051 * random() : .214);
-        const height = h * (pine ? .091 + .034 * random() : .146 + .053 * random());
+        const width = h * (i ? .132 + .082 * random() : .208);
+        const height = h * (pine ? .084 + .049 * random() : .164 + .097 * random());
         size.set(width, height, width * (.82 + .29 * random()));
         q.setFromEuler(angle.set(.38 * (random() - .5), turn * random(), .35 * (random() - .5), 'YXZ'));
-        tint.setRGB(.78 + .41 * age, .94 + .092 * age, 1.18 - .4 * age).multiplyScalar(.91 + .31 * random());
+        tint.setRGB(.74 + .52 * age, .94 + .162 * age, 1.06 - .41 * age)
+          .multiplyScalar((.77 + .47 * random()) * (.64 + .42 * t));
         crowns.setColorAt(crowns.count, tint);
         crowns.setMatrixAt(crowns.count++, matrix.compose(tip, q, size));
       }

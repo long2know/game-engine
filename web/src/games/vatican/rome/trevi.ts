@@ -189,5 +189,5 @@ export async function buildTrevi(s: Studio, hdr: boolean, pause?: () => Promise<
   const water = basin(yard, hdr, art.material.map!);
   await pause?.();
   b.finish(s.root, 'Roma / Fontana di Trevi');
-  return water;
+  return { water, palace: art.material.map! };
 }

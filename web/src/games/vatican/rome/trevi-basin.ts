@@ -117,27 +117,57 @@ function travertine(stone: THREE.MeshStandardMaterial, eddies: THREE.DataTexture
   rock.onBeforeCompile = shader => {
     shader.uniforms.fissures = { value: eddies };
     shader.uniforms.travertine = { value: plate };
-    shader.vertexShader = 'varying vec3 ledgePoint;\n' + shader.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\n ledgePoint = position;');
-    shader.fragmentShader = 'varying vec3 ledgePoint;\nuniform sampler2D fissures, travertine;\n' +
+    const varyings = 'varying vec3 ledgePoint, ledgeNormal;\n';
+    shader.vertexShader = varyings + shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n ledgePoint = position; ledgeNormal = normal;');
+    shader.fragmentShader = varyings + 'uniform sampler2D fissures, travertine;\n' +
       shader.fragmentShader.replace('#include <map_fragment>', /* glsl */`
         #include <map_fragment>
-        vec3 slope = abs(normalize(cross(dFdx(ledgePoint), dFdy(ledgePoint))));
+        // Keep all three projections in the rock's local frame: the entire
+        // fountain is turned relative to the city and the camera can orbit.
+        vec3 slope = ledgeNormal * ledgeNormal;
         slope *= slope;
-        vec2 bed = vec2(ledgePoint.x + .67 * ledgePoint.z, ledgePoint.y + .13 * ledgePoint.x - .35 * ledgePoint.z);
-        vec3 vein = texture2D(fissures,bed * vec2(.023,.095)).rgb;
-        vec3 grit = texture2D(fissures,bed * vec2(.16,.35) + .016 * vein.rg).rgb;
-        vec3 survey = abs(fract(.253 * ledgePoint + .036 * vein) * 2. - 1.);
+        slope /= max(.001, slope.x + slope.y + slope.z);
+        vec3 p = ledgePoint;
+        p.y += .092 * p.x - .073 * p.z;
+        vec3 vein = texture2D(fissures, p.zy * vec2(.018, .036)).rgb * slope.x
+          + texture2D(fissures, p.xz * vec2(.021, .034)).rgb * slope.y
+          + texture2D(fissures, p.xy * vec2(.023, .041)).rgb * slope.z;
+        vec3 grit = texture2D(strata, p.zy * .52).rgb * slope.x
+          + texture2D(strata, p.xz * .52).rgb * slope.y
+          + texture2D(strata, p.xy * .52).rgb * slope.z;
+        // The small rock crop supplies colour at arm's length, not the
+        // surface relief. Read the full resolution lime scan for that.
+        vec3 survey = abs(fract(.47 * p + .025 * vein) * 2. - 1.);
         vec2 origin = vec2(208., 139.) / vec2(1280., 777.);
         vec2 size = vec2(84., 55.) / vec2(1280., 777.);
         vec3 grain = texture2D(travertine, origin + size * survey.zy).rgb * slope.x
           + texture2D(travertine, origin + size * survey.xz).rgb * slope.y
           + texture2D(travertine, origin + size * survey.xy).rgb * slope.z;
-        float fissure = 1. - smoothstep(.009,.067,abs(vein.b + .147 * grit.g - .55));
+        vec3 strataUV = p * vec3(.97, 1.47, .88) + .017 * grit.gbr;
+        float tooth = texture2D(mineral, strataUV.zy).r * slope.x
+          + texture2D(mineral, strataUV.xz).r * slope.y + texture2D(mineral, strataUV.xy).r * slope.z - .5;
+        float fissure = 1. - smoothstep(.006,.042,abs(vein.b + .11 * grit.g + .063 * tooth - .55));
+        float bed = p.y + .119 * grit.r + .044 * grit.g + .009 * tooth;
+        float seam = abs(fract(bed * 4.7) - .5);
+        float footprint = 4.7 * fwidth(bed);
+        float flake = (1. - smoothstep(.013, .086 + .32 * footprint, seam)) * smoothstep(.31, .7, vein.r)
+          * (1. - smoothstep(.08, .43, footprint));
         float dry = smoothstep(.48,1.32,ledgePoint.y + .33 * (vein.g - .5));
+        float pore = smoothstep(.64, .86, grit.b + .19 * grit.r - .48 * tooth);
+        float pitting = .0047 * tooth + .004 * grit.g - .0022 * pore - .006 * fissure - .0024 * flake;
+        float patination = smoothstep(.55, .82, .56 * vein.g + .27 * grit.r + .29 * grit.b);
+        diffuseColor.rgb *= mix(vec3(1.), vec3(.76, .65, .52), patination) * (1. - .29 * pore);
         diffuseColor.rgb *= mix(vec3(.32,.39,.34),vec3(1.),dry);
-        diffuseColor.rgb *= .58 + .44 * vein.r + .29 * grit.r - .26 * fissure;
-        diffuseColor.rgb *= vec3(.42) + grain * vec3(1.72,1.99,2.51);
+        diffuseColor.rgb *= max(.13, .68 + .33 * vein.r + .26 * grit.r + .97 * tooth - .31 * fissure - .17 * flake);
+        diffuseColor.rgb *= vec3(.68, .66, .64) + grain * vec3(.96, 1.07, 1.28);
+      `).replace('#include <normal_fragment_maps>', /* glsl */`
+        #include <normal_fragment_maps>
+        vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition);
+        vec3 a = cross(dy, normal), b = cross(normal, dx);
+        float det = dot(dx, a);
+        vec3 pits = sign(det) * (dFdx(pitting) * a + dFdy(pitting) * b) / max(1e-9, abs(det));
+        normal = normalize(normal - pits / (1. + 1.86 * length(pits)));
       `).replace('#include <roughnessmap_fragment>', /* glsl */`
         #include <roughnessmap_fragment>
         roughnessFactor = .37 + .36 * dry + .105 * grit.b;
@@ -218,30 +248,27 @@ export function basin(yard: Yard, hdr: boolean, plate: THREE.Texture) {
   const rock = travertine(stone, eddies, plate);
   const courses = [[0, .84], [.27, .88], [.45, .83], [.57, .99], [.72, 1], [.79, .92],
     [.83, .97], [.92, .81], [.97, .57], [1, .24], [.99, .004]];
+  const shelves = [[0, .84], [.13, .85], [.29, .91], [.38, .88], [.43, .816], [.46, .84],
+    [.54, .99], [.565, 1.014], [.64, .97], [.73, 1], [.78, .91], ...courses.slice(6)];
   function ledge(x: number, z: number, h: number, w: number, d: number, tilt: number, yaw: number) {
     const colors: number[] = [];
     const edge = (n: number) => Math.sign(n) * Math.abs(n) ** .81;
     const phase = 3.14 * z + 1.87 * x;
-    const block = skin(courses.length, s.high ? 30 : 17, (i, u) => {
-      const [lift, r] = courses[i], a = u * turn + .073 * sin(4 * u * turn + phase);
+    const tall = h > 1.85, profile = s.high && tall ? shelves : courses;
+    const segments = s.high ? (tall ? 46 : 26) : (tall ? 22 : 15);
+    const block = skin(profile.length, segments, (i, u) => {
+      const [lift, r] = profile[i], a = u * turn + .073 * sin(4 * u * turn + phase);
       const cleft = .147 * sin(3 * a + phase + lift) + .089 * cos(7 * a - phase);
-      const radius = r * (.95 + cleft + .074 * cos(11 * a + phase * i));
+      const broken = .05 * cos(11 * a + phase + 13 * lift) + .033 * sin(17 * a - phase - 19 * lift);
+      const radius = r * (.95 + cleft + broken);
       const dx = w * (edge(sin(a)) * radius + lift * .18 * sin(phase)), dz = d * edge(cos(a)) * radius;
       const y = -.12 + lift * (h + .12 + .87 * tilt * dx + .27 * dz * cos(phase) + .88 * cleft * r);
-      const k = .36 + .54 * lift + .79 * cleft + .126 * sin(phase) + .1 * cos(i + phase);
+      const k = Math.max(.085, .36 + .54 * lift + .81 * cleft + .123 * sin(phase) + .088 * cos(11 * lift + phase) + .65 * broken);
       colors.push(k, k, k * .95);
       return [x + dx * cos(yaw) + dz * sin(yaw), y, z + dz * cos(yaw) - dx * sin(yaw)];
     });
     block.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    const chipped = block.toNonIndexed(), smooth = chipped.getAttribute('normal').clone();
-    block.dispose();
-    chipped.computeVertexNormals();
-    const facets = chipped.getAttribute('normal'), face = new THREE.Vector3(), corner = new THREE.Vector3();
-    for (let i = 0; i < facets.count; i++) {
-      face.fromBufferAttribute(facets, i).lerp(corner.fromBufferAttribute(smooth, i), .68).normalize();
-      facets.setXYZ(i, face.x, face.y, face.z);
-    }
-    b.add(rock, chipped);
+    b.add(rock, block);
     if (Math.abs(x) + w < court.half + copingRadius) contact(x, z, w + 1.06, d + .97, yaw, .48);
   }
   // Terminate the relief in solid, broken masses. The outer spurs sit

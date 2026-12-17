@@ -59,6 +59,8 @@ async function open(context, address, review, low) {
     const gl = document.querySelector('#view').getContext('webgl2');
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
     if (gl.isContextLost()) throw new Error('WebGL context lost');
+    const error = gl.getError();
+    if (error !== gl.NO_ERROR) throw new Error(`WebGL error after the first frame: 0x${error.toString(16)}`);
     return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
   });
   return { page, errors, files, bootMs, renderer, resources, district };

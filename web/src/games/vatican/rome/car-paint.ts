@@ -1,8 +1,9 @@
 import { line, oval, seed, wash, type Brush } from '../museums-paint';
+import { photographs } from './block-relief';
 
 // A continuous strip for the reflected ray. Keep the abrupt change from bright
 // sky to shaded shopfronts: even a very small highlight picks out that horizon.
-export function streetPanorama(g: Brush) {
+export function streetPanorama(g: Brush, fronts?: CanvasImageSource) {
   const random = seed(37);
   g.save();
   g.beginPath(); g.rect(0, 0, 1024, 256); g.clip();
@@ -36,6 +37,13 @@ export function streetPanorama(g: Brush) {
           g.fillRect(u - 3, y + 7, 2, h); g.fillRect(u + w + 1, y + 7, 2, h);
         }
       }
+    }
+    if (fronts) {
+      // Reuse the photographed upper storeys already loaded for the Via.
+      const crop = photographs[bays % 3];
+      g.globalAlpha = .84;
+      g.drawImage(fronts, crop.x, crop.y, crop.w, crop.h, x, roof + 4, width, 172 - roof);
+      g.globalAlpha = 1;
     }
     g.fillStyle = '#221e21'; g.fillRect(x, 176, width, 27);
     for (let j = 0; j < bays; j++) {

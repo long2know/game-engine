@@ -212,8 +212,11 @@ function pressing(b: Press, kind: ShellKind) {
     const flare = Math.max(0, 1 - ((Math.abs(z) - axle) / .53) ** 2);
     const roll = (old ? .04 : .024) * t ** 4 + .024 * (1 - Math.sqrt(1 - t ** 8));
     const swell = (old ? .022 : .013) * Math.sin(Math.PI * t);
-    const fold = old ? 0 : (van ? .011 : .019) * THREE.MathUtils.smoothstep(t, .48, .745) *
-      (1 - THREE.MathUtils.smoothstep(t, .745, .96));
+    // Dish the door below the shoulder line, fading the crease into the
+    // raised wheel arches. The window sill and rocker stay at the same width.
+    const fold = old ? 0 : (van ? .014 : .026) * THREE.MathUtils.smoothstep(t, .59, .758) *
+      (1 - THREE.MathUtils.smoothstep(t, .758, .954)) -
+      .019 * (1 - flare) * Math.sin(Math.PI * t) * (1 - THREE.MathUtils.smoothstep(t, .51, .7));
     return w + .021 * flare + swell + fold - (old ? .041 : .024) * (z / end) ** 4 - .069 * (1 - t) ** 3 - roll;
   }
   const side = (d: number, z: number, y: number, lift = 0): Vec3 => [d * (width(z, y) + lift), y, z];
@@ -261,7 +264,7 @@ function pressing(b: Press, kind: ShellKind) {
     if (c > z) rail.splice(i, 0, [z, mix(y, h, (z - a) / (c - a))]);
   }
   for (const d of sides) {
-    const rows = b.distant ? 2 : b.high ? 8 : 5;
+    const rows = b.distant ? 2 : b.high ? 12 : 5;
     function panel(first: number, last: number) {
       b.sheet(enamel, last - first, rows, (u, v) => {
         const [z, base] = rail[first + Math.round(u * (last - first))];
@@ -625,7 +628,7 @@ const track = (kind: AutomobileKind) => 2 * (models[kind].w - .025) - tyreWidth(
 function wheels(b: Press, kind: AutomobileKind, axle: number) {
   const vintage = kind === 'beetle' || kind === 'microbus';
   const { w, r } = models[kind], old = kind === 'classic' || vintage, van = kind === 'van';
-  const n = b.distant ? 10 : b.high ? 24 : 16;
+  const n = b.distant ? 10 : b.high ? 32 : 16;
   for (const d of sides) for (const z of [-axle, axle]) {
     const span = tyreWidth(kind);
     b.bind(fitting.wheel, [d * track(kind) / 2, r, z]);
@@ -644,19 +647,30 @@ function wheels(b: Press, kind: AutomobileKind, axle: number) {
       continue;
     }
     turn(skins.tread, [[.71, span], [.95, span - .008], [1, span - .035], [1, .033], [.988, .02], [.956, .012]]);
-    turn(skins.tyre, [[.956, .012], [.89, .002], [.806, -.002], [.729, 0], [.65, .007]]);
+    turn(skins.tyre, [[.956, .012], [.89, .002], [.806, -.003], [.729, -.001], [.65, .007]]);
     if (vintage) turn(skins.whitewall, [[.855, -.003], [.754, -.004]]);
     turn(van ? steel : chrome, [[.66, .006], [.645, -.003], [.619, 0], [.589, .018]]);
     turn(black, [[.598, .017], [.562, .047], [0, .047]]);
     const count = old ? 8 : van || kind === 'estate' ? 10 : 5;
     if (old || van) {
       turn(old ? skins.ivory : alloy, [[.608, .013], [.558, .023], [.355, .011], [.221, 0]]);
-    } else turn(steel, [[.518, .043], [.491, .035], [.353, .035], [.327, .041], [0, .041]]);
+    } else {
+      turn(steel, [[.518, .043], [.491, .035], [.353, .035], [.327, .041], [0, .041]]);
+      if (b.high) turn(alloy, [[.606, .015], [.589, .009], [.574, .017], [.55, .038]]);
+    }
     for (let i = 0; i < count; i++) {
       const a = tau * i / count;
       if (old || van) {
         b.sheet(black, 8, 2, (u, v) => at(a + .167 * Math.cos(u * tau) * v, .487 + .071 * Math.sin(u * tau) * v,
           .014 - .007 * v * v));
+      } else if (kind === 'hatch' && b.high) {
+        // Paired swept ribs, with a turned edge over the brake disc.
+        for (const fork of sides) b.sheet(alloy, 5, 4, (u, v) => {
+          const spread = .146 - .065 * v;
+          const bend = .151 + .161 * v * v;
+          const inset = .029 * (2 * u - 1) ** 4 + .016 * (2 * v - 1) ** 2 - .006;
+          return at(a + fork * (bend + spread * (2 * u - 1)) + .106 * v, .19 + .426 * v, inset);
+        });
       } else {
         b.sheet(alloy, 4, 2, (u, v) => {
           const estate = kind === 'estate';
@@ -695,9 +709,9 @@ function bodywork(kind: AutomobileKind, high: boolean, distant: boolean) {
 
 // Submit a fresh visible set each frame. Yaw follows motorino (+ towards +X); positive
 // pitch raises the nose. Omit distance for parking, otherwise pass signed travel in metres.
-export async function buildAutomobiles(s: Studio, pause?: () => Promise<void>) {
+export async function buildAutomobiles(s: Studio, fronts: CanvasImageSource, pause?: () => Promise<void>) {
   const capacity = 64;
-  const finish = carFinish(s.high), glass = glazing(finish.map!);
+  const finish = carFinish(s.high, fronts), glass = glazing(finish.map!);
   const batches: THREE.InstancedMesh[] = [];
   function instances(name: string, g: THREE.BufferGeometry, m: THREE.Material | THREE.Material[], count: number) {
     const mesh = new THREE.InstancedMesh(g, m, count);

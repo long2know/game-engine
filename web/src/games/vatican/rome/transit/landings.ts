@@ -202,4 +202,14 @@ export function commuters(people: Footpaths, network: Network) {
       people.watch([x, z], stop.yaw + .36 * j);
     }
   }
+  // People arriving in the Piazza dei Cinquecento disperse between the
+  // stands. Leave the length of the turning bus free beside the stop.
+  people.walk([-61, 3671], [-108, 3730], 9, 1.24);
+  people.walk([-83, 3669], [-109, 3703], 6, .91);
+  people.walk([-56, 3698], [-91, 3720], 5, .64);
+  people.walk([-109, 3740], [-27, 3731], 9, 1.37);
+  for (const [x, z] of [[-58.6, 3678.1], [-77.1, 3690.3], [-97, 3682], [-88.3, 3713.56]]) {
+    people.watch([x, z], -.65, undefined, 'chat');
+    people.watch([x - .68, z - .89], 2.28);
+  }
 }

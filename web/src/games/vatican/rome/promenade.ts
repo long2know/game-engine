@@ -69,6 +69,27 @@ async function grove(s: Studio, town: Town, trees: Vec2[], pause?: () => Promise
     }
     s.root.add(trunks, branches, crowns);
   }
+  // Clumps on the grassy flanks of the Celio and Oppio, behind the two
+  // carriageways. Keep these outside the avenue's placement random stream.
+  const park = seed(4215);
+  for (const [x, z, width, depth] of [
+    [-1541, 2949, 31, 14], [-1550, 2987, 34, 16], [-1567, 3065, 63, 26],
+    [-1538, 3110, 43, 39], [-1566, 3174, 58, 33], [-1153, 3214, 39, 26],
+    [-1184, 3258, 19, 28], [-1145, 3342, 49, 26],
+  ]) {
+    const count = Math.round(width * depth / 65);
+    const { trunks, branches, crowns, plant } = batch(count);
+    for (let i = 0; i < count; i++) {
+      const a = i * 2.4 + park() * .31, radius = Math.sqrt((i + .38) / count);
+      const u = x + width * radius * Math.cos(a), v = z + depth * radius * Math.sin(a);
+      const pine = park() < .27, h = (pine ? 13.4 : 5.6) + park() * 6.1;
+      const y = grade(town.terrain, u, v), r = h * .021;
+      const fork = h * (pine ? .63 : .29);
+      s.solid(`Roma / tree ${++serial}`, [u, y + fork * .5, v], [r * 1.66, fork, r * 1.66]);
+      plant(u, y - .14, v, h, fork, r, pine);
+    }
+    s.root.add(trunks, branches, crowns);
+  }
   return map;
 }
 

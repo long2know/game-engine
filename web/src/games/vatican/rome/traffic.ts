@@ -53,7 +53,7 @@ function boulevard() {
   return path;
 }
 
-export async function buildTraffic(s: Studio, town: Town, pause?: () => Promise<void>) {
+export async function buildTraffic(s: Studio, town: Town, fronts: CanvasImageSource, pause?: () => Promise<void>) {
   const random = seed(1948);
   const parking: { x: number; z: number; yaw: number; occupied: boolean; size: TrafficLane['cars'][number] }[] = [];
   const parked: AutomobileKind[] = [];
@@ -107,7 +107,7 @@ export async function buildTraffic(s: Studio, town: Town, pause?: () => Promise<
     });
     return { path, speed: j ? 5.4 : 6.5, cars };
   });
-  const fleet = await buildAutomobiles(s, pause);
+  const fleet = await buildAutomobiles(s, fronts, pause);
   const kinds = [...moving, ...parked];
   function info(id: number) {
     const kind = kinds[id];

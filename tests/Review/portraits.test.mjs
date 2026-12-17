@@ -43,15 +43,24 @@ test('near portraits join each eye to the blinking skin on both quality levels',
   }
 });
 
-test('only nearby observers in front draw a pedestrian’s gaze, never a driver’s', async () => {
-  const [{ createGait }, { head, rowWidth }] = await Promise.all(['figures-gait', 'figures-mesh'].map(name =>
+async function rig(t) {
+  const [{ createGait }, { head, rowWidth, sides }] = await Promise.all(['figures-gait', 'figures-mesh'].map(name =>
     vite.ssrLoadModule(`/web/src/games/vatican/rome/${name}.ts`)));
   const row = new Float32Array(rowWidth * 4);
   const marks = new THREE.InstancedMesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial(), 3);
   const animate = createGait(row, marks);
+  t.after(() => {
+    marks.geometry.dispose();
+    marks.material.dispose();
+    marks.dispose();
+  });
+  return { row, head, sides, pose(...args) { marks.count = 0; return animate(...args); } };
+}
+
+test('only nearby observers in front draw a pedestrian’s gaze, never a driver’s', async t => {
+  const { row, head, pose: animate } = await rig(t);
   const pose = { id: 4, x: 11, y: 4, z: -2, yaw: Math.PI / 2 };
   function gaze(eye, poseName = 'stand') {
-    marks.count = 0;
     const look = animate({ ...pose, pose: poseName }, 0, 0, 1, 1, 1, 0, undefined, false, eye);
     const headPose = new THREE.Matrix4().fromArray(row, head.index * 16);
     return { look, direction: new THREE.Vector3(0, 0, -1).transformDirection(headPose) };
@@ -63,9 +72,39 @@ test('only nearby observers in front draw a pedestrian’s gaze, never a driver�
   assert.equal(gaze(new THREE.Vector3(21, 5.65, -1.6)).look, 0);
   assert.equal(gaze(near, 'drive').look, 0);
   assert.deepEqual(gaze(near), first);
-  marks.geometry.dispose();
-  marks.material.dispose();
-  marks.dispose();
+});
+
+test('travellers keep a hand on each case grip through a weight shift', async t => {
+  const { row, sides, pose: animate } = await rig(t);
+  for (const { s, hand } of sides) {
+    const grip = new THREE.Vector3(6.877, .8 + (s < 0 ? .91 : .968), -.369 * s);
+    const pose = { id: 7, x: 7.21, y: .8, z: 0, yaw: s < 0 ? -1.29 : -1.97, suitcase: { side: s, ...grip } };
+    for (const [height, build] of [[.92, .86], [1.08, 1.12]]) for (const time of [0, 4, 8, 12]) {
+      animate(pose, 0, time, height, build, 1.05, .57, 'linen');
+      const palm = hand.at.clone().add(new THREE.Vector3(-s * .043, -.056, 0));
+      palm.applyMatrix4(new THREE.Matrix4().fromArray(row, hand.index * 16));
+      assert.ok(palm.distanceTo(grip) < .01, `Lost contact on side ${s}, height ${height} at ${time}s`);
+    }
+  }
+});
+
+test('visitors frame a shot at eye level and keep looking at the phone as they lower it', async t => {
+  const { row, head, sides, pose: animate } = await rig(t);
+  const { phoneCentre } = await vite.ssrLoadModule('/web/src/games/vatican/rome/figures-clothing-hands.ts');
+  const pose = { id: 10, x: -32, y: 6, z: 12, yaw: 1.23, gesture: 'photo' };
+  const { hand } = sides[1], down = [];
+  for (let i = 0; i < 48; i++) {
+    animate(pose, 0, i / 4, 1, 1, 1, .42);
+    const face = new THREE.Matrix4().fromArray(row, head.index * 16);
+    const grip = new THREE.Matrix4().fromArray(row, hand.index * 16);
+    const eye = head.at.clone().add(new THREE.Vector3(0, 0, -.08)).applyMatrix4(face);
+    const phone = hand.at.clone().add(new THREE.Vector3(...phoneCentre)).applyMatrix4(grip);
+    const sightline = phone.sub(eye);
+    assert.ok(sightline.angleTo(new THREE.Vector3(0, 0, -1).transformDirection(face)) < .23);
+    assert.ok(sightline.angleTo(new THREE.Vector3(1, 0, 0).transformDirection(grip)) < .43);
+    down.push(-sightline.y);
+  }
+  assert.ok(Math.min(...down) < .06 && Math.max(...down) > .17);
 });
 
 test('a tight group leaves space for the seated passenger and the wall, including after a replay seek', async () => {

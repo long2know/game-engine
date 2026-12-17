@@ -16,7 +16,7 @@ export const skins = {
   steel: { colour: 0x797f86, finish: 7 },
   rubber: { colour: 0x26282b, finish: 11 },
   tread: { colour: 0x3f4041, finish: 11, tile: [768, 768, 256, 96] },
-  tyre: { colour: 0x464748, finish: 11, tile: [768, 864, 256, 64] },
+  tyre: { colour: 0x595957, finish: 11, tile: [768, 864, 256, 64] },
   whitewall: { colour: 0xded4be, finish: 11 },
   black: { colour: 0x0d1014 },
   canvas: { colour: 0x383331 },
@@ -112,13 +112,13 @@ function lettering(g: Brush, i: number) {
   g.restore();
 }
 
-function paintAtlas(high: boolean) {
+function paintAtlas(high: boolean, fronts: CanvasImageSource) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = high ? 1024 : 512;
   const g = brush(canvas);
   g.scale(canvas.width / 1024, canvas.width / 1024);
   g.fillStyle = 'white'; g.fillRect(0, 0, 1024, 1024);
-  streetPanorama(g);
+  streetPanorama(g, fronts);
   instruments(g);
   for (let i = 0; i < 4; i++) lettering(g, i);
   coachTextures(g);
@@ -258,6 +258,10 @@ export function glazing(atlas: THREE.Texture) {
         float absorb = .157 + .236 * tinting + .134 * band;
         float film = fresnel + (1. - fresnel) * absorb;
         vec3 glass = mix(tint * (1. - .48 * band), sky, fresnel / film);
+        float dust = 1. - texture2D(atlas, vec2(.012 + .476 * pane.x, .978 - .195 * pane.y)).g;
+        float deposit = dust * (1. - smoothstep(.0, .24, min(margin.x, pane.y)));
+        glass = mix(glass, vec3(.31, .273, .23), .25 * deposit);
+        film += .157 * deposit;
         float wire = 13. * pane.y;
         float width = max(.004, fwidth(wire));
         float heat = (1. - smoothstep(.0, width, abs(fract(wire) - .5))) * min(1., .013 / width);
@@ -277,9 +281,9 @@ export function glazing(atlas: THREE.Texture) {
   });
 }
 
-export function carFinish(high: boolean) {
+export function carFinish(high: boolean, fronts: CanvasImageSource) {
   const material = new THREE.MeshPhysicalMaterial({
-    name: 'Roma / carrozzeria', vertexColors: true, side: THREE.DoubleSide, map: paintAtlas(high),
+    name: 'Roma / carrozzeria', vertexColors: true, side: THREE.DoubleSide, map: paintAtlas(high, fronts),
     clearcoat: 1, clearcoatRoughness: .125,
   });
   material.userData.noShadow = true;
@@ -338,7 +342,12 @@ export function carFinish(high: boolean) {
       .replace('#include <common>', `#include <common>\n${reflection}`)
       .replace('#include <metalnessmap_fragment>', /* glsl */`
       #include <metalnessmap_fragment>
-      float dirt = vWear.z > .0 ? vWear.z * (1. - texture2D(map, vWear.xy).g) : .0;
+      float dirt = .0;
+      if (vWear.z > .0) {
+        float residue = 1. - texture2D(map, vWear.xy).g;
+        vec2 grit = texture2D(strata, vWear.xy * vec2(13., 4.7)).ba;
+        dirt = vWear.z * saturate(residue * (.95 + .69 * grit.x) + .22 * smoothstep(.48, .84, grit.y));
+      }
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.124, .092, .068), dirt);
       roughnessFactor = vFinish.x + .39 * dirt;
       metalnessFactor = vFinish.y * (1. - dirt);

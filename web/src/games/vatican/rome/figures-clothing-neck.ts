@@ -18,7 +18,7 @@ export function neck(b: Pattern) {
   ];
   // Round the transition into the jaw without moving its fit stations.
   const rows = b.detail === 2 ? profile.flatMap((p, i) => {
-    if (!i || i === profile.length - 1) return [p];
+    if (!i || p[0] > 604) return [p];
     const prev = profile[max(0, i - 2)], a = profile[i - 1], next = profile[i + 1];
     return [p.map((v, k) => (9 * (a[k] + v) - prev[k] - next[k]) / 16), p];
   }) : b.detail ? profile : [0, 3, 6, 9, 12].map(i => profile[i]);
@@ -40,12 +40,11 @@ export function neck(b: Pattern) {
 type Surface = (angle: number, row: number, lift: number) => [...Point, number];
 
 export function collar(b: Pattern, style: Outfit, last: number, at: Surface) {
-  if (style === 'breton') {
-    b.grid('coat', b.n(28, 16, 8), 3, (u, _, j) => {
-      const a = turn * u, [x, y, z] = at(a, last, .001);
-      const t = [0, .43, .84, 1][j];
-      return [x + t * (.057 * sin(a) - x), y + [0, .005, .006, .003][j],
-        z + t * (-.011 - .058 * cos(a) - z), [.65, 1.14, .95, .58][j]];
+  if (style === 'breton' || style === 'commuter') {
+    b.grid(style === 'breton' ? 'coat' : 'shirt', b.n(28, 16, 8), 3, (u, _, j) => {
+      const a = turn * u, [x, y, z] = at(a, last, .001), t = [0, .31, .72, 1][j];
+      return [x + t * (.056 * sin(a) - x), y + [-.002, .004, .006, .002][j],
+        z + t * (-.011 - .057 * cos(a) - z), [.64, 1.07, .98, .51][j]];
     });
     return;
   }
@@ -54,20 +53,21 @@ export function collar(b: Pattern, style: Outfit, last: number, at: Surface) {
   const blazer = style === 'blazer';
   b.grid(blazer ? 'shirt' : 'coat', b.n(40, 26, 12), 9, (u, _, j) => {
     const arc = .5 - .5 * cos(PI * u), end = min(arc, 1 - arc);
-    const turnOut = [0, 0, 0, 0, .18, .44, .73, .94, 1, 1.027][j];
-    const gap = (blazer ? .14 : .182) * min(1, .49 + .17 * j) + (.092 + .029 * sin(turn * u)) * turnOut;
+    const stand = min(j, 3), turnOut = [0, 0, 0, 0, .19, .45, .72, .94, 1, 1.008][j];
+    // Close the stand over the placket before the two leaves part.
+    const gap = [0, 0, .053, .095][stand] + ((blazer ? .193 : .237) + .021 * sin(turn * u)) * turnOut;
     const a = gap + arc * (turn - 2 * gap), c = cos(a), s = sin(a);
-    const front = max(0, c), tip = bell(end * 21);
-    const rise = .545 - .029 * front ** 2 + .003 * sin(2 * a) - .0015 * abs(s);
-    const stand = min(j, 3), r = [.059, .06, .064, .069][stand];
-    const x = r * s, y = rise + [-.016, -.001, .003, .001][stand], z = -.01 - (r + .003) * c;
-    const shade = [.55, .76, 1.08, 1.12, 1.04, .98, .99, 1.06, .86, .51][j];
+    const front = max(0, c), tip = max(0, 1 - 11.7 * end) ** 1.43;
+    const rise = .542 - .03 * front ** 2 + .002 * sin(2 * a) - .0015 * abs(s) - (blazer ? .004 * s * s : 0);
+    const r = [.062, .063, .066, .069][stand] + .005 * front ** 3;
+    const x = r * s, y = rise + [-.016, -.002, .002, .001][stand], z = -.01 - (r + .003) * c;
+    const shade = [.56, .91, 1.07, 1.11, 1.03, .97, .98, 1.05, .91, .49][j];
     if (j <= 3) return [x, y, z, shade];
-    const row = last - .92 - .49 * front - (blazer ? 1.67 : 2.09) * tip;
-    const lo = Math.floor(row), lift = j === 9 ? .0009 : .0024;
+    const row = last - 1.01 - .49 * front - (blazer ? 1.96 : 2.31) * tip;
+    const lo = Math.floor(row), lift = j === 9 ? -.0009 : .0032;
     const p = at(a, lo, lift), q = at(a, lo + 1, lift);
     const edge = (k: number) => p[k] + (q[k] - p[k]) * (row - lo);
-    const roll = (.003 + .003 * tip) * sin(PI * turnOut);
+    const roll = (.003 + .004 * tip) * sin(PI * turnOut);
     return [x + (edge(0) - x) * turnOut + roll * s, y + (edge(1) - y) * turnOut + .72 * roll,
       z + (edge(2) - z) * turnOut - roll * c, shade * (1 - .13 * tip * (1 - turnOut))];
   }, false);

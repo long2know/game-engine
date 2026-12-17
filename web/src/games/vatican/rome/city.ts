@@ -51,7 +51,7 @@ export async function buildAvenue(s: Studio, art: CommonSurfaces, plan: Town,
   const mask = contactMask(s.high);
   const [surface, traffic] = await Promise.all([
     buildTerrain(s, town, art, mask, pause),
-    buildTraffic(s, town, pause),
+    buildTraffic(s, town, art.street.image, pause),
   ]);
   await pause?.();
   signposts(s, town);
@@ -100,7 +100,7 @@ export async function buildCity(s: Studio, art: CommonSurfaces, avenue: Awaited<
   await pause?.();
   treviCourt(fountain, art);
   await pause?.();
-  treviHouses(piazzaTrevi, art);
+  treviHouses(piazzaTrevi, art, pool.palace);
   await pause?.();
   await buildArch(local(constantine, 390));
   await buildForum(local(palatine, 884), art, pause);
@@ -153,7 +153,7 @@ export async function buildCity(s: Studio, art: CommonSurfaces, avenue: Awaited<
     for (const district of districts)
       district.root.visible = (district.x - x) ** 2 + (district.z - z) ** 2 < district.range ** 2;
     spring(time);
-    pool(time);
+    pool.water(time);
     fountains(time);
     water(x, z, time);
   }

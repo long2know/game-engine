@@ -3,6 +3,8 @@ import type { Vec2 } from '../../../scene';
 import { brush } from '../art';
 import { line, oval, seed, wash, type Brush, type Rect } from '../museums-paint';
 import type { CommonSurfaces } from '../surfaces';
+import { beginMask } from './block-paint';
+import { drop } from './trevi-plan';
 
 export const atlas: Vec2 = [2048, 2048];
 export const white: Rect = [1640, 1232, 80, 80], slats: Rect = [1840, 0, 208, 640];
@@ -50,6 +52,9 @@ function joinery(g: Brush) {
           rect(k % 3 ? '#ded3ba62' : '#fff8e5a3', u, 17, 4, 299 - k % 3 * 3);
         }
       }
+      beginMask(g, .47);
+      g.fillRect(x, 16, 69, 305);
+      g.restore();
       for (const y of [110, 218]) {
         rect('#16131594', x, y, 69, 8);
         rect(i % 3 ? '#bfb9aa' : '#655344', x, y, 69, 4);
@@ -95,7 +100,8 @@ function botteghe(g: Brush) {
         oval(g, x === 12 ? 145 : 189, 241, 4, 4, '#ffe2a2');
       }
     } else {
-      wash(g, 14, 15, 312, 475, ['#121215', '#39312a', '#75533b', '#1e1e20']);
+      const lining = ['#637577', '#845231', '#513f33', '#622b23', '#395047'][i];
+      wash(g, 14, 15, 312, 475, ['#121215', '#39312a', lining, '#1e1e20']);
       for (const x of [38, 168, 299]) {
         const glow = g.createRadialGradient(x, 90, 4, x, 93, 67);
         glow.addColorStop(0, '#ffcd75ac');
@@ -104,14 +110,21 @@ function botteghe(g: Brush) {
         g.fillRect(14, 18, 312, 164);
         oval(g, x, 88, 9, 3, '#fff2c5');
       }
-      for (const y of [164, 229, 296, 360, 418]) {
+      const shelves = [[301, 361, 414], [187, 251, 372], [158, 213, 263, 317, 369, 421],
+        [224, 322, 414], [173, 232, 303, 363, 415]][i];
+      for (const y of shelves) {
         for (let x = 23; x < 308; x += 14 + 15 * random()) {
           const color = ['#c35738', '#ecc96f', '#d2d5c9', '#9aab98', '#d59f6e', '#434653'][Math.floor(random() * 6)];
           const h = 11 + random() * 31;
-          if (i % 2) {
+          if (i === 2 || i === 4) {
             rect('#15151690', x, y - h, 16, h);
             rect(color, x + 1, y - h + 2, 12, h - 4);
             rect('#fff2c497', x + 2, y - h + 4, 8, 3);
+          } else if (i === 3) {
+            oval(g, x, y - 8, 10, 8, '#231c21');
+            oval(g, x, y - 12, 5, 6, '#dba459');
+            oval(g, x, y - 12, 3, 4, '#251c20');
+            oval(g, x - 3, y - 16, 1.8, 1.3, '#fff8e3');
           } else {
             oval(g, x, y - h * .45, 3 + random() * 6, h * .45, color);
             rect('#fff0bf7c', x - 3, y - h * .74, 2, h * .53);
@@ -121,12 +134,10 @@ function botteghe(g: Brush) {
         rect('#30221b', 16, y, 308, 9);
         rect('#c39e61', 16, y, 308, 2);
       }
-      wash(g, 14, 15, 312, 470, ['#93b0c34a', '#8ba5b14a', '#4339396d', '#1b1d1ec4']);
-      for (let j = 0; j < 4; j++) {
-        const x = 18 + j * 79;
-        rect('#e3d8bd26', x, 62, 66, 223);
-        for (const y of [88, 168]) rect('#1e293a2e', x + 14, y, 30, 57);
-      }
+      wash(g, 14, 15, 312, 470, ['#93b0c324', '#8ba5b11a', '#4339392d', '#1b1d1e94']);
+      beginMask(g, .47);
+      g.fillRect(14, 15, 312, 416);
+      g.restore();
       for (const x of i % 2 ? [111, 220] : [165]) {
         rect('#241f1e', x, 12, 11, 480);
         rect('#a68858', x, 12, 2, 480);
@@ -164,6 +175,46 @@ function botteghe(g: Brush) {
     g.fillStyle = i > 2 ? '#eed7a2' : '#523829';
     g.fillText(name, x + 256, y + 48, 490);
   }
+}
+
+// Reflect the registered Palazzo Poli plate in the fixed glazing, not in
+// the wooden rails. Both sides of the square share the same local axes.
+export function shopGlass(material: THREE.MeshStandardMaterial, palace: THREE.Texture) {
+  material.onBeforeCompile = shader => {
+    shader.uniforms.palazzoPoli = { value: palace };
+    const varyings = 'varying vec3 vPane, vReturn;\n';
+    shader.vertexShader = varyings + shader.vertexShader.replace('#include <begin_vertex>', /* glsl */`
+      #include <begin_vertex>
+      vec3 localEye = (cameraPosition - modelMatrix[3].xyz) * mat3(modelMatrix);
+      vPane = position + vec3(.0, ${drop}, .0);
+      vReturn = reflect(position - localEye, normal);
+    `);
+    shader.fragmentShader = varyings + 'uniform sampler2D palazzoPoli;\n' + shader.fragmentShader
+      .replace('#include <roughnessmap_fragment>', /* glsl */`
+        #include <roughnessmap_fragment>
+        float glass = 1. - smoothstep(.53, .82, sampledDiffuseColor.a);
+        roughnessFactor = mix(roughnessFactor, .154, glass);
+      `).replace('#include <normal_fragment_maps>', /* glsl */`
+        #include <normal_fragment_maps>
+        normal = normalize(mix(normal, nonPerturbedNormal, .96 * glass));
+      `).replace('#include <opaque_fragment>', /* glsl */`
+        if (glass > .0) {
+          vec3 reflected = normalize(vReturn);
+          vec2 hit = vPane.xy + reflected.xy * vPane.z / max(.05, -reflected.z);
+          vec2 px = vec2(622. + hit.x * (437. / 24.2), 540. - (hit.y - 5.42) / .042);
+          vec3 image = textureLod(palazzoPoli, vec2(px.x, 777. - px.y) / vec2(1280., 777.), 2.).rgb;
+          float span = smoothstep(.07, .27, -reflected.z) * (1. - smoothstep(20., 24., abs(hit.x)));
+          float roof = mix(18.7, 21.9, 1. - smoothstep(9., 12., abs(hit.x)));
+          span *= smoothstep(-.9, .54, hit.y) * (1. - smoothstep(roof, roof + .4, hit.y));
+          vec3 sky = mix(vec3(.093, .081, .074), vec3(.48, .63, .86), smoothstep(.04, .67, reflected.y));
+          vec3 opposite = mix(sky, image * vec3(.78, .91, 1.15), span);
+          float grazing = 1. - saturate(dot(geometryViewDir, normal));
+          if (vMapUv.y < .35) outgoingLight += glass * diffuseColor.rgb * vec3(.83, .59, .34);
+          outgoingLight = mix(outgoingLight, opposite, glass * (.103 + .57 * pow4(grazing)));
+        }
+        #include <opaque_fragment>
+      `);
+  };
 }
 
 // Project the weathering in metres, in the same frame as each run of masonry.

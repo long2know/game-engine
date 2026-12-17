@@ -3,8 +3,10 @@ import { streetShadowLayer } from '../daylight';
 import { clothes, outfits, ridingArms } from './figures-clothes';
 import { phone } from './figures-clothing-hands';
 import { createGait } from './figures-gait';
-import { detailOffset, expressionOffset, gazeOffset, head, paletteOffset, Pattern, pigments, rowWidth } from './figures-mesh';
+import { hairSurface, hairVertex } from './figures-hair-locks';
+import { detailOffset, expressionOffset, gazeOffset, paletteOffset, Pattern, pigments, rowWidth, shadeCount, shadeOffset } from './figures-mesh';
 import { cuts, portrait, zombieMask } from './figures-portrait';
+import { eyeLighting, eyeSurface, faceVertex, skinLighting, skinSurface } from './figures-skin';
 
 /** Local metres from the root. Yaw 0 faces -Z, positive turns towards +X. */
 export interface FigurePose {
@@ -32,7 +34,8 @@ export interface FigurePose {
   pulled?: number;
   /** Y at the soles; sit and drive seats at Y + .45. Riders use the motorino's road origin and angles. */
   pose?: 'stand' | 'sit' | 'ride' | 'drive';
-  gesture?: 'chat' | 'point' | 'read';
+  gesture?: 'chat' | 'point' | 'read' | 'photo';
+  suitcase?: { side: number; x: number; y: number; z: number };
   /** Omit the driver's head or draw just the rider's arms inside the cockpit. */
   firstPerson?: boolean;
   /** For drive, the steering input in radians, positive to the right. */
@@ -122,7 +125,7 @@ function fabric(rows: THREE.DataTexture) {
     shader.uniforms.figureFibres = { value: tile };
     // Keep interpolated swatches inside the covered triangle. On MSAA
     // targets a thin stripe may cover a sample but not the pixel centre.
-    const varyings = 'centroid varying vec4 vGarment, vPortrait, vColor;\n';
+    const varyings = 'centroid varying vec4 vGarment, vPortrait, vColor, vCut;\ncentroid varying vec2 vCover;\n';
     shader.vertexShader = varyings + joints + /* glsl */`
       attribute vec4 lift;
       attribute vec3 part;
@@ -134,65 +137,41 @@ function fabric(rows: THREE.DataTexture) {
         vColor.rgb *= 2.0 * dye.rgb;
         vGarment = vec4(uv * 12.5, binding.w, dye.a);
         vPortrait = vec4(.0);
+        float phase = swatch(${detailOffset}).w;
+        vCut = vec4(position, abs(phase) - 1.);
         vec3 rest = position;
-        if (binding.w == ${pigments.indexOf('face')}.0 || any(notEqual(lift.xyz, vec3(.0))) || any(notEqual(part, vec3(.0)))) {
-          vec3 p = position - vec3(.0, ${head.at.y}, ${head.at.z});
-          vec4 mood = swatch(${expressionOffset});
-          float slack = swatch(${detailOffset}).x;
-          float side = abs(p.x);
-          float front = smoothstep(.044, .082, -p.z);
-          float jaw = (1. - smoothstep(-.091, -.024, p.y)) * smoothstep(.0, .055, -p.z);
-          float sideBias = mood.y * clamp(p.x * 45., -1., 1.);
-          float smile = mood.x + .32 * sideBias;
-          rest += .0001 * (lift.xyz * smile + part * slack);
-          rest.y += .0001 * lift.w * (mood.z + .63 * sideBias);
-          rest.x += mood.w * p.x * .094 * jaw;
-          rest.z -= .0027 * jaw * mood.w;
-          float cheek = front * smoothstep(.018, .036, side) * (1. - smoothstep(.043, .065, side))
-            * (1. - smoothstep(.004, .028, abs(p.y + .028)));
-          rest.z -= .0033 * cheek * (smile + mood.w);
-          rest.y += .0036 * cheek * max(.0, smile);
-          float nose = smoothstep(.093, .109, -p.z) * (1. - smoothstep(.002, .021, abs(p.y + .034)));
-          rest.z -= .0043 * mood.y * nose;
-          float style = swatch(${gazeOffset}).w;
-          float tile = mod(style, 8.);
-          vPortrait.xy = (vec2(mod(tile, 4.), 1. - floor(tile / 4.)) + uv) * vec2(.25, .5);
-          vGarment.xy = uv * vec2(6.2, 9.3);
-          float jawline = smoothstep(.016, .077, side);
-          float chin = 1. - smoothstep(-.094 + .076 * jawline, -.067 + .079 * jawline, p.y);
-          float lip = 1. - smoothstep(.002, .009, abs(p.y + .054 + 11. * side * side));
-          float whiskers = lip * (.47 + .53 * smoothstep(.0, .005, side)) * (1. - smoothstep(.021, .03, side));
-          vPortrait.w = step(8., style) * max(chin, whiskers) * smoothstep(.0, .027, -p.z)
-            + step(style, 3.) * .28 * chin * front;
-          vPortrait.z = smoothstep(.058, .078, side);
-          float blood = .54 * cheek + .47 * nose + .78 * vPortrait.z;
-          vColor.rgb *= vec3(1.) + vec3(.124, -.113, -.075) * blood;
-          float socket = front * smoothstep(.012, .023, side) * (1. - smoothstep(.038, .052, side))
-            * (1. - smoothstep(.004, .019, abs(p.y - .003)));
-          vColor.rgb *= 1. - .34 * smoothstep(.038, .073, p.y) - .17 * socket;
-          vGarment.w -= .08 * nose + .044 * cheek;
-        }
+        mat4 pose = skinning();
+        ${faceVertex}
         if (binding.w == ${pigments.indexOf('coat')}.0) {
           vPortrait.rgb = swatch(${paletteOffset + pigments.indexOf('trim')}).rgb;
           vPortrait.w = swatch(${detailOffset}).z;
         }
         if (binding.w == ${pigments.indexOf('skin')}.0) vGarment.xy = uv * 21.;
-        if (binding.w == ${pigments.indexOf('hair')}.0) vGarment.xy = uv * vec2(31., 5.);
-        if (binding.w == ${pigments.indexOf('iris')}.0) {
-          vec3 gaze = swatch(${gazeOffset}).xyz;
-          vPortrait.xyz = vec3(uv / .0061, sign(position.x));
-          gaze.x -= sign(position.x) * swatch(${detailOffset}).y;
-          vGarment.xy = vec2(uv.x, (uv.y + .002) * gaze.z - .002) / .0061 - gaze.xy;
-        }
-        mat4 pose = skinning();
+        ${hairVertex}
       `)
       .replace('#include <beginnormal_vertex>', /* glsl */`
         #include <beginnormal_vertex>
+        if (globe) objectNormal = cornealNormal;
         mat3 axes = mat3(pose);
         objectNormal = mat3(cross(axes[1], axes[2]), cross(axes[2], axes[0]),
           cross(axes[0], axes[1])) * objectNormal;
       `)
-      .replace('#include <begin_vertex>', 'vec3 transformed = (pose * vec4(rest, 1.0)).xyz;');
+      .replace('#include <begin_vertex>', /* glsl */`
+        vec3 transformed = (pose * vec4(rest, 1.0)).xyz;
+        vCover = vec2(0.);
+        if (phase > 0.) {
+          // Project nearby body volumes onto both sides of a garment.
+          // This follows bent limbs and the chin even outside screen space.
+          vec3 n = objectNormal * inversesqrt(max(1e-12, dot(objectNormal, objectNormal)));
+          for (int i = 0; i < ${shadeCount}; i++) {
+            vec4 ball = swatch(${shadeOffset} + i);
+            vec3 v = ball.xyz - transformed;
+            float r = inversesqrt(max(dot(v, v), ball.w));
+            vec2 facing = vec2(1., -1.) * dot(v, n) * r;
+            vCover += ball.w * r * r * max(vec2(.0), .137 + facing);
+          }
+        }
+      `);
     shader.fragmentShader = varyings + 'uniform sampler2D figureFibres, portraitAtlas;\n' + shader.fragmentShader
       .replace('#include <color_pars_fragment>', '')
       .replace('#include <roughnessmap_fragment>', /* glsl */`
@@ -203,41 +182,14 @@ function fabric(rows: THREE.DataTexture) {
         bool skin = face || abs(vGarment.z - ${pigments.indexOf('skin')}.0) < .25;
         bool hair = abs(vGarment.z - ${pigments.indexOf('hair')}.0) < .25;
         bool cornea = abs(vGarment.z - ${pigments.indexOf('iris')}.0) < .25;
-        float relief = .0, wet = .0;
+        float relief = .0, wet = .0, fibreTilt = .0;
         roughnessFactor = vGarment.w;
         if (skin) {
-          float fleck = smoothstep(.32, .46, grain.r) * smoothstep(.08, .29, grain.g);
-          diffuseColor.rgb *= 1. + .103 * grain.r - .21 * fleck;
-          roughnessFactor += .16 * grain.r;
-          if (face) {
-            vec3 detail = texture2D(portraitAtlas, vPortrait.xy).rgb - .502;
-            detail *= mix(vec3(4.5), vec3(2.11), step(vec3(.0), detail));
-            diffuseColor.rgb *= exp(.94 * detail);
-            float growth = smoothstep(.0, 1., vPortrait.w * (1. + .94 * grain.r + .64 * grain.g));
-            diffuseColor.rgb *= mix(vec3(1.), vec3(.19, .215, .246) * (1. + 1.16 * grain.r), growth);
-            roughnessFactor = clamp(roughnessFactor - .051 * detail.g + .17 * growth, .37, .86);
-            relief = (.033 * grain.r + .116 * detail.g + .19 * growth * grain.r) * .001;
-          }
+          ${skinSurface}
         } else if (hair) {
-          diffuseColor.rgb *= .92 + 1.14 * grain.b + .21 * grain.r;
-          roughnessFactor -= .22 * grain.b;
-          relief = .000125 * grain.b;
+          ${hairSurface}
         } else if (cornea) {
-          // The aperture closes over a round iris, not a squashed eyeball.
-          vec2 p = vGarment.xy;
-          float r = length(p), aa = clamp(.35 * pixel, .035, .5);
-          float rim = 1. - .77 * smoothstep(.65, .95, r);
-          float pupil = smoothstep(.39 - aa, .39 + aa, r);
-          float strands = texture2D(figureFibres, vec2(atan(p.y, p.x) * .31831, r * .36)).b;
-          vec3 iris = diffuseColor.rgb * rim * (.77 + .86 * strands - .36 * p.y);
-          iris += vec3(.067, .039, .014) * (1. - smoothstep(.45, .7, r));
-          iris = mix(vec3(.004, .003, .002), iris, pupil);
-          float edge = smoothstep(.89, 2.15, r);
-          float corner = smoothstep(1.28, 1.86, -vPortrait.z * vPortrait.x);
-          vec3 white = mix(vec3(.43, .386, .354), vec3(.274, .107, .086), max(.77 * edge, corner));
-          diffuseColor.rgb = mix(iris, white, smoothstep(.93 - aa, .93 + aa, r));
-          diffuseColor.rgb *= 1. - .64 * smoothstep(.0, .83, vPortrait.y);
-          wet = (1. - smoothstep(.07, .45, pixel)) * (1. - edge) * (1. - smoothstep(.39, .92, vPortrait.y));
+          ${eyeSurface}
         } else if (vGarment.w > .8) {
           // The repeat follows the fabric panels, not the street. Fade
           // narrow threads before the check itself drops below a pixel.
@@ -252,8 +204,27 @@ function fabric(rows: THREE.DataTexture) {
             diffuseColor.rgb = mix(diffuseColor.rgb, vPortrait.rgb,
               min(.67, dye) * (1. - smoothstep(.12, .39, pixel)));
           }
-          diffuseColor.rgb *= 1. + .31 * grain.a + .17 * grain.r + .085 * grain.g;
-          relief = .00023 * grain.a + .00008 * grain.r;
+          // Wrinkles run across the inside of bent limbs and fan out from
+          // the waist and underarms. Sample in the unposed garment's metres.
+          vec3 p = vCut.xyz;
+          float leg = 1. - smoothstep(-.12, -.025, p.y);
+          float sleeve = smoothstep(.159, .216, abs(p.x));
+          float limb = max(leg, sleeve);
+          float joint = mix(.174, -.433, leg);
+          float stretch = 1. - smoothstep(.02, .14, abs(p.y - joint));
+          float waist = 1. - smoothstep(.0, .157, abs(p.y - .13));
+          float tension = mix(.61 * waist + .27, .23 + .77 * stretch, limb);
+          vec2 warp = vec2(p.x + .68 * p.z, p.y + p.x * (.17 + .58 * p.z) + .36 * limb * p.z);
+          vec4 nap = texture2D(strata, warp * vec2(1.1, 2.8) + vCut.w) - .5;
+          vec2 fold = vec2(warp.x, warp.y + .031 * nap.r + .008 * nap.g);
+          vec2 cloth = texture2D(strata, fold * vec2(.38, 1.13)).ba - .5;
+          float pinch = tension * (.64 * cloth.x + .52 * cloth.y);
+          float fleck = .24 * grain.r + .19 * grain.g + .23 * nap.b;
+          float worn = .31 * smoothstep(.045, .41, pinch) + .11 * nap.a;
+          diffuseColor.rgb *= 1. + .37 * grain.a + fleck + .46 * pinch + .12 * nap.r;
+          diffuseColor.rgb += vec3(.067, .059, .051) * max(.0, worn);
+          roughnessFactor = clamp(roughnessFactor + .12 * fleck - .09 * worn, .64, .96);
+          relief = .00024 * grain.a + .00011 * grain.r + .0037 * pinch + .00046 * nap.b;
         }
       `).replace('#include <normal_fragment_maps>', /* glsl */`
         #include <normal_fragment_maps>
@@ -265,53 +236,34 @@ function fabric(rows: THREE.DataTexture) {
           (dFdx(relief) * slopeX + dFdy(relief) * slopeY));
       `).replace('#include <aomap_fragment>', /* glsl */`
         #include <aomap_fragment>
+        float cover = gl_FrontFacing ? vCover.x : vCover.y;
+        float figureAmbient = exp(-.758 * min(1.74, cover));
+        reflectedLight.indirectDiffuse *= mix(vec3(1.), vec3(figureAmbient), vec3(.91, .97, 1.));
+        reflectedLight.indirectSpecular *= figureAmbient;
         if (skin) {
-          float rim = 1. - saturate(dot(normal, geometryViewDir));
-          vec3 wrap = vec3(.32, .136, .076) * (rim * rim + vPortrait.z);
-          reflectedLight.indirectDiffuse *= vec3(1.24, 1.164, 1.124) + wrap;
-          // Pale stone and open sky return light from opposite directions
-          // in shade. Retain that modelling on darker complexions too.
-          float sky = smoothstep(-.72, .7, vcN.y);
-          vec3 bounce = mix(vec3(.164, .108, .081), vec3(.094, .151, .224), sky);
-          reflectedLight.indirectDiffuse += bounce * sqrt(max(vec3(.0), diffuseColor.rgb)) *
-            (.21 - .17 * smoothstep(.19, .91, irradiance.g));
-          reflectedLight.directSpecular *= .52;
-          reflectedLight.indirectSpecular *= .47;
-          #if NUM_DIR_LIGHTS > 0
-            // Scatter some of the light into the terminator, without
-            // illuminating people in tunnels or behind a shadow caster.
-            float facing = dot(normal, directionalLights[0].direction);
-            float scatter = 1. - smoothstep(.0, .53, abs(facing));
-            reflectedLight.directDiffuse += diffuseColor.rgb * directLight.color *
-              (vec3(.035, .012, .007) * scatter + .079 * wrap * max(.0, -facing));
-          #endif
+          ${skinLighting}
         } else if (hair) {
           // U runs across each lock. The broad reflection runs along
           // the fibres rather than over the surface like a plastic cap.
           strand *= inversesqrt(max(1e-16, dot(strand, strand)));
           float alignment = dot(strand, geometryViewDir);
-          float gloss = exp(-9. * alignment * alignment) * (.79 + .97 * grain.b);
+          float gloss = exp(-12. * alignment * alignment) * (.75 + .56 * grain.b);
           reflectedLight.directSpecular *= .11 + .43 * gloss;
           reflectedLight.indirectSpecular *= .18 + .45 * gloss;
           #if NUM_DIR_LIGHTS > 0
             vec3 h = normalize(geometryViewDir + directLight.direction);
-            float tilt = dot(strand, h) + .071 * dot(normal, h);
-            float band = exp(-52. * tilt * tilt) * saturate(.14 + dot(normal, directLight.direction));
-            reflectedLight.directSpecular += directLight.color * band * (.013 + .016 * grain.b)
-              * (vec3(.53) + sqrt(max(diffuseColor.rgb, vec3(.0))));
+            float tilt = dot(strand, h) + (.068 + fibreTilt) * dot(normal, h);
+            float band = exp(-64. * tilt * tilt) * saturate(.13 + dot(normal, directLight.direction));
+            float scatter = exp(-17. * (tilt - .18) * (tilt - .18));
+            vec3 pigment = sqrt(max(diffuseColor.rgb, vec3(.0)));
+            reflectedLight.directSpecular += directLight.color *
+              (band * (.011 + .009 * grain.b) * (vec3(.5) + pigment) + .013 * scatter * pigment);
           #endif
         } else if (cornea) {
-          // The moist surface catches a high window or the sky. Its glint
-          // changes direction with the viewer, not with the painted iris.
-          vec3 r = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix);
-          float glint = pow(max(.0, dot(r, vec3(-.483, .755, .442))), 33.);
-          float sky = 1. - smoothstep(.083, .21 + .29 * pixel, length(vGarment.xy - vec2(-.223, .204)));
-          reflectedLight.indirectSpecular = wet * irradiance *
-            (.017 * smoothstep(.31, .87, r.y) + .094 * glint + .41 * sky);
-          reflectedLight.directSpecular *= .12 * wet;
+          ${eyeLighting}
         } else if (vGarment.w > .8) {
           float fuzz = pow(1. - saturate(dot(normal, geometryViewDir)), 3.);
-          reflectedLight.indirectDiffuse += .049 * fuzz * irradiance * sqrt(max(vec3(.0), diffuseColor.rgb));
+          reflectedLight.indirectDiffuse += .081 * fuzz * irradiance * sqrt(max(vec3(.0), diffuseColor.rgb));
           reflectedLight.indirectSpecular *= .32;
         }
       `);
@@ -345,8 +297,9 @@ function contactShadows(capacity: number) {
 const skin = [0xac7154, 0xd9a487, 0x7b4b38, 0xca9374, 0xb98066, 0xe8b498, 0x985f46, 0xcf967b];
 const hair = [0x221d1b, 0x58382b, 0x30241f, 0x4b362d, 0x714331, 0x48362b, 0x5a4a41, 0x906744];
 const irises = [0x563a25, 0x3f4a47, 0x39281e, 0x72512c, 0x595837, 0x3b3029, 0x674531, 0x3f4f56];
-const outer = [0x4f6464, 0x916041, 0xd3bea5, 0x384653, 0x736351, 0x944f48,
-  0xb48a4d, 0x53654f, 0xdacbb4, 0x5e7690, 0x7d494c, 0x9da8aa];
+const outer = [0x334546, 0x80583f, 0xc5b8ab, 0x263544, 0x756a5d, 0x984e44,
+  0xab7637, 0x465140, 0xd8cbbc, 0x455e79, 0x713b40, 0x849094,
+  0x2e313a, 0x333935, 0x213a50, 0xdddfe2, 0x824035, 0x453835, 0x312e2e, 0x42556a];
 const shirts = [0xe4d8bf, 0xa2b7ba, 0xe6c6bb, 0xeee9dc, 0xb1ae95, 0x365773];
 const trims = [0x995542, 0x475e7b, 0x9c6835, 0x557268, 0x732f3d, 0xd6b988];
 const trousers = [0x334553, 0x45413c, 0xa79981, 0x495d6b, 0x38363b, 0x545342, 0x654b40, 0x252e3b];
@@ -445,7 +398,7 @@ export function createFigures(root: THREE.Object3D, high: boolean, capacity: num
     if (!p.firstPerson) {
       level.heads[style](count);
       if (p.zombie) level.mask(count);
-      if (reading && level !== levels[0]) handset(count);
+      if ((reading && level !== levels[0]) || (p.gesture === 'photo' && d2 < 400)) handset(count);
     }
     const key = p.player ? -Infinity : p.id;
     if (swatches[count] !== key) {
@@ -464,22 +417,30 @@ export function createFigures(root: THREE.Object3D, high: boolean, capacity: num
     const height = p.player || p.pose === 'drive' ? 1 : (slim ? .904 : .94) + .141 * seed;
     const build = p.player ? 1 : (slim ? .83 : .916) + .236 * (c >>> 24) / 255;
     const hips = p.player ? 1 : (slim ? .83 : .735) + .17 * build + .154 * (b >>> 24) / 255;
+    const shadeBody = level !== levels[0] && !p.firstPerson;
     const attention = animate(p, count, seconds, height, build, hips, seed, p.player ? undefined : outfits[suit],
-      reading, !p.player && d2 < 18 ? observer : undefined);
+      reading, !p.player && d2 < 18 ? observer : undefined, shadeBody);
     const controls = (count * rowWidth + detailOffset) * 4;
     data[controls + 2] = p.player || outfits[suit] === 'breton' ? 0 : Math.max(0, (b >> 25 & 7) - 5);
+    // Encode the near-body flag in the sign, keeping seed zero unambiguous.
+    data[controls + 3] = (shadeBody ? 1 : -1) * (1 + seed);
     data[(count * rowWidth + gazeOffset) * 4 + 3] = (cuts[style] === 'beard' ? 8 : slim ? 4 : 0) + (a >> 19 & 3);
-    if (level !== levels[0] && !p.firstPerson) {
+    if (shadeBody) {
       const expression = (count * rowWidth + expressionOffset) * 4;
       const t = seconds + seed * 37;
       const interest = Math.max(0, Math.sin(t * .81 + 13 * seed));
       const speak = p.gesture === 'chat' ? Math.max(0, Math.sin(1.9 * t)) : 0;
-      const smile = .17 + .23 * Math.sin(seed * 47);
-      data[expression] = smile + .21 * interest ** 3 + .31 * attention * (.6 + .4 * Math.sin(52 * seed));
-      data[expression + 1] = ((b & 255) / 255 - .5) * .85;
-      data[expression + 2] = .18 * Math.cos(83 * seed) + .23 * interest ** 6 + .19 * attention + .19 * speak;
+      // Acknowledgement lifts a brow first and then draws the cheek up.
+      // Talking, listening and posing for a photo aren't the same expression.
+      const warmth = .5 + .5 * Math.cos(34 * seed);
+      const lift = Math.max(0, Math.sin(t * .81 + 13 * seed + .31));
+      const social = p.gesture === 'photo' ? .26 : .29 * speak;
+      const smile = .089 + .256 * Math.sin(seed * 47) + .33 * interest ** 3 + social;
+      data[expression] = Math.min(1.04, smile + attention * (.36 + .56 * warmth));
+      data[expression + 1] = ((b & 255) / 255 - .5) * .93 + .17 * Math.sin(t * 1.34);
+      data[expression + 2] = .273 * Math.cos(83 * seed) + .397 * lift ** 6 + attention * (.49 - .19 * warmth) + .23 * speak;
       data[expression + 3] = (c >> 8 & 255) / 127.5 - 1;
-      data[controls] = .23 * interest ** 4 + .09 * attention + speak * (.33 + .26 * Math.sin(18.4 * t));
+      data[controls] = Math.min(.61, .14 * interest ** 4 + .082 * attention + speak * (.33 + .26 * Math.sin(18.4 * t)));
     }
     count++;
   }

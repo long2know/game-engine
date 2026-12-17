@@ -133,7 +133,7 @@ function equipment(s: Station, nearBench: number) {
   }
 }
 
-function suitcase(s: Station, x: number, z: number, color: number, y = s.deck) {
+function suitcase(s: Station, x: number, z: number, color: number, y = s.deck, grip = .983) {
   s.shadow(x, z, .68, .81, y);
   s.piece(color, new RoundedBoxGeometry(.266, .585, .408, s.high ? 2 : 1, .05), [x, y + .354, z], 'case');
   const seam = new RoundedBoxGeometry(.11, .596, .42, 1, .05).scale(.28, 1, 1);
@@ -147,10 +147,10 @@ function suitcase(s: Station, x: number, z: number, color: number, y = s.deck) {
         s.box(dark, [u, y + .069, z + dz], [.052, .035, .064]);
       }
     }
-    s.pipe(steel, [x + .09, y + .627, z + dz], [x + .09, y + .982, z + dz], .013);
+    s.pipe(steel, [x + .09, y + .627, z + dz], [x + .09, y + grip, z + dz], .013);
     s.box(dark, [x + .09, y + .647, z + dz], [.048, .025, .043]);
   }
-  s.piece(dark, new RoundedBoxGeometry(.054, .047, .31, 1, .019), [x + .09, y + .983, z]);
+  s.piece(dark, new RoundedBoxGeometry(.054, .047, .31, 1, .019), [x + .09, y + grip, z]);
   if (s.high) {
     const ridges = sheet(30, 4, (u, v) => {
       const rib = .013 * Math.sin(5 * Math.PI * u) ** 2;
@@ -158,10 +158,11 @@ function suitcase(s: Station, x: number, z: number, color: number, y = s.deck) {
     });
     s.piece(color, ridges, [x, y, z], 'case');
     s.box(steel, [x, y + .518, z - .21], [.018, .065, .006]);
-    s.box(0xbac5cb, [x + .09, y + .995, z], [.023, .022, .068]);
+    s.box(0xbac5cb, [x + .09, y + grip + .012, z], [.023, .022, .068]);
     if (Math.abs(z) < 17) s.piece(0xffffff, new THREE.PlaneGeometry(.061, .128).rotateZ(.16).rotateY(-half),
-      [x + .064, y + .912, z - .1], 'tag');
+      [x + .064, y + grip - .071, z - .1], 'tag');
   }
+  return { x: x + .09, y: y + grip, z };
 }
 
 function trolley(s: Station, z: number) {
@@ -189,19 +190,23 @@ function trolley(s: Station, z: number) {
 function travellers(s: Station, nearBench: number) {
   const people = createFigures(s.root, s.high, 30), queue: FigurePose[] = [];
   let id = (Object.keys(stops).indexOf(s.id) + 1) * 317;
-  const wait = (x: number, z: number, yaw: number, y = s.deck) => queue.push({ id: ++id, x, y, z, yaw });
+  const wait = (x: number, z: number, yaw: number, y = s.deck) => {
+    const person: FigurePose = { id: ++id, x, y, z, yaw };
+    queue.push(person);
+    return person;
+  };
   const sit = (z: number) => queue.push({ id: ++id, x: 7.47, y: s.deck, z, yaw: -half, pose: 'sit' });
   sit(nearBench - .32);
   sit(-14.48);
-  wait(7.21, s.air ? -3.21 : -2.24, -1.29);
-  wait(7.19, s.air ? 3.19 : 6.47, -1.97);
+  const first = wait(7.21, s.air ? -3.21 : -2.24, -1.29);
+  const second = wait(7.19, s.air ? 3.19 : 6.47, -1.97);
   wait(3.42, -21.65, 2.58);
   wait(4.16, 20.64, -1.36);
   wait(3.63, 38.8, -1.71);
   wait(8.97, s.air ? -10.53 : -8.64, half);
   if (!s.metro) {
-    suitcase(s, 7.14, s.air ? -2.61 : -1.64, 0xa04437);
-    suitcase(s, 7.12, s.air ? 2.59 : 5.87, 0x197477);
+    first.suitcase = { ...suitcase(s, first.x - .423, first.z + .369, 0xa04437, s.deck, .91), side: -1 };
+    second.suitcase = { ...suitcase(s, second.x - .423, second.z - .369, 0x197477, s.deck, .968), side: 1 };
     wait(-4.71, -1.78, 1.1);
     wait(11.87, s.air ? -10.5 : -9.79, half, s.deck + (s.air ? .114 : 0));
   }

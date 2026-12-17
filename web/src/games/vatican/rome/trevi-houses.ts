@@ -7,7 +7,7 @@ import { point, sides } from '../piazza-stone';
 import type { CommonSurfaces } from '../surfaces';
 import { Pattern, strut } from './furnishings-mesh';
 import { trevi } from './sites';
-import { address, atlas, fanlight, housePaint, pane, shop, sign, slats, white } from './trevi-house-paint';
+import { address, atlas, fanlight, housePaint, pane, shop, shopGlass, sign, slats, white } from './trevi-house-paint';
 
 type Style = 'sand' | 'arcate' | 'segatori' | 'stamperia' | 'rosa';
 interface Edge {
@@ -251,7 +251,7 @@ function house(f: Wall, style: Style, start: number, w: number, bays: number) {
   }
 }
 
-export function treviHouses(s: Studio, art: CommonSurfaces) {
+export function treviHouses(s: Studio, art: CommonSurfaces, palace: THREE.Texture) {
   const paint = housePaint(s.high, art), details = new Pattern(atlas);
   const parts: Parts = { paint, details, blocks: [], high: s.high };
   for (const edge of edges) {
@@ -268,6 +268,7 @@ export function treviHouses(s: Studio, art: CommonSurfaces) {
     vertexColors: true, roughness: .778, alphaTest: .39 });
   material.userData.finish = 'plaster';
   material.userData.noShadow = true;
+  shopGlass(material, palace);
   const walls = new THREE.Mesh(details.geometry(), material);
   walls.name = material.name;
   const trim = new THREE.InstancedMesh(new THREE.BoxGeometry(), s.finish('plaster', '#ffffff'), parts.blocks.length);

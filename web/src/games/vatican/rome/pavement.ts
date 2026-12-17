@@ -18,6 +18,11 @@ const features = /* glsl */`
     float t = clamp(dot(p, tip) / dot(tip, tip), .0, 1.);
     return length(p - t * tip) * (1. + 2.4 * t * t);
   }
+
+  float fanRise(float across) {
+    float lateral = mod(across + .854, 1.708) - .854;
+    return sqrt(1.26 - lateral * lateral) - .729;
+  }
 `;
 
 // Bend the courses, not the land-use or contact masks.
@@ -29,14 +34,19 @@ const courses = /* glsl */`
   vec2 limits = vec2(25., 21.) - abs(piazza - vec2(74., .0));
   float border = min(limits.x, limits.y);
   float apron = step(.0, border);
+  float axisX = via.x - .042 * max(.0, via.y - 324.);
+  float fans = smoothstep(288., 294., via.y) * (1. - smoothstep(336., 368., via.y))
+    * (1. - smoothstep(9.6, 10.78, abs(axisX)));
   if (apron > .0) {
     // Stagger along the arcs, not across them. Two straight courses around
     // the perimeter close the cut ends.
-    float lateral = mod(piazza.y + .854, 1.708) - .854;
-    float rise = sqrt(1.26 - lateral * lateral) - .729;
-    settUV = (piazza + vec2(border > .244 ? rise : .0, .0)).yx / 2.44;
+    settUV = (piazza + vec2(border > .244 ? fanRise(piazza.y) : .0, .0)).yx / 2.44;
+  } else if (fans > .0) {
+    // The fanned apron at Piazza Pio XII runs out under the straight
+    // road. Keep the tyre wear, drains and parking lines in road space.
+    settUV.y += .23 * fans * fanRise(axisX);
   }
-  float courseShift = mix(2.96, .82, apron);
+  float courseShift = mix(2.96, .82, max(apron, .72 * fans));
   ${settScan}
 `;
 
@@ -120,7 +130,6 @@ function wear(high: boolean) {
     vec3 worn = mix(basalt, tar, asphalt) * (1. + .14 * shoulder - .86 * fissure);
     float track = .0, traffic = .0, oil = .0;
     if (via.y > 288. && via.y < 754.) {
-      float axisX = via.x - .042 * max(0., via.y - 324.);
       float lateral = abs(axisX);
       if (lateral < 10.78) {
         // The outer lanes turn back at both ends of the boulevard. Fainter
@@ -164,6 +173,14 @@ function wear(high: boolean) {
       track = abs(side) - .93;
       traffic = asphalt * (1. - smoothstep(9., 15., abs(along)));
       oil = traffic * (1. - smoothstep(.13, .84, abs(side))) * smoothstep(.55, .77, .66 * grain.r + .34 * grit.g);
+      float bay = abs(side) - 1.81;
+      float line = min(max(abs(bay), abs(along) - 10.), max(abs(abs(along) - 10.), bay));
+      float stripe = abs(fract((along + .75) * .94) - .5);
+      float keepFree = max(abs(side - 2.7) - .72, max(stripe - .12, abs(along) - 9.76));
+      float marking = min(line - .071, keepFree) + .074 * (grit.r - .5) + .032 * chip;
+      float coverage = (1. - smoothstep(-.01 - .42 * pixel, .012 + .42 * pixel, marking))
+        * smoothstep(.28, .58, .41 * grain.r + .37 * grit.b + .22 * district.b + .27 * chip);
+      worn = mix(worn, vec3(.73, .454, .069), .82 * coverage * (1. - fissure));
     }
     float tyreWear = oil;
     if (traffic > .0 || oil > .0) {
@@ -175,7 +192,7 @@ function wear(high: boolean) {
       float tread = abs(groove - .051) + .017 * (grit.g - .5);
       float rubber = contact * closeUp * (1. - smoothstep(.012, .061 + .21 * pixel, tread))
         * smoothstep(.41, .71, .53 * district.a + .31 * grain.r + .16 * grit.r);
-      worn *= (1. - .24 * polish - .33 * rubber) * (1. - .55 * oil);
+      worn *= (1. - .31 * polish - .38 * rubber) * (1. - .55 * oil);
       tyreWear = max(oil, polish);
     }
     // Apply a ratio so terrain's contact shading and dip tint survive.

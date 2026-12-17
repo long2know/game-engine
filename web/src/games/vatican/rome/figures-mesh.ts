@@ -20,7 +20,8 @@ export const sides = [-1, 1].map(s => ({
 }));
 export const pigments = ['white', 'skin', 'hair', 'coat', 'shirt', 'trim', 'trousers', 'leather', 'bag', 'iris', 'face'] as const;
 export const paletteOffset = count * 4, gazeOffset = paletteOffset + pigments.length;
-export const expressionOffset = gazeOffset + 1, detailOffset = expressionOffset + 1, rowWidth = detailOffset + 1;
+export const expressionOffset = gazeOffset + 1, detailOffset = expressionOffset + 1;
+export const shadeOffset = detailOffset + 1, shadeCount = 3 + 3 * sides.length, rowWidth = shadeOffset + shadeCount;
 type Dye = typeof pigments[number];
 type Ink = Dye | number | ((row: number) => Dye);
 type Seam = [joint: Joint, start: number, end: number];

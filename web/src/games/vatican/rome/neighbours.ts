@@ -23,8 +23,9 @@ export function neighbours(edges: StreetEdges) {
         z + across * Math.sin(yaw) + behind * Math.cos(yaw));
       const shift = 1.18 * (random() - .5);
       const talk = i < 2 && count > 2 && !nearPool;
+      const photo = nearPool || (site === colosseum && count === 4);
       crowd.watch(at, yaw - site.turn + (talk ? (i ? -1 : 1) * 1.04 + .45 * shift : shift),
-        undefined, talk ? 'chat' : i === count - 1 ? 'point' : undefined);
+        undefined, talk ? 'chat' : i === count - 1 ? (photo ? 'photo' : 'point') : undefined);
     }
   }
   for (const side of [-1, 1]) {
@@ -88,7 +89,7 @@ export function neighbours(edges: StreetEdges) {
       crowd.watch(offset(trevi, x, z), Math.atan2(-x + side * court.half, z - court.straight) - trevi.turn,
         trevi.height - drop + step * court.rise, step > 6 ? 'read' : undefined);
     }
-    crowd.watch(offset(trevi, side * 2.81, 21.12), -.21 * side - trevi.turn, undefined, 'point');
+    crowd.watch(offset(trevi, side * 2.81, 21.12), -.21 * side - trevi.turn, undefined, 'photo');
     crowd.watch(offset(trevi, side * 3.68, 21.03), -.52 * side - trevi.turn);
   }
   return crowd;

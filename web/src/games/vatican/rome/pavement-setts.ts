@@ -19,9 +19,12 @@ export const settFeatures = /* glsl */`
     Sett s;
     s.key = viaSeed(floor(grid));
     s.off = fract(grid) - .5;
-    vec2 a = abs(s.off);
-    s.inset = .5 - max(max(a.x, a.y), (.58 + .085 * s.key.z) * (a.x + a.y))
-      + .073 * (grit.b - .5) + .06 * chip;
+    // Individual stones settle a little out of square. Buried edges and
+    // chipped corners catch more sand than the polished centre of a sett.
+    vec2 a = abs(s.off + .243 * (s.key.y - .5) * vec2(-s.off.y, s.off.x));
+    float notch = smoothstep(.55, .83, grit.a + .34 * chip);
+    s.inset = .497 - max(max(a.x, a.y), (.551 + .149 * s.key.z) * (a.x + a.y))
+      + .096 * (grit.b - .5) + .074 * chip - .061 * notch;
     s.face = smoothstep(.012, .11, s.inset) * detail;
     s.crown = mix(.44, smoothstep(.255, .549, relief), detail);
 
@@ -30,7 +33,7 @@ export const settFeatures = /* glsl */`
     float lot = smoothstep(.27, .75, .42 * district.g + .36 * district.b + .22 * grain.r);
     float runoff = smoothstep(.52, .79, .49 * district.a + .34 * grain.g + .17 * grit.r);
     vec3 tone = mix(vec3(.60, .676, .776), vec3(1.21, 1.117, .985), lot);
-    tone *= mix(vec3(.68, .73, .81), vec3(1.32, 1.25, 1.16), mix(.5, s.key.x, s.face));
+    tone *= mix(vec3(.59, .67, .77), vec3(1.38, 1.29, 1.19), mix(.5, s.key.x, s.face));
     s.color = stone * tone * (.95 + .124 * s.crown - .24 * runoff);
 
     // Sand packs some joints almost flush; others wash out down to the bed.
@@ -38,7 +41,8 @@ export const settFeatures = /* glsl */`
     float sand = smoothstep(.29, .73, .38 * grain.b + .32 * district.a + .3 * grit.g + .27 * chip);
     vec3 bed = mix(vec3(.028, .024, .022), vec3(.185, .156, .122), sand);
     s.color = mix(s.color, bed * (.69 + .62 * grit.a + .43 * chip), .68 * seam);
-    s.height = .64 * bumpScale * (relief - .38) + .0036 * (s.key.z - .5) * s.face
+    float cant = dot(s.key.xy - .5, s.off) * .009;
+    s.height = .64 * bumpScale * (relief - .38) + (.0051 * (s.key.z - .5) + cant) * s.face
       - .0026 * seam * (1. - sand) + .00071 * chip;
     s.rough = clamp(.86 - .33 * s.crown + .1 * seam + .08 * runoff + .12 * (grit.a - .5), .47, .96);
     return s;

@@ -4,6 +4,8 @@ import { Pattern, type Point, sides, turn } from './figures-mesh';
 const { abs, cos, exp, max, sin } = Math;
 type Section = [x: number, y: number, z: number, radius: number];
 const relief = (distance: number, width: number) => exp(-((distance / width) ** 2));
+export const phoneAngle = -.72;
+export const phoneCentre: Point = [-.0276, -.1279, -.0195];
 
 // Cross sections normal to the phalanges, in mm. The transverse axis keeps
 // the dorsal surface (and nail) on the outside all the way round a grip.
@@ -40,84 +42,111 @@ function digit(b: Pattern, rows: Section[], axis: Point, riding = false, leverSi
     const a = turn * u, c = cos(a), pad = max(0, -c);
     const fold = relief(v - .34, .073) + relief(v - .65, .058);
     const shade = .76 + .21 * abs(c) + .045 * v - (.06 + .09 * pad) * fold;
+    if (!riding) {
+      const flex = fold * (.46 + .54 * pad), web = (1 - v) ** 4;
+      const tone = shade - .14 * web - .14 * flex + .09 * max(0, c) ** 4 * relief(v - .52, .21);
+      return [...at(j, a), [tone + .078 + .067 * pad, tone - .11 * fold, tone - .058 * pad - .084 * fold]];
+    }
     return [...at(j, a), [shade + .035 + .05 * pad, shade - .1 * fold, shade - .06 * pad - .062 * fold]];
   });
   if (b.detail === 2 || riding) b.grid('skin', riding ? 4 : 2, 2, (u, v, j) => {
+    if (!riding) {
+      const a = (u - .5) * [1.06, 1.41, 1.18][j], crown = sin(Math.PI * u);
+      const tone = [.87, 1.21, 1.35][j] + .16 * crown;
+      return [...at(last - 3 + j, a, .42 + .24 * crown), [1.17 * tone, tone, 1.09 * tone]];
+    }
     const a = (u - .5) * (j === 0 ? 1.06 : 1.47);
     const light = 1.04 + .12 * v - .11 * abs(u - .5);
     return [...at(last - 3 + j, a, .32), [1.09 * light, .97 * light, 1.04 * light]];
   }, false);
 }
 
+// Both grids meet on an elbow-bound section. Share the tangent, colour and
+// grain as well as the positions so the wrist stays continuous on a twist.
+export function wrist(u: number, y: number, distance = 0): [...Point, Point, [number, number]] {
+  const x = (.023 + .075 * distance) * sin(turn * u), z = -(.03 + .075 * distance) * cos(turn * u);
+  return [x, y, z, [1, .961, .956], [x + .53 * z, .017 + distance - .29 * z]];
+}
+
 export function hand(b: Pattern, { s, hand, fingers, elbow }: typeof sides[number], rolled: boolean) {
-  b.bind(hand, [fingers, -.072, -.099], [elbow, -.033, .009]);
+  b.bind(hand, [fingers, -.072, -.099], [elbow, -.041, .012]);
   if (!b.detail) {
-    b.loft('skin', [[-.155, .005, .015, -.006, -.023 * s], [-.133, .01, .035, -.003, -.012 * s],
-      [-.085, .019, .042], [-.042, .023, .038], [rolled ? .017 : .047, .024, .031]], 6);
+    b.loft('skin', [[-.158, .004, .02, -.008, -.024 * s], [-.125, .01, .035, -.003, -.009 * s],
+      [-.068, .018, .041], [rolled ? .017 : .047, .023, .03]], 5);
+    b.loft('skin', [[-.096, .006, .008, -.05, -.024 * s], [-.037, .013, .015, -.022, -.01 * s]], 5);
     return;
   }
   const palm = [
-    [-108, 5, 28, -4, -6], [-96, 13, 37, -1, -3], [-82, 18, 42, 0, -1],
-    [-65, 21, 42, 0, 0], [-45, 23, 38, -1, 0], [-27, 23, 34, -1, 0],
-    [-9, 21, 31, 0, 0], [5, 23, 30, 0, 0], [rolled ? 17 : 47, 24, 31, 0, 0],
+    [-100, 3, 26, -3, -3], [-92, 10, 36, -2, -2], [-83, 15, 41, -1, -1],
+    [-66, 17, 41, -1, 0], [-46, 18, 37, -1, 0], [-26, 19, 32, -1, 0],
+    [-6, 21, 29, 0, 0], [12, 23, 30, 0, 0], [rolled ? 17 : 56, 28, 35, 0, 0],
   ];
   b.grid('skin', b.n(24, 12, 0), palm.length - 1, (u, v, j) => {
     const [y, w, d, z, x] = palm[j], side = s * sin(turn * u), front = cos(turn * u);
+    if (rolled && y >= 12) return wrist(u, .001 * y, .001 * (y - 17));
     const pad = v === 1 ? 0 : max(0, -side) * relief(y + 47, 23);
-    const thenar = 7 * pad * relief(front - .49, .55);
-    const arch = v === 1 ? 0 : 3.1 * relief(y + 77, 31) * front ** 2;
-    const knuckles = relief(y + 83, 14), back = max(0, side) * (1 - v);
+    const thenar = pad * (8.2 * relief(front - .54, .39) + 3.1 * relief(front + .69, .33));
+    const arch = v === 1 ? 0 : 4.2 * relief(y + 74, 29) * front ** 2;
+    const knuckles = relief(y + 83, 12), back = max(0, side) * (1 - v ** 2);
     let tendons = 0;
-    for (let i = 0; i < 4; i++) tendons += relief(z - d * front - (18 * i - 27) * (1 - .54 * v), 5.6);
-    const crown = back * (1.6 + 2.3 * knuckles) * (tendons - .28);
-    const shade = .94 - .12 * pad - .12 * (1 - v) ** 4 + .044 * crown;
-    return [.001 * s * (x + w * side - thenar - arch + crown), .001 * (y - 5 * front * (1 - v) ** 3),
-      .001 * (z - d * front), [shade * 1.04, shade, shade]];
+    for (let i = 0; i < 4; i++) tendons += relief(z - d * front - (19 * i - 28.5) * (1 - .55 * v ** 2), 6.3);
+    const crown = back * (2.4 + 3.3 * knuckles) * (tendons - .39);
+    const web = (1 - v) ** 3;
+    const bone = relief(y + 6, 14) * relief(front + .68, .31) * back;
+    const shade = .94 - .12 * pad - .22 * web + .082 * crown + .1 * bone - (rolled ? 0 : .24 * relief(y - 44, 24));
+    const width = w * Math.sign(side) * abs(side) ** (.74 + .26 * v);
+    return [.001 * s * (x + width - thenar - arch + crown + 2.4 * bone),
+      .001 * (y + web * (8 * front ** 2 - 5 * front - 4 * tendons)), .001 * (z - d * front),
+      [shade * 1.055 + .045 * knuckles, shade - .095 * knuckles, shade - .071 * knuckles]];
   });
   // Stagger the knuckles and the two bends, not the contact targets at
   // the fingertips. The hand and finger matrices still close the grip.
   const lengths = [160, 166, 160, 142], roots = [87, 90, 86, 79];
   const profile = b.detail === 2 ? [
-    [-.17, 1.01], [0, 1], [.22, .88], [.37, .94], [.45, .93], [.59, .79],
-    [.68, .82], [.74, .82], [.81, .78], [.92, .75], [.979, .47], [1, .06],
+    [-.19, 1.04], [0, 1], [.22, .85], [.37, .93], [.45, .89], [.59, .75],
+    [.68, .81], [.74, .8], [.81, .74], [.92, .72], [.979, .46], [1, .06],
   ] : [[-.17, 1.01], [0, 1], [.4, .93], [.81, .79], [.95, .7], [1, .08]];
   for (let i = 0; i < 4; i++) {
     const z = -27 + 18 * i, radius = [9.9, 10.2, 9.4, 8.2][i];
     digit(b, profile.map(([t, r]) => {
-      const curl = (3 * i - 1) * t + (16 - 2 * i) * max(0, t - .39) / .61 + (10 - i) * max(0, t - .72) / .28;
-      const spread = (i - 1.5) * (1 - t) * (1 + 3.1 * t);
-      return [-s * (1 + curl), -roots[i] - t * (lengths[i] - roots[i]), z + spread, r * radius];
+      const curl = (3 * i - 1) * t + (16 - 2 * i) * max(0, t - .39) / .61
+        + [10.52, 9, 6.9, 3.9][i] * max(0, t - .72) / .28;
+      const arc = sin(Math.PI * max(0, t)) * (i - 1.5);
+      const spread = (i - 1.5) * (1 - t) * (1 + 3.1 * t) + 1.35 * arc;
+      return [-s * (1 + curl + 3.4 * arc), -roots[i] - t * (lengths[i] - roots[i]), z + spread, r * radius];
     }), [0, 0, -s]);
   }
   b.bind(hand, [fingers, -.065, -.183]);
-  digit(b, [[-10 * s, -34, -20, 13], [-15 * s, -48, -31, 14], [-19 * s, -64, -40, 11.5],
-    [-21 * s, -76, -43, 10.6], [-23 * s, -82, -44, 10.3], [-24 * s, -90, -43, 9.3],
-    [-24 * s, -95, -42, 6.3], [-23 * s, -98, -41, .7]], [-1, 0, 0]);
+  digit(b, [[-8 * s, -31, -18, 12], [-15 * s, -45, -30, 14], [-21 * s, -59, -42, 11.6],
+    [-24 * s, -71, -48, 10.1], [-25 * s, -81, -48, 10.5], [-25 * s, -90, -45, 9.1],
+    [-24 * s, -95, -43, 6.3], [-24.5 * s, -98, -41, .7]], [-1, 0, 0]);
 }
 
-// The display faces the palm's local -X, with the earpiece at the thumb.
-// The hand bone carries the casing during every glance and weight shift.
+// Counter the hand's roll about X, not about the wrist. In this frame the
+// finger pads rest on the rear plane and the thumb catches the near edge.
 export function phone(detail: number) {
   const b = new Pattern(detail), right = sides[1];
   b.bind(right.hand);
+  const [cx, cy, cz] = phoneCentre, c = cos(phoneAngle), s = sin(phoneAngle);
+  const at = (x: number, y: number, z: number): Point => [cx + x, cy + c * y - s * z, cz + s * y + c * z];
   const shape = (x: number, w: number, h: number, i: number, inset: number): Point => {
     const corner = Math.floor(i / 4), angle = (corner + i % 4 / 3) * Math.PI / 2;
-    return [x, -.067 + inset * ((corner === 0 || corner === 3 ? 1 : -1) * (w - .009)
-      + .009 * cos(angle)), -.036 + inset * ((corner < 2 ? 1 : -1) * (h - .009) + .009 * sin(angle))];
+    return at(x, inset * ((corner === 0 || corner === 3 ? 1 : -1) * (w - .009)
+      + .009 * cos(angle)), inset * ((corner < 2 ? 1 : -1) * (h - .009) + .009 * sin(angle)));
   };
   b.grid(0x39414a, 16, 5, (u, _, j) => {
-    const p = shape([-.021, -.021, -.022, -.03, -.031, -.031][j], .036, .074,
+    const p = shape([.005, .005, .004, -.004, -.005, -.005][j], .036, .074,
       Math.round(u * 16), [0, .96, 1, 1, .96, 0][j]);
     return [...p, [1, 1, 1.58, 1.29, .66, .58][j]];
   });
-  b.grid(0x8eaebe, 16, 1, (u, v) => shape(-.0314, .033, .07, Math.round(16 * u), v));
-  b.oval(0x111216, [-.02, -.045, -.097], .0014, .008, .008);
+  b.grid(0x8eaebe, 16, 1, (u, v) => shape(-.0054, .033, .07, Math.round(16 * u), v));
+  b.oval(0x111216, at(.006, .022, -.061), .0014, .008, .008);
   if (detail === 2) {
-    b.oval(0x92928d, [-.019, -.045, -.082], .001, .0033, .0033);
+    b.oval(0x92928d, at(.007, .022, -.046), .001, .0033, .0033);
     for (let j = 0; j < 6; j++) {
-      const z = -.083 + .014 * j;
+      const z = -.047 + .014 * j;
       b.grid(j % 2 ? 0x46585f : 0xe3e5d4, 1, 1, (u, v) =>
-        [-.0317, -.092 + u * (j % 3 ? .05 : .034), z + v * .005], false);
+        at(-.0057, -.025 + u * (j % 3 ? .05 : .034), z + v * .005), false);
     }
   }
   return b.geometry();

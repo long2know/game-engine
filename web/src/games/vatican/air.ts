@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { lightDirection, streetShadowLayer } from './daylight';
-import { lens } from './lens';
+import { lens, lowLens } from './lens';
 import { underground } from './rome/transit/layout';
 import { chapel, portico, wing } from './route';
 
@@ -67,11 +67,11 @@ const finish = /* glsl */`
     float border = max(abs(q.x - .5), abs(q.y - .5));
     if (metro || border >= .5 || q.z < .0 || q.z > 1.) return .0;
     vec3 n = mat3(toWorld) * normal;
-    float facing = smoothstep(.07, .64, dot(n, sunlight));
+    float facing = smoothstep(.06, .64, dot(n, sunlight));
     if (facing <= .0) return .0;
     vec3 sun = (toShadow * vec4(world + .115 * n, 1.)).xyz;
-    q.z -= .00024 + .00049 * (1. - facing);
-    vec2 tap = .81 / vec2(textureSize(movingDepth, 0));
+    q.z -= .00016 + .00046 * (1. - facing);
+    vec2 tap = .73 / vec2(textureSize(movingDepth, 0));
     float light = texture(movingDepth, q + vec3(tap, 0.)) + texture(movingDepth, q - vec3(tap, 0.))
       + texture(movingDepth, q + vec3(-tap.x, tap.y, .0)) + texture(movingDepth, q + vec3(tap.x, -tap.y, .0));
     return (1. - light * .25) * texture(sunDepth, sun) * facing * (1. - smoothstep(.39, .5, border));
@@ -85,18 +85,22 @@ const finish = /* glsl */`
     return vec3((uv * 2.0 - 1.0) * scale, -1.0) * distanceAt(uv);
   }
   float contact(vec3 p, vec3 n) {
-    float radius = clamp(-p.z * .065, .052, .69);
-    vec2 dir = vec2(.941, .337);
+    float radius = clamp(-p.z * .078, .062, .82);
+    // Cover both the fold at a contact and the softer, wider penumbra.
+    // Interleave directions spatially, never with the frame clock.
+    float phase = 2.39996 * fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+    vec2 dir = vec2(cos(phase), sin(phase));
     float sum = .0;
-    for (int i = 0; i < 12; i++) {
-      float t = (float(i) + .5) / 12.0;
-      vec2 uv = vUv + dir * (.075 + t * t) * radius / (-2.0 * scale * p.z);
+    for (int i = 0; i < 16; i++) {
+      float t = (float(i) + .5) / 16.0;
+      vec2 uv = vUv + dir * (.047 + t * t) * radius / (-2.0 * scale * p.z);
       vec3 delta = samplePoint(clamp(uv, .0, 1.0)) - p;
       float d = max(.0001, length(delta));
-      sum += max(.0, (dot(delta, n) - min(.002, radius * .014)) / d - .071) * (1.0 - smoothstep(.0, radius * 1.6, d));
+      float visible = max(.0, (dot(delta, n) - .009 * radius) / d - .06);
+      sum += visible * (1.0 - smoothstep(.0, radius * 1.6, d));
       dir = mat2(-.73737, .67549, -.67549, -.73737) * dir;
     }
-    return 1.0 - min(.58, sum * .18) * (1.0 - smoothstep(34.0, 75.0, -p.z));
+    return exp(-.177 * sum * (1. - smoothstep(32.0, 72.0, -p.z)));
   }
   vec3 airborne(vec3 world, vec3 eye, vec3 light) {
     vec3 delta = world - eye;
@@ -147,7 +151,7 @@ const finish = /* glsl */`
       vec3 world = (toWorld * vec4(p, 1.0)).xyz;
       // A derivative across a silhouette is not a usable surface normal.
       float seam = smoothstep(.009, .043, (abs(dx.z) + abs(dy.z)) / -p.z);
-      float occlusion = mix(contact(p, normal), 1., seam);
+      float occlusion = -p.z < 72. ? mix(contact(p, normal), 1., seam) : 1.;
       color *= mix(vec3(1.03, .99, .96), vec3(1.), occlusion) * occlusion;
       color *= 1. - streetShade(world, normal) * (1. - seam) * vec3(.74, .70, .61);
       color = airborne(world, toWorld[3].xyz, color);
@@ -158,7 +162,8 @@ const finish = /* glsl */`
 
 export function presentation(renderer: THREE.WebGLRenderer, scene: THREE.Scene, eye: THREE.PerspectiveCamera,
   sun: THREE.DirectionalLight, hdr: boolean) {
-  if (!hdr) return () => renderer.render(scene, eye);
+  if (!hdr) return renderer.getContext().getContextAttributes()?.antialias
+    ? () => renderer.render(scene, eye) : lowLens(renderer, scene, eye);
   const depth = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
   const surface = new THREE.WebGLRenderTarget(1, 1, { depthTexture: depth, type: THREE.HalfFloatType, samples: 2 });
   const shaded = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, type: THREE.HalfFloatType });

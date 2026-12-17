@@ -4,7 +4,7 @@ import { openingFor, photographs } from './block-relief';
 
 // Opaque material: use the otherwise spare atlas alpha for the surface
 // finish, not transparency. Leave the mullions, shutters and ironwork solid.
-function beginMask(g: Brush, amount: number) {
+export function beginMask(g: Brush, amount: number) {
   g.save();
   g.globalCompositeOperation = 'destination-out';
   g.fillStyle = `rgba(0,0,0,${amount})`;
@@ -93,19 +93,33 @@ export function display(g: Brush, shop: number) {
   g.beginPath();
   g.rect(23, 89, 466, 396);
   g.clip();
-  wash(g, 23, 89, 466, 396, ['#161418', '#6d5034', '#473225', '#181513']);
+  const finish = ['#66452c', '#73523b', '#859a91', '#815227', '#515762', '#6a6637'][shop];
+  wash(g, 23, 89, 466, 396, ['#161418', finish, '#473225', '#181513']);
   for (let x = 24; x < 489; x += 17) {
     g.fillStyle = '#190f0c47'; g.fillRect(x, 93, 3, 388);
   }
   g.fillStyle = '#191716'; g.fillRect(191, 181, 127, 305);
   wash(g, 201, 205, 107, 205, ['#45372c', '#191919', '#2b231d']);
   for (const x of [21, 331]) {
-    for (const y of [215, 264, 315, 372, 426]) {
+    const counter = shop === 2 || shop === 3, menu = x === 21 && (counter || shop === 0);
+    if (menu) {
+      wash(g, x + 25, 185, 109, 108, ['#b98758', '#71442a']);
+      g.fillStyle = '#202725'; g.fillRect(x + 30, 190, 99, 98);
+      g.fillStyle = '#f8dbb2'; g.textAlign = 'center'; g.font = 'italic 21px Georgia, serif';
+      g.fillText(['Espresso', '', 'Gelato', 'Pane'][shop], x + 79, 218);
+      for (let y = 233; y < 280; y += 13) {
+        g.fillRect(x + 43, y, 32 + 18 * random(), 1.5);
+        g.fillRect(x + 103, y, 12, 1.5);
+      }
+    }
+    const shelves = counter ? [364, 417] : shop === 1 ? [209, 253, 298, 342, 385, 430] : [215, 269, 323, 376, 427];
+    for (const y of shelves) {
+      if (y < 340 && menu) continue;
       wash(g, x, y - 42, 160, 42, ['#1a100c99', '#d2925133']);
       for (let u = x + 9; u < x + 151;) {
         const w = 5 + 10 * random(), h = 19 + 22 * random();
         const tint = ['#963b26', '#bf8144', '#72817b', '#bda67b', '#654136', '#d6bb86'][Math.floor(random() * 6)];
-        if (shop === 2 || shop === 3) {
+        if (counter) {
           const top = y - 4 - 12 * random();
           oval(g, u, top, 10, 6, '#643716', -.3);
           oval(g, u, top - 2, 9, 5, shop === 3 ? '#c88a45' : tint, -.3);
@@ -126,6 +140,10 @@ export function display(g: Brush, shop: number) {
         u += shop === 1 || shop === 4 ? w + 1 : 11 + random() * 8;
       }
       wash(g, x, y, 160, 7, ['#f5c983', '#835030', '#1d130e']);
+    }
+    if (counter) {
+      wash(g, x, 309, 161, 119, ['#e7ffff4a', '#31495639', '#fffecc23']);
+      wash(g, x, 306, 161, 7, ['#f9eabf', '#81604a', '#eef1f3']);
     }
     wash(g, x, 433, 164, 52, ['#402719', '#1c1614']);
   }

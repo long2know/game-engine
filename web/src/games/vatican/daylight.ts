@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { makeWeather } from '../../dressing-response';
 import type { Finish } from './art';
 import type { Scenery } from './districts';
+import { platformLight } from './rome/transit/platform-light';
 import { chapel, elevation, level, portico, wing } from './route';
 import type { CommonSurfaces } from './surfaces';
 
@@ -127,8 +128,10 @@ const stone = /* glsl */`
   }
 `;
 
-const patina = /* glsl */`
+const surfacePoint = /* glsl */`
   vec3 tourPoint = cameraPosition - transpose(mat3(viewMatrix)) * vViewPosition;
+`;
+const patina = /* glsl */`
   vec3 tourNormal = inverseTransformDirection(normal, viewMatrix);
   vec3 tourDetail = geography(tourPoint, tourNormal);
   diffuseColor.rgb *= tourDetail.x;
@@ -151,8 +154,17 @@ const bounced = /* glsl */`
     vec3 horizon = texture2D(streetSky, uv).rgb;
     height = tourPoint.y - (96.0 * horizon.g - 18.0 - ${elevation});
     float covered = 1.0 - smoothstep(1.5, 22.0, height);
-    streetBounce -= covered * horizon.r * vec3(.55, .56, .51);
-    streetBounce += covered * horizon.b * vec3(.235, .159, .116);
+    // The sky opening is directional. The side facing an open piazza
+    // receives cool light; the opposite side sees warm sunlit plaster.
+    vec2 offset = 3.2 * vcN.zx / streetBounds.zw;
+    vec2 openSide = texture2D(streetSky, uv + offset).rb;
+    float opposite = texture2D(streetSky, uv - offset).r;
+    float visibility = saturate(.7 * horizon.r + .3 * openSide.x);
+    float key = saturate(.44 + .43 * vcN.y + .79 * (opposite - openSide.x));
+    float stoneLight = saturate(.48 + dot(vcN.xz, vec2(.45, -.31)) - .3 * vcN.y);
+    streetBounce -= covered * visibility * vec3(.64, .625, .574);
+    streetBounce += covered * (.47 * horizon.b + .53 * openSide.y) * stoneLight * vec3(.64, .37, .184);
+    streetBounce += (key - .37) * vec3(.38, .49, .71) * (1. - .46 * visibility);
   }
   float contact = mix(.63, 1.0, max(smoothstep(.0, .71, height), vcN.y));
   vec3 ambient = vec3(.194, .184, .225) + vec3(.26, .314, .434) * (.5 + .5 * vcN.y);
@@ -170,23 +182,15 @@ const bounced = /* glsl */`
   vec3 interior = vec3(.095, .082, .076) + vec3(.29, .237, .217) * light
     + vec3(2.07, 1.74, 1.38) * highlight;
   radiance += streetBounce * mix(environment, interior * (1.0 - .23 * naveShade), inside) * contact;
-  if (tourPoint.x > 1400.0 && tourPoint.x < 2500.0) {
-    // Strip fixtures above the platforms replace the sun below ground.
-    float dx = tourPoint.x - 1800.0;
-    float along = min(abs(tourPoint.z - 5020.0), min(abs(tourPoint.z - 5863.0), abs(tourPoint.z - 6328.0)));
-    float platform = 1.0 - smoothstep(47.0, 62.0, along);
-    float tube = 1.0 - smoothstep(1.5, 2.1, abs(dx));
-    vec3 delta = vec3((dx < 4.2 ? 2.54 : 5.91) - dx, -13.5 - tourPoint.y, mod(4.0 - tourPoint.z, 4.0) - 2.0);
-    float lamp = (.28 + .72 * max(.0, dot(vcN, normalize(delta)))) / (1.0 + .063 * dot(delta, delta));
-    irradiance = vec3(.094, .112, .124) + vec3(.81, .89, .94) * tube;
-    irradiance += platform * (vec3(.59, .54, .51) + vec3(2.41, 2.39, 2.3) * lamp);
-    radiance = vec3(.104, .135, .159) * (.61 + platform) + vec3(1.82, 1.89, 1.97)
-      * platform * pow(max(.0, dot(ray, normalize(delta))), 12.0);
-    #if NUM_DIR_LIGHTS > 0
-      directLight.color = vec3(.0);
-    #endif
-    reflectedLight.directDiffuse = vec3(.0);
-    reflectedLight.directSpecular = vec3(.0);
+  if (tourPoint.x > 1400.) {
+    railLight(tourPoint, vcN, ray, roughnessFactor, irradiance, radiance);
+    if (tourPoint.x < 2500.) {
+      #if NUM_DIR_LIGHTS > 0
+        directLight.color = vec3(.0);
+      #endif
+      reflectedLight.directDiffuse = vec3(.0);
+      reflectedLight.directSpecular = vec3(.0);
+    }
   }
 `;
 
@@ -240,7 +244,7 @@ export function illuminate(scene: THREE.Scene, high: boolean, scans: CommonSurfa
     const kind: Finish = material.userData.finish ?? 'paint';
     const compile = material.onBeforeCompile;
     const key = material.customProgramCacheKey();
-    material.customProgramCacheKey = () => `${key}/vatican`;
+    material.customProgramCacheKey = () => `${key}/vatican/${kind === 'cloth' ? 'cloth' : 'surface'}`;
     material.onBeforeCompile = function (shader, renderer) {
       compile.call(this, shader, renderer);
       // Discarding neighbours before the bump derivatives leaves black fringes at cutout edges.
@@ -252,9 +256,12 @@ export function illuminate(scene: THREE.Scene, high: boolean, scans: CommonSurfa
       const mineral = kind === 'marble' ? scans.marble : kind === 'granite' ? scans.crystal : scans.plaster;
       Object.assign(shader.uniforms, { strata, streetSky, streetBounds, mineral: { value: mineral }, finishId: { value: surfaces[kind] } });
       if (kind === 'cloth') shader.uniforms.portraitAtlas = { value: scans.portraits };
+      // Faces and garments already carry their own microstructure. Projecting
+      // world-space masonry grain onto them makes the features crawl in motion.
+      const wear = kind === 'cloth' ? '' : patina;
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <normal_pars_fragment>', `#include <normal_pars_fragment>\n${stone}`)
-        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${patina}`)
+        .replace('#include <normal_pars_fragment>', `#include <normal_pars_fragment>\n${stone}\n${platformLight}`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${surfacePoint}\n${wear}`)
         .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${bounced}`);
     };
   }
