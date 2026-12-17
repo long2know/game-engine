@@ -1,5 +1,6 @@
 import { bindMotionSettings } from '../../body-motion';
 import { bindWalkGestures } from '../../engine/walk-gestures';
+import type { Backlot } from './backlot';
 import type { photographViewer } from './photographs';
 import type { Perspective } from './perspective';
 import { bikes, outbreakOnFoot, scooter, streetKeys, type Bike, type Ride } from './ride';
@@ -44,7 +45,7 @@ function zombieHint(actors: NonNullable<Ride['arcade']>['actors'], x: number, z:
 
 export function controls(view: HTMLCanvasElement, visit: (id: string) => void, pause: (value: boolean) => void,
   photos: ReturnType<typeof photographViewer>, bringScooter: () => boolean, selectBike: (kind: Bike) => boolean,
-  perspective: Perspective, bridge: PilotBridge) {
+  perspective: Perspective, bridge: PilotBridge, lot?: Backlot) {
   const menu = byId<HTMLDialogElement>('menu');
   const hud = byId('hud'), guide = byId('guide'), resume = byId('resume'), loading = byId('loading');
   const title = byId('location'), hint = byId('directions'), note = byId('note');
@@ -124,6 +125,19 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
   }
   cameraLabel();
   camera.onclick = cycleCamera;
+  let takeStart = location.hash === '#bike' ? 'bike' : 'backlot';
+  if (lot) {
+    document.documentElement.dataset.backlot = '';
+    view.setAttribute('aria-label', 'Studi Aurora breakaway set');
+    title.textContent = 'Studi Aurora';
+    byId('guide-title').textContent = 'Breakaway set';
+    byId('set-guide').hidden = false;
+    byId('set-reset').hidden = false;
+    byId('set-reset').onclick = () => go(takeStart);
+    for (const button of menu.querySelectorAll<HTMLButtonElement>('#set-guide button'))
+      button.onclick = () => { takeStart = button.value; go(takeStart); };
+    resume.textContent = 'Resume take';
+  }
 
   function clear() {
     keys.clear();
@@ -196,7 +210,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     clear();
     pause(true);
     hud.hidden = true;
-    region(inRome(zNow));
+    if (!lot) region(inRome(zNow));
     menu.showModal();
     resume.focus({ preventScroll: true });
     menu.scrollTop = 0;
@@ -507,7 +521,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
       return startRoute(true);
     }
     if (event.target instanceof HTMLInputElement || (event.target instanceof HTMLSelectElement && code !== 'Escape')) return;
-    if (code === 'KeyP' && !event.repeat) {
+    if (!lot && code === 'KeyP' && !event.repeat) {
       event.preventDefault();
       showPhotos();
       return;
@@ -520,7 +534,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
       else showGuide();
       return;
     }
-    if (!event.repeat && /^Digit[1-9]$/.test(code)) {
+    if (!lot && !event.repeat && /^Digit[1-9]$/.test(code)) {
       go((event.shiftKey ? city.stops : stops)[Number(code.at(-1)) - 1].id);
       return;
     }
@@ -529,14 +543,14 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     if (menu.open || event.target instanceof HTMLButtonElement) return;
     if (code === 'KeyK' && !event.repeat && guidance.canDrive) return togglePilot();
     const connection = ['KeyT', 'KeyY', 'KeyU'].indexOf(code);
-    if (!event.repeat && connection >= 0) connect(connection);
+    if (!lot && !event.repeat && connection >= 0) connect(connection);
     if (!event.repeat && (code === 'KeyF' || code === 'KeyE')) {
       if (bike?.riding || bike?.canMount && !bike.car?.driving && (code === 'KeyE' || !bike.car)) toggleRide();
       else handleCar();
     }
-    if (!event.repeat && code === 'KeyG') gameMode(streetKeys.brawl);
-    if (!event.repeat && code === 'KeyN') gameMode(streetKeys.zombies);
-    if (!event.repeat && code === 'KeyV') bringHere();
+    if (!lot && !event.repeat && code === 'KeyG') gameMode(streetKeys.brawl);
+    if (!lot && !event.repeat && code === 'KeyN') gameMode(streetKeys.zombies);
+    if (!lot && !event.repeat && code === 'KeyV') bringHere();
     if (!event.repeat && code === 'KeyB') cycleCamera();
     if (movement.has(code)) {
       event.preventDefault();
@@ -544,7 +558,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
       if (!event.repeat && code === 'KeyQ' && bike?.arcade) streetAction |= streetKeys.attack;
       keys.add(code);
     } else if (!event.repeat) {
-      if (code === 'KeyR') go(inRome(zNow) ? 'via' : 'square');
+      if (code === 'KeyR') go(lot ? takeStart : inRome(zNow) ? 'via' : 'square');
       if (code === 'KeyM') motion.toggleReduced();
       if (code === 'KeyH') hud.hidden = hide = !hide;
     }
@@ -598,6 +612,13 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
       hud.toggleAttribute('data-external', perspective.avatarVisible);
       timetable(transit);
       updateRide(trip?.aboard || railArea(x) ? undefined : ride);
+      if (lot) {
+        if (!ride) throw new Error('The backlot requires a vehicle scene.');
+        const text = lot.hint(ride);
+        if (hint.textContent !== text) hint.textContent = text;
+        if (district.textContent !== lot.counter) district.textContent = lot.counter;
+        return;
+      }
       const ready = guidance.available;
       guidance.update(x, z, yaw, tick, bike, bike ? navigate : undefined);
       gpsOpen.hidden = !guidance.available;

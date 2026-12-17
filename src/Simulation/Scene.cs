@@ -7,7 +7,8 @@ namespace LockNine;
 public sealed record Scene(int Version, string Zone, string Entrance, string Units, Pose[] Poses, Placement[] Objects, Relay? Relay,
     SceneBounds? Bounds = null, ActivityPlan? Activity = null, Hydraulics? Hydraulics = null, SlidingDoor[]? Doors = null,
     string Rules = "last-shift", HeightField? Terrain = null, ScooterSpawn? Scooter = null, TrafficLane[]? Traffic = null,
-    ParkedCar[]? Parking = null, StreetWalker[]? Population = null, TransitPlan? Transit = null)
+    ParkedCar[]? Parking = null, StreetWalker[]? Population = null, TransitPlan? Transit = null,
+    Breakable[]? Breakables = null)
 {
     public static Scene Load(string json) => Validate(JsonSerializer.Deserialize(json, GameJson.Default.Scene));
 
@@ -42,6 +43,7 @@ public sealed record Scene(int Version, string Zone, string Entrance, string Uni
                 || o.Size[0] <= 0 || o.Size[1] <= 0 || o.Size[2] <= 0 || !double.IsFinite(o.Yaw)
                 || o.Curb && (!o.Solid || !o.Step || o.DynamicSolid || scene.Rules != "exploration"))
                 throw new InvalidDataException("Invalid walk scene contract.");
+        if (scene.Breakables is { Length: > 0 }) Breakage.Validate(scene);
         if (scene.Rules == "exploration")
         {
             if (scene.Relay != null || scene.Hydraulics != null || scene.Activity != null)
@@ -89,7 +91,8 @@ public sealed record Scene(int Version, string Zone, string Entrance, string Uni
     {
         if (Rules != "exploration" || extra.Rules != Rules || extra.Zone != Zone || Doors is { Length: > 0 }
             || extra.Doors is { Length: > 0 } || extra.Terrain != null || extra.Scooter != null || extra.Traffic != null
-            || extra.Parking != null || extra.Transit != null || extra.Objects.Any(o => o.DynamicSolid))
+            || extra.Parking != null || extra.Transit != null || extra.Objects.Any(o => o.DynamicSolid)
+            || Breakables is { Length: > 0 } || extra.Breakables is { Length: > 0 })
             throw new InvalidDataException("Only static scenery can be added to a walk.");
         return Validate(this with { Objects = [.. Objects, .. extra.Objects], Population = extra.Population ?? Population });
     }

@@ -6,6 +6,7 @@ import type { Pose, ReplayFile } from '../../scene';
 import { poseFields } from '../../world-snapshot';
 import { addSky, presentation } from './air';
 import { createStudio, magnifier } from './art';
+import type { Backlot } from './backlot';
 import { byId, controls } from './controls';
 import type { PilotBridge } from './rome/gps';
 import { followSun, illuminate } from './daylight';
@@ -32,6 +33,7 @@ interface WalkBridge extends Preparation, PilotBridge {
   Transit(): number[];
   Driving(): number[];
   Condition(): number[];
+  Fractures(): number[];
   Encounter(): number[];
   Pause(paused: boolean): void;
   Visit(pose: string): void;
@@ -41,12 +43,13 @@ interface WalkBridge extends Preparation, PilotBridge {
   LoadReplay(json: string): void;
 }
 
-function snapshot(state: number[], ride?: Ride, trip?: Journey) {
+function snapshot(state: number[], ride?: Ride, trip?: Journey, lot?: Backlot) {
   return {
     tick: state[0], x: state[6], y: state[7], z: state[8], yaw: state[9], pitch: state[10],
-    area: place(state[6], state[7], state[8]).id, grounded: state[poseFields.grounded] === 1,
+    area: lot ? 'backlot' : place(state[6], state[7], state[8]).id, grounded: state[poseFields.grounded] === 1,
     paused: state[12] === 1, sprinting: state[poseFields.sprinting] === 1,
     scooter: ride, car: ride?.car, arcade: ride?.arcade, transit: trip,
+    fractures: lot && Object.fromEntries(lot.hits),
   };
 }
 
@@ -106,12 +109,19 @@ function showError(error: unknown) {
 async function start() {
   const entry = activeTitle();
   if (entry !== 'rome' && entry !== 'vatican') throw new Error('Unknown walk entry.');
-  const arrival = destinations.find(stop => stop.id === location.hash.slice(1));
+  const demo = entry === 'rome' && params.get('demo') === 'backlot' ? await import('./backlot') : undefined;
+  const arrival = (demo?.starts ?? destinations).find(stop => stop.id === location.hash.slice(1));
   const initial = arrival ? districtAt(arrival.eye[2]) : entry;
   heading(initial);
+  if (demo) {
+    document.title = 'Studi Aurora | Breakaway set';
+    loading.querySelector('h1')!.textContent = 'Studi Aurora';
+    loading.querySelector('.small')!.textContent = 'Breakaway set';
+    status.textContent = 'Preparing the backlot...';
+  }
   const view = byId<HTMLCanvasElement>('view');
   const renderer = createWebGL(view, high, high ? 1 : .73, .97);
-  const sound = tourSound(byId<HTMLButtonElement>('sound'));
+  const sound = tourSound(byId<HTMLButtonElement>('sound'), demo?.backlotSound);
   let replay: { resolve: (end: ReturnType<typeof snapshot>) => void; reject: (error: unknown) => void } | undefined;
   function fail(error: unknown) {
     replay?.reject(error);
@@ -133,11 +143,13 @@ async function start() {
   const [{ BrowserBridge: bridge }, surfaces] = await Promise.all([
     startManaged<{ BrowserBridge: WalkBridge }>(titleAssetBase(), 'Browser.dll'), loadCommonSurfaces(high),
   ]);
-  const fountains = await buildPiazza(studio, surfaces);
+  const fountains = demo ? undefined : await buildPiazza(studio, surfaces);
   const hdr = high && renderer.extensions.has('EXT_color_buffer_float');
   const load = (id: District, pause?: () => Promise<void>) =>
     buildDistrict(id, surfaces, objects, camera, high, hdr, pause ?? progress, pause);
-  let current = await load(initial), previous: Scenery | undefined;
+  const lot = await demo?.buildBacklot(surfaces, high, hdr);
+  if (lot) perspective.mode = 'chase';
+  let current = lot?.scenery ?? await load(initial), previous: Scenery | undefined;
   world.add(current.root);
   bridge.Load(current.collision);
   current.collision = '';
@@ -160,13 +172,14 @@ async function start() {
     if (i === 0) draw();
   }));
   renderer.shadowMap.needsUpdate = true;
-  await warm(current, districts[initial].warm);
+  await warm(current, demo?.starts ?? districts[initial].warm);
   if (failed) return;
   if (initial !== entry) address(initial, arrival?.id);
   const body = createBodyMotion();
   let state = bridge.Frame(0, ...idle), last: number | undefined;
   let trip: Journey | undefined;
   function vehicles() {
+    if (lot?.sync(bridge.Fractures())) renderer.shadowMap.needsUpdate = true;
     trip = current.transit && journey(current.transit.network, bridge.Transit());
     const traffic = current.traffic;
     cars = traffic ? bridge.Traffic() : noCars;
@@ -280,7 +293,7 @@ async function start() {
   }
   async function visit(id: string) {
     if (replay) throw new Error('Finish the active walk before visiting another location.');
-    const district = poseDistrict(id);
+    const district = lot ? 'rome' : poseDistrict(id);
     input?.cancelRoute();
     if (district !== current.id || current.beyond) await change(district, false);
     bridge.Visit(id);
@@ -288,7 +301,10 @@ async function start() {
     ride = vehicles();
     perspective.reset();
     resetInput();
-    if (!review) address(district, id);
+    if (!review) {
+      if (lot) history.replaceState(history.state, '', `#${id}`);
+      else address(district, id);
+    }
   }
   function bringScooter() {
     const x = state[6], z = state[8], yaw = state[9];
@@ -301,16 +317,16 @@ async function start() {
   }
   const photos = review ? null : photographViewer(renderer);
   const input = photos && controls(view, id => { void visit(id).catch(fail); }, pause, photos, bringScooter,
-    kind => bridge.SelectBike(kind), perspective, bridge);
+    kind => bridge.SelectBike(kind), perspective, bridge, lot);
   if (review) window.vatican = {
-    snapshot: () => snapshot(state, ride, trip), identify: () => identify(camera), visit, pause,
+    snapshot: () => snapshot(state, ride, trip, lot), identify: () => identify(camera), visit, pause,
     setCamera: mode => { perspective.mode = mode; },
     street: () => ({
       camera: perspective.mode, eye: camera.position.toArray(), avatar: perspective.avatarVisible, visitors: visitorCount, cars,
     }),
     async playReplay(file) {
       if (replay) throw new Error('A walk is already running.');
-      const district = poseDistrict(file.start);
+      const district = lot ? 'rome' : poseDistrict(file.start);
       if (district !== current.id || current.beyond) await change(district, false);
       bridge.LoadReplay(JSON.stringify(file));
       state = bridge.Frame(0, ...idle);
@@ -430,13 +446,13 @@ async function start() {
       !sheltered(state[6], state[7] - level.street, state[8]);
     setWeather(input?.motion.reduced ? 0 : seconds, outbreak, wetLens);
     sunlight(camera.position, weather.lightDirection.value);
-    fountains(input?.motion.reduced ? seconds * .52 : seconds);
+    fountains?.(input?.motion.reduced ? seconds * .52 : seconds);
     if (!state[12]) sound.active?.update(state[0], state[6], state[7], state[8], yaw, grounded, crouch, run, ride, cars,
-      current.traffic?.movingCount, trip);
+      current.traffic?.movingCount, trip, lot?.hits);
     current.mirrors?.render(renderer, scene);
     draw(!input?.motion.reduced && !input?.zoom && !external && !car?.driving && !ride?.riding && !trip?.aboard);
     if (replay && state[18]) {
-      replay.resolve(snapshot(state, ride, trip));
+      replay.resolve(snapshot(state, ride, trip, lot));
       replay = undefined;
     }
     requestAnimationFrame(render);

@@ -66,6 +66,10 @@ public static partial class BrowserBridge
     public static double[] Condition() => Game.World.VehicleCondition();
 
     [JSExport]
+    [return: JSMarshalAs<JSType.Array<JSType.Number>>]
+    public static double[] Fractures() => Game.World.Fractures();
+
+    [JSExport]
     public static bool DriveRoute([JSMarshalAs<JSType.Array<JSType.Number>>] double[] points) => Game.DriveRoute(points);
 
     [JSExport]

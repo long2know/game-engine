@@ -159,7 +159,7 @@ public sealed class GameSession
     private void CheckNeighbour(Scene next)
     {
         static bool StaticWalk(Scene scene) => scene is
-            { Rules: "exploration", Doors: null or [], Relay: null, Activity: null, Hydraulics: null }
+            { Rules: "exploration", Doors: null or [], Breakables: null or [], Relay: null, Activity: null, Hydraulics: null }
             && !scene.Objects.Any(o => o.DynamicSolid);
 
         if (Scene.Zone != next.Zone || !StaticWalk(Scene) || !StaticWalk(next))

@@ -82,6 +82,7 @@ public sealed class World
     public void Spawn(Pose pose)
     {
         foreach (var door in doors) door.Reset();
+        geometry.Breakage?.Reset();
         Player = new Transform(pose.Eye[0], pose.Eye[1] - EyeHeight, pose.Eye[2], pose.Yaw, pose.Pitch);
         var (x, y, z, _, _) = Player;
         Crouched = geometry.Blocked(x, y, z, HeadHeight) && !geometry.Blocked(x, y, z, CrouchHeadHeight);
@@ -100,10 +101,22 @@ public sealed class World
 
     internal void SetDown(Transform pose) => (Player, Crouched, Grounded, fallSpeed) = (pose, false, true, 0);
 
-    internal void Crash(int tick, int id, Transform pose, VehicleContact contact, double vx, double vz)
+    public double[] Fractures() => geometry.Breakage?.Frame() ?? [];
+
+    // Only a committed collision may change a part. Driving previews and
+    // attempts to park use the same probes and must be side-effect free.
+    internal double Crash(int tick, int id, Transform pose, VehicleContact contact, double vx, double vz)
     {
         var impact = contact.ClosingSpeed(vx, vz);
-        if (impact < 3) return;
+        if (impact < 3) return 0;
+        var retained = 0d;
+        if (contact.Part is { } part && geometry.Breakage is { } breakage)
+        {
+            var absorbed = Math.Min(impact, part.Remaining);
+            breakage.Strike(this, tick, part, contact, impact);
+            if (part.Broken) retained = 1 - .65 * absorbed / impact;
+            impact = absorbed;
+        }
         if (id < 0 && Scooter is { } bike)
             bike.Damage = bike.Damage.Strike(tick, pose, contact.X, contact.Z, impact, .8);
         else Traffic?.Strike(id, tick, pose, contact.X, contact.Z, impact, false);
@@ -111,6 +124,9 @@ public sealed class World
             traffic.Strike(contact.Other, tick, traffic.PoseOf(contact.Other), -contact.X, -contact.Z, impact, true);
         else if (contact.Other == -1 && Scooter is { } parked)
             parked.Damage = parked.Damage.Strike(tick, parked.Current, -contact.X, -contact.Z, impact);
+        if (retained > 0 && (id < 0 ? Scooter?.Damage.Wrecked : Traffic?.DamageOf(id).Wrecked) == true)
+            return 0;
+        return retained;
     }
 
     public double[] VehicleCondition()
@@ -248,6 +264,7 @@ public sealed class World
         private readonly double walkPadding;
         private readonly double indexPadding;
         public HeightField? Terrain { get; }
+        public Breakage? Breakage { get; }
         public RoadTraffic? Traffic { get; }
         public Transit? Transit { get; }
 
@@ -260,8 +277,9 @@ public sealed class World
                     scene.Parking ?? [], Transit);
             walkPadding = scene.Scooter == null ? Radius : Scooter.Radius;
             indexPadding = scene.Parking == null && scene.Traffic == null ? walkPadding : TrafficCar.MaxWidth / 2;
+            if (scene.Breakables is { Length: > 0 } plans) Breakage = new(plans);
             foreach (var box in scene.Objects)
-                if (box.Solid) Index(new Collider(box));
+                if (box.Solid) Index(new Collider(box, part: Breakage?.Find(box.Id)));
             foreach (var door in doors) Index(new Collider(door.Barrier, door));
         }
 
@@ -356,8 +374,10 @@ public sealed class World
             {
                 if (wall.Curb || wall.Step || wall.Top <= y + Epsilon || wall.Bottom >= y + HeadHeight ||
                     !wall.Overlaps(x, z, radius)) continue;
-                contact = wall.Contact(x, z);
-                break;
+                var candidate = wall.Contact(x, z);
+                if (candidate.Part == null) { contact = candidate; break; }
+                if (contact.Part == null || string.CompareOrdinal(candidate.Part.Id, contact.Part.Id) < 0)
+                    contact = candidate;
             }
             return false;
         }
@@ -375,7 +395,7 @@ public sealed class World
         }
     }
 
-    internal sealed class Collider(Placement box, DoorState? door = null)
+    internal sealed class Collider(Placement box, DoorState? door = null, Breakage.Part? part = null)
     {
         private readonly double cosine = Math.Cos(box.Yaw);
         private readonly double sine = Math.Sin(box.Yaw);
@@ -397,7 +417,7 @@ public sealed class World
             var a = Math.Clamp(u, -box.Size[0] / 2, box.Size[0] / 2) - u;
             var b = Math.Clamp(v, -box.Size[2] / 2, box.Size[2] / 2) - v;
             var length = double.Hypot(a, b);
-            return length < Epsilon ? default : new((a * cosine + b * sine) / length, (b * cosine - a * sine) / length);
+            return length < Epsilon ? default : new((a * cosine + b * sine) / length, (b * cosine - a * sine) / length, Part: part);
         }
 
         public (int, int, int, int) Coverage(double padding)
@@ -410,7 +430,7 @@ public sealed class World
 
         public bool Overlaps(double x, double z, double radius)
         {
-            if (door is { Blocking: false }) return false;
+            if (door is { Blocking: false } || part is { Broken: true }) return false;
             var dx = x - box.At[0];
             var dz = z - box.At[2];
             var edgeX = Math.Max(0, Math.Abs(dx * cosine - dz * sine) - box.Size[0] / 2);

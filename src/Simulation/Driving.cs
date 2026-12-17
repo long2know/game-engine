@@ -234,7 +234,13 @@ public sealed partial class RoadTraffic
             var z = p.Z + (s * slip - c * motion.Forward) * dt / steps;
             if (!RoadPose(world, car, x, p.Y, z, p.Yaw + turn, out var candidate, out var contact))
             {
-                world.Crash(tick, selected, p, contact, s * motion.Forward + c * slip, s * slip - c * motion.Forward);
+                var retained = world.Crash(tick, selected, p, contact, s * motion.Forward + c * slip, s * slip - c * motion.Forward);
+                if (retained > 0)
+                {
+                    speed *= retained;
+                    slip *= retained;
+                    break;
+                }
                 throttle = 0;
                 braking = true;
                 speed = slip = 0;

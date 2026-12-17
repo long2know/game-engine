@@ -197,7 +197,13 @@ public sealed class Scooter
             var z = Current.Z + (sin * drift - cos * distance) / steps;
             if (!Preview(x, Current.Y, z, yaw, out var next, out var contact))
             {
-                world.Crash(tick, -1, Current, contact, (sin * distance + cos * drift) / dt, (sin * drift - cos * distance) / dt);
+                var retained = world.Crash(tick, -1, Current, contact, (sin * distance + cos * drift) / dt, (sin * drift - cos * distance) / dt);
+                if (retained > 0)
+                {
+                    Speed *= retained;
+                    Slip *= retained;
+                    break;
+                }
                 Throttle = 0;
                 Braking = true;
                 Speed = Slip = 0;

@@ -35,10 +35,11 @@ internal static class TrafficChecks
         CheckParking(street, play);
         CheckHandling(street, play);
         CheckDamage(street, play);
+        CheckFractures(street, play);
         CheckPilot(street, play);
         CheckForwardCab(street);
         CheckOutbreak(street, play);
-        Console.WriteLine("PASS: traffic yields, parking, takeovers, drift, crash damage, self-drive and arcade encounters at 30/144 Hz.");
+        Console.WriteLine("PASS: traffic yields, parking, takeovers, drift, crash damage, breakable walls, self-drive and arcade encounters at 30/144 Hz.");
     }
 
     private static void CheckForwardCab(Scene street)
@@ -300,6 +301,69 @@ internal static class TrafficChecks
         smashed.Reset("cross");
         Check(smashed.World.Traffic!.DamageOf(0) == default && smashed.World.Traffic.DamageOf(1) == default,
             "Restart left a disabled car or debris");
+    }
+
+    private static void CheckFractures(Scene street, Func<Scene, Replay, int, GameSession> play)
+    {
+        var panel = new Placement("panel", [0, 1, -32], [3, 2, .1], true, false, 0);
+        var road = TestRoad(street) with
+        {
+            Objects = [
+                panel with { Id = "wing", At = [3, 2, -32], Size = [3, 4, .1] }, panel,
+                panel with { Id = "cap", At = [0, 3, -32] },
+                panel with { Id = "beam", At = [1.5, 4.5, -32], Size = [6, 1, .1] },
+            ],
+            Breakables = [new("panel", 22), new("wing", 22), new("cap", 22, ["panel"]), new("beam", 22, ["cap", "wing"])],
+        };
+        Reject(road with { Breakables = [new("missing", 22)] });
+        Reject(road with { Breakables = [new("cap", 22, ["panel"]), new("panel", 22)] });
+        road = Scene.Load(JsonSerializer.Serialize(road, GameJson.Default.Scene));
+        var game = new GameSession(road);
+        var other = new GameSession(road);
+        var world = game.World;
+        var intact = world.Fractures();
+        game.Advance(Dt, new(0, 0, 0, 0, Buttons.Car));
+        Repeat(game, default, 55);
+        var gentle = Forward with { Forward = 7d / 35 };
+        Repeat(game, gentle, 90);
+        Check(!world.Traffic!.Preview(world, 0, 0, -31, 0, out _, out _) &&
+            world.Fractures().SequenceEqual(intact) && world.Events.Count == 0, "A preview missed or damaged the wall");
+
+        for (var i = 0; i < 300 && world.Events.Count == 0; i++) game.Advance(Dt, gentle);
+        var cracked = world.Fractures();
+        Check(cracked.Length == 16 && Near(cracked[0], 7d / 22) && cracked[1] == game.Tick &&
+            Near(cracked[2], 0) && Near(cracked[3], -1) && Cars(game)[4] == 0 &&
+            world.Events is [{ Kind: "cracked", Entity.Object: "panel" }], "The first impact did not crack and stop at the panel");
+        game.Pause(true);
+        game.Advance(.2, Forward);
+        Check(game.Tick == cracked[1] && world.Fractures().SequenceEqual(cracked), "Pause changed a cracked panel");
+        game.Pause(false);
+        Repeat(game, Forward, 90);
+        Check(world.Fractures().SequenceEqual(cracked) && world.Events.Count == 1, "Held throttle repeated a wall impact");
+
+        Repeat(game, Forward with { Forward = -1 }, 360);
+        for (var i = 0; i < 360 && world.Events.Count == 1; i++) game.Advance(Dt, Forward);
+        var broken = world.Fractures();
+        Check(broken[0] == 1 && broken[1] == game.Tick && Cars(game)[4] > 0, "The second impact failed to carry the car through");
+        Check(broken[4] == 0 && broken[8] == 1 && broken[9] == game.Tick && broken[12] == 0 &&
+            world.Events is [_, { Kind: "broken", Entity.Object: "panel" }, { Kind: "broken", Entity.Object: "cap" }],
+            "The unsupported cap stayed up or the supported wing and beam fell");
+        Repeat(game, Forward, 90);
+        Check(world.Player.Z < -34 && !world.Streets.Blocked(0, 0, -32, World.EyeHeight) &&
+            world.Streets.Blocked(3, 0, -32, World.EyeHeight), "The opening did not match the remaining wall");
+        Check(other.World.Fractures().SequenceEqual(intact) && other.World.Streets.Blocked(0, 0, -32, World.EyeHeight),
+            "Breaking a panel changed another session sharing its scene");
+
+        var replay = Replay.Load(game.InputLog(), road);
+        foreach (var hz in new[] { 30, 144 })
+        {
+            var copy = play(road, replay, hz);
+            Check(copy.World.Fractures().SequenceEqual(broken) && copy.World.Events.SequenceEqual(world.Events) &&
+                Cars(copy).SequenceEqual(Cars(game)) && copy.World.Player == world.Player, $"Wall breakthrough changed at {hz} Hz");
+        }
+        game.Reset(road.Entrance);
+        Check(world.Fractures().SequenceEqual(intact) && world.Events.Count == 0 && world.Streets.Blocked(0, 0, -32, World.EyeHeight),
+            "Reset left a damaged or passable wall");
     }
 
     private static void CheckPilot(Scene street, Func<Scene, Replay, int, GameSession> play)

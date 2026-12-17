@@ -2,19 +2,25 @@ import * as THREE from 'three';
 import type { PlacedObject, Vec2 } from '../../../scene';
 import type { Studio } from '../art';
 import { seed } from '../museums-paint';
-import type { PerspectiveClip } from '../perspective';
+import { boxClipper, type PerspectiveClip } from '../perspective';
 import { trafficStride, type Ride } from '../ride';
 import { automobileSeat, automobileSize, buildAutomobiles, type AutomobileKind } from './automobiles';
 import { circuits } from './circuits';
 import { crashEffects, type EffectsVehicle } from './crash-effects';
 import { streetGround } from './edges';
+import { motorino } from './motorino';
 import { avenueAxis } from './sites';
+import { skids } from './skids';
 import type { Town } from './plan';
 
 export interface TrafficLane {
   path: Vec2[];
   speed: number;
   cars: { offset: number; width: number; length: number; height: number; doorZ: number }[];
+}
+
+interface Bay {
+  x: number; z: number; yaw: number; kind: AutomobileKind; occupied?: boolean;
 }
 
 const models: AutomobileKind[] = ['hatch', 'estate', 'classic', 'hatch', 'van', 'hatch', 'classic'];
@@ -55,17 +61,12 @@ function boulevard() {
 
 export async function buildTraffic(s: Studio, town: Town, fronts: CanvasImageSource, pause?: () => Promise<void>) {
   const random = seed(1948);
-  const parking: { x: number; z: number; yaw: number; occupied: boolean; size: TrafficLane['cars'][number] }[] = [];
-  const parked: AutomobileKind[] = [];
-  const ground = (x: number, z: number) => streetGround(town, x, z);
-  const effects = crashEffects(s, ground);
-  const affected: EffectsVehicle[] = [];
+  const bays: Bay[] = [];
   function park(x: number, z: number, yaw: number, occupied = false) {
     const regular = models[Math.floor(random() * models.length)];
-    const kind = curbside[parked.length] ?? regular;
+    const kind = curbside[bays.length] ?? regular;
     const turn = yaw + .053 * (random() - .5);
-    parked.push(kind);
-    parking.push({ x, z, yaw: turn, occupied, size: dimensions(kind, 0) });
+    bays.push({ x, z, yaw: turn, occupied, kind });
   }
   for (const [side, ...stations] of [
     [-1, 307, 313, 325, 343, 352, 406, 413, 437, 444, 453, 489, 495, 525, 532, 586, 592, 598, 649, 686, 692, 714],
@@ -107,6 +108,15 @@ export async function buildTraffic(s: Studio, town: Town, fronts: CanvasImageSou
     });
     return { path, speed: j ? 5.4 : 6.5, cars };
   });
+  return buildFleet(s, fronts, (x, z) => streetGround(town, x, z), bays, lanes, moving, pause);
+}
+
+export async function buildFleet(s: Studio, fronts: CanvasImageSource, ground: (x: number, z: number) => number,
+  bays: Bay[], lanes: TrafficLane[] = [], moving: AutomobileKind[] = [], pause?: () => Promise<void>) {
+  const parking = bays.map(({ x, z, yaw, occupied = false, kind }) => ({ x, z, yaw, occupied, size: dimensions(kind, 0) }));
+  const parked = bays.map(bay => bay.kind);
+  const effects = crashEffects(s, ground);
+  const affected: EffectsVehicle[] = [];
   const fleet = await buildAutomobiles(s, fronts, pause);
   const kinds = [...moving, ...parked];
   function info(id: number) {
@@ -134,28 +144,18 @@ export async function buildTraffic(s: Studio, town: Town, fronts: CanvasImageSou
     }
     return out;
   }
-  const ray = new THREE.Ray(), box = new THREE.Box3(), hit = new THREE.Vector3();
+  const test = boxClipper();
   // The car meshes share changing instance buffers. Sweep against their current
   // footprints rather than caching the triangles from a single traffic frame.
   const clip: PerspectiveClip = (from, to, radius) => {
     let clear = Infinity;
     const reach = from.distanceTo(to) + 4;
-    function test(kind: AutomobileKind, x: number, y: number, z: number, yaw: number) {
-      const dx = from.x - x, dz = from.z - z;
-      if (Math.abs(dx) > reach || Math.abs(dz) > reach) return;
-      const { width, length, height } = automobileSize[kind];
-      const c = Math.cos(yaw), sn = Math.sin(yaw), u = to.x - from.x, v = to.z - from.z;
-      ray.origin.set(c * dx + sn * dz, from.y - y, c * dz - sn * dx);
-      ray.direction.set(c * u + sn * v, to.y - from.y, c * v - sn * u).normalize();
-      box.min.set(-width / 2, 0, -length / 2);
-      box.max.set(width / 2, height, length / 2);
-      box.expandByScalar(radius);
-      if (box.containsPoint(ray.origin)) clear = 0;
-      else if (ray.intersectBox(box, hit)) clear = Math.min(clear, ray.origin.distanceTo(hit));
-    }
     for (let i = 0, k = 0; i < kinds.length; i++, k += trafficStride) {
       if (ride?.car?.id === i && (ride.car.driving || ride.car.busy)) continue;
-      test(kinds[i], traffic[k], traffic[k + 1], traffic[k + 2], traffic[k + 3]);
+      const x = traffic[k], z = traffic[k + 2];
+      if (Math.abs(from.x - x) > reach || Math.abs(from.z - z) > reach) continue;
+      const { width, length, height } = automobileSize[kinds[i]];
+      clear = Math.min(clear, test(from, to, radius, x, traffic[k + 1], z, -traffic[k + 3], width, height, length));
     }
     return clear;
   };
@@ -201,4 +201,21 @@ export async function buildTraffic(s: Studio, town: Town, fronts: CanvasImageSou
     effects(tick, reduced, affected);
   }
   return { lanes, parking, sync, draw, clip, info, obstacles, movingCount: moving.length, atlas: fleet.atlas };
+}
+
+export async function vehicleView(s: Studio, ground: (x: number, z: number) => number, hdr: boolean,
+  traffic: Awaited<ReturnType<typeof buildFleet>>, pause?: () => Promise<void>) {
+  const bike = await motorino(s, ground, hdr, traffic.atlas, pause);
+  const trails = skids(s, ground);
+  function update(camera: THREE.Camera, frame?: readonly number[], ride?: Ride, reduced = false) {
+    bike.update(frame, ride, reduced);
+    if (!frame) return;
+    const car = ride?.car, tick = frame[0] + frame[11];
+    const rear = bike.mirrors.prepare(camera, tick, !!frame[12] || !!frame[18]);
+    traffic.draw(camera, tick, reduced, rear);
+    const tyre = car?.driving ? { ...car, axle: car.wheelbase / 2, track: car.width - .37 }
+      : ride?.riding ? { ...ride, axle: .63, track: 0 } : undefined;
+    trails(tyre, tick, reduced);
+  }
+  return { update, mirrors: bike.mirrors };
 }

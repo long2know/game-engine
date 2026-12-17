@@ -6,6 +6,24 @@ export type PerspectiveMode = 'first' | 'chase' | 'overhead';
 /** Return clear metres from `from` (Infinity if clear), without modifying the supplied vectors. */
 export type PerspectiveClip = (from: THREE.Vector3, to: THREE.Vector3, radius: number) => number;
 
+// Dynamic cars and breakaway surfaces cannot use the cached triangle index.
+// The box origin is the centre of its footprint, with Three's Y rotation.
+export function boxClipper() {
+  const ray = new THREE.Ray(), box = new THREE.Box3(), hit = new THREE.Vector3();
+  return (from: THREE.Vector3, to: THREE.Vector3, radius: number, x: number, y: number, z: number, yaw: number,
+    width: number, height: number, depth: number) => {
+    const c = Math.cos(yaw), s = Math.sin(yaw), dx = from.x - x, dz = from.z - z;
+    const u = to.x - from.x, v = to.z - from.z;
+    ray.origin.set(c * dx - s * dz, from.y - y, c * dz + s * dx);
+    ray.direction.set(c * u - s * v, to.y - from.y, c * v + s * u).normalize();
+    box.min.set(-width / 2, 0, -depth / 2);
+    box.max.set(width / 2, height, depth / 2);
+    box.expandByScalar(radius);
+    if (box.containsPoint(ray.origin)) return 0;
+    return ray.intersectBox(box, hit) ? ray.origin.distanceTo(hit) : Infinity;
+  };
+}
+
 export interface Perspective {
   mode: PerspectiveMode;
   readonly avatarVisible: boolean;

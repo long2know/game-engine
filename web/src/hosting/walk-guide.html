@@ -49,6 +49,7 @@
           </div>
         </div>
         <div id="directions"></div>
+        <button id="set-reset" type="button" aria-keyshortcuts="R" hidden>New take <kbd>R</kbd></button>
         <div id="locator" hidden>
           <button id="gps-open" type="button" aria-keyshortcuts="J" aria-haspopup="dialog">GPS <kbd>J</kbd></button>
           <button id="gps-toggle" type="button" aria-keyshortcuts="K" hidden>Self-drive</button>
@@ -73,6 +74,16 @@
             <button id="transit-tab" type="button" hidden>Transit <kbd>T</kbd></button>
           </div>
           <h2 id="guide-title">Vatican City</h2>
+          <section id="set-guide" hidden>
+            <h1>Studi Aurora</h1>
+            <p>Drive through Teatro 3 on a closed film set. The three bays, crates and timber fence break away. The perimeter walls stay solid.</p>
+            <p>Use F for the car or E for the bike. Hold W to accelerate and Space to brake. On touch, tap the vehicle button and drag up on the left. Stop and exit to walk through the gap.</p>
+            <div class="options">
+              <button type="button" value="backlot">Reset at car</button>
+              <button type="button" value="bike">Reset at bike</button>
+              <a href="./">Return to Rome</a>
+            </div>
+          </section>
           <p id="note"></p>
           <section id="gps-panel" hidden aria-label="GPS navigation">
             <label class="small" for="gps-destination">GPS &middot; Rome</label>
@@ -176,6 +187,7 @@
             <button type="button" id="explore" aria-pressed="true">Explore</button>
             <button type="button" id="brawl" aria-pressed="false" aria-keyshortcuts="G">Street brawl <kbd>G</kbd></button>
             <button type="button" id="zombies" aria-pressed="false" aria-keyshortcuts="N">Zombie rush <kbd>N</kbd></button>
+            <a href="?demo=backlot">Breakaway film set</a>
             <span>Challenge a driver by day or cure the crowd in a midnight storm. Choose Explore to end the round.</span>
           </div>
           <div class="options">

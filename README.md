@@ -78,6 +78,8 @@ Look around with the mouse or arrow keys independently of steering. In first per
 
 **Zombie rush at night.** Start at `rome/#via` and press **N** for the quarantined avenue, or try `rome/#castel` for an encounter on the bridge. First person on foot becomes a wide-angle bodycam. **B** still switches views. Enable **Guide → Sound** to hear the nearest zombie breathing through the rain. High reflects nearby scenery in the wet road; Low uses the moon and nearby lights. **Reduced motion** removes falling rain, lens drops and camera jolts, and holds the street fires and smoke still. Press **N** again during play or choose **Guide → Rome → Explore** to return to daylight. After a round, **N** starts another one.
 
+**Breakaway film set.** In Rome, choose **Guide → Rome → Breakaway film set** or open `rome/?demo=backlot`. Press **F** to enter the car and hold **W** straight through the red doors of Teatro 3. Watch the roof over that bay fall when the rear wall gives way. Release **W**, hold **Space** to stop, then press **F** to get out and walk back through the gap. Try **Guide → Reset at bike** and **E** for a different run. A cracked wall still blocks you; reverse and try again. **R** or **New take** rebuilds the set. **Guide → Return to Rome** leaves it. Only the film set has destructible scenery.
+
 Follow Via della Conciliazione toward Castel Sant’Angelo. Three bridges cross the Tiber. Take the one lined with angels for Via di Panico and Via dei Coronari. Leave Piazza Navona on the east side, cross to the Pantheon and head through Via dei Pastini to the Trevi Fountain. Turn south along Via del Corso for the steps of the Vittoriano, the Imperial Fora and the ruins along the Via Sacra.
 
 **Trevi Fountain:** from **Shift+5**, walk straight down ten travertine steps to the cobbled promenade. Follow either curve around the pool and take the side stairs back to street level. The little two-spout fountain is on the right as you face Palazzo Poli. Try **Guide → Rome → Trevi steps** for the view across the pool or **Poolside walk** to start below street level.
@@ -148,7 +150,10 @@ Vatican City and Rome share one walking shell and the outdoor square. `web/src/g
 npm run review:vatican -- http://127.0.0.1:5080/vatican/ --record
 npm run review:vatican -- http://127.0.0.1:5080/rome/ --rome
 npm run review:vatican -- http://127.0.0.1:5080/rome/ --castle
+npm run review:backlot -- http://127.0.0.1:5080/rome/
 ```
+
+The backlot review records the intact set, impacts, return on foot and reset in `artifacts/review/backlot/`. Append `?preset=Low` to the Rome URL to repeat it on Low. In a standalone `exploration` scene, `breakables` names up to 256 static solids by ID. Each part has an impact resistance and can list earlier parts as supports. Losing the last support breaks the part on the same simulation tick. See `web/src/games/vatican/backlot/plan.ts` for the three independent bays.
 
 Lock Nine's `web/public/scene/w1.json` remains the Pump Works bake/replay fixture; the browser adds the connected rooms, gardens, bridge and vale to the managed scene. C# owns door reach, motion and collision in each opening's local coordinates. The renderer interpolates that motion for the glazed leaves, lifting grille, counterweights and shadows. `LastShiftMode` adds the relay and survey.
 

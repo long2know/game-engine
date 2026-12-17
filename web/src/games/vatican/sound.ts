@@ -1,4 +1,5 @@
 import { createFootfalls } from '../../body-motion';
+import type { Fracture } from '../../engine/breakables';
 import { isOutbreak, type Ride } from './ride';
 import { createScooterAudio } from './rome/scooter-audio';
 import { ignitionDelay } from './rome/damage';
@@ -8,7 +9,12 @@ import type { Journey } from './rome/transit/journey';
 import { railArea } from './rome/transit/layout';
 import { centre, fontana, inRome, level, place, wing } from './route';
 
-function mix(ctx: AudioContext) {
+type ScenerySound = (ctx: AudioContext) => {
+  update(tick: number, previous: number, hits: ReadonlyMap<string, Fracture>): void;
+  reset(): void;
+};
+
+function mix(ctx: AudioContext, ambience?: ScenerySound) {
   const noise = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate);
   const samples = noise.getChannelData(0);
   for (let i = 0; i < samples.length; i++) samples[i] = 2 * Math.random() - 1;
@@ -44,7 +50,8 @@ function mix(ctx: AudioContext) {
   const thump = voice(103), crunch = voice(760), glass = voice(4100), flames = voice(261);
   source.start();
   const feet = createFootfalls();
-  const rome = createRomeSound(ctx);
+  const rome = ambience ? undefined : createRomeSound(ctx);
+  const scenery = ambience?.(ctx);
   const engine = createScooterAudio(ctx);
   function strike(v: typeof heel, strength: number, decay: number) {
     const t = ctx.currentTime;
@@ -62,7 +69,8 @@ function mix(ctx: AudioContext) {
       lastEffect = -1;
       opening = boarding = false;
       feet.reset();
-      rome.reset();
+      rome?.reset();
+      scenery?.reset();
       engine.reset();
       for (const { level } of [heel, stone, latch, spark, breath, wheels, motor, air, thump, crunch, glass, flames, ...water]) {
         level.cancelScheduledValues(ctx.currentTime);
@@ -70,7 +78,7 @@ function mix(ctx: AudioContext) {
       }
     },
     update(tick: number, x: number, y: number, z: number, yaw: number, grounded: boolean, crouched: boolean, running: boolean,
-      ride?: Ride, cars?: readonly number[], movingCount = 0, trip?: Journey) {
+      ride?: Ride, cars?: readonly number[], movingCount = 0, trip?: Journey, hits?: ReadonlyMap<string, Fracture>) {
       if (tick === lastTick) return;
       const previous = lastTick;
       lastTick = tick;
@@ -116,7 +124,8 @@ function mix(ctx: AudioContext) {
         strike(heel, .39 * weight, .045);
         strike(stone, (outside ? .063 : .037) * weight, .026);
       }
-      rome.update(tick, x, y, z, yaw, cars, movingCount, ride?.taken, isOutbreak(ride));
+      rome?.update(tick, x, y, z, yaw, cars, movingCount, ride?.taken, isOutbreak(ride));
+      if (hits) scenery?.update(tick, previous, hits);
       if (tick - lastSpatial < 4) return;
       lastSpatial = tick;
       // From the bodycam the closest pursuer can be just outside the frame.
@@ -160,7 +169,7 @@ function mix(ctx: AudioContext) {
   };
 }
 
-export function tourSound(button: HTMLButtonElement) {
+export function tourSound(button: HTMLButtonElement, ambience?: ScenerySound) {
   let voices: ReturnType<typeof mix> | undefined, enabled = false;
   function playback(playing: boolean) {
     if (!voices) return;
@@ -176,7 +185,7 @@ export function tourSound(button: HTMLButtonElement) {
     try {
       if (!voices) {
         audio = new AudioContext();
-        voices = mix(audio);
+        voices = mix(audio, ambience);
       }
     } catch (error) {
       void audio?.close();

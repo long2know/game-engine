@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
-import { createPerspective } from '../../web/src/games/vatican/perspective.ts';
+import { boxClipper, createPerspective } from '../../web/src/games/vatican/perspective.ts';
+import { readFractures } from '../../web/src/engine/breakables.ts';
 import { rearViews } from '../../web/src/games/vatican/rome/rear-views.ts';
 
 function setup(piazza) {
@@ -187,6 +188,25 @@ test('traffic can shorten the static boom or interrupt a sideways sweep without 
   assert.deepEqual(camera.position.toArray(), [1, 1.65, 0]);
   assert.ok(frame(root, { x: 1, reduced: true }));
   assert.equal(frame(root, { x: 1, clip: () => .5 }), false);
+});
+
+test('the chase camera sees a rotated cracked panel until its own section gives way', () => {
+  const { view, camera, frame } = setup(), root = new THREE.Group(), box = boxClipper();
+  const parts = [{ id: 'side' }, { id: 'gate' }];
+  const intact = [0, 0, 0, 0], gone = [1, 96, 0, -1], cracked = [.6, 74, 0, -1];
+  view.mode = 'chase';
+  function follow(hits) {
+    const clip = (a, b, radius) => hits.get('gate')?.damage === 1 ? Infinity :
+      box(a, b, radius, 1, 0, 1.6, Math.PI / 4, 4, 4, .08);
+    assert.ok(frame(root, { clip, reduced: true }));
+    return camera.position.z;
+  }
+  const blocked = follow(readFractures(parts, [...gone, ...cracked]));
+  assert.ok(blocked > 2 && blocked < 2.6);
+  assert.ok(follow(readFractures(parts, [...intact, ...gone])) > 3.8);
+  view.reset();
+  assert.equal(follow(readFractures(parts, [...intact, ...intact])), blocked);
+  assert.throws(() => readFractures(parts, gone), /Incomplete/);
 });
 
 function scooterMirrors(high) {

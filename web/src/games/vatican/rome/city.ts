@@ -17,7 +17,6 @@ import { buildForum } from './forum';
 import { buildFurnishings } from './furnishings';
 import { buildImperial } from './imperial';
 import { buildLitter } from './litter';
-import { motorino } from './motorino';
 import { buildNavona } from './navona';
 import { createNavigation } from './navigation';
 import { neighbours } from './neighbours';
@@ -29,11 +28,10 @@ import { resonance } from './resonance';
 import { streetTerrain } from './roadbed';
 import { buildRubble } from './rubble';
 import { signposts } from './signs';
-import { skids } from './skids';
 import { castel, colosseum, constantine, navona, palatine, pantheon, trevi, venezia, type Site } from './sites';
 import { buildTerrain, type Town } from './terrain';
 import { buildTiber } from './tiber';
-import { buildTraffic } from './traffic';
+import { buildTraffic, vehicleView } from './traffic';
 import { buildLandings, commuters } from './transit/landings';
 import { schedule } from './transit/schedule';
 import { buildService } from './transit/service';
@@ -62,22 +60,14 @@ export async function buildAvenue(s: Studio, art: CommonSurfaces, plan: Town,
   buildFurnishings(s, town);
   await pause?.();
   const street = await streetEdges(town, [...piazza, ...objects], pause);
-  const vehicle = await motorino(s, street.ground, hdr, traffic.atlas, pause);
-  const trails = skids(s, street.ground), wave = resonance(s);
+  const vehicle = await vehicleView(s, street.ground, hdr, traffic, pause);
+  const wave = resonance(s);
   const barricades = quarantine(s);
   function road(camera: THREE.Camera, frame?: readonly number[], ride?: Ride, reduced = false) {
     barricades.visible = isOutbreak(ride);
     surface.update(camera.position.x, camera.position.z);
-    vehicle.update(frame, ride, reduced);
-    if (frame) {
-      const car = ride?.car, tick = frame[0] + frame[11];
-      const rear = vehicle.mirrors.prepare(camera, tick, !!frame[12] || !!frame[18]);
-      traffic.draw(camera, tick, reduced, rear);
-      const tyre = car?.driving ? { ...car, axle: car.wheelbase / 2, track: car.width - .37 }
-        : ride?.riding ? { ...ride, axle: .63, track: 0 } : undefined;
-      trails(tyre, tick, reduced);
-      wave(tick, ride?.arcade?.event, reduced, barricades.visible);
-    }
+    vehicle.update(camera, frame, ride, reduced);
+    if (frame) wave(frame[0] + frame[11], ride?.arcade?.event, reduced, barricades.visible);
   }
   function update(camera: THREE.Camera, time: number, frame?: readonly number[], reduced?: boolean, ride?: Ride) {
     road(camera, frame, ride, reduced);

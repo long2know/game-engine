@@ -4,7 +4,7 @@ public enum ImpactSide { Front, Rear, Left, Right }
 
 // Normal points from the moving chassis into the surface it met. Unsupported
 // terrain and the edge of a district stop travel but have no impact normal.
-internal readonly record struct VehicleContact(double X, double Z, int Other = -2, double Approach = 0)
+internal readonly record struct VehicleContact(double X, double Z, int Other = -2, double Approach = 0, Breakage.Part? Part = null)
 {
     public static VehicleContact Against(Transform pose, double width, double length, double x, double z,
         double axleX, double axleZ, int other, double speed)
