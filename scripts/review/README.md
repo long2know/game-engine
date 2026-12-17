@@ -163,6 +163,9 @@ frozen player, checks that no car moved and repeats the first tick.
 
 A normal page checks both maps, eighteen destinations, return hints, motion,
 sound and all sixteen photographs, including a turn of the 360-degree panorama.
+In the Rome Guide it visits Via dei Coronari, switches **Rain at dusk** on and
+off in place, and checks the URL, street lighting and restoration of daylight
+in `coronari-day.png`, `coronari-rain.png` and `coronari-dry.png`.
 The WebP list must match only the starting district and shared outdoor art.
 The Vatican boot must not fetch Rome’s map; opening that map in the Guide
 must not fetch the 3D city. Optional photos are fetched only when opened.
@@ -170,7 +173,7 @@ must not fetch the 3D city. Optional photos are fetched only when opened.
 with the same inputs and endpoint. Allow time for **two** complete walks.
 Results live under `artifacts/review/vatican/<run>/`, not in a W1 packet.
 `smoke:container` also starts each district cold on both mounts. It verifies
-the eighteen Guide starts and nineteen Rome viewpoints, the Trevi descent,
+the eighteen Guide starts and twenty-one Rome viewpoints, the Trevi descent,
 both bikes’ acceleration and parking, driving and braking a car, and the
 prefix, URL, tick and footing across the old railing in both directions.
 

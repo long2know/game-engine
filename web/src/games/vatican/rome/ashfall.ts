@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { PlacedObject } from '../../../scene';
 import { position, type Studio } from '../art';
 import { seed } from '../museums-paint';
+import { shopLights } from '../piazza-shopfronts';
 import { level } from '../route';
 import { cloudBatch } from './crash-effects-clouds';
 import type { StreetEdges } from './edges';
@@ -9,24 +10,27 @@ import { embers } from './rubble';
 import { avenueAxis, castel, colosseum, navona, offset, pantheon, sheltered, streetSeed, trevi, type Site } from './sites';
 
 // Wrap rain and flecks around the observer in world space, not on the screen.
-function flecks(s: Studio) {
+function flecks(s: Studio, lights: THREE.Vector4[]) {
   const random = seed(431), count = s.high ? 4608 : 2048;
   const g = new THREE.InstancedBufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0], 3));
   g.setIndex([0, 1, 2, 2, 1, 3]);
   g.setAttribute('flake', new THREE.InstancedBufferAttribute(Float32Array.from({ length: count * 4 }, random), 4));
   g.instanceCount = count;
-  const clock = { value: 0 };
+  const clock = { value: 0 }, drizzle = { value: false };
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    name: 'Roma / cenere e pioggia', transparent: true, depthWrite: false, uniforms: { clock },
+    name: 'Roma / cenere e pioggia', transparent: true, depthWrite: false,
+    uniforms: { clock, drizzle, lamps: { value: lights } },
     vertexShader: /* glsl */`
       uniform float clock;
+      uniform bool drizzle;
+      uniform vec4 lamps[${lights.length}];
       attribute vec4 flake;
       varying vec4 dust;
       varying vec2 coord;
       void main() {
         coord = position.xy;
-        bool rain = flake.z > .072;
+        bool rain = drizzle || flake.z > .072;
         float phase = flake.w * 247. + clock * (1. + 1.6 * flake.z);
         vec3 wind = vec3(1.13 + .58 * flake.y, -.38 - .76 * flake.w, -.42);
         if (rain) wind.y -= 6.8 + 1.4 * flake.z;
@@ -42,8 +46,16 @@ function flecks(s: Studio) {
           vec3 streak = mat3(viewMatrix) * wind;
           float span = length(streak.xy);
           vec2 across = vec2(-streak.y, streak.x) / max(.001, span);
-          eye.xy += across * position.x * (.0024 + .0012 * d) - streak.xy * position.y * (.008 + .008 * flake.x);
+          float exposure = drizzle ? .67 : 1.;
+          eye.xy += exposure * (across * position.x * (.0024 + .0012 * d) - streak.xy * position.y * (.008 + .008 * flake.x));
           dust = vec4(.38, .53, .68, fade * (.056 + .124 * flake.w) * smoothstep(.0, 3., span));
+          if (drizzle) {
+            for (int i = 0; i < lamps.length(); i++) {
+              vec3 offset = lamps[i].xyz - (cameraPosition + delta);
+              dust.rgb += vec3(.94, .416, .097) * lamps[i].w / (2. + dot(offset, offset));
+            }
+            dust.a *= .79;
+          }
         } else {
           eye.xy += mat2(c, s, -s, c) * position.xy * vec2(.004 + .005 * abs(c), .013) * (.61 + flake.w);
           dust = vec4(.55, .433, .317, fade * (.21 + .33 * abs(s)));
@@ -64,8 +76,9 @@ function flecks(s: Studio) {
   mesh.frustumCulled = false;
   mesh.raycast = () => {};
   s.root.add(mesh);
-  return (time: number, visible: boolean) => {
+  return (time: number, visible: boolean, dusk: boolean) => {
     mesh.visible = visible;
+    drizzle.value = dusk;
     clock.value = time;
   };
 }
@@ -76,11 +89,12 @@ interface Source {
   halo?: boolean;
 }
 
-export function buildAshfall(s: Studio, buildings: PlacedObject[], edges: StreetEdges, lights: THREE.Vector4[]) {
+export function buildAshfall(s: Studio, buildings: PlacedObject[], edges: StreetEdges, lights: THREE.Vector4[],
+  facades: readonly Source[]) {
   const air = position(s, [0, 0, 0]);
   air.root.visible = false;
   air.root.userData.cameraIgnore = true;
-  const ash = flecks(air);
+  const ash = flecks(air, lights);
   const count = s.high ? 15 : 9;
   const { begin, puff, finish } = cloudBatch(air, 'Roma / fumo sui tetti', count * 10 + 90);
   const vents = [
@@ -92,11 +106,13 @@ export function buildAshfall(s: Studio, buildings: PlacedObject[], edges: Street
     { x: 20.97, y: 5.14, z: 310.9, power: 16, fire: true },
     { x: -20.97, y: 5.14, z: 349.08, power: 18, fire: true },
   ];
+  const evening: Source[] = [...facades, ...shopLights()];
   for (const [x, z] of embers) if (edges.open(x, z))
     sources.push({ x, y: edges.ground(x, z) + .04, z, power: 10, fire: true });
   function lamp(site: Site, u: number, v: number, height: number, power: number) {
     const [x, z] = offset(site, u, v);
     sources.push({ x, y: site.height + height, z, power });
+    if (site === castel) evening.push({ x, y: site.height + height, z, power: 14, halo: true });
   }
   for (const side of [-1, 1]) {
     for (const u of [-210.375, -183.5, -158.5, -133.5, -108.5]) lamp(castel, u, side * 5.183, 4.053, 6);
@@ -106,7 +122,11 @@ export function buildAshfall(s: Studio, buildings: PlacedObject[], edges: Street
     lamp(navona, side * 8, 4.8, 1.4, 9);
   }
   for (const { id, at: [x, y, z], size: [w, h], yaw = 0 } of buildings) {
-    if (id.startsWith('Via / lamp ')) sources.push({ x, y: 10.54, z, power: -22, halo: true });
+    if (id.startsWith('Via / lamp ')) {
+      sources.push({ x, y: 10.54, z, power: -22, halo: true });
+      evening.push({ x, y: 10.54, z, power: 37, halo: true });
+    }
+    if (id.startsWith('Trevi candelabrum ')) evening.push({ x, y: y - level.street + 2.42, z, power: 21, halo: true });
     if (!id.startsWith('Rione ') || w < 7) continue;
     const key = streetSeed(x, z), sn = Math.sin(yaw), cs = Math.cos(yaw);
     if (key % 29 === 0) vents.push({ x: x - 2 * sn, y: y + h / 2 - level.street, z: z - 2 * cs,
@@ -116,15 +136,15 @@ export function buildAshfall(s: Studio, buildings: PlacedObject[], edges: Street
   }
   const { smoothstep } = THREE.MathUtils;
   const nearby: typeof sources = [];
-  return (eye: THREE.Vector3, seconds: number, reduced: boolean, active: boolean) => {
-    air.root.visible = active;
-    if (!active) return;
+  return (eye: THREE.Vector3, seconds: number, reduced: boolean, outbreak: boolean, dusk: boolean) => {
+    air.root.visible = outbreak || dusk;
+    if (!air.root.visible) return;
     const { x, y, z } = eye, time = reduced ? 0 : seconds;
-    ash(time, !reduced && !sheltered(x, y - level.street, z));
+    ash(time, !reduced && !sheltered(x, y - level.street, z), dusk);
     begin();
     nearby.length = 0;
     const distance = (p: typeof sources[number]) => (p.x - x) ** 2 + (p.z - z) ** 2;
-    for (const source of sources) if (distance(source) < 93 ** 2) nearby.push(source);
+    for (const source of dusk ? evening : sources) if (distance(source) < 93 ** 2) nearby.push(source);
     nearby.sort((a, b) => distance(a) - distance(b));
     // Fade the last pool before its uniform is recycled. The flame itself
     // stays visible through the haze well beyond the light's reach.
@@ -138,7 +158,7 @@ export function buildAshfall(s: Studio, buildings: PlacedObject[], edges: Street
         lights[i].set(p.x, level.street + p.y + (p.fire ? .81 : 0), p.z, gain * p.power * intensity);
       }
       const strength = 1 - smoothstep(distance(p), 63 ** 2, 93 ** 2);
-      if (p.halo) puff(p.x, p.y, p.z, 1.8, 1.8, 0, .18 * strength, 0, -1);
+      if (p.halo) puff(p.x, p.y, p.z, 1.8, 1.8, 0, .18 * strength, 0, dusk ? -2 : -1);
       if (!p.fire) continue;
       puff(p.x, p.y + .68, p.z, 2.7, 2.24, 0, .34 * strength * intensity, 1, -1);
       for (let j = 0; j < 6; j++) {
@@ -155,6 +175,7 @@ export function buildAshfall(s: Studio, buildings: PlacedObject[], edges: Street
           phase + j * 2.4 + time * .43, opacity, .995);
       }
     }
+    if (dusk) return finish();
     for (const vent of vents) {
       const d2 = (vent.x - x) ** 2 + (vent.z - z) ** 2;
       if (d2 > 245 ** 2) continue;

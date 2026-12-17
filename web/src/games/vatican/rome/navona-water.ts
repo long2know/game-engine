@@ -8,7 +8,7 @@ import { skin, turn } from './navona-carving';
 
 const shared = /* glsl */`
   uniform float time;
-  uniform bool outbreak;
+  uniform bool outbreak, dusk;
   uniform vec3 sun;
   varying vec2 vUv;
   varying vec3 vEye, vN, vP;
@@ -108,7 +108,7 @@ export function aqueduct({ s, b }: Yard, art: CommonSurfaces) {
   const time = { value: 0 };
   const water = (kind: string) => new THREE.ShaderMaterial({
     name: `Acqua Vergine / ${kind}`, defines: { [kind]: 1 },
-    uniforms: { time, sun: { value: lightDirection }, eddies: { value: art.plaster }, outbreak: { value: false } },
+    uniforms: { time, sun: { value: lightDirection }, eddies: { value: art.plaster }, outbreak: { value: false }, dusk: { value: false } },
     transparent: kind !== 'POOL', depthWrite: kind === 'POOL',
     vertexShader: shared + vertex, fragmentShader: shared + fragment,
   });

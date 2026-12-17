@@ -1,6 +1,8 @@
 import * as THREE from 'three';
+import { Reflector } from 'three/addons/objects/Reflector.js';
 import { ashHorizon } from './ash';
 import { streetShadowLayer, type Weather } from './daylight';
+import { duskClouds, duskHorizon, wetNormal } from './dusk';
 import { lens, lowLens } from './lens';
 import { underground } from './rome/transit/layout';
 import { chapel, portico, wing } from './route';
@@ -19,11 +21,12 @@ export function addSky(scene: THREE.Scene, clouds: THREE.Texture, weather: Weath
     `,
     fragmentShader: /* glsl */`
       uniform float weatherTime;
-      uniform bool outbreak;
+      uniform bool outbreak, dusk;
       uniform vec3 lightDirection;
       uniform sampler2D clouds, strata;
       varying vec3 bearing;
       ${ashHorizon}
+      ${duskHorizon}
       void main() {
         vec3 ray = normalize(bearing);
         float mu = max(0.0, dot(ray, lightDirection));
@@ -38,7 +41,9 @@ export function addSky(scene: THREE.Scene, clouds: THREE.Texture, weather: Weath
         vec3 sky = scan * (1.21 + 1.32 * scan) + vec3(.046, .042, .033) * (1.0 - v);
         sky += vec3(1.0, .88, .69) * (.21 * pow(mu, 11.0) + 1.19 * pow(mu, 214.0)
           + 4.0 * pow(mu, 945.0) + 11.0 * smoothstep(.999936, .99997, mu));
-        if (outbreak) {
+        if (dusk) {
+          ${duskClouds}
+        } else if (outbreak) {
           vec2 drift = vec2(-.0017, .00053) * weatherTime;
           vec2 deck = ray.xz * (.175 / (.16 + max(.0, ray.y)));
           vec4 low = texture2D(strata, deck + drift);
@@ -66,15 +71,17 @@ export function addSky(scene: THREE.Scene, clouds: THREE.Texture, weather: Weath
 }
 
 const finish = /* glsl */`
-  uniform sampler2D image, depth, strata;
+  uniform sampler2D image, depth, strata, streetMirror;
   uniform highp sampler2DShadow sunDepth;
   uniform highp sampler2DShadow movingDepth;
   uniform mat4 toMoving;
-  uniform mat4 toWorld, toShadow;
+  uniform mat4 toWorld, toShadow, toMirror;
   uniform vec2 scale, clip;
-  uniform bool metro, outbreak;
+  uniform bool metro, outbreak, dusk, hasMirror;
+  uniform float weatherTime, waterline;
   uniform vec3 sunlight;
   varying vec2 vUv;
+  ${wetNormal}
 
   // Movable silhouettes only occlude the direct sun, not covered arcades
   // or the building shadows already in the district atlas.
@@ -103,15 +110,37 @@ const finish = /* glsl */`
   vec2 projectPoint(vec3 p) {
     return .5 - .5 * p.xy / (p.z * scale);
   }
-  vec3 wetStreet(vec3 colour, vec3 p, vec3 world, vec3 normal, float film) {
+  vec3 wetStreet(vec3 colour, vec3 p, vec3 world, vec3 normal, float film, float pixel) {
     vec3 up = vec3(.0, 1., .0) * mat3(toWorld);
     if (dot(normal, up) < .8 || -p.z > 55.) return colour;
-    vec3 noise = texture2D(strata, world.xz * .19).gba - .5;
-    vec3 n = normalize(normal + noise * mix(.084, .016, film));
+    vec3 n;
+    if (dusk) {
+      n = waterNormal(mat3(toWorld) * normal, world.xz, film, pixel) * mat3(toWorld);
+    } else {
+      vec3 noise = texture2D(strata, world.xz * .19).gba - .5;
+      n = normalize(normal + noise * mix(.084, .016, film));
+    }
     vec3 ray = reflect(normalize(p), n);
     float facing = clamp(dot(-normalize(p), n), .0, 1.);
-    float fresnel = .18 + .69 * pow(1. - facing, 3.);
+    float fresnel = dusk ? .216 + .729 * pow(1. - facing, 2.31) : .18 + .69 * pow(1. - facing, 3.);
     float blend = film * fresnel * (1. - smoothstep(28., 55., -p.z));
+    // A second view catches the sky, windows and wires above the screen.
+    // Use it only on the local level; on slopes trace the actual road instead.
+    float level = 1. - smoothstep(.019, .10, abs(world.y - waterline));
+    if (hasMirror && level > .0) {
+      vec3 travel = mat3(toWorld) * (ray - reflect(normalize(p), up));
+      vec4 q = toMirror * vec4(world + travel * min(7., -.82 * p.z), 1.);
+      vec2 uv = .5 + .5 * q.xy / max(.001, q.w);
+      vec2 margin = min(uv, 1. - uv);
+      level *= smoothstep(.0, .04, min(margin.x, margin.y));
+      vec3 reflection = textureLod(streetMirror, uv, .0).rgb;
+      vec2 spread = vec2(.91, 2.11) * (1.19 - film) / vec2(textureSize(streetMirror, 0));
+      vec3 blur = textureLod(streetMirror, uv + spread, .0).rgb + textureLod(streetMirror, uv - spread, .0).rgb;
+      reflection = mix(reflection, .5 * blur, .66 - .52 * film);
+      colour = mix(colour, reflection * .91, blend * level);
+      if (level >= .999) return colour;
+      blend *= 1. - level;
+    }
     vec3 from = p + .056 * n;
     float stepSize = .112 + .024 * abs(p.z);
     for (int i = 0; i < 25; i++) {
@@ -213,19 +242,20 @@ const finish = /* glsl */`
       float occlusion = -p.z < 72. ? mix(contact(p, normal), 1., seam) : 1.;
       color *= mix(vec3(1.03, .99, .96), vec3(1.), occlusion) * occlusion;
       color *= 1. - streetShade(world, normal) * (1. - seam) * vec3(.74, .70, .61);
-      if (!outbreak) color = airborne(world, toWorld[3].xyz, color);
-      else if (surface.a < .94 && seam < .3) color = wetStreet(color, p, world, normal, 1. - surface.a);
+      if (!outbreak && !dusk) color = airborne(world, toWorld[3].xyz, color);
+      else if (surface.a < .94 && seam < .3)
+        color = wetStreet(color, p, world, normal, 1. - surface.a, length(dx) + length(dy));
     }
     gl_FragColor = vec4(color, 1.0);
   }
 `;
 
 export function presentation(renderer: THREE.WebGLRenderer, scene: THREE.Scene, eye: THREE.PerspectiveCamera,
-  sun: THREE.DirectionalLight, hdr: boolean, weather: Weather) {
+  sun: THREE.DirectionalLight, hdr: boolean, weather: Weather, world: THREE.Group) {
   if (!hdr) {
     const resolve = lowLens(renderer, scene, eye, weather);
     if (!renderer.getContext().getContextAttributes()?.antialias) return resolve;
-    return () => weather.bodycam.value ? resolve() : renderer.render(scene, eye);
+    return () => weather.lensRain.value ? resolve() : renderer.render(scene, eye);
   }
   const depth = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
   const surface = new THREE.WebGLRenderTarget(1, 1, { depthTexture: depth, type: THREE.HalfFloatType, samples: 2 });
@@ -234,6 +264,27 @@ export function presentation(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
   const px = new THREE.Vector2(), scale = new THREE.Vector2(), size = new THREE.Vector2();
   const clip = new THREE.Vector2(), metro = { value: false };
   const sunDepth = { value: null as THREE.DepthTexture | null };
+  const streetMirror = { value: null as THREE.Texture | null }, waterline = { value: 0 }, hasMirror = { value: false };
+  const toMirror = new THREE.Matrix4();
+  let puddles: Reflector | undefined;
+  function reflectStreet(height: number) {
+    // Share one mirrored camera across all the damp patches, not a
+    // Reflector per road mesh. The resolve pass alone reads this target.
+    if (!puddles) {
+      puddles = new Reflector(undefined, { multisample: 0 });
+      puddles.rotation.x = -Math.PI / 2;
+      puddles.camera.userData.rearView = true;
+      streetMirror.value = puddles.getRenderTarget().texture;
+    }
+    const scale = Math.min(.6, 864 / Math.max(size.x, size.y));
+    puddles.getRenderTarget().setSize(Math.max(1, Math.round(size.x * scale)), Math.max(1, Math.round(size.y * scale)));
+    puddles.position.y = height + .018;
+    puddles.updateMatrixWorld();
+    if (!(puddles.material instanceof THREE.ShaderMaterial)) throw new Error('Missing street reflection material.');
+    puddles.onBeforeRender(renderer, scene, eye, puddles.geometry, puddles.material, world);
+    toMirror.multiplyMatrices(puddles.camera.projectionMatrix, puddles.camera.matrixWorldInverse);
+    waterline.value = height;
+  }
   // Reuse the animated vertices and instance poses, never redraw the city
   // into the shadow map for a passing car. Low keeps only contact shadows.
   const moving = new THREE.OrthographicCamera(-15, 15, 15, -15, .1, 96);
@@ -253,8 +304,9 @@ export function presentation(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
       image: { value: surface.texture }, depth: { value: depth }, sunDepth,
       movingDepth: { value: movingDepth }, toMoving: { value: toMoving },
       toWorld: { value: eye.matrixWorld }, toShadow: { value: sun.shadow.matrix },
-      sunlight: weather.lightDirection, metro, outbreak: weather.outbreak, strata: weather.strata, scale: { value: scale },
-      clip: { value: clip },
+      sunlight: weather.lightDirection, metro, outbreak: weather.outbreak, dusk: weather.dusk,
+      weatherTime: weather.weatherTime, strata: weather.strata, scale: { value: scale },
+      streetMirror, waterline, hasMirror, toMirror: { value: toMirror }, clip: { value: clip },
     },
     vertexShader: /* glsl */`
       varying vec2 vUv;
@@ -267,7 +319,7 @@ export function presentation(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
   });
   const photo = lens(shaded.texture, depth, scale, clip, px, weather);
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), pass);
-  return (closeFocus = true) => {
+  return (closeFocus = true, streetHeight?: number) => {
     renderer.getDrawingBufferSize(size);
     surface.setSize(size.x, size.y);
     shaded.setSize(size.x, size.y);
@@ -276,6 +328,11 @@ export function presentation(renderer: THREE.WebGLRenderer, scene: THREE.Scene, 
     scale.set(1 / eye.projectionMatrix.elements[0], 1 / eye.projectionMatrix.elements[5]);
     renderer.setRenderTarget(surface);
     renderer.render(scene, eye);
+    hasMirror.value = false;
+    if (streetHeight !== undefined && eye.position.y > streetHeight + .12 && eye.position.y < streetHeight + 13) {
+      reflectStreet(streetHeight);
+      hasMirror.value = true;
+    }
     metro.value = underground(eye.position.x);
     if (!metro.value) {
       if (axis !== weather.lightDirection.value) {

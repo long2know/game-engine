@@ -1,10 +1,14 @@
 import type * as THREE from 'three';
+import { wetNormal } from '../dusk';
 
 export const settFeatures = /* glsl */`
-  vec3 viaSeed(vec2 cell) {
-    vec3 h = fract(cell.xyx * vec3(.1031, .1137, .0973));
-    h += dot(h, h.yzx + 19.19);
-    return fract((h.xxy + h.yzz) * h.zyx);
+  ${wetNormal}
+
+  float runoffFilm(float hollow, float crown, float pixel) {
+    float edge = min(.11, .56 * pixel);
+    float puddle = smoothstep(.513 - edge, .595 + edge, hollow + .043 * (1. - crown));
+    float sheen = .083 + .182 * (1. - crown);
+    return mix(sheen, .986, puddle);
   }
 
   struct Sett {
@@ -89,7 +93,7 @@ export const rainRipple = /* glsl */`
   }
 `;
 
-// Moonlight and street lamps remain available outside the frame and on Low.
+// The sky and street lamps remain available outside the frame and on Low.
 // The High contact pass also uses the inverse film weight in the alpha channel.
 export const wetFinish = /* glsl */`
   if (film > .0) {
@@ -97,7 +101,30 @@ export const wetFinish = /* glsl */`
     float sky = smoothstep(.14, .74, reflection.y + .12 * (grit.r - .5));
     float fresnel = pow(1. - clamp(dot(normalize(vViewPosition), normal), .0, 1.), 4.);
     vec3 gleam = mix(vec3(.15, .107, .067), vec3(.62, .79, 1.), sky);
-    if (outbreak) {
+    if (dusk) {
+      vec3 eye = normalize(cameraPosition - tourPoint);
+      vec3 wet = waterNormal(inverseTransformDirection(normal, viewMatrix), tourPoint.xz, film, pixel);
+      reflection = reflect(-eye, wet);
+      fresnel = pow(1. - saturate(dot(eye, wet)), 3.);
+      // Low and disoccluded rays see the same open sky, attenuated where
+      // the street's measured skyline hides it behind the opposite wall.
+      vec2 ahead = (tourPoint.zx + 8. * reflection.zx - streetBounds.xy) / streetBounds.zw;
+      float roofs = textureLod(streetSky, ahead, .0).r;
+      float opening = smoothstep(.02, .85, reflection.y + .36 - .72 * roofs);
+      gleam = mix(vec3(.072, .058, .051), eveningSky(reflection), opening);
+      for (int i = 0; i < streetLights.length(); i++) {
+        vec3 delta = streetLights[i].xyz - tourPoint;
+        float d2 = dot(delta, delta);
+        if (d2 > 900. || streetLights[i].w == .0) continue;
+        vec3 direction = delta * inversesqrt(max(.001, d2));
+        float stripe = dot(reflection.xz, direction.xz) / max(.001, length(reflection.xz) * length(direction.xz));
+        float alignment = saturate(dot(direction, reflection));
+        float streak = pow(saturate(stripe), 148. + 316. * film) * pow(alignment, 16. + 24. * film);
+        float bulb = pow(alignment, 443. + 611. * film);
+        gleam += vec3(1., .415, .123) * streetLights[i].w * (.71 * streak + 2.27 * bulb)
+          * (1. - smoothstep(484., 900., d2)) / (1. + .052 * d2);
+      }
+    } else if (outbreak) {
       gleam = ashLight(reflection);
       float moon = pow(max(.0, dot(lightDirection, reflection)), 243.);
       gleam += vec3(.53, .74, 1.12) * moon;
@@ -113,7 +140,7 @@ export const wetFinish = /* glsl */`
     outgoingLight = mix(outgoingLight, gleam, film * (.12 + .65 * fresnel));
   }
   #include <opaque_fragment>
-  if (outbreak) gl_FragColor.a = 1. - viaPaved * film;
+  if (outbreak || dusk) gl_FragColor.a = 1. - viaPaved * film;
 `;
 
 export function installSetts(surface: THREE.MeshStandardMaterial, tile: number, inlay = '') {
@@ -131,6 +158,7 @@ export function installSetts(surface: THREE.MeshStandardMaterial, tile: number, 
         ${inlay}
         float puddle = .57 * district.b + .31 * grain.r + .12 * grit.g + .087 * (1. - sett.crown);
         float viaPaved = 1., film = outbreak ? .28 + .67 * smoothstep(.48, .71, puddle) : .0;
+        if (dusk) film = runoffFilm(.45 * district.b + .37 * grain.r + .15 * grain.g + .03 * grit.g, sett.crown, pixel);
         diffuseColor.rgb = sett.color * (1. - .47 * film);
         float viaHeight = sett.height * (1. - .87 * film);
         ${rainRipple}

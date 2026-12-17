@@ -63,14 +63,15 @@ export async function buildAvenue(s: Studio, art: CommonSurfaces, plan: Town,
   const vehicle = await vehicleView(s, street.ground, hdr, traffic, pause);
   const wave = resonance(s);
   const barricades = quarantine(s);
-  function road(camera: THREE.Camera, frame?: readonly number[], ride?: Ride, reduced = false) {
+  function road(camera: THREE.Camera, frame?: readonly number[], ride?: Ride, reduced = false, dusk = false) {
     barricades.visible = isOutbreak(ride);
     surface.update(camera.position.x, camera.position.z);
+    if (dusk && ride) surface.headlights(camera.position, traffic, ride);
     vehicle.update(camera, frame, ride, reduced);
     if (frame) wave(frame[0] + frame[11], ride?.arcade?.event, reduced, barricades.visible);
   }
-  function update(camera: THREE.Camera, time: number, frame?: readonly number[], reduced?: boolean, ride?: Ride) {
-    road(camera, frame, ride, reduced);
+  function update(camera: THREE.Camera, time: number, frame?: readonly number[], reduced?: boolean, ride?: Ride, dusk = false) {
+    road(camera, frame, ride, reduced, dusk);
     street.shade(camera.position.x, camera.position.z, mask);
   }
   return { town, network, street, mask, traffic, horizon: { ...surface.horizon, lights: lightPools() },
@@ -101,7 +102,7 @@ export async function buildCity(s: Studio, art: CommonSurfaces, avenue: Awaited<
   await pause?.();
   await buildArch(local(constantine, 390));
   await buildForum(local(palatine, 884), art, pause);
-  await buildBlocks(s, streets, art, pause);
+  const facades = await buildBlocks(s, streets, art, pause);
   const foliage = await promenade(s, town, pause);
   await pause?.();
   const water = await buildTiber(s, town, hdr, pause);
@@ -135,21 +136,22 @@ export async function buildCity(s: Studio, art: CommonSurfaces, avenue: Awaited<
   commuters(people, avenue.network);
   const wildlife = position(s, [0, 0, 0]);
   const animals = buildFauna(wildlife, edges);
-  const ashfall = buildAshfall(s, scenery, edges, avenue.horizon.lights);
+  const ashfall = buildAshfall(s, scenery, edges, avenue.horizon.lights, facades.sources);
   const rubble = buildRubble(s, edges);
   await pause?.();
   const plants = buildWeeds(s, edges.anchors, edges.ground);
   const litter = buildLitter(s, town, edges);
   await pause?.();
-  function update(camera: THREE.Camera, time: number, frame?: readonly number[], reduced?: boolean, ride?: Ride) {
+  function update(camera: THREE.Camera, time: number, frame?: readonly number[], reduced?: boolean, ride?: Ride, dusk = false) {
     const { x, z } = camera.position;
-    road(camera, frame, ride, reduced);
+    road(camera, frame, ride, reduced, dusk);
     edges.shade(x, z, mask);
     if (frame) {
       const outbreak = isOutbreak(ride), seconds = (frame[0] + frame[11]) / 60;
       wildlife.root.visible = !outbreak;
       if (!outbreak) animals(frame[6], frame[8], seconds, !!reduced);
-      ashfall(camera.position, seconds, !!reduced, outbreak);
+      facades.update(x, z, dusk);
+      ashfall(camera.position, seconds, !!reduced, outbreak, dusk);
       rubble(x, z, outbreak);
       const weather = reduced ? 0 : frame[0] / 60;
       plants(x, z, weather);

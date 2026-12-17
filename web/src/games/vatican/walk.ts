@@ -17,8 +17,10 @@ import { buildPiazza } from './piazza';
 import { prepareCollision, type Preparation } from './prepare-collision';
 import { isOutbreak, outbreakOnFoot, readRide, type Bike, type Ride } from './ride';
 import { buildBodycamHands } from './rome/bodycam-hands';
+import { grade, settlement } from './rome/grade';
 import { castel, sheltered } from './rome/sites';
 import { journey, type Journey } from './rome/transit/journey';
+import { railArea } from './rome/transit/layout';
 import { destinations, districtAt, level, piazzaExit, place } from './route';
 import { tourSound } from './sound';
 import { streetBudget, warmStreet } from './streaming';
@@ -161,7 +163,7 @@ async function start() {
   addSky(scene, surfaces.clouds, weather);
   setHorizon(current.horizon);
   const sunlight = followSun(sun, renderer);
-  const draw = presentation(renderer, scene, camera, sun, hdr, weather);
+  const draw = presentation(renderer, scene, camera, sun, hdr, weather, world);
   const identify = magnifier(world);
   const warm = (district: Scenery, poses: (Pose | null)[]) => warmViewports(renderer, scene, camera, poses.map((pose, i) => () => {
     if (pose) {
@@ -373,6 +375,8 @@ async function start() {
     ride = vehicles();
     const car = ride?.car;
     const outbreak = isOutbreak(ride);
+    const dusk = !outbreak && !lot && current.id === 'rome' && !railArea(state[6]) &&
+      (input?.rainy ?? params.get('weather') === 'rain');
     const first = perspective.mode === 'first' && !trip?.aboard && !input?.zoom;
     const bodycam = first && outbreakOnFoot(ride);
     const gait = trip?.aboard || ride?.riding || car?.driving || car?.busy || !input?.motion.body || state[12] ? 'off' :
@@ -439,18 +443,24 @@ async function start() {
       }
     }
     input?.update(state[6], state[7], state[8], state[9], caption, current.town, ride, trip, state[0], current.navigate);
-    current.update?.(camera, input?.motion.reduced ? seconds * .52 : seconds, state, input?.motion.reduced, ride);
+    current.update?.(camera, input?.motion.reduced ? seconds * .52 : seconds, state, input?.motion.reduced, ride, dusk);
     visitorCount = people(camera, state, external, ride, current.people, input?.motion.reduced);
     hands(camera, ride, state[0] + a, first && !ride?.riding && !car?.driving && !car?.busy, !!input?.motion.reduced);
-    const wetLens = bodycam && !input?.motion.reduced && !state[12] &&
-      !sheltered(state[6], state[7] - level.street, state[8]);
-    setWeather(input?.motion.reduced ? 0 : seconds, outbreak, wetLens);
+    const outside = (dusk || outbreak) && !sheltered(state[6], state[7] - level.street, state[8]);
+    const wetLens = outside && (bodycam || dusk && first && !car?.driving && !car?.busy) &&
+      !input?.motion.reduced && !state[12];
+    setWeather(input?.motion.reduced ? 0 : seconds, outbreak ? 'outbreak' : dusk ? 'rain' : 'day', wetLens);
     sunlight(camera.position, weather.lightDirection.value);
     fountains?.(input?.motion.reduced ? seconds * .52 : seconds);
     if (!state[12]) sound.active?.update(state[0], state[6], state[7], state[8], yaw, grounded, crouch, run, ride, cars,
-      current.traffic?.movingCount, trip, lot?.hits);
+      current.traffic?.movingCount, trip, lot?.hits, dusk);
     current.mirrors?.render(renderer, scene);
-    draw(!input?.motion.reduced && !input?.zoom && !external && !car?.driving && !ride?.riding && !trip?.aboard);
+    // Follow the street grade, not a wheel's centimetre-scale trip through a rut.
+    const ground = hdr && dusk && outside ? current.town?.terrain : undefined;
+    const streetHeight = ground
+      ? level.street + grade(ground, state[6], state[8]) - settlement(ground, state[6], state[8]) : undefined;
+    draw(!input?.motion.reduced && !input?.zoom && !external && !car?.driving && !ride?.riding && !trip?.aboard,
+      streetHeight);
     if (replay && state[18]) {
       replay.resolve(snapshot(state, ride, trip, lot));
       replay = undefined;

@@ -124,7 +124,7 @@ export async function buildTerrain(s: Studio, { terrain }: Town, art: CommonSurf
         diffuseColor.a = cover.r;
       `);
   };
-  installPavement(surface, s.high);
+  const headlights = installPavement(surface, s.high);
   const cut = streetCut(terrain);
   const x0 = minX + cut.left * spacing, x1 = minX + cut.right * spacing;
   const z0 = minZ + cut.top * spacing, z1 = minZ + cut.bottom * spacing;
@@ -154,5 +154,5 @@ export async function buildTerrain(s: Studio, { terrain }: Town, art: CommonSurf
       p.geometry.setDrawRange(near ? p.far : 0, near ? p.near : p.far);
     }
   }
-  return { update, horizon: { skyline, grid }, grass };
+  return { update, headlights, horizon: { skyline, grid }, grass };
 }

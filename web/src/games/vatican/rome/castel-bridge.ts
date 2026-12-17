@@ -73,7 +73,9 @@ function lamp({ b, m, s }: Masons, x: number, z: number) {
   b.turned(m.iron, [x, 0, z], up, [[.213, 1.21], [.206, 1.31], [.142, 1.36], [.141, 1.52],
     [.089, 1.64], [.063, 1.77], [.047, 3.36], [.086, 3.42], [.077, 3.69], [.161, 3.8]], n);
   for (const y of [1.47, 3.51]) b.cylinder(m.bronze, [x, y, z], y < 2 ? .151 : .094, .055, up, n);
-  b.cylinder(s.finish('glass', '#a89b80'), [x, 4.053, z], .224, .517, up, 6, .142);
+  const glass = s.finish('glass', '#a89b80');
+  glass.userData.lantern = true;
+  b.cylinder(glass, [x, 4.053, z], .224, .517, up, 6, .142);
   for (let i = 0; i < 6; i++) {
     const a = turn * i / 6, c = Math.cos(a), t = Math.sin(a);
     stem(b, m.iron, [x + .139 * t, 3.772, z + .139 * c], [x + .229 * t, 4.33, z + .229 * c], .017, .018, 4);

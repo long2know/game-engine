@@ -3,12 +3,14 @@ import { makeWeather } from '../../dressing-response';
 import type { Finish } from './art';
 import { ashHorizon, ashLighting, ashMasonry, lightPools } from './ash';
 import type { Scenery } from './districts';
+import { duskHorizon } from './dusk';
 import { platformLight } from './rome/transit/platform-light';
 import { chapel, elevation, level, portico, wing } from './route';
 import type { CommonSurfaces } from './surfaces';
 
 export const lightDirection = new THREE.Vector3(-.54, .75, .38).normalize();
 const moon = new THREE.Vector3(-.19, .318, .929).normalize();
+const sunset = new THREE.Vector3(-.28, .184, -.942).normalize();
 export const streetShadowLayer = 1;
 
 const surfaces: Record<Finish, number> = {
@@ -21,10 +23,11 @@ const stone = /* glsl */`
   uniform sampler2D streetSky;
   uniform vec4 streetBounds;
   uniform float finishId;
-  uniform bool outbreak, exposedWall;
+  uniform bool outbreak, dusk, exposedWall, lantern;
   uniform float weatherTime;
   uniform vec3 lightDirection;
   ${ashHorizon}
+  ${duskHorizon}
   ${ashLighting}
   ${ashMasonry}
 
@@ -191,7 +194,7 @@ const bounced = /* glsl */`
   vec3 interior = vec3(.095, .082, .076) + vec3(.29, .237, .217) * light
     + vec3(2.07, 1.74, 1.38) * highlight;
   radiance += streetBounce * mix(environment, interior * (1.0 - .23 * naveShade), inside) * contact;
-  if (outbreak) nightLight(tourPoint, vcN, ray, roughnessFactor, irradiance, radiance);
+  if (outbreak || dusk) nightLight(tourPoint, vcN, ray, roughnessFactor, irradiance, radiance);
   if (tourPoint.x > 1400.) {
     railLight(tourPoint, vcN, ray, roughnessFactor, irradiance, radiance);
     if (tourPoint.x < 2500.) {
@@ -245,20 +248,23 @@ export function illuminate(scene: THREE.Scene, high: boolean, scans: CommonSurfa
   const weather = {
     strata: { value: makeWeather(1564, high ? 4 : 1) },
     lightDirection: { value: lightDirection },
-    weatherTime: { value: 0 }, outbreak: { value: false }, bodycam: { value: false },
+    weatherTime: { value: 0 }, outbreak: { value: false }, dusk: { value: false }, lensRain: { value: 0 },
   };
-  function setWeather(seconds: number, outbreak: boolean, wetLens: boolean) {
+  function setWeather(seconds: number, mode: 'day' | 'rain' | 'outbreak', wetLens: boolean) {
+    const outbreak = mode === 'outbreak', dusk = mode === 'rain';
     weather.weatherTime.value = seconds;
-    weather.bodycam.value = wetLens;
-    if (weather.outbreak.value === outbreak) return;
+    weather.lensRain.value = wetLens ? dusk ? .49 : 1 : 0;
+    if (weather.outbreak.value === outbreak && weather.dusk.value === dusk) return;
     weather.outbreak.value = outbreak;
-    weather.lightDirection.value = outbreak ? moon : lightDirection;
+    weather.dusk.value = dusk;
+    weather.lightDirection.value = outbreak ? moon : dusk ? sunset : lightDirection;
     if (outbreak) sun.color.setRGB(.56, .745, 1);
+    else if (dusk) sun.color.setRGB(1, .483, .236);
     else sun.color.setRGB(1, .915, .799);
-    sun.intensity = outbreak ? .89 : 4.45;
-    fill.color.setHex(outbreak ? 0xa9c7f3 : 0xc0d5ff);
-    fill.groundColor.setHex(outbreak ? 0x898487 : 0xeadcc7);
-    fill.intensity = outbreak ? .4 : 1.16;
+    sun.intensity = outbreak ? .89 : dusk ? 1.56 : 4.45;
+    fill.color.setHex(outbreak ? 0xa9c7f3 : dusk ? 0x9cbdfa : 0xc0d5ff);
+    fill.groundColor.setHex(outbreak ? 0x898487 : dusk ? 0xaa91a3 : 0xeadcc7);
+    fill.intensity = outbreak ? .4 : dusk ? .86 : 1.16;
   }
   const streetSky = { value: null as THREE.Texture | null }, streetBounds = { value: new THREE.Vector4() };
   const dark = lightPools(), streetLights = { value: dark };
@@ -287,6 +293,7 @@ export function illuminate(scene: THREE.Scene, high: boolean, scans: CommonSurfa
       const mineral = kind === 'marble' ? scans.marble : kind === 'granite' ? scans.crystal : scans.plaster;
       const wall = kind === 'plaster' || kind === 'stone' || kind === 'roof' || !!material.userData.exposedWall;
       Object.assign(shader.uniforms, weather, { streetSky, streetBounds, streetLights, exposedWall: { value: wall },
+        lantern: { value: !!material.userData.lantern },
         mineral: { value: mineral }, finishId: { value: surfaces[kind] } });
       if (kind === 'cloth') shader.uniforms.portraitAtlas = { value: scans.portraits };
       // Faces and garments already carry their own microstructure. Projecting
@@ -298,6 +305,10 @@ export function illuminate(scene: THREE.Scene, high: boolean, scans: CommonSurfa
         .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${bounced}`)
         .replace('#include <opaque_fragment>', /* glsl */`
           if (outbreak) outgoingLight = throughAsh(outgoingLight, tourPoint - cameraPosition);
+          if (dusk) {
+            if (lantern) outgoingLight += vec3(4.21, 1.79, .43);
+            outgoingLight = throughMist(outgoingLight, tourPoint - cameraPosition);
+          }
           #include <opaque_fragment>
         `);
     };
@@ -307,7 +318,10 @@ export function illuminate(scene: THREE.Scene, high: boolean, scans: CommonSurfa
     if (!(node instanceof THREE.Mesh || node instanceof THREE.Points)) return;
     const materials = Array.isArray(node.material) ? node.material : [node.material];
     for (const m of materials) {
-      if (m instanceof THREE.ShaderMaterial && m.uniforms.outbreak) m.uniforms.outbreak = weather.outbreak;
+      if (m instanceof THREE.ShaderMaterial) {
+        if (m.uniforms.outbreak) m.uniforms.outbreak = weather.outbreak;
+        if (m.uniforms.dusk) m.uniforms.dusk = weather.dusk;
+      }
       if (!(m instanceof THREE.MeshStandardMaterial)) continue;
       if (m.userData.movingShadow) node.layers.enable(streetShadowLayer);
       bind(m);

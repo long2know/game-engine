@@ -168,7 +168,7 @@ function mask(f: Face, crest: boolean) {
 
 const water = /* glsl */`
   uniform float time;
-  uniform bool outbreak;
+  uniform bool outbreak, dusk;
   uniform vec3 sun;
   varying vec3 p, eye;
   varying vec2 phase;
@@ -240,7 +240,8 @@ export function fontana(w: Works) {
   const sun = lightDirection.clone().applyQuaternion(s.root.getWorldQuaternion(new THREE.Quaternion()).invert());
   function material(kind: string) {
     return new THREE.ShaderMaterial({
-      name: `Acqua Vergine / ${kind}`, defines: { [kind]: 1 }, uniforms: { time, sun: { value: sun }, outbreak: { value: false } },
+      name: `Acqua Vergine / ${kind}`, defines: { [kind]: 1 },
+      uniforms: { time, sun: { value: sun }, outbreak: { value: false }, dusk: { value: false } },
       transparent: kind !== 'POOL', depthWrite: kind === 'POOL', vertexShader: water + vertex, fragmentShader: water + fragment,
     });
   }

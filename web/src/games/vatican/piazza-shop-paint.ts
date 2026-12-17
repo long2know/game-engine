@@ -159,5 +159,15 @@ export function shopPaint(high: boolean, street: CanvasImageSource) {
   ink.side = THREE.DoubleSide;
   ink.userData.noShadow = false;
   ink.map!.anisotropy = high ? 8 : 2;
+  ink.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', /* glsl */`
+      if (dusk && vMapUv.y > .5) {
+        // Only the upper half of the sheet contains the recessed rooms.
+        float shade = .67 + .33 * smoothstep(.18, .76, fract(vMapUv.y * 4.));
+        outgoingLight += vec3(2.16, 1.32, .68) * shade * diffuseColor.rgb;
+      }
+      #include <opaque_fragment>
+    `);
+  };
   return ink;
 }

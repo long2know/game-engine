@@ -7,6 +7,7 @@ import { avenueAxis } from './sites';
 export function avenue(w: Yard) {
   const { b, s, m } = w, random = seed(1949);
   const glass = s.finish('glass', '#afb9af'), bronze = s.finish('bronze', '#4e5950');
+  glass.userData.lantern = true;
   const flags = ['#a39989', '#978c77', '#90887c', '#a29987', '#948e81'].map(c => s.finish('stone', c));
   const gutter = s.finish('stone', '#554f44');
   const grating = s.finish('bronze', '#443c32'), hole = s.finish('paint', '#211e1a');

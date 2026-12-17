@@ -33,12 +33,17 @@ export const ashHorizon = /* glsl */`
 export const ashLighting = /* glsl */`
   uniform vec4 streetLights[${poolCount}];
   void nightLight(vec3 p, vec3 n, vec3 ray, float rough, inout vec3 fill, inout vec3 specular) {
-    specular *= vec3(.073, .102, .168);
-    vec3 view = cameraPosition - p;
-    float facing = max(.0, dot(n, normalize(view)));
-    float centre = max(.0, (mat3(viewMatrix) * normalize(view)).z);
-    float beam = pow(centre, 8.) / (1. + .113 * dot(view, view));
-    fill += vec3(.036, .05, .071) + vec3(1.49, 1.78, 1.98) * (.23 + .77 * facing) * beam;
+    if (dusk) {
+      specular *= vec3(.237, .315, .487);
+      specular += eveningSky(ray) * (.34 * smoothstep(.0, .37, ray.y));
+    } else {
+      specular *= vec3(.073, .102, .168);
+      vec3 view = cameraPosition - p;
+      float facing = max(.0, dot(n, normalize(view)));
+      float centre = max(.0, (mat3(viewMatrix) * normalize(view)).z);
+      float beam = pow(centre, 8.) / (1. + .113 * dot(view, view));
+      fill += vec3(.036, .05, .071) + vec3(1.49, 1.78, 1.98) * (.23 + .77 * facing) * beam;
+    }
     for (int i = 0; i < ${poolCount}; i++) {
       vec3 delta = streetLights[i].xyz - p;
       float power = streetLights[i].w;
@@ -46,6 +51,7 @@ export const ashLighting = /* glsl */`
       if (d2 > 484. || power == .0) continue;
       vec3 direction = delta * inversesqrt(max(.001, d2));
       vec3 colour = power > .0 ? vec3(1., .196, .028) : vec3(.56, .812, 1.);
+      if (dusk) colour = vec3(1., .523, .221) / (1. + .017 * d2);
       vec3 incident = colour * abs(power) * (1. - smoothstep(164., 484., d2)) / (1. + .32 * d2);
       fill += incident * (.068 + .932 * max(.0, dot(n, direction)));
       float shine = pow(max(.0, dot(direction, ray)), mix(94., 13., rough));
@@ -58,7 +64,7 @@ export const ashWater = /* glsl */`
   if (outbreak) {
     float wave = dot(gl_FragColor.rgb, vec3(.26, .55, .19));
     gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(wave), .79) * vec3(.116, .164, .232);
-  }
+  } else if (dusk) gl_FragColor.rgb *= vec3(.476, .528, .697);
 `;
 
 export const ashMasonry = /* glsl */`

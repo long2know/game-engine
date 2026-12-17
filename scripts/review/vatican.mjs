@@ -705,6 +705,37 @@ async function photographs(page, dir, resources) {
   assert.deepEqual(filesIn(resources), [...districtAssets('vatican'), ...photos.map(file => basename(file))].sort());
 }
 
+async function rainWalk(page, menu, dir) {
+  await menu.locator('#inside [value="coronari"]').click();
+  await page.waitForURL(url => url.hash === '#coronari');
+  const here = new URL(page.url());
+  const toggle = menu.locator('#rain');
+  async function view(name) {
+    await still(page);
+    assert.ok(await page.locator('#encounter').isHidden());
+    return PNG.sync.read(await page.screenshot({ path: join(dir, `${name}.png`) }));
+  }
+  async function change(enabled) {
+    await page.keyboard.press('Escape');
+    await toggle.click();
+    assert.equal(await toggle.getAttribute('aria-pressed'), String(enabled));
+    const expected = new URL(here);
+    if (enabled) expected.searchParams.set('weather', 'rain');
+    assert.equal(page.url(), expected.href);
+    await menu.locator('#resume').click();
+  }
+  const day = await view('coronari-day');
+  await change(true);
+  const wet = await view('coronari-rain');
+  await change(false);
+  const dry = await view('coronari-dry');
+  for (const y of [108, 546]) {
+    const region = { x: 420, y, w: 440, h: 120 };
+    const delta = difference(day, wet, region), drift = difference(day, dry, region);
+    assert.ok(delta > 8 && drift < 2, `Rain or daylight restoration failed at y=${y}: ${delta} / ${drift}`);
+  }
+}
+
 async function guide(browser, url, dir) {
   const context = await browser.newContext({ viewport, reducedMotion: 'no-preference' });
   try {
@@ -777,7 +808,7 @@ async function guide(browser, url, dir) {
     await page.screenshot({ path: join(dir, 'rome-guide.png') });
     await page.locator('#zoom-map').click();
     await page.screenshot({ path: join(dir, 'rome-nearby.png') });
-    await page.keyboard.press('Escape');
+    await rainWalk(page, menu, dir);
     for (const [i, { name }] of city.stops.entries()) {
       await page.keyboard.press(`Shift+Digit${i + 1}`);
       await page.locator('#location').filter({ hasText: name }).waitFor();

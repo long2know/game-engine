@@ -37,7 +37,7 @@ export function flowingWater(s: Studio, shape: THREE.BufferGeometry, y: number, 
     name: river ? 'Tevere / current' : 'Trevi / Aqua Virgo',
     uniforms: {
       time: { value: 0 }, rearView: { value: false }, color: { value: null }, textureMatrix: { value: new THREE.Matrix4() },
-      tDiffuse: { value: null }, sun: { value: lightDirection }, outbreak: { value: false },
+      tDiffuse: { value: null }, sun: { value: lightDirection }, outbreak: { value: false }, dusk: { value: false },
     },
     vertexShader: /* glsl */`
       varying vec4 mirror;
@@ -56,7 +56,7 @@ export function flowingWater(s: Studio, shape: THREE.BufferGeometry, y: number, 
       varying vec3 world;
       varying vec2 local;
       uniform float time;
-      uniform bool rearView, outbreak;
+      uniform bool rearView, outbreak, dusk;
       uniform vec3 sun;
       uniform sampler2D tDiffuse;
       ${river ? '' : shallows}
@@ -101,7 +101,7 @@ export function flowingWater(s: Studio, shape: THREE.BufferGeometry, y: number, 
         vec3 water = mix(bed, scene, .049 + .48*f);
         water += vec3(.74, .86, .89) * spray * smoothstep(.36, .81, .55 * chop.b + .45 * fleck.r);
         `}
-        water += crest * vec3(4.36, 3.92, 2.96);
+        if (!dusk) water += crest * vec3(4.36, 3.92, 2.96);
         gl_FragColor = vec4(water, 1.0);
         ${ashWater}
         #include <tonemapping_fragment>

@@ -24,11 +24,11 @@ const edges = /* glsl */`
 `;
 
 const lensRain = /* glsl */`
-  uniform bool bodycam;
+  uniform float lensRain;
   uniform float weatherTime;
 
   vec3 rainOnGlass(vec3 dry) {
-    if (!bodycam) return dry;
+    if (lensRain == .0) return dry;
     float edge = smoothstep(.27, .48, length(vUv - .5));
     if (edge == .0) return dry;
 
@@ -38,13 +38,13 @@ const lensRain = /* glsl */`
     float seed = dot(floor(cell), vec2(7.519, 17.293)) + 2.41;
     float cycle = weatherTime * (.17 + .106 * fract(seed)) + fract(.712 * seed * seed);
     float age = fract(cycle);
-    float amount = edge * smoothstep(.0, .04, age) * (1. - smoothstep(.49, .63, age));
+    float amount = lensRain * edge * smoothstep(.0, .04, age) * (1. - smoothstep(.49, .63, age));
     if (amount == .0) return dry;
     vec3 jitter = fract((seed + 11.73 * floor(cycle)) * vec3(.771, .352, .193));
     jitter = fract(jitter * (17.7 + jitter.yzx));
 
     // Cling, then slip down, leaving a narrow wake only on the travelled path.
-    float radius = .018 + .035 * jitter.z * jitter.z;
+    float radius = (.018 + .035 * jitter.z * jitter.z) * mix(.53, 1., lensRain);
     float slide = smoothstep(.22, .5, age);
     float speed = 4. * slide * (1. - slide);
     float travel = slide * (.04 + .22 * jitter.z);
@@ -80,7 +80,7 @@ export function lowLens(renderer: THREE.WebGLRenderer, scene: THREE.Scene, eye: 
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
     name: 'Rome / edge resolve', depthWrite: false, depthTest: false, toneMapped: false,
-    uniforms: { image, px: { value: px }, bodycam: weather.bodycam, weatherTime: weather.weatherTime },
+    uniforms: { image, px: { value: px }, lensRain: weather.lensRain, weatherTime: weather.weatherTime },
     vertexShader: /* glsl */`
       varying vec2 vUv;
       void main() {
@@ -128,7 +128,7 @@ export function lens(image: THREE.Texture, depth: THREE.DepthTexture,
     uniforms: {
       image: { value: image }, depth: { value: depth }, closeFocus,
       scale: { value: scale }, clip: { value: clip }, px: { value: px },
-      bodycam: weather.bodycam, weatherTime: weather.weatherTime,
+      lensRain: weather.lensRain, weatherTime: weather.weatherTime,
     },
     vertexShader: /* glsl */`
       uniform highp sampler2D depth;

@@ -189,7 +189,8 @@ dialog::backdrop { background: #0a1418ab; backdrop-filter: blur(5px); }
 .panel nav button[aria-current] { color: #a6d7c9; }
 .panel nav button[aria-current]::after { content: 'Here'; font: 11px system-ui, sans-serif; }
 #plan { display: block; width: 100%; margin: 14px auto; }
-#zoom-map { padding: 7px 12px; margin: 5px 0 10px; color: var(--gold); border: 1px solid #e6d6b755; font-size: 13px; }
+#zoom-map, #rain { padding: 7px 12px; margin: 5px 0 10px; color: var(--gold); border: 1px solid #e6d6b755; font-size: 13px; }
+#rain[aria-pressed="true"] { color: var(--ink); background: #a6d7c9; }
 #inside { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 12px; }
 #inside button { border: 1px solid #e6d6b755; padding: 8px 4px; font-size: 12px; }
 .source { font-size: 11px; color: #c8c6b8; }
@@ -313,7 +314,7 @@ a, #photo-open { color: var(--gold); text-underline-offset: .2em; }
   #note { min-height: auto; }
   #plan { max-width: 390px; margin: 2px auto 8px; }
   #stops button, #rome-stops button { min-height: 44px; grid-template-columns: 1fr auto; }
-  #inside button { min-height: 44px; }
+  #inside button, #rain, #zoom-map { min-height: 44px; }
   .panel nav kbd { display: none; }
   #locator { top: calc(var(--edge) + 115px); bottom: auto; font-size: 9px; }
   #compass { width: 92px; height: 92px; }

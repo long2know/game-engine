@@ -54,7 +54,7 @@ export function cloudBatch(s: Studio, name: string, capacity: number, reserve = 
         float a = layer.x * smoothstep(.0, .32, rim);
         vec3 rgb;
         if (layer.z < 0.) {
-          rgb = mix(vec3(.29, .53, .92), vec3(1.22, .18, .012), layer.y);
+          rgb = layer.z < -1.5 ? vec3(1.31, .53, .121) : mix(vec3(.29, .53, .92), vec3(1.22, .18, .012), layer.y);
           a *= exp(-4.3 * dot(p, p));
         } else if (layer.z > 0.) {
           // Warp the rising flow before sampling the smaller folds. The quad

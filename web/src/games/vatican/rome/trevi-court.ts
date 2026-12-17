@@ -85,6 +85,7 @@ function tiers({ b, s }: Yard) {
 
 function lamp({ b, s, m }: Yard, [x, y, z]: Vec3, id: number) {
   const iron = s.finish('bronze', '#4e4c43'), glass = s.finish('glass', '#857f70');
+  glass.userData.lantern = true;
   const at: Vec3 = [x, y, z], n = s.high ? 16 : 10;
   b.turned(iron, at, up, [[.245, 0], [.245, .08], [.207, .13], [.214, .21], [.174, .24], [.165, .83],
     [.19, .86], [.18, .95], [.115, 1.02], [.081, 1.21], [.06, 3.07], [.14, 3.13], [.125, 3.31], [.062, 3.41],

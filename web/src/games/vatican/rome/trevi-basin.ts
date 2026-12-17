@@ -50,7 +50,7 @@ function eddyTexture() {
 function cascades(time: { value: number }, eddies: THREE.DataTexture) {
   const material = new THREE.ShaderMaterial({
     name: 'Trevi / travertine spillways', transparent: true, depthWrite: false, side: THREE.DoubleSide,
-    uniforms: { time, eddies: { value: eddies }, outbreak: { value: false } },
+    uniforms: { time, eddies: { value: eddies }, outbreak: { value: false }, dusk: { value: false } },
     vertexShader: /* glsl */`
       uniform float time;
       uniform sampler2D eddies;
@@ -72,7 +72,7 @@ function cascades(time: { value: number }, eddies: THREE.DataTexture) {
     `,
     fragmentShader: /* glsl */`
       uniform sampler2D eddies;
-      uniform bool outbreak;
+      uniform bool outbreak, dusk;
       varying vec2 stream;
       varying vec3 flow;
       void main() {

@@ -6,15 +6,19 @@ import { seed, type Rect } from '../museums-paint';
 import { shutters } from '../piazza-rome';
 import { point } from '../piazza-stone';
 import type { CommonSurfaces } from '../surfaces';
+import { streetLamps, type FacadeLight } from './block-lamps';
 import { display, entryFinishes, photoFront, shutterFront } from './block-paint';
 import { closeFronts, openingFor, photographs, reveal, shuttersRow, upperCrop, type Opening } from './block-relief';
 import { frontageUnits, weatherPlinths } from './block-weather';
+import type { Placement } from './furnishings-mesh';
+import { buildLaneDetails } from './lane-details';
 import { paintPalazzo, palazzo } from './palazzo';
 import fronts from './palazzi.webp';
 import doors from './portoni.webp';
 import { grade, type Town } from './terrain';
 import { treviFront } from './trevi-houses';
 import { inside, streetSeed, trevi } from './sites';
+import { buildWindowBoxes } from './window-boxes';
 
 async function elevations(s: Studio, art: CommonSurfaces, pause?: () => Promise<void>) {
   const image = new THREE.ImageLoader();
@@ -113,7 +117,7 @@ class BlockBatch {
     this.uv.push(Math.round(u * 65535 / 4096), Math.round((3072 - v) * 65535 / 3072));
   }
 
-  panel(a: Vec3, b: Vec3, top: number, slot: number, color: THREE.Color, foot?: Footing, phase = 0) {
+  panel(a: Vec3, b: Vec3, top: number, slot: number, color: THREE.Color, foot?: Footing, phase = 0, glow = 0) {
     const width = slot < 8 ? 1024 : 512;
     const u = slot % (4096 / width) * width, v = slot < 8 ? Math.floor(slot / 4) * 1024 : slot < 16 ? 2048 : 2560;
     // The two portoni photographs include a sliver of their original pavement.
@@ -133,7 +137,9 @@ class BlockBatch {
         const n = this.xyz.length / 3, shade = (toe + (255 - toe) * h) * light;
         this.xyz.push(a[0] + dx * t + dz / run * depth, at, a[2] + dz * t - dx / run * depth);
         this.texel(u + tx, v + ty);
-        this.colors.push(Math.round(color.r * shade), Math.round(color.g * shade), Math.round(color.b * shade));
+        // Only the recessed backing gets a light, never the lip or returns.
+        this.colors.push(Math.round(color.r * shade), Math.round(color.g * shade), Math.round(color.b * shade),
+          depth && tx === x && ty === y ? glow : 0);
         this.footing.push(Math.round((foot.run + run * t) * frontageUnits),
           Math.round((at - ground) * frontageUnits), Math.round(rise * h * frontageUnits),
           Math.round((2 * t - 1) / foot.opening * frontageUnits));
@@ -153,7 +159,8 @@ class BlockBatch {
         if (upper) this.texel(u + upper[0] + t * upper[2], v + upper[1] + row * upper[3]);
         else this.texel(u + 4 + t * (width - 8), v + (level ? floor : 4));
         const shade = level && !upper ? toe : 255;
-        this.colors.push(Math.round(color.r * shade), Math.round(color.g * shade), Math.round(color.b * shade));
+        this.colors.push(Math.round(color.r * shade), Math.round(color.g * shade), Math.round(color.b * shade),
+          foot?.inset ? 0 : glow);
         if (foot) this.footing.push(Math.round((foot.run + foot.width * t) * frontageUnits),
           Math.round((y - ground) * frontageUnits), Math.round((y - a[1]) * frontageUnits),
           Math.round((2 * t - 1) / foot.opening * frontageUnits));
@@ -176,7 +183,7 @@ class BlockBatch {
       this.xyz.push(...corners[i]);
       this.texel(u + (i < 2 ? 0 : w), v + i % 2 * h);
       this.footing.push(0, 10 * frontageUnits, 10 * frontageUnits, 0);
-      this.colors.push(235, 222, 207);
+      this.colors.push(235, 222, 207, 0);
     }
     this.triangles.push(a, b, c, a, c, d);
   }
@@ -273,7 +280,8 @@ class BlockBatch {
     const packed = new THREE.Int16BufferAttribute(normals.length, 3, true);
     for (let i = 0; i < normals.length; i++) packed.array[i] = Math.round(normals[i] * 32767);
     facade.setAttribute('normal', packed);
-    facade.setAttribute('color', new THREE.Uint8BufferAttribute(this.colors, 3, true));
+    // Opaque walls: vertex alpha identifies the room; texture alpha masks its glass.
+    facade.setAttribute('color', new THREE.Uint8BufferAttribute(this.colors, 4, true));
     facade.setAttribute('uv', new THREE.Uint16BufferAttribute(this.uv, 2, true));
     facade.setAttribute('footing', new THREE.Int16BufferAttribute(this.footing, 4));
     mesh(this.roofs, this.lids, tile).setAttribute('color', new THREE.Float32BufferAttribute(this.tiles, 3));
@@ -303,6 +311,10 @@ export async function buildBlocks(s: Studio, town: Town, art: CommonSurfaces, pa
   const batches = new Map<number, BlockBatch>(), cube = new THREE.BoxGeometry();
   const color = new THREE.Color();
   const close = closeFronts(town, s.high);
+  // Extra relief on High shouldn't move the lights to a different street.
+  const litFront = s.high ? closeFronts(town, false) : close;
+  const lights: FacadeLight[] = [];
+  const sills: (Placement & { width: number })[] = [], piers: Placement[] = [];
   // Keep the survey order for collision IDs, but release each neighbourhood's
   // staging arrays as soon as its last mapped outline has been drawn.
   const ids = town.blocks.map(([, x, z]) => Math.floor(x / 174) * 100 + Math.floor(z / 174));
@@ -377,7 +389,11 @@ export async function buildBlocks(s: Studio, town: Town, art: CommonSurfaces, pa
         if (residence) color.setHex(limewash[address % limewash.length]);
         const at = p(u + span * .5, sill);
         const near = !b.detailedFront && close(at[0], at[2]);
-        const crop = b.panel(p(u, sill), p(u + span, sill), roof, front, color, undefined, offset);
+        const pool = near && (!s.high || litFront(at[0], at[2]));
+        // Key the occupants to the surveyed frontage without advancing either paint seed.
+        const rooms = !b.detailedFront && span > 2.7 && roof - sill > 2.6 ?
+          (lane ? 128 : 1) + streetSeed(at[0], at[2]) % 127 : 0;
+        const crop = b.panel(p(u, sill), p(u + span, sill), roof, front, color, undefined, offset, rooms);
         if (crop && near && span > 2.7 && roof - sill > 2.6) {
           const row = photographs[front] ?? shuttersRow;
           const scale = span * 1024 / (crop[2] * row.w), width = row.width * scale;
@@ -386,6 +402,8 @@ export async function buildBlocks(s: Studio, town: Town, art: CommonSurfaces, pa
             const x = (pane - row.x) * scale - crop[0] * span / crop[2];
             if (x < width / 2 || x + width / 2 > span) continue;
             b.box(p(u + x, y, .106), width, .108, .29, yaw, 0xe2cfaf);
+            if (lane && width > .92 && (address + j + column) % 5 === 3)
+              sills.push({ at: p(u + x, y + .054), yaw, width });
             if (!s.high || (front < 5 && front !== 0) || (address + j + column) % 5 !== 1 || width < 1.4) continue;
             b.box(p(u + x, y + .83, .24), width * .75, .047, .051, yaw, 0x433c35);
             for (let post = -3; post <= 3; post++)
@@ -400,6 +418,7 @@ export async function buildBlocks(s: Studio, town: Town, art: CommonSurfaces, pa
         const venue = random() < (lane ? .58 : .39) && !residence;
         if ((lane || residence) && span > 4.2) {
           const pipe = u + .16, baseY = street(pipe), height = roof - baseY;
+          if (lane && z < 1110) piers.push({ at: p(u, 0), yaw });
           b.box(p(pipe, baseY + height * .5, .08), .087, height, .091, yaw, 0x6f5140);
           b.box(p(pipe, baseY + .634, .082), .128, 1.31, .128, yaw, 0x4a463d);
           for (const h of [.14, 1.26, 2.95, 5.7, 8.3])
@@ -418,12 +437,40 @@ export async function buildBlocks(s: Studio, town: Town, art: CommonSurfaces, pa
           const threshold = Math.max(left, middle, right) +
             (residence ? .087 : door === 18 ? .14 + .105 * wear() : .074 + .05 * wear());
           if (!residence) color.setHex(shop ? 0xfff9ed : colors[(address + j) % colors.length]);
-          const inset = near && w > 2.2 && sill - threshold > 2.15 ? openingFor(door) : undefined;
+          const fitted = !b.detailedFront && w > 2.2 && sill - threshold > 2.15;
+          const inset = near && fitted ? openingFor(door) : undefined;
+          let glow = 0;
+          if (fitted && (shop || (residence && !portal))) {
+            const [px, , pz] = p(center, 0), key = streetSeed(px, pz);
+            if (key % 100 < (shop ? (lane ? 86 : 56) : (lane ? 43 : 21))) {
+              glow = 147 + (key >>> 8) % 109;
+              if (pool) {
+                const pane = center + w * (shop ? .29 : door === palazzo.shutter ? -.07 : 0);
+                const y = sill - (sill - threshold) * (shop ? .5 : .34);
+                lights.push({ at: p(pane, y, .38), lane, power: shop ? 8 : 5 });
+              }
+            }
+          }
+          if (pool && (portal || door === 16 || door === 17) && w > 3 && sill - threshold > 3.5) {
+            // Anchor over solid masonry beside the portone, clear of awnings and corner pipes.
+            const jamb = center + (k ? -.37 : .37) * w;
+            lights.push({ at: p(jamb, sill - .8), lane, yaw, power: 12 });
+          }
           b.panel(p(a, threshold), p(a + w, threshold), sill, door, color, {
             levels: [left, middle, right], run: offset + w * k, width: w, opening, inset,
-          });
+          }, 0, glow);
           if (inset) b.joinery(p, a, w, sill, sill - threshold, yaw, door, inset);
           left = right;
+          if (lane && inset && residence && !portal) {
+            const [px, , pz] = p(center, 0);
+            const shutter = door === palazzo.shutter;
+            if (streetSeed(px, pz) % 4 === (shutter ? 3 : 1)) {
+              const h = sill - threshold;
+              const top = shutter ? sill - 282 / 504 * h + .0445 : sill - .598 * h + .0365;
+              if (shutter) b.box(p(center, top - .052, .124), w * .43, .104, .14, yaw, 0xd0bd9d);
+              sills.push({ at: p(center, top), yaw, width: w * .43 });
+            }
+          }
           if (residence && door !== palazzo.shutter) {
             const h = sill - threshold;
             const reveal = portal ? .252 : .18;
@@ -456,4 +503,7 @@ export async function buildBlocks(s: Studio, town: Town, art: CommonSurfaces, pa
       batches.delete(id);
     }
   }
+  buildLaneDetails(s, piers, ground);
+  buildWindowBoxes(s, sills);
+  return streetLamps(s, lights);
 }

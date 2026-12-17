@@ -200,7 +200,8 @@ export async function buildFleet(s: Studio, fronts: CanvasImageSource, ground: (
     }
     effects(tick, reduced, affected);
   }
-  return { lanes, parking, sync, draw, clip, info, obstacles, movingCount: moving.length, atlas: fleet.atlas };
+  return { lanes, parking, sync, draw, clip, info, obstacles, movingCount: moving.length, atlas: fleet.atlas,
+    get poses() { return traffic; } };
 }
 
 export async function vehicleView(s: Studio, ground: (x: number, z: number) => number, hdr: boolean,

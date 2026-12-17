@@ -8,7 +8,7 @@ const revealShadow = /* glsl */`
   #if NUM_DIR_LIGHTS > 0
     // Reproject the aperture mask towards the sun. Its inner edge is
     // substantially narrower than a texel in the district shadow map.
-    if (exposure > .0) {
+    if (detail > .0 && exposure > .0) {
       vec2 sunSlope = vec2(dot(sun, across), dot(sun, upright)) / max(.23, exposure);
       vec2 cell = upper ? vec2(4., 3.) : vec2(8., 6.);
       vec2 corner = floor(vMapUv * cell) / cell;
@@ -26,7 +26,7 @@ const display = /* glsl */`
   vec2 sheet = vec2(4096., -3072.);
   float door = step(174., bay.x) * step(bay.x, 337.);
   float centre = vFoot.x + (256. - bay.x) / max(1., sheet.x * texels.x);
-  float variety = .5 + .5 * cos(centre * 2.17);
+  float variety = dusk ? .22 + .65 * vColor.a : .5 + .5 * cos(centre * 2.17);
   vec2 inside = bay + sight * texels * sheet * (.19 + .108 * variety + .29 * door) * detail;
   vec2 stop = clamp(inside, vec2(26., 92.), vec2(486., 482.));
   vec2 uv = vMapUv + (stop - bay) / sheet;
@@ -42,7 +42,31 @@ const display = /* glsl */`
   vec3 shop = mix(mix(room, trim, frame), vec3(.58, .37, .142), grip) * vColor.rgb;
   diffuseColor.rgb = mix(diffuseColor.rgb, shop, frontGlass);
   frontGlass *= 1. - max(frame, grip);
-  frontGlow = room * vec3(.51, .374, .245) * frontGlass * (.61 + .78 * variety);
+  if (dusk) {
+    vec3 lit = room * vec3(3.15, 1.94, .96) + vec3(.113, .042, .009);
+    frontGlow = lit * frontGlass * vColor.a * smoothstep(.0, 5., rail);
+  } else frontGlow = room * vec3(.51, .374, .245) * frontGlass * (.61 + .78 * variety);
+`;
+
+const rooms = /* glsl */`
+  float light = vColor.a;
+  if (upper) {
+    // Place boundaries between the photographed bays, not across the panes.
+    // Both casements and every pane of a sash share one integer room key.
+    vec2 tile = vec2(vMapUv.x * 4., (1. - vMapUv.y) * 3.);
+    float slot = dot(floor(tile), vec2(1., 4.));
+    vec2 uv = fract(tile);
+    float column = slot == 1. ? uv.x * 2. : slot == 2. ? uv.x * 6. - .31 :
+      slot == 3. ? uv.x * 5. - .44 : slot == 4. ? uv.x * 7. + .18 : uv.x * 4.;
+    float row = uv.y * (slot == 1. || slot > 4. ? 4. : 3.);
+    float key = floor(255. * vColor.a + .5);
+    float room = mod(key + 47. * floor(column) + 83. * floor(row), 251.);
+    float pick = mod(room * room, 251.);
+    light = pick < (key >= 128. ? 101. : 64.) ? .46 + .01 * mod(room * 19., 54.) : .0;
+  }
+  vec3 lamp = mix(vec3(1., .341, .072), vec3(1., .638, .283), light);
+  float cloth = dot(sampledDiffuseColor.rgb, vec3(.27, .61, .12));
+  frontGlow = lamp * (.39 + 1.23 * sqrt(cloth)) * light * frontGlass;
 `;
 
 const glass = /* glsl */`
@@ -77,8 +101,9 @@ export function weatherPlinths(walls: THREE.MeshStandardMaterial, high: boolean)
         vec2 footprint = fwidth(vFoot.xz);
         float pixel = max(footprint.x, footprint.y);
         float detail = 1. - smoothstep(${high ? '.035, .101' : '.019, .062'}, pixel);
+        float glazing = dusk && vColor.a > .0 ? 1. - smoothstep(.086, .31, pixel) : detail;
         bool upper = vMapUv.y > .33333;
-        if ((upper || (vFoot.y < 6. && vFoot.z >= .0)) && detail > .0) {
+        if ((upper || (vFoot.y < 6. && vFoot.z >= .0)) && glazing > .0) {
           vec3 n = normalize(vNormal), upright = viewMatrix[1].xyz, across = cross(upright, n);
           float ledge = upper ? vFoot.z : (1. - fract(vMapUv.y * 6.)) * 4.;
           float exposure = .0;
@@ -94,17 +119,18 @@ export function weatherPlinths(walls: THREE.MeshStandardMaterial, high: boolean)
           if (recess > .0) {
             vec2 texels = min(vec2(.06, .09), (abs(atlasDx) + abs(atlasDy)) / max(vec2(.0001), footprint));
             ${high ? revealShadow : ''}
-            frontGlass = smoothstep(.36, .59, finish) * detail;
+            frontGlass = smoothstep(.36, .59, finish) * glazing;
             if (frontGlass > .0) {
               vec3 eye = normalize(vViewPosition);
               float facing = clamp(dot(eye, n), .0, 1.);
               vec2 sight = -vec2(dot(eye, across), dot(eye, upright)) / max(.18, facing);
               if (vMapUv.y > .16667 && !upper && vMapUv.x < .75) { ${display} }
+              else if (dusk && vColor.a > .0) { ${rooms} }
               ${glass}
             }
             frontWood = recess * detail * (1. - frontGlass);
           }
-          if (upper && recess < .5) {
+          if (upper && detail > .0 && recess < .5) {
             vec4 leak = texture2D(strata, vFoot.xz * vec2(.34, .041));
             float flow = smoothstep(.49, .81, dot(leak, vec4(.38, .29, .21, .12)));
             diffuseColor.rgb *= 1. - flow * detail * (.092 + .159 * (1. - smoothstep(.12, 2.15, ledge)));
@@ -159,6 +185,14 @@ export function weatherPlinths(walls: THREE.MeshStandardMaterial, high: boolean)
       .replace('#include <roughnessmap_fragment>', /* glsl */`
         #include <roughnessmap_fragment>
         roughnessFactor = mix(mix(roughnessFactor, .416, frontWood), .168, frontGlass);
+        if (dusk && vFoot.y < 8. && frontGlass < 1.) {
+          vec4 stain = texture2D(strata, vFoot.xy * vec2(.62, .046));
+          float rivulet = smoothstep(.49, .77, dot(stain, vec4(.41, .31, .19, .09)));
+          float base = 1. - smoothstep(.0, .44 + .61 * stain.r, vFoot.y);
+          float damp = (1. - frontGlass) * max(base, .76 * rivulet) * (1. - smoothstep(4., 8., vFoot.y));
+          diffuseColor.rgb *= 1. - damp * vec3(.32, .285, .238);
+          roughnessFactor = mix(roughnessFactor, .324, damp);
+        }
       `)
       .replace('#include <normal_fragment_maps>', /* glsl */`
         vec3 frontColor = diffuseColor.rgb;
@@ -178,7 +212,7 @@ export function weatherPlinths(walls: THREE.MeshStandardMaterial, high: boolean)
         if (outbreak) {
           frontGlow *= .036;
           frontReflection.rgb *= vec3(.049, .075, .126);
-        }
+        } else if (dusk) frontReflection.rgb *= vec3(.16, .225, .38);
         outgoingLight += frontGlow + .117 * frontWood * diffuseColor.rgb;
         outgoingLight = mix(outgoingLight, frontReflection.rgb, frontReflection.a);
         #include <opaque_fragment>

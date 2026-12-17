@@ -62,7 +62,8 @@ export interface Scenery {
   navigate?: ReturnType<typeof import('./rome/navigation').createNavigation>;
   mirrors?: ReturnType<typeof rearViews>;
   beyond?: { vista: THREE.Group; build: () => Promise<Scenery> };
-  update?: (camera: THREE.PerspectiveCamera, seconds: number, frame?: readonly number[], reduced?: boolean, ride?: Ride) => void;
+  update?: (camera: THREE.PerspectiveCamera, seconds: number, frame?: readonly number[], reduced?: boolean, ride?: Ride,
+    dusk?: boolean) => void;
   canPark?: (x: number, z: number) => boolean;
 }
 

@@ -27,6 +27,16 @@ export function* shopRows(side: number) {
   }
 }
 
+export function* shopLights() {
+  for (const side of sides) for (const { index, p, width, units } of shopRows(side)) {
+    for (const [i, business] of tenants[index].entries()) {
+      if (business < 0) continue;
+      const [x, y, z] = p(width * ((i + .5) / units - .5), 2.27, .34);
+      yield { x, y, z, power: 5.4 + business % 4 };
+    }
+  }
+}
+
 // Bottom casements in the three photographic panels of borgo.webp.
 const openings = [
   { x: [71, 199, 326, 446], w: 40, head: 404, sill: 506, end: 526, course: 188 },

@@ -4,7 +4,7 @@ import { isOutbreak, type Ride } from './ride';
 import { createScooterAudio } from './rome/scooter-audio';
 import { ignitionDelay } from './rome/damage';
 import { createRomeSound } from './rome/sound';
-import { castleLevel } from './rome/sites';
+import { castleLevel, sheltered } from './rome/sites';
 import type { Journey } from './rome/transit/journey';
 import { railArea } from './rome/transit/layout';
 import { centre, fontana, inRome, level, place, wing } from './route';
@@ -78,7 +78,7 @@ function mix(ctx: AudioContext, ambience?: ScenerySound) {
       }
     },
     update(tick: number, x: number, y: number, z: number, yaw: number, grounded: boolean, crouched: boolean, running: boolean,
-      ride?: Ride, cars?: readonly number[], movingCount = 0, trip?: Journey, hits?: ReadonlyMap<string, Fracture>) {
+      ride?: Ride, cars?: readonly number[], movingCount = 0, trip?: Journey, hits?: ReadonlyMap<string, Fracture>, rain = false) {
       if (tick === lastTick) return;
       const previous = lastTick;
       lastTick = tick;
@@ -116,6 +116,10 @@ function mix(ctx: AudioContext, ambience?: ScenerySound) {
         spark.hz.value = event.type === 'pulse' ? 2150 : event.type === 'cure' ? 1330 : 463;
         strike(spark, event.hit ? .26 : .11, event.type === 'pulse' ? .13 : .058);
       }
+      const outbreak = isOutbreak(ride);
+      const raining = rain && !outbreak;
+      const covered = raining && (trip?.aboard || car?.driving || car?.busy || sheltered(x, y - level.street, z));
+      rome?.update(tick, x, y, z, yaw, cars, movingCount, ride?.taken, outbreak, !raining ? 0 : covered ? .2 : 1);
       const step = feet.track(tick / 60, x, z, yaw, grounded && !trip?.aboard && !ride?.riding && !car?.driving && !car?.busy, crouched, running);
       if (step) {
         const weight = (crouched ? .4 : running ? 1.24 : 1) * (.9 + .18 * Math.random());
@@ -123,8 +127,8 @@ function mix(ctx: AudioContext, ambience?: ScenerySound) {
         heel.pan.value = stone.pan.value = step.side * .11;
         strike(heel, .39 * weight, .045);
         strike(stone, (outside ? .063 : .037) * weight, .026);
+        if (raining && !covered) rome?.splash(step.side, weight);
       }
-      rome?.update(tick, x, y, z, yaw, cars, movingCount, ride?.taken, isOutbreak(ride));
       if (hits) scenery?.update(tick, previous, hits);
       if (tick - lastSpatial < 4) return;
       lastSpatial = tick;

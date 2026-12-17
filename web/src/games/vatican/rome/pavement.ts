@@ -1,9 +1,11 @@
 import type * as THREE from 'three';
+import { beams, headlights } from './headlights';
 import { rainRipple, settFeatures, settNormal, settScan, wetFinish } from './pavement-setts';
 import { pantheon } from './sites';
 
 const features = /* glsl */`
   ${settFeatures}
+  ${beams}
 
   // Stagger the rows and keep the full extent of each cut inside its own cell.
   vec2 viaLocal(vec2 p, float span, out vec3 seed) {
@@ -195,7 +197,14 @@ function wear(high: boolean) {
       worn *= (1. - .31 * polish - .38 * rubber) * (1. - .55 * oil);
       tyreWear = max(oil, polish);
     }
-    if (outbreak) {
+    if (dusk) {
+      // Accumulate water in the same signed depressions the wheels follow.
+      // Capillary darkening covers a larger area than the smooth water skin.
+      float basin = dot(district.rb, vec2(.119, .243)) + dot(grain, vec3(.333, .18, .081)) + .044 * grit.g
+        + .076 * tyreWear + .041 * fissure - 9.4 * vSettlement;
+      film = runoffFilm(basin, mix(sett.crown, .73, asphalt), pixel);
+      worn *= mix(vec3(.71, .736, .77), vec3(.29, .322, .36), film);
+    } else if (outbreak) {
       // Runoff pools in the modeled dips. Soot collects between setts and
       // at the edge of the film, leaving the wheel tracks relatively clean.
       float drift = dot(district, vec4(.43, .25, .21, .11)) + .33 * (grain.g - .5) + .18 * (grit.b - .5);
@@ -226,9 +235,11 @@ function wear(high: boolean) {
 
 export function installPavement(surface: THREE.MeshStandardMaterial, high: boolean) {
   const compile = surface.onBeforeCompile, key = surface.customProgramCacheKey();
+  const headlightsOnRoad = headlights();
   surface.customProgramCacheKey = () => `${key}/roma-pavement/${high}`;
   surface.onBeforeCompile = function (shader, renderer) {
     compile.call(this, shader, renderer);
+    shader.uniforms.headlights = { value: headlightsOnRoad.lamps };
     shader.fragmentShader = shader.fragmentShader
       .replace('void main() {', `${features}\nvoid main() {`)
       .replace('#include <map_fragment>', courses)
@@ -240,8 +251,10 @@ export function installPavement(surface: THREE.MeshStandardMaterial, high: boole
       .replace('#include <normal_fragment_maps>', settNormal)
       .replace('#include <opaque_fragment>', /* glsl */`
         // Warm light returning from the lime and brick walls of the lanes.
-        outgoingLight += viaPaved * diffuseColor.rgb * vec3(.205, .142, .081) * (outbreak ? .31 : 1.);
+        outgoingLight += viaPaved * diffuseColor.rgb * vec3(.205, .142, .081) * (outbreak ? .31 : dusk ? .47 : 1.);
+        if (dusk) outgoingLight += viaPaved * dippedBeams(tourPoint, diffuseColor.rgb);
         ${wetFinish}
       `);
   };
+  return headlightsOnRoad.update;
 }

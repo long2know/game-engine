@@ -4,7 +4,7 @@ import type { Backlot } from './backlot';
 import type { photographViewer } from './photographs';
 import type { Perspective } from './perspective';
 import { bikes, outbreakOnFoot, scooter, streetKeys, type Bike, type Ride } from './ride';
-import { city, directions, inRome, level as floor, northWalk, place, positionLabel, routeOrder, stops, street, transitViews, type Stop } from './route';
+import { city, directions, inRome, level as floor, northWalk, place, positionLabel, routeOrder, stops, street, views, type Stop } from './route';
 import { cityMap } from './rome/map';
 import { gps, type Destination, type PilotBridge } from './rome/gps';
 import type { createNavigation } from './rome/navigation';
@@ -225,7 +225,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
   }
   const targets = new Map<string, Destination>();
   function addTarget(id: string, name: string) {
-    const pose = [...city.stops, ...city.views, ...transitViews].find(p => p.id === id);
+    const pose = views.find(p => p.id === id);
     if (!pose) throw new Error(`Missing GPS destination: ${id}`);
     targets.set(id, { name, point: [pose.eye[0], pose.eye[2]] });
     destination.add(new Option(name, id));
@@ -438,6 +438,17 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
 
   const day = byId<HTMLInputElement>('service-date'), time = byId<HTMLInputElement>('service-time');
   const query = new URLSearchParams(location.search);
+  const rain = byId<HTMLButtonElement>('rain');
+  let rainy = query.get('weather') === 'rain';
+  rain.setAttribute('aria-pressed', String(rainy));
+  rain.onclick = () => {
+    rainy = !rainy;
+    rain.setAttribute('aria-pressed', String(rainy));
+    const url = new URL(location.href);
+    if (rainy) url.searchParams.set('weather', 'rain');
+    else url.searchParams.delete('weather');
+    history.replaceState(history.state, '', url);
+  };
   day.value = query.get('service') ?? day.defaultValue;
   time.value = query.get('time') ?? time.defaultValue;
   byId<HTMLFormElement>('timetable').onsubmit = event => {
@@ -582,6 +593,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
   const axis = (a: string, b: string) => Number(keys.has(a)) - Number(keys.has(b));
   return {
     motion, clear, cancelRoute,
+    get rainy() { return rainy; },
     get zoom() { return zoomActive(); },
     input(dt: number) {
       const speed = zoomActive() ? .42 : 1;

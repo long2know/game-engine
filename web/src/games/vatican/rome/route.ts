@@ -78,7 +78,9 @@ export function cityGuide(street: number) {
     pose('trevi-square', trevi, 0, 30.4, 0, .181),
     pose('trevi-right', trevi, 17.04, 10.38, -.154, -.053, -drop),
     pose('trevi-seats', trevi, -4.3, 21.17, 2.201, .067, -drop),
+    pose('coronari', avenue, -187, 753, Math.PI + .027, .121),
     pose('coronari-door', avenue, -187, 754, 4.05, -.184),
+    pose('avenue', avenue, 10, 210, .03, .127),
     pose('castel-gate', castel, -58, 0, half, .17),
     pose('castel-ramp', castel, -20, 0, Math.PI, .12, .12),
     pose('castel-chamber', castel, -2.98, .42, 1.45, .29, 12.12),
@@ -89,11 +91,9 @@ export function cityGuide(street: number) {
   ];
   const views = [
     pose('pio', avenue, 8, -31, Math.PI + .317, .105),
-    pose('avenue', avenue, 10, 210, .03, .127),
     pose('pia-pia', avenue, 18, 443, Math.PI - .068, .156),
     pose('angels', castel, -160, 0, half, .176),
     pose('tevere', castel, -164, -3.79, -.23, -.134, .074),
-    pose('coronari', avenue, -187, 753, Math.PI + .027, .121),
     pose('fiumi', navona, 2, 17, -.14, .257),
     pose('agnese', navona, -8.25, 23.4, .211, .419),
     pose('coffee', navona, 43, 13, 2.437, .018),

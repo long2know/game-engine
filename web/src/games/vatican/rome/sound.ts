@@ -3,12 +3,12 @@ import { romeVoices } from './sites';
 
 const reach = { river: 125, fountain: 80, cafe: 58, bells: 245, traffic: 130, pines: 95, ruins: 115, birds: 145 };
 type Kind = keyof typeof reach;
-type Clip = Kind | 'china' | 'echo' | 'wind' | 'shutter';
+type Clip = Kind | 'china' | 'echo' | 'wind' | 'shutter' | 'rain' | 'splash';
 const seconds: Record<Clip, number> = {
   river: 5.7, fountain: 4.3, cafe: 5.1, bells: 6.8, traffic: 5.2, pines: 6.1, ruins: 4.7, birds: .49,
-  china: .49, echo: 1.45, wind: 8.6, shutter: 2.2,
+  china: .49, echo: 1.45, wind: 8.6, shutter: 2.2, rain: 9.7, splash: .19,
 };
-const beds = new Set<Clip>(['river', 'fountain', 'cafe', 'pines', 'ruins', 'wind']);
+const beds = new Set<Clip>(['river', 'fountain', 'cafe', 'pines', 'ruins', 'wind', 'rain']);
 const rate = 16000, radians = 2 * Math.PI / rate, seam = 1600;
 const between = (a: number, b: number) => a + Math.random() * (b - a);
 
@@ -82,6 +82,17 @@ function draw(clip: Clip, a: Float32Array, side: number) {
       ring(a, t, between(680, 2340), drop, between(.016, .04));
       ring(a, t + .0015, between(2360, 4490), .46 * drop, .012);
     }
+  } else if (clip === 'rain' || clip === 'splash') {
+    // Fine spatter over a distant wash, or a short, denser spray from a shoe.
+    const shoe = clip === 'splash';
+    if (!shoe) wash(a, 140, 890, .021);
+    wash(a, 810, 4790, shoe ? .049 : .011);
+    for (let t = between(0, .01); t < duration; t += between(.002, shoe ? .009 : .027)) {
+      const size = Math.random() ** 2, drop = (shoe ? .038 : .014) * size;
+      ring(a, t, between(1030, 2310) - 520 * size, drop, .013 + .024 * size);
+      ring(a, t + between(.001, .004), between(2370, 4890), .55 * drop, .012);
+    }
+    if (shoe) for (let i = 0; i < a.length; i++) a[i] *= Math.exp(-23 * i / rate);
   } else if (clip === 'shutter') {
     for (const [at, level] of [[0, .017], [.16, .008], [.47, .004]]) {
       ring(a, at, 158, level, .73);
@@ -182,7 +193,7 @@ export function createRomeSound(ctx: AudioContext) {
   tyre.connect(pass);
   pass.connect(volume).connect(ctx.destination);
   motor.start(); tyre.start();
-  function layer(kind: Kind | 'wind') {
+  function layer(kind: Kind | 'wind' | 'rain') {
     const air = ctx.createBiquadFilter(), level = ctx.createGain(), stereo = ctx.createStereoPanner();
     air.Q.value = -3;
     level.gain.value = 0;
@@ -218,11 +229,12 @@ export function createRomeSound(ctx: AudioContext) {
     if (beds.has(kind)) play(kind, ctx.currentTime, between(.94, 1.06));
     let next = kind === 'wind' ? ctx.currentTime + between(3, 7) : 0, lastGain = 0, lastPan = 0;
     return {
+      play,
       position(strength: number, pan: number) {
         const now = ctx.currentTime;
         if (strength !== lastGain) {
           level.gain.setTargetAtTime(strength, now, .11);
-          air.frequency.setTargetAtTime(950 + 6750 * Math.sqrt(strength), now, .11);
+          air.frequency.setTargetAtTime(950 + 6750 * (kind === 'rain' ? strength : Math.sqrt(strength)), now, .11);
           lastGain = strength;
         }
         if (pan !== lastPan) {
@@ -265,23 +277,25 @@ export function createRomeSound(ctx: AudioContext) {
   const groups = (Object.keys(reach) as Kind[]).map(kind => ({
     kind, sites: romeVoices.filter(v => v.kind === kind), active: undefined as ReturnType<typeof layer> | undefined,
   }));
-  let wind: ReturnType<typeof layer> | undefined;
-  let last = -Infinity, px = 0, pz = 0;
+  let wind: ReturnType<typeof layer> | undefined, rain: ReturnType<typeof layer> | undefined;
+  let last = -Infinity, lastRain = -Infinity, px = 0, pz = 0;
   function reset() {
-    last = -Infinity;
+    last = lastRain = -Infinity;
     volume.gain.cancelScheduledValues(ctx.currentTime);
     volume.gain.setValueAtTime(0, ctx.currentTime);
     wind?.stop();
     wind = undefined;
+    rain?.stop();
+    rain = undefined;
     for (const group of groups) {
       group.active?.stop();
       group.active = undefined;
     }
   }
   function update(tick: number, x: number, y: number, z: number, yaw: number, cars?: readonly number[],
-    movingCount = 0, taken?: readonly number[], outbreak = false) {
+    movingCount = 0, taken?: readonly number[], outbreak = false, rainLevel = 0) {
     if (tick < last || (x - px) ** 2 + (z - pz) ** 2 > 16 ** 2) reset();
-    if (tick - last < 4 && outbreak === !!wind) return;
+    if (tick - last < 4 && outbreak === !!wind && (!rainLevel || !!rain)) return;
     last = tick;
     px = x; pz = z;
     const rightX = Math.cos(yaw), rightZ = Math.sin(yaw);
@@ -311,6 +325,18 @@ export function createRomeSound(ctx: AudioContext) {
       wind.stop();
       wind = undefined;
     }
+    if (rainLevel) {
+      baked ||= !buffers.has('rain');
+      rain ??= layer('rain');
+      rain.position(rainLevel * (.8 + .1 * Math.sin(.31 * t) + .06 * Math.sin(.83 * t)), 0);
+      lastRain = t;
+    } else if (rain) {
+      // Fade across the district boundary, but never double the outbreak storm.
+      if (outbreak || t - lastRain > .6) {
+        rain.stop();
+        rain = undefined;
+      } else rain.position(0, 0);
+    }
     for (const group of groups) {
       const r2 = reach[group.kind] ** 2;
       let strength = 0, pan = 0, weight = 0;
@@ -336,5 +362,8 @@ export function createRomeSound(ctx: AudioContext) {
       }
     }
   }
-  return { update, reset };
+  function splash(side: number, weight: number) {
+    rain?.play('splash', ctx.currentTime + between(.008, .024), between(.82, 1.19), weight * between(.6, 1), -.14 * side);
+  }
+  return { update, reset, splash };
 }

@@ -212,6 +212,7 @@ export function bikeFinish(m: THREE.MeshStandardMaterial, atlas: THREE.Texture) 
         #include <lights_fragment_maps>
         vec3 reflection = streetLight(map, geometryViewDir, nonPerturbedNormal, .61 * material.roughness);
         if (outbreak) reflection *= vec3(.074, .103, .164);
+        if (dusk) reflection *= vec3(.34, .365, .518);
         radiance = mix(radiance, reflection, .91 - .37 * splash);
       `);
   };
@@ -220,7 +221,7 @@ export function bikeFinish(m: THREE.MeshStandardMaterial, atlas: THREE.Texture) 
 export function glazing(atlas: THREE.Texture) {
   return new THREE.ShaderMaterial({
     name: 'Roma / cristalli', vertexColors: true,
-    uniforms: { atlas: { value: atlas }, coachSun: { value: lightDirection }, outbreak: { value: false } },
+    uniforms: { atlas: { value: atlas }, coachSun: { value: lightDirection }, outbreak: { value: false }, dusk: { value: false } },
     transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
     vertexShader: /* glsl */`
       ${mechanism}
@@ -243,7 +244,7 @@ export function glazing(atlas: THREE.Texture) {
       ${reflection}
       ${fractures}
       uniform sampler2D atlas;
-      uniform bool outbreak;
+      uniform bool outbreak, dusk;
       varying vec3 toEye, surface, tint;
       varying vec3 pane;
       void main() {
@@ -256,6 +257,7 @@ export function glazing(atlas: THREE.Texture) {
         float tinting = 1. - smoothstep(.011, .034, tint.r);
         vec3 sky = streetLight(atlas, eye, n, .068) * vec3(.86, .99, 1.05);
         if (outbreak) sky *= vec3(.071, .117, .166);
+        if (dusk) sky *= vec3(.31, .358, .522);
         // Two interfaces reflect about 8% head-on. Absorption tints only
         // transmitted light; keep the reflection independent of the tint.
         float fresnel = .079 + .89 * edge;
@@ -380,13 +382,18 @@ export function carFinish(high: boolean, fronts: CanvasImageSource) {
         float gloss = vFinish.z > .0 ? material.clearcoatRoughness : material.roughness;
         vec3 street = streetLight(map, geometryViewDir, nonPerturbedNormal, gloss);
         if (outbreak) street *= vec3(.074, .103, .164);
+        if (dusk) {
+          vec3 ray = inverseTransformDirection(reflect(-geometryViewDir, nonPerturbedNormal), viewMatrix);
+          street *= vec3(.319, .364, .496);
+          street += eveningSky(ray) * smoothstep(.11, .83, ray.y);
+        }
         radiance = mix(radiance, street, .29 + .68 * metalnessFactor);
         clearcoatRadiance = street * vWear.w;
       }
       irradiance *= vWear.w;
       radiance *= vWear.w;
     `).replace('#include <opaque_fragment>', /* glsl */`
-      outgoingLight += vFinish.w * diffuseColor.rgb;
+      outgoingLight += vFinish.w * diffuseColor.rgb * (dusk ? 3.6 : 1.);
       #include <opaque_fragment>
     `);
   };
