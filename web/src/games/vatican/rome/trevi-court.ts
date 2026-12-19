@@ -5,7 +5,7 @@ import { sheet } from '../basilica-masonry';
 import { point, sides, stem, up, workshop, type Yard } from '../piazza-stone';
 import type { CommonSurfaces } from '../surfaces';
 import { installSetts } from './pavement-setts';
-import { copingRadius, court, drop, sections, station, streetRadius } from './trevi-plan';
+import { copingRadius, court, drop, ledges, sections, station, streetRadius } from './trevi-plan';
 
 function walk(yard: Yard, art: CommonSurfaces) {
   const map = art.paving.clone(), bumpMap = art.depth.clone();
@@ -77,7 +77,7 @@ function tiers({ b, s }: Yard) {
   // Keep ten low risers at the centre and at the sides. At the bends
   // groups of three risers form ledges with a full seat and footrest.
   for (const start of [16, sections - 26]) {
-    for (const i of [1, 4, 7]) course(start, start + 10, radius + i * tread, i * rise, tread * 2, rise * 3);
+    for (const i of ledges) course(start, start + 10, radius + i * tread, i * rise, tread * 2, rise * 3);
   }
   for (const start of [10, sections - 16])
     course(start, start + 6, radius, 0, streetRadius - radius, drop);

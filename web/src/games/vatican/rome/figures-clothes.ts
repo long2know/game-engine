@@ -647,6 +647,13 @@ function luggage(b: Pattern, style: Outfit) {
   }
 }
 
+export function carry(style: 'rucksack' | 'breton', detail: number) {
+  const b = new Pattern(detail);
+  b.bind(pelvis, [chest, .096, .425]);
+  luggage(b, style);
+  return b.geometry();
+}
+
 export function clothes(style: Outfit, detail: number) {
   const b = new Pattern(detail);
   trousers(b, style);

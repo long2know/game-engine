@@ -12,6 +12,7 @@ export const drop = court.steps * court.rise;
 export const copingRadius = 6.73;
 export const streetRadius = court.radius + (court.steps - 1) * court.tread;
 export const sections = 72;
+export const ledges = [1, 4, 7] as const;
 
 // Traverse the left flank, curved corners, front straight and right flank,
 // in that order. The same sections define the coping, water and steps.

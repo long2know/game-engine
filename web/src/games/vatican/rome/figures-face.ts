@@ -171,8 +171,17 @@ function spectacles(b: Pattern, s: number, sun: boolean) {
 export function face(b: Pattern, cut: Cut) {
   if (!b.detail) return distant(b, cut);
   features(b, cut);
-  if (cut === 'bob' || cut === 'straw') {
-    for (const s of [-1, 1]) spectacles(b, s, cut === 'straw');
-    b.line(0x403128, .0014, [[-.007, .006, -.108], [0, .009, -.111], [.007, .006, -.108]]);
-  }
+  if (cut === 'bob' || cut === 'straw') frames(b, cut === 'straw');
+}
+
+function frames(b: Pattern, sun: boolean) {
+  for (const s of [-1, 1]) spectacles(b, s, sun);
+  b.line(0x403128, .0014, [[-.007, .006, -.108], [0, .009, -.111], [.007, .006, -.108]]);
+}
+
+export function eyewear(detail: number) {
+  const b = new Pattern(detail);
+  b.bind(head);
+  frames(b, false);
+  return b.geometry();
 }

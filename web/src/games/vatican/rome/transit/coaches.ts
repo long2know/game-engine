@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Crowd } from '../crowd';
 import { instances, type Placement } from '../furnishings-mesh';
 import { Batch, carriage, type Kind } from './coach-build';
 import { cabin } from './coach-cabin';
@@ -8,12 +9,12 @@ import { shell } from './coach-shell';
 
 /** Local -Z is forward. Supply absolute door fraction and wheel travel in metres;
  * omit the headsign to keep the current destination. */
-export function coach(kind: Kind, high: boolean) {
+export function coach(kind: Kind, high: boolean, crowd: Crowd) {
   const root = new THREE.Group(), c = carriage(kind, high), m = finishes(c);
   root.name = c.title;
   const signals = new Batch();
   shell(c, signals);
-  const people = cabin(root, c, m.paint);
+  const people = cabin(root, c, m.paint, crowd);
   const move = mechanisms(root, c, m);
   // Opposed driving cabs share one set of pressings and meet at the bellows.
   const cars: Placement[] = [{ at: [0, 0, 0], yaw: 0 }];

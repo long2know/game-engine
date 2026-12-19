@@ -84,7 +84,7 @@ export function createGait(data: Float32Array, shadows: THREE.InstancedMesh) {
   }
 
   return (pose: FigurePose, instance: number, seconds: number, height: number, build: number, hips: number,
-    seed: number, style?: Outfit, reading = false, observer?: THREE.Vector3, shadeBody = false) => {
+    seed: number, style?: Outfit, reading = false, observer?: THREE.Vector3, shadeBody = false, retarget = false) => {
     row = instance * rowWidth * 4;
     const drive = pose.pose === 'drive', ride = pose.pose === 'ride', sit = drive || pose.pose === 'sit';
     const onFoot = !ride && !sit, vehicle = ride || drive, zombie = onFoot && pose.zombie;
@@ -202,7 +202,7 @@ export function createGait(data: Float32Array, shadows: THREE.InstancedMesh) {
       bind(ankle, c, Math.sqrt(hips), 1, 1);
     }
 
-    if (!vehicle) {
+    if (!retarget && !vehicle) {
       shade(0, sit ? -.23 : -.047, 0, .417, .395);
       for (const foot of feet) {
         const w = 1 - smoothstep(foot.lift, 0, .19);
@@ -251,11 +251,12 @@ export function createGait(data: Float32Array, shadows: THREE.InstancedMesh) {
       turnTo += (.084 * favor - .11 * lead * lag) * free;
     } else if (photo) {
       // Pause to frame the landmark, then lower the phone to review the shot.
-      shutter.set(.074 + .018 * slow, -.234 + .213 * aim, -.313 - .046 * aim).add(center);
+      shutter.set((retarget ? .136 : .074) + .018 * slow, -.234 + .213 * aim,
+        retarget ? -.28 - .025 * aim : -.313 - .046 * aim).add(center);
       rim.setFromEuler(angles.set(-.58 + .72 * aim, -.146 + .08 * aim, .043 * slow, 'YXZ')).multiply(portraitGrip);
       shutter.sub(pole.fromArray(phoneCentre).multiplyScalar(Math.sqrt(build)).applyQuaternion(rim));
       tilt = -.555 + .496 * aim + .018 * breath;
-      turnTo = -.209 - .049 * slow;
+      turnTo = (retarget ? -.317 : -.209) - .049 * slow;
     } else if (observer && !vehicle && !reading && !action && !zombie) {
       // A passer-by looks up briefly, only if the observer is in front.
       // Work in body space, including the pose of a seated passenger.
@@ -365,7 +366,8 @@ export function createGait(data: Float32Array, shadows: THREE.InstancedMesh) {
         bend(.305, .263, s * .23, -.76, .81);
       } else if (phone) {
         if (photo) c.copy(shutter);
-        else c.set(.102 + .028 * poise, .218 + .094 * glance + .01 * slow, -.328 - .013 * breath).applyMatrix4(bones[chest.index]);
+        else c.set(.102 + .028 * poise, .218 + .094 * glance + .01 * slow,
+          (retarget ? -.226 : -.328) - .013 * breath).applyMatrix4(bones[chest.index]);
         bend(.305, .263, photo ? .92 : .61, -1, .19);
       } else if (signal) {
         c.set(-.266 + .079 * sin(2.23 * time), .141 + (pointing ? .39 : .128) * gesture,

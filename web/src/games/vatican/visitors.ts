@@ -3,6 +3,7 @@ import type { Vec2 } from '../../scene';
 import { poseFields } from '../../world-snapshot';
 import { seed } from './museums-paint';
 import { isOutbreak, type Ride } from './ride';
+import { seatLikeness, type Crowd } from './rome/crowd';
 import type { StreetEdges } from './rome/edges';
 import { createFigures, type FigurePose } from './rome/figures';
 import { level } from './route';
@@ -51,11 +52,13 @@ export class Footpaths {
       x += from * dx; z += from * dz; run = longest;
     }
     const id = this.people.length + (this.streets ? 1000 : 1);
-    this.people.push({
+    const person: Visitor = {
       id, x, y: (seat ?? 0) + level.street, z, yaw, pose: seat === undefined ? 'stand' : 'sit',
       homeX: x, homeZ: z, heading: yaw, dx, dz, run, phase, gesture,
       pace: .87 + this.random() * .65, delay: .9 + this.random() * 2.8, range: 0,
-    });
+    };
+    if (seat !== undefined) person.likeness = seatLikeness(person, this.people);
+    this.people.push(person);
   }
 
   watch([x, z]: Vec2, yaw: number, seat?: number, gesture?: FigurePose['gesture']) {
@@ -168,9 +171,9 @@ function piazza() {
   return crowd;
 }
 
-export function visitors(scene: THREE.Scene, high: boolean) {
+export function visitors(scene: THREE.Scene, high: boolean, crowd: Crowd) {
   const capacity = high ? 80 : 38;
-  const figures = createFigures(scene, high, capacity + 1), square = piazza();
+  const figures = createFigures(scene, high, capacity + 1, crowd), square = piazza();
   const nearby: Visitor[] = [];
   const player: FigurePose = { id: 0, x: 0, y: 0, z: 0, yaw: 0, player: true, distance: 0 };
   let travelled = 0, last = -1, facing = 0;

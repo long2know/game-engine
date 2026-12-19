@@ -19,9 +19,10 @@ const assets = (await readdir(new URL('../../web/src/games/vatican/', import.met
   .filter(file => file.endsWith('.webp'));
 const filesIn = pool => [...pool].filter(url => url.endsWith('.webp'))
   .map(url => basename(url).replace(/-[\w-]{8}\.webp$/, '.webp')).sort();
-const shared = /^(?:piazza-facade-|surfaces\/(?:sky|lime|calcite|granite|sampietrini|sett-height|eagle|colonnade|apostolic-palace|borgo|portraits)\.webp$)/;
+const shared = /^(?:piazza-facade-|surfaces\/(?:sky|lime|calcite|granite|sampietrini|sett-height|eagle|colonnade|apostolic-palace|borgo|portraits|citizens(?:-detail)?(?:-low)?)\.webp$)/;
 const photos = assets.filter(file => dirname(file) === 'photographs');
-const districtAssets = district => assets.filter(file => !photos.includes(file) &&
+const artwork = (low = false) => assets.filter(file => !file.startsWith('surfaces/citizens') || file.endsWith('-low.webp') === low);
+const districtAssets = (district, low) => artwork(low).filter(file => !photos.includes(file) &&
   (shared.test(file) || file.startsWith('rome/') === (district === 'rome'))).map(file => basename(file));
 const streetMap = url => /\/streets-[\w-]{8}\.json$/.test(url);
 
@@ -51,7 +52,9 @@ async function open(context, address, review, low) {
   const bootMs = performance.now() - before;
   const files = [...resources];
   assert.ok(files.some(file => file.endsWith('.wasm')), 'The tour did not load the shared simulation');
-  assert.deepEqual(filesIn(files), districtAssets(district).sort(), `Incorrect ${district} startup artwork`);
+  assert.equal(files.filter(file => /\/citizens-[\w-]{8}\.bin$/.test(file)).length, 1, 'Expected one shared crowd pack');
+  assert.deepEqual(filesIn(files), districtAssets(district, url.searchParams.get('preset') === 'Low').sort(),
+    `Incorrect ${district} startup artwork`);
   assert.equal(files.some(streetMap), district === 'rome', 'Unexpected street map load at boot');
   assert.equal(await page.locator('html').getAttribute('data-district'), district);
   assert.ok(!files.some(file => /^\/(scene|bake|lock-nine)\//.test(file.slice(url.origin.length + url.pathname.length - 1))));
@@ -802,7 +805,7 @@ async function guide(browser, url, dir) {
     await page.locator('#location').filter({ hasText: 'Colosseum' }).waitFor();
     assert.equal(new URL(page.url()).pathname, new URL('../rome/', url).pathname);
     assert.equal(new URL(page.url()).hash, '#colosseum');
-    assert.deepEqual(filesIn(resources), assets.map(file => basename(file)).sort());
+    assert.deepEqual(filesIn(resources), artwork().map(file => basename(file)).sort());
     await page.keyboard.press('Escape');
     await menu.locator('#rome-stops [aria-current]').filter({ hasText: 'Colosseum' }).waitFor();
     await page.screenshot({ path: join(dir, 'rome-guide.png') });

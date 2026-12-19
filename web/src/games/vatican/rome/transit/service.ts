@@ -52,7 +52,7 @@ export function buildService(root: THREE.Group, network: Network, art: CommonSur
       const close = Math.abs(x - at[0]) < 50 && Math.abs(z - at[2]) < 350;
       let group = places.get(id);
       if (!group && close) {
-        group = station(id, high);
+        group = station(id, high, art.crowd);
         group.root.position.set(...at);
         group.root.traverse(light);
         root.add(group.root);
@@ -66,7 +66,7 @@ export function buildService(root: THREE.Group, network: Network, art: CommonSur
     for (const v of data.fleet) {
       const pool = fleet[v.kind], i = used[v.kind]++;
       if (!pool[i]) {
-        const vehicle = coach(v.kind, high && i === 0);
+        const vehicle = coach(v.kind, high && i === 0, art.crowd);
         vehicle.root.userData.cameraIgnore = true;
         if (v.kind === 'bus') {
           const shade = new THREE.Mesh(new THREE.PlaneGeometry(4.9, 19.2).rotateX(-Math.PI / 2), contactShade());

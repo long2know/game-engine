@@ -165,7 +165,8 @@ export function lens(image: THREE.Texture, depth: THREE.DepthTexture,
       vec3 develop(vec3 centre) {
         // Thin lens, 24 mm sensor height. Reject taps crossing the subject
         // and keep foreground objects and normal street views sharp.
-        float radius = min(5., .024 / (8. * 2.35 * scale.y * scale.y * px.y) * separation(vUv));
+        // Leave room behind a raised hand or phone for the face that owns it.
+        float radius = min(5., .024 / (8. * 2.35 * scale.y * scale.y * px.y) * (separation(vUv) - .18));
         if (radius <= .56) return resolveEdge(centre, .134);
         vec2 dir = vec2(.91, .4146);
         vec3 sum = centre;

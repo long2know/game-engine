@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Vec3 } from '../../../../scene';
 import { half, sheet, strand, turn } from '../../basilica-masonry';
 import { sides } from '../../piazza-stone';
+import type { Crowd } from '../crowd';
 import { createFigures, type FigurePose } from '../figures';
 import { instances, type Placement } from '../furnishings-mesh';
 import { amber, Batch, type Car, iron, ivory, red, seal, silver, steel } from './coach-build';
@@ -77,30 +78,28 @@ function seating(c: Car) {
   return b.geometry();
 }
 
-type Place = (x: number, z: number, yaw: number, rider?: number, raise?: number) => void;
+type Place = (x: number, z: number, yaw: number, occupied?: boolean, raise?: number) => void;
 
 function rows(c: Car, place: Place) {
   const { high } = c;
   if (c.bus) {
     // The opposed seats sit on the wheel housings, leaving the centre step-free.
     for (const z of c.axles) for (const s of sides) for (const d of sides) {
-      place(s * .908, z + d * .265, d > 0 ? Math.PI : 0, 0, .31);
+      place(s * .908, z + d * .265, d > 0 ? Math.PI : 0, false, .31);
       if (s < 0) place(-.459, z + d * .265, d > 0 ? Math.PI : 0);
     }
-    for (const z of [-.557, 0, .557]) place(-.896, z, -half, z ? 0 : 4);
-    place(-.879, -1.83, Math.PI, high ? 13 : 0);
+    for (const z of [-.557, 0, .557]) place(-.896, z, -half, !z);
+    place(-.879, -1.83, Math.PI, high);
     place(-.879, 1.83, 0);
-    place(.879, -1.83, Math.PI, high ? 6 : 0);
-    for (let i = -2; i <= 2; i++) place(.447 * i, 5.339, 0, i === -1 ? 35 : 0);
+    place(.879, -1.83, Math.PI, high);
+    for (let i = -2; i <= 2; i++) place(.447 * i, 5.339, 0, i === -1);
   } else if (c.express) {
     for (const s of sides) for (const x of [.497, .995]) {
       for (let i = 0; i < 6; i++) {
-        const id = x < .6 || s > 0 ? 0 : i === 4 ? 4 : high && i === 1 ? 6 : 0;
-        place(s * x, -6.54 + i * .92, 0, id);
+        place(s * x, -6.54 + i * .92, 0, x >= .6 && s < 0 && (i === 4 || high && i === 1));
       }
       for (let i = 0; i < 8; i++) {
-        const id = x > .6 && i === 1 && s > 0 ? 35 : high && i === 4 && s < 0 && x < .6 ? 13 : 0;
-        place(s * x, 2.066 + i * .924, Math.PI, id);
+        place(s * x, 2.066 + i * .924, Math.PI, x > .6 && i === 1 && s > 0 || high && i === 4 && s < 0 && x < .6);
       }
     }
   } else {
@@ -109,10 +108,8 @@ function rows(c: Car, place: Place) {
       const n = Math.floor((to - from - .29) / .495);
       for (const s of sides) for (let i = 0; i < n; i++) {
         const z = from + (i + .5) * (to - from) / n;
-        let id = 0;
-        if (s < 0 && i === 1) id = from < 0 ? 4 : high ? 13 : 0;
-        if (s > 0 && i === 4) id = from > 0 ? 35 : high ? 6 : 0;
-        place(s * 1.033, z, s * half, id);
+        const occupied = s < 0 ? i === 1 && (from < 0 || high) : i === 4 && (from > 0 || high);
+        place(s * 1.033, z, s * half, occupied);
       }
       from = to + 2 * c.leaf;
     }
@@ -193,7 +190,7 @@ function rails(c: Car) {
 function cab(c: Car, place: Place, riders: FigurePose[]) {
   const { body, bus, lights, panes, floor, partition, high } = c;
   const x = bus ? -.605 : -.265, z = bus ? -4.925 : -8.115, y = floor + (bus ? .151 : 0);
-  place(x, z, 0, 0, y - floor);
+  place(x, z, 0, false, y - floor);
   riders.push({ x, y, z, id: 41, yaw: 0, pose: bus ? 'drive' : 'sit' });
   const span = bus ? 1.139 : 2.591, center = bus ? -.597 : 0;
   body.box(iron, [center, floor + .462, partition], [span, .924, .081]);
@@ -226,12 +223,13 @@ function cab(c: Car, place: Place, riders: FigurePose[]) {
   }
 }
 
-export function cabin(root: THREE.Group, c: Car, paint: THREE.Material) {
+export function cabin(root: THREE.Group, c: Car, paint: THREE.Material, crowd: Crowd) {
   const seats: Placement[] = [], riders: FigurePose[] = [];
-  const place: Place = (x, z, yaw, id, raise = 0) => {
+  let passenger = c.bus ? 4 : c.express ? 24 : 12;
+  const place: Place = (x, z, yaw, occupied, raise = 0) => {
     const y = c.floor + raise;
     seats.push({ at: [x, y, z], yaw });
-    if (id) riders.push({ x, y, z, id, yaw: -yaw, pose: 'sit' });
+    if (occupied) riders.push({ x, y, z, id: passenger++, yaw: -yaw, pose: 'sit' });
   };
   floor(c);
   rails(c);
@@ -240,11 +238,11 @@ export function cabin(root: THREE.Group, c: Car, paint: THREE.Material) {
   if (!c.bus) {
     for (const { at: [x, y, z], yaw } of seats.slice()) seats.push({ at: [-x, y, c.next - z], yaw: yaw + Math.PI });
     for (const p of riders.slice(0, c.high ? 3 : 1))
-      riders.push({ ...p, x: -p.x, z: c.next - p.z, yaw: p.yaw + Math.PI, id: p.id + 20 });
-    riders.push({ id: 27, pose: 'stand', x: -.61, y: c.floor, z: -.115, yaw: 1.39 });
+      riders.push({ ...p, x: -p.x, z: c.next - p.z, yaw: p.yaw + Math.PI, id: passenger++ });
+    riders.push({ id: passenger, pose: 'stand', x: -.61, y: c.floor, z: -.115, yaw: 1.39 });
   }
   instances(root, 'Sedili', seating(c), paint, seats);
-  const people = createFigures(root, c.high, riders.length);
+  const people = createFigures(root, c.high, riders.length, crowd);
   return (seconds: number, eye: THREE.Vector3) => {
     people.begin(seconds, eye);
     for (const pose of riders) people.place(pose);

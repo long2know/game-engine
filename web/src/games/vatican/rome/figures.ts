@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { streetShadowLayer } from '../daylight';
-import { clothes, outfits, ridingArms } from './figures-clothes';
+import { createCrowd, type Crowd } from './crowd';
+import { carry, clothes, outfits, ridingArms } from './figures-clothes';
 import { phone } from './figures-clothing-hands';
+import { eyewear } from './figures-face';
 import { createGait } from './figures-gait';
 import { hairSurface, hairVertex } from './figures-hair-locks';
 import { detailOffset, expressionOffset, gazeOffset, paletteOffset, Pattern, pigments, rowWidth, shadeCount, shadeOffset } from './figures-mesh';
@@ -12,6 +14,8 @@ import { eyeLighting, eyeSurface, faceVertex, skinLighting, skinSurface } from '
 export interface FigurePose {
   /** Stable integer for appearance and gait, independent of submission order. */
   id: number;
+  /** A fixed seat can reserve a look distinct from its neighbors. */
+  likeness?: number;
   x: number;
   y: number;
   z: number;
@@ -34,7 +38,7 @@ export interface FigurePose {
   pulled?: number;
   /** Y at the soles; sit and drive seats at Y + .45. Riders use the motorino's road origin and angles. */
   pose?: 'stand' | 'sit' | 'ride' | 'drive';
-  gesture?: 'chat' | 'point' | 'read' | 'photo';
+  gesture?: 'chat' | 'point' | 'read' | 'photo' | 'table';
   suitcase?: { side: number; x: number; y: number; z: number };
   /** Omit the driver's head or draw just the rider's arms inside the cockpit. */
   firstPerson?: boolean;
@@ -355,7 +359,7 @@ function pattern(name: string, detail: number, make: () => THREE.InstancedBuffer
 
 /** Submit the visible people between begin and end on each frame.
  * Includes shoe and body contact shadows. Riders and drivers share the vehicle's shadow. */
-export function createFigures(root: THREE.Object3D, high: boolean, capacity: number): Figures {
+export function createFigures(root: THREE.Object3D, high: boolean, capacity: number, art?: Crowd): Figures {
   const data = new Float32Array(capacity * rowWidth * 4);
   const swatches = new Float64Array(capacity).fill(NaN);
   const texture = new THREE.DataTexture(data, rowWidth, capacity, THREE.RGBAFormat, THREE.FloatType);
@@ -367,19 +371,19 @@ export function createFigures(root: THREE.Object3D, high: boolean, capacity: num
   group.add(shadows);
   root.add(group);
   const batches: { mesh: THREE.Mesh<THREE.InstancedBufferGeometry>; ids: THREE.InstancedBufferAttribute }[] = [];
-  function batch(name: string, detail: number, make: () => THREE.InstancedBufferGeometry, depth?: THREE.ShaderMaterial) {
+  function batch(name: string, detail: number, make: () => THREE.InstancedBufferGeometry, finish: THREE.Material = material) {
     const geometry = pattern(name, detail, make);
     const ids = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(THREE.DynamicDrawUsage);
     geometry.setAttribute('person', ids);
-    if (!depth && !geometry.hasAttribute('lift')) {
+    if (finish === material && !geometry.hasAttribute('lift')) {
       // A neutral instance value on clothes and distant heads avoids two
       // unused weights per vertex and a separate shader program.
       geometry.setAttribute('lift', new THREE.InstancedBufferAttribute(new Int8Array(capacity * 4), 4));
       geometry.setAttribute('part', new THREE.InstancedBufferAttribute(new Int8Array(capacity * 3), 3));
     }
     geometry.instanceCount = 0;
-    const mesh = new THREE.Mesh(geometry, depth ?? material);
-    if (depth) mesh.layers.set(streetShadowLayer);
+    const mesh = new THREE.Mesh(geometry, finish);
+    if (finish instanceof THREE.ShaderMaterial) mesh.layers.set(streetShadowLayer);
     mesh.name = `Roma / ${name}`;
     group.add(mesh);
     batches.push({ mesh, ids });
@@ -394,12 +398,19 @@ export function createFigures(root: THREE.Object3D, high: boolean, capacity: num
   }));
   const depth = high ? shadowMaterial(texture) : undefined;
   const cast = depth && batch('ombra', 0, Pattern.silhouette, depth);
+  const detail = high ? 2 : 1;
+  const crowd = art && {
+    ...createCrowd(art, high, capacity, shadows, batch),
+    glasses: batch('occhiali', detail, () => eyewear(detail)),
+    backpack: batch('zaino', detail, () => carry('rucksack', detail)),
+    satchel: batch('tracolla', detail, () => carry('breton', detail)),
+  };
   for (const mesh of group.children) {
     mesh.frustumCulled = false;
     mesh.visible = false;
     mesh.raycast = () => {};
   }
-  let count = 0, seconds = 0;
+  let count = 0, seconds = 0, posed = false, animated = false;
   function place(p: FigurePose) {
     if (count === capacity) return;
     const a = hash(p.id + 173), b = hash(a + 8131), c = hash(b + 1021);
@@ -413,13 +424,31 @@ export function createFigures(root: THREE.Object3D, high: boolean, capacity: num
     const reading = p.pose === 'sit' && !p.player && !p.zombie && (p.gesture === 'read' || (b >> 16 & 3) === 3);
     const d2 = (p.x - observer.x) ** 2 + (p.y + .9 - observer.y) ** 2 + (p.z - observer.z) ** 2;
     const level = levels[Number(p.player || d2 < (high ? 81 : 49))];
-    if (cast && d2 < 30 ** 2 && p.pose !== 'drive') cast(count);
-    if (p.firstPerson && p.pose === 'ride') arms(count);
-    else level.suits[suit](count);
-    if (!p.firstPerson) {
-      level.heads[style](count);
-      if ((reading && level !== levels[0]) || (p.gesture === 'photo' && d2 < 400)) handset(count);
+    const civilian = crowd && !p.player && !p.firstPerson && p.pose !== 'drive' && p.pose !== 'ride' &&
+      !p.zombie && !p.crouch && p.pull === undefined && p.pulled === undefined && p.punch === undefined && p.stun === undefined;
+    const holding = !p.firstPerson && ((reading && level !== levels[0]) || (p.gesture === 'photo' && d2 < 400));
+    if (civilian) {
+      animated = true;
+      if (d2 >= 400 && !p.suitcase && !p.gesture && !reading) {
+        crowd.place(p, count++, seconds, seed, d2);
+        return;
+      }
+      if (d2 < 81 && ((reading && (c & 1)) || (c >> 5 & 15) === 2)) {
+        crowd.glasses(count);
+        posed = true;
+      }
+      if (!p.suitcase && p.pose !== 'sit' && d2 < 400 && (b & 7) < 3) {
+        ((b & 7) === 2 ? crowd.satchel : crowd.backpack)(count);
+        posed = true;
+      }
+    } else {
+      if (cast && d2 < 30 ** 2 && p.pose !== 'drive') cast(count);
+      if (p.firstPerson && p.pose === 'ride') arms(count);
+      else level.suits[suit](count);
+      if (!p.firstPerson) level.heads[style](count);
     }
+    if (holding) handset(count);
+    if (holding || !civilian) posed = true;
     const key = p.player ? -Infinity : p.id;
     const start = 4 * (rowWidth * count + paletteOffset);
     // A cure often leaves the same person in the same slot. Store the
@@ -436,12 +465,12 @@ export function createFigures(root: THREE.Object3D, high: boolean, capacity: num
       swatches[count] = key;
     }
     const slim = cuts[style] === 'bun' || cuts[style] === 'bob' || cuts[style] === 'straw' || style === loose;
-    const height = p.player || p.pose === 'drive' ? 1 : (slim ? .904 : .94) + .141 * seed;
-    const build = p.player ? 1 : (slim ? .83 : .916) + .236 * (c >>> 24) / 255;
+    const height = civilian ? crowd.height(p, seed) : p.player || p.pose === 'drive' ? 1 : (slim ? .904 : .94) + .141 * seed;
+    const build = p.player || civilian ? 1 : (slim ? .83 : .916) + .236 * (c >>> 24) / 255;
     const hips = p.player ? 1 : (slim ? .83 : .735) + .17 * build + .154 * (b >>> 24) / 255;
     const shadeBody = level !== levels[0] && !p.firstPerson;
-    const attention = animate(p, count, seconds, height, build, hips, seed, p.player ? undefined : outfits[suit],
-      reading, !p.player && d2 < 18 ? observer : undefined, shadeBody);
+    const attention = animate(p, count, seconds, height, build, hips, seed, p.player || civilian ? undefined : outfits[suit],
+      reading, !p.player && d2 < 18 ? observer : undefined, shadeBody && !civilian, civilian);
     const controls = (count * rowWidth + detailOffset) * 4;
     data[controls + 2] = p.player || outfits[suit] === 'breton' ? 0 : Math.max(0, (b >> 25 & 7) - 5);
     // Encode the near-body flag in the sign, keeping seed zero unambiguous.
@@ -472,6 +501,10 @@ export function createFigures(root: THREE.Object3D, high: boolean, capacity: num
       data[expression + 3] = (c >> 8 & 255) / 127.5 - 1;
       data[controls] = Math.min(.61, .14 * interest ** 4 + .082 * attention + speak * (.33 + .26 * Math.sin(18.4 * t)));
     }
+    if (civilian) {
+      crowd.place(p, count, seconds, seed, d2, data, reading, attention);
+      data[controls + 3] = -(1 + seed);
+    }
     count++;
   }
   return {
@@ -479,6 +512,7 @@ export function createFigures(root: THREE.Object3D, high: boolean, capacity: num
       seconds = time;
       observer.copy(eye);
       count = shadows.count = 0;
+      posed = animated = false;
       for (const { mesh } of batches) mesh.geometry.instanceCount = 0;
     },
     place,
@@ -489,7 +523,8 @@ export function createFigures(root: THREE.Object3D, high: boolean, capacity: num
       }
       shadows.visible = shadows.count > 0;
       if (shadows.visible) shadows.instanceMatrix.needsUpdate = true;
-      if (count) texture.needsUpdate = true;
+      if (posed) texture.needsUpdate = true;
+      if (crowd && animated) crowd.rows.needsUpdate = true;
     },
     dispose() {
       group.removeFromParent();
@@ -498,6 +533,8 @@ export function createFigures(root: THREE.Object3D, high: boolean, capacity: num
       shadows.material.dispose();
       shadows.dispose();
       depth?.dispose();
+      crowd?.depth?.dispose();
+      crowd?.material.dispose();
       material.dispose();
     },
   };

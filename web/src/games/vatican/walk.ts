@@ -156,7 +156,7 @@ async function start() {
   bridge.Load(current.collision);
   current.collision = '';
   if (arrival) bridge.Visit(arrival.id);
-  const people = visitors(scene, high);
+  const people = visitors(scene, high, surfaces.crowd);
   const hands = buildBodycamHands(scene, high);
   let visitorCount = 0, cars: readonly number[] = [];
   const { sun, light, setHorizon, weather, setWeather } = illuminate(scene, high, surfaces);

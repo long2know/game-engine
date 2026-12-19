@@ -4,15 +4,21 @@ import { Footpaths } from '../visitors';
 import { cafeSeats } from './cafes';
 import type { StreetEdges } from './edges';
 import { avenueAxis, castel, colosseum, constantine, navona, offset, pantheon, trevi, venezia, type Site } from './sites';
-import { court, drop, sections, station } from './trevi-plan';
+import { court, drop, ledges, sections, station } from './trevi-plan';
 
 export function neighbours(edges: StreetEdges) {
   const crowd = new Footpaths(edges), random = seed(715);
   for (const [i, { at: [x, y, z], yaw }] of cafeSeats.entries()) {
-    if (i % 7 < 4) crowd.watch([x, z], Math.PI - yaw, y + .015);
+    if (i % 7 < 4) crowd.watch([x, z], Math.PI - yaw, y + .015, 'table');
   }
   function path(site: Site, a: Vec2, b: Vec2, count: number, width?: number) {
     crowd.walk(offset(site, ...a), offset(site, ...b), count, width);
+  }
+  function seated(side: number, i: number, step: typeof ledges[number], read = false) {
+    const [x, z] = station(court.radius + step * court.tread + .139, side < 0 ? i : sections - i);
+    const yaw = Math.atan2(-x + side * court.half, z - court.straight) - trevi.turn;
+    crowd.watch(offset(trevi, x, z), yaw + .16 * Math.sin(i * 2.9 + step),
+      trevi.height - drop + step * court.rise, read ? 'read' : undefined);
   }
   function group(site: Site, x: number, z: number, targetX: number, targetZ: number, count: number) {
     const yaw = Math.atan2(targetX - x, z - targetZ);
@@ -54,11 +60,7 @@ export function neighbours(edges: StreetEdges) {
       crowd.watch(offset(trevi, x, z), Math.atan2(-x, z - 5.91) - trevi.turn + .51 * (random() - .5));
     }
     for (const [i, step] of [[16.8, 4], [17.56, 4], [18.23, 1], [18.99, 1], [20.3, 7], [22.1, 4],
-      [23.6, 7], [24.32, 7], [24.7, 1], [25.48, 1]]) {
-      const [x, z] = station(court.radius + step * court.tread + .139, side < 0 ? i : sections - i);
-      crowd.watch(offset(trevi, x, z), Math.atan2(-x + side * court.half, z - court.straight) - trevi.turn,
-        trevi.height - drop + step * court.rise);
-    }
+      [23.6, 7], [24.32, 7], [24.7, 1], [25.48, 1]] as const) seated(side, i, step);
     path(venezia, [102, side * 8], [102, side * 46], 7);
     group(venezia, 94, side * 15, 0, 0, 4);
     path(colosseum, [side * 4, -111], [side * 43, -111], 7);
@@ -84,11 +86,8 @@ export function neighbours(edges: StreetEdges) {
     path(colosseum, [side * 12, -101], [side * 57, -93], 6, 1.52);
     group(colosseum, side * 9, -127, 0, -93, 3);
     group(colosseum, side * 22.3, -99, side * 12, -89, 2);
-    for (const [i, step] of [[20.1, 5], [21.9, 8], [25.8, 5], [26.8, 5]]) {
-      const [x, z] = station(court.radius + step * court.tread + .139, side < 0 ? i : sections - i);
-      crowd.watch(offset(trevi, x, z), Math.atan2(-x + side * court.half, z - court.straight) - trevi.turn,
-        trevi.height - drop + step * court.rise, step > 6 ? 'read' : undefined);
-    }
+    // The three-riser seats end at section 26; beyond it there are only stairs.
+    for (const [i, step] of [[20.1, 4], [21.9, 7], [24.8, 4], [25.65, 4]] as const) seated(side, i, step, step === 7);
     crowd.watch(offset(trevi, side * 2.81, 21.12), -.21 * side - trevi.turn, undefined, 'photo');
     crowd.watch(offset(trevi, side * 3.68, 21.03), -.52 * side - trevi.turn);
   }

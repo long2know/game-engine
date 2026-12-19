@@ -51,65 +51,77 @@ function timber(high: boolean) {
     [0, -.75, 0, 1.48, .44], [0, .92, 0, 1.09, .81], [.07, 3.04, -.08, .92, 1.04],
     [-.25, 9.6, .19, .8, 1], shoulder, fork,
   ]);
-  const elbow: Ring = [-.86, 9, 2.61, .62, 1];
-  sweep(branch, high ? 5 : 4, [[0, 0, 0, 1, .76], elbow, [0, 20, 0, .25, .68]]);
-  sweep(branch, 3, [[elbow[0], elbow[1], elbow[2], .46, .82], [-5.71, 19.3, .55, .136, .72]]);
-  return { trunk: trunk.finish(), branch: branch.finish() };
+  const elbow: Ring = [-1.58, 7.8, 3.62, .66, .94], crook: Ring = [.94, 13.63, 1.26, .43, .81];
+  const base: Ring = [0, 0, 0, 1, .76], tip: Ring = [0, 20, 0, .21, .68];
+  sweep(branch, 4, high ? [base, elbow, crook, tip] : [base, elbow, tip]);
+  const far = branch.indices.length;
+  sweep(branch, 3, [[elbow[0], elbow[1], elbow[2], .48, .82], [-6.52, 18.86, 1.49, .13, .72]]);
+  const middle = branch.indices.length;
+  if (high) sweep(branch, 3, [[crook[0], crook[1], crook[2], .33, .81], [5.26, 18.8, -1.23, .11, .68]]);
+  return { trunk: trunk.finish(), branch: { geometry: branch.finish(), middle, far } };
 }
 
-function crown(high: boolean) {
+function crown() {
   const g = surface();
-  // A shaded, textured heart encloses the branch tip, even looking straight
-  // up through the skirts. All the sprays share its rounded normal field.
-  function heart(x: number, y: number, z: number) {
-    return g.vertex([x, y, z], [x, .84 * y + .13, z], .5 + .32 * x, .58 + .23 * z + .14 * y, .83 + .34 * y);
-  }
-  const top = heart(.09, .57, -.06), bottom = heart(-.08, -.48, .08);
-  for (let i = 0; i < 5; i++) {
-    const a = i * turn / 5, r = .574 + .048 * Math.cos(3 * a);
-    heart(r * Math.sin(a), .064 * Math.sin(2 * a), r * Math.cos(a));
-    const p = 2 + i, q = 2 + (i + 1) % 5;
-    g.indices.push(top, p, q, bottom, q, p);
-  }
-  // Separate small sprays around the whole volume, including its underside.
-  // A deep fold through the opaque part of the photo leaves a straight cut
-  // against the sky at grazing angles, so each spray only bows a little.
-  for (let i = 0; i < 8; i++) {
-    const a = i * 2.4, ny = (i + .5) / 4 - 1, radial = Math.sqrt(1 - ny * ny);
-    const axis = new THREE.Vector3(Math.sin(a) * radial, ny, Math.cos(a) * radial);
-    const side = new THREE.Vector3(Math.cos(a), 0, -Math.sin(a)).applyAxisAngle(axis, .52 * Math.sin(5 * a));
-    const up = new THREE.Vector3().crossVectors(axis, side);
-    const radius = .55 + .074 * Math.sin(3 * a);
-    function spray(u: number, v: number, depth: number) {
-      const p = axis.clone().multiplyScalar(depth).addScaledVector(side, u * (.76 + .065 * Math.sin(a)))
-        .addScaledVector(up, v * (.71 + .084 * Math.cos(2 * a)));
-      return g.vertex(p.toArray(), [p.x, .84 * p.y + .13, p.z], .5 + (i % 2 ? -.5 : .5) * u,
-        .5 + .5 * v, 1.02 + .22 * p.y);
+  // Fan out from the fork instead of wrapping a ball. Keep the whole
+  // feathered photo on each spray and light them as one rounded bough.
+  function spray(a: number, reach: number, lift: number, width: number, height: number, lean: number, roll: number) {
+    const s = Math.sin(a), c = Math.cos(a), sn = Math.sin(roll), cs = Math.cos(roll);
+    const light = 1.03 + .11 * Math.sin(5 * a);
+    function corner(u: number, v: number) {
+      const side = cs * u * width - sn * v * height, up = sn * u * width + cs * v * height;
+      const d = reach + up * Math.sin(lean);
+      const x = s * d + c * side, y = lift + up * Math.cos(lean), z = c * d - s * side;
+      return g.vertex([x, y, z], [x, .86 * y + .24, z], .5 + (s < 0 ? -.5 : .5) * u,
+        .5 + .5 * v, light + .34 * y);
     }
-    const first = spray(-1, -1, radius);
-    spray(1, -1, radius);
-    spray(1, 1, radius);
-    spray(-1, 1, radius);
-    if (high) {
-      const middle = spray(0, 0, radius + .084);
-      for (let k = 0; k < 4; k++) g.indices.push(middle, first + k, first + (k + 1) % 4);
-    } else {
-      g.indices.push(first, first + 1, first + 2, first, first + 2, first + 3);
-    }
+    const first = corner(-1, -1);
+    corner(1, -1);
+    corner(-1, 1);
+    corner(1, 1);
+    g.quad(first, 2);
   }
-  return g.finish();
+  // These crossing sprays cover the branch tip even from directly below.
+  for (let i = 0; i < 3; i++) spray(i * 2.12, .067, .046, 1, .63, .24 + .26 * i, .14 * Math.cos(4 * i));
+  spray(.52, .038, -.11, .85, .75, 1.28, -.16);
+  const far = g.indices.length;
+  for (let i = 0; i < 3; i++) {
+    const a = i * 2.4;
+    spray(a, .44 + .065 * Math.sin(3 * a), .025 + .14 * Math.sin(a), .58, .42,
+      .58 + .21 * Math.cos(a), .23 * Math.sin(4 * a));
+  }
+  const middle = g.indices.length;
+  spray(.92, .52, .14, .5, .36, .78, -.17);
+  spray(3.32, .47, -.055, .56, .39, .46, .22);
+  return { geometry: g.finish(), middle, far };
 }
 
 export function nursery(high: boolean, wood: THREE.Material, leaves: THREE.Material) {
-  const { trunk, branch } = timber(high), tuft = crown(high);
+  const { trunk, branch } = timber(high), tuft = crown();
+  const sphere = new THREE.Sphere(), eye = new THREE.Vector3();
+  const nearRange = high ? 93 : 61, middleRange = high ? 212 : 146;
+  // Use the nearest edge of the batch and account for zoom. Restore
+  // the shared buffers' full draw range for the static sun pass.
+  function boughs({ geometry, middle, far }: typeof tuft, material: THREE.Material, count: number) {
+    const mesh = new THREE.InstancedMesh(geometry, material, count);
+    mesh.onBeforeRender = (_renderer, _scene, camera) => {
+      if (!mesh.boundingSphere) mesh.computeBoundingSphere();
+      sphere.copy(mesh.boundingSphere!).applyMatrix4(mesh.matrixWorld);
+      const distance = sphere.distanceToPoint(eye.setFromMatrixPosition(camera.matrixWorld));
+      const range = distance / camera.projectionMatrix.elements[5];
+      geometry.setDrawRange(0, range > middleRange ? far : range > nearRange ? middle : Infinity);
+    };
+    mesh.onAfterRender = () => geometry.setDrawRange(0, Infinity);
+    return mesh;
+  }
   const axis = new THREE.Vector3(0, 1, 0), start = new THREE.Vector3(), tip = new THREE.Vector3();
   const lower = new THREE.Vector3(), upper = new THREE.Vector3(), direction = new THREE.Vector3();
   const q = new THREE.Quaternion(), roll = new THREE.Quaternion(), angle = new THREE.Euler();
   const matrix = new THREE.Matrix4(), size = new THREE.Vector3(), tint = new THREE.Color(), bark = new THREE.Color();
   return (count: number) => {
     const trunks = new THREE.InstancedMesh(trunk, wood, count);
-    const branches = new THREE.InstancedMesh(branch, wood, count * 7);
-    const crowns = new THREE.InstancedMesh(tuft, leaves, count * 7);
+    const branches = boughs(branch, wood, count * 7);
+    const crowns = boughs(tuft, leaves, count * 7);
     trunks.count = branches.count = crowns.count = 0;
     function plant(x: number, y: number, z: number, h: number, split: number, r: number, pine: boolean) {
       const random = seed(streetSeed(x, z)), yaw = turn * random(), age = random();

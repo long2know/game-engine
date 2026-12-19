@@ -85,12 +85,14 @@ const finish = /* glsl */`
 
   // Movable silhouettes only occlude the direct sun, not covered arcades
   // or the building shadows already in the district atlas.
-  float streetShade(vec3 world, vec3 normal) {
+  float streetShade(vec3 world, vec3 normal, float alpha) {
     vec3 q = (toMoving * vec4(world, 1.)).xyz * .5 + .5;
     float border = max(abs(q.x - .5), abs(q.y - .5));
     if (metro || border >= .5 || q.z < .0 || q.z > 1.) return .0;
     vec3 n = mat3(toWorld) * normal;
-    float facing = smoothstep(.06, .64, dot(n, sunlight));
+    // Crowd skin and fabric store the direct light fraction above 1 in
+    // the half-float target; a triangle normal makes the jaw shadow faceted.
+    float facing = alpha > 1. ? clamp(alpha - 1.01, .0, 1.) : smoothstep(.06, .64, dot(n, sunlight));
     if (facing <= .0) return .0;
     vec3 sun = (toShadow * vec4(world + .115 * n, 1.)).xyz;
     q.z -= .00016 + .00046 * (1. - facing);
@@ -241,7 +243,7 @@ const finish = /* glsl */`
       float seam = smoothstep(.009, .043, (abs(dx.z) + abs(dy.z)) / -p.z);
       float occlusion = -p.z < 72. ? mix(contact(p, normal), 1., seam) : 1.;
       color *= mix(vec3(1.03, .99, .96), vec3(1.), occlusion) * occlusion;
-      color *= 1. - streetShade(world, normal) * (1. - seam) * vec3(.74, .70, .61);
+      color *= 1. - streetShade(world, normal, surface.a) * (1. - seam) * vec3(.74, .70, .61);
       if (!outbreak && !dusk) color = airborne(world, toWorld[3].xyz, color);
       else if (surface.a < .94 && seam < .3)
         color = wetStreet(color, p, world, normal, 1. - surface.a, length(dx) + length(dy));

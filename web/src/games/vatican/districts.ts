@@ -138,7 +138,8 @@ export async function buildDistrict(id: District, common: CommonSurfaces, piazza
 export function releaseDistrict({ root, mirrors }: Pick<Scenery, 'root' | 'mirrors'>, common: CommonSurfaces) {
   mirrors?.dispose();
   const meshes = new Set<THREE.BufferGeometry>(), materials = new Set<THREE.Material>();
-  const textures = new Set<THREE.Texture>(Object.values(common));
+  const { crowd, ...tiles } = common;
+  const textures = new Set([...Object.values(tiles), crowd.atlas, crowd.relief]);
   root.traverse(node => {
     if (!(node instanceof THREE.Mesh)) return;
     meshes.add(node.geometry);

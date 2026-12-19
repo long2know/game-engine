@@ -9,6 +9,8 @@ https://commons.wikimedia.org/?curid=NUMBER
 
 Individual adaptations of CC BY-SA images remain under the listed license.
 These licenses apply to the indicated media, not to unrelated game code.
+For the shared outdoor crowd, see Guide > Rome > credits: Microsoft
+Rocketbox avatars and animation, MIT License, Copyright (c) 2020 Microsoft.
 
 CC0 1.0        https://creativecommons.org/publicdomain/zero/1.0/
 CC BY 2.0      https://creativecommons.org/licenses/by/2.0/

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { half, sheet, strand } from '../../basilica-masonry';
+import type { Crowd } from '../crowd';
 import { createFigures, type FigurePose } from '../figures';
 import { dark, edge, end, length, mid, start, Station, steel, wall } from './station-kit';
 import { underground } from './station-metro';
@@ -187,19 +188,23 @@ function trolley(s: Station, z: number) {
   suitcase(s, 9.42, z - .122, 0xb65f32, 1.056);
 }
 
-function travellers(s: Station, nearBench: number) {
-  const people = createFigures(s.root, s.high, 30), queue: FigurePose[] = [];
+function travellers(s: Station, nearBench: number, crowd: Crowd) {
+  const people = createFigures(s.root, s.high, 30, crowd), queue: FigurePose[] = [];
   let id = (Object.keys(stops).indexOf(s.id) + 1) * 317;
   const wait = (x: number, z: number, yaw: number, y = s.deck) => {
     const person: FigurePose = { id: ++id, x, y, z, yaw };
     queue.push(person);
     return person;
   };
-  const sit = (z: number) => queue.push({ id: ++id, x: 7.47, y: s.deck, z, yaw: -half, pose: 'sit' });
+  const sit = (z: number, visible = true) => {
+    const seat = ++id;
+    if (visible) queue.push({ id: seat, x: 7.47, y: s.deck, z, yaw: -half, pose: 'sit' });
+  };
   sit(nearBench - .32);
   sit(-14.48);
   const first = wait(7.21, s.air ? -3.21 : -2.24, -1.29);
   const second = wait(7.19, s.air ? 3.19 : 6.47, -1.97);
+  sit(nearBench + .96, s.high);
   wait(3.42, -21.65, 2.58);
   wait(4.16, 20.64, -1.36);
   wait(3.63, 38.8, -1.71);
@@ -216,7 +221,6 @@ function travellers(s: Station, nearBench: number) {
     wait(13.39, 3.13, 1.28);
   }
   if (s.high) {
-    sit(nearBench + .96);
     sit(16.24);
     sit(33.52);
     sit(48.88);
@@ -247,7 +251,7 @@ function travellers(s: Station, nearBench: number) {
 }
 
 /** Local track level is zero; the first passenger door stops at Z=0 travelling toward -Z. */
-export function station(id: StationId, high: boolean) {
+export function station(id: StationId, high: boolean, crowd: Crowd) {
   const s = new Station(id, high);
   platform(s);
   if (s.metro) underground(s);
@@ -256,6 +260,6 @@ export function station(id: StationId, high: boolean) {
   hangers(s);
   const nearBench = s.air ? 6.65 : 1.2;
   equipment(s, nearBench);
-  const people = travellers(s, nearBench);
+  const people = travellers(s, nearBench, crowd);
   return { root: s.build(), people };
 }
