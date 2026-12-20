@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import type { FootballBridge, Frame } from './match';
+import { between, ink, ring } from '../sideline/field';
+import { kicks, type FootballBridge, type Frame } from './match';
 import { createPlayers, type PlayerPose } from './players';
 import { halfWidth } from './stadium-art';
 
@@ -22,23 +23,19 @@ function football() {
 }
 
 function overlays(scene: THREE.Scene, bridge: FootballBridge) {
-  function ink(color: number, opacity: number) {
-    return new THREE.MeshBasicMaterial({ color, opacity, toneMapped: false, transparent: true, depthWrite: false });
-  }
   function stripe(color: number) {
     const stripe = new THREE.Mesh(new THREE.PlaneGeometry(.17, halfWidth * 2).rotateX(-Math.PI / 2), ink(color, .83));
     stripe.position.y = .024;
     return stripe;
   }
-  function ring(radius: number, width: number, color: number) {
-    return new THREE.Mesh(new THREE.RingGeometry(radius - width, radius, 48).rotateX(-Math.PI / 2), ink(color, .97));
-  }
   const line = stripe(0x218aff), first = stripe(0xffde2d);
   const control = ring(.87, .12, 0xffd641), shadow = ring(.93, .24, 0x0e3940);
   const flight = ring(.47, .09, 0xffffff);
+  const landing = ring(1.4, .085, 0xffde2d);
+  const tracking = new THREE.Mesh(new THREE.RingGeometry(.27, .325, 32), ink(0xffffff, .82));
   const paths = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), ink(0xeaffff, .66), 48);
   paths.frustumCulled = false;
-  scene.add(line, first, control, shadow, flight, paths);
+  scene.add(line, first, control, shadow, flight, landing, tracking, paths);
   function segment(x: number, z: number, dx: number, dz: number) {
     const length = Math.hypot(dx, dz);
     paths.setMatrixAt(paths.count++, new THREE.Matrix4().makeRotationY(-Math.atan2(dz, dx))
@@ -61,23 +58,30 @@ function overlays(scene: THREE.Scene, bridge: FootballBridge) {
     paths.instanceMatrix.needsUpdate = true;
   }
   let formation: Frame | undefined;
-  return (frame: Frame, actor: PlayerPose, ball: THREE.Vector3) => {
+  return (frame: Frame, actor: PlayerPose, ball: THREE.Vector3, eye: THREE.Camera) => {
     line.position.x = frame.lineX;
     first.position.x = frame.firstDownX;
-    first.visible = frame.firstDownX > 0 && frame.firstDownX < 100;
+    line.visible = !frame.returning && frame.play !== kicks.kickoff;
+    first.visible = line.visible && frame.firstDownX > 0 && frame.firstDownX < 100;
     control.position.set(actor.x, .062, actor.z);
     shadow.position.set(actor.x, .055, actor.z);
     shadow.renderOrder = 1;
     control.renderOrder = 2;
     flight.visible = frame.phase === 'live' && frame.carrier < 0;
     flight.position.set(ball.x, .05, ball.z);
+    landing.visible = flight.visible && (frame.play === kicks.kickoff || frame.play === kicks.punt ||
+      !frame.homeOffense && frame.play < kicks.punt);
+    landing.position.set(frame.targetX, .05, frame.targetZ);
+    tracking.visible = flight.visible && ball.y > 2;
+    tracking.position.copy(ball);
+    tracking.quaternion.copy(eye.quaternion);
     paths.visible = frame.homeOffense && frame.phase === 'ready' && frame.play <= 2;
     if (paths.visible && frame !== formation) drawRoutes();
     formation = frame;
   };
 }
 
-export function fieldView(scene: THREE.Scene, bridge: FootballBridge, low: boolean, clean: boolean) {
+export function fieldView(scene: THREE.Scene, bridge: FootballBridge, eye: THREE.Camera, low: boolean, clean: boolean) {
   const players = createPlayers(scene, low), ball = football();
   scene.add(ball);
   const marks = clean ? undefined : overlays(scene, bridge);
@@ -87,14 +91,14 @@ export function fieldView(scene: THREE.Scene, bridge: FootballBridge, low: boole
     landed = b.phase === 'whistle' || b.phase === 'final' ? Math.min(1, landed + dt * 4) : 0;
     let selected: PlayerPose = b.players[b.controlled], grip = 0;
     for (const [i, p] of b.players.entries()) {
-      const prev = a.players[i], turn = p.yaw - prev.yaw;
-      const pose: PlayerPose = {
-        ...p, seconds, x: lerp(prev.x, p.x, blend), z: lerp(prev.z, p.z, blend), stride: lerp(prev.stride, p.stride, blend),
-        yaw: prev.yaw + blend * Math.atan2(Math.sin(turn), Math.cos(turn)),
-      };
+      const pose: PlayerPose = { ...p, ...between(a.players[i], p, blend), seconds };
       if (p.pose === 'down') {
         pose.pose = p.carrier ? 'down' : 'tackle';
-        pose.progress = landed;
+        pose.progress = Math.max(landed, p.progress);
+      } else if (p.pose === 'dive') {
+        pose.progress = lerp(p.progress, 1, landed);
+      } else if (p.pose === 'juke') {
+        pose.variant = Math.sign(p.vz) * (p.home ? 1 : -1);
       } else if (p.pose === 'throw' && b.carrier < 0) {
         pose.carrier = true;
         grip = 1 - THREE.MathUtils.smoothstep(p.progress, .36, .79);
@@ -112,8 +116,11 @@ export function fieldView(scene: THREE.Scene, bridge: FootballBridge, low: boole
       ball.position.set(lerp(a.ballX, b.ballX, blend), lerp(a.ballY, b.ballY, blend), lerp(a.ballZ, b.ballZ, blend))
         .lerp(players.ball, grip);
       const air = b.phase === 'live' && b.carrier < 0;
-      ball.rotation.set(air ? (b.playTick + alpha) * .47 : 0, air ? Math.atan2(a.ballZ - b.ballZ, b.ballX - a.ballX) : 0, 0, 'YXZ');
+      const kick = b.play >= kicks.punt;
+      ball.rotation.set(air && !kick ? (b.playTick + alpha) * .47 : 0,
+        air ? Math.atan2(a.ballZ - b.ballZ, b.ballX - a.ballX) : 0,
+        air && kick ? -(b.playTick + alpha) * .23 : 0, 'YXZ');
     }
-    marks?.(b, selected, ball.position);
+    marks?.(b, selected, ball.position, eye);
   };
 }

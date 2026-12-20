@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="build-revision" content="%BUILD_REVISION%">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#072326">
+  </head>
+  <body>
+    <svg class="symbols" aria-hidden="true">
+      <defs>
+        <symbol id="matchball" viewBox="0 0 64 64">
+          <circle cx="32" cy="32" r="29" fill="currentColor"/>
+          <g fill="#08242d">
+            <path d="m32 18 13 9-5 15H24l-5-15zM21 6Q32 1 43 6l-11 5zM4 24l11-5-1 11-8 9zm56 0-11-5 1 11 8 9zM12 51l11-1 5 10zm40 0-11-1-5 10z"/>
+            <path stroke="#08242d" stroke-width="2.5" d="M32 7v16m-20 3 11 3m29-3-11 3M22 52l5-13m15 13-5-13"/>
+          </g>
+        </symbol>
+        <symbol id="united" viewBox="0 0 40 40">
+          <path fill="white" d="M3 6 20 2l17 4v13q0 11-17 19Q3 30 3 19Z"/>
+          <path fill="#bd321e" d="m7 9 13-3 13 3v10q0 8-13 15Q7 27 7 19Z"/>
+          <path fill="#ffda80" d="m20 9 3 7h8l-6 5 2 7-7-5-7 5 2-7-6-5h8Z"/>
+        </symbol>
+      </defs>
+    </svg>
+    <main>
+      <canvas id="view" aria-label="Sideline Soccer, 11-on-11 soccer" tabindex="0" aria-describedby="instructions"></canvas>
+      <section id="loading" role="status">
+        <svg aria-hidden="true"><use href="#matchball"/></svg>
+        <h1>Sideline Soccer</h1>
+        <p id="status">Opening the stadium...</p>
+      </section>
+      <div id="hud" hidden>
+        <header>
+          <div class="brand"><svg aria-hidden="true"><use href="#matchball"/></svg>Sideline Soccer</div>
+          <div id="score" role="group" aria-label="Scoreboard">
+            <div class="team harbor" aria-label="Harbor Athletic">
+              <canvas id="tide" width="128" height="128" aria-hidden="true"></canvas>HBR<b id="home">0</b>
+            </div>
+            <div class="team mesa" aria-label="Mesa United">
+              <svg aria-hidden="true"><use href="#united"/></svg>MSA<b id="away">0</b>
+            </div>
+            <div class="clock"><span id="rules"></span><b id="time"></b></div>
+          </div>
+          <nav aria-label="Game controls">
+            <button id="camera" title="Change camera (B)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="13" height="12" rx="2"/><path d="m15 10 7-4v12l-7-4"/></svg>
+              <span id="angle"></span>
+            </button>
+            <button id="pause" aria-label="Pause and game options" aria-controls="menu" title="Pause (Esc)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path stroke-width="4" d="M8 4v16M16 4v16"/></svg>
+            </button>
+          </nav>
+        </header>
+        <aside>
+          <canvas id="radar" width="324" height="212" aria-label="Team positions on the pitch"></canvas>
+          <div id="player"></div>
+        </aside>
+        <div id="stick" aria-hidden="true" hidden><span></span></div>
+        <section id="controls">
+          <div id="notice" role="status" hidden></div>
+          <div class="tray">
+            <button id="replay" hidden><kbd>R</kbd>Replay</button>
+            <button id="cross"><kbd>C</kbd>Cross</button>
+            <button id="through"><kbd>Q</kbd><span id="lead"></span></button>
+            <button id="shoot"><kbd>E</kbd><span id="strike"></span></button>
+            <button id="action"><span id="verb"></span><kbd>Space</kbd></button>
+          </div>
+          <p id="hint"></p>
+        </section>
+      </div>
+      <dialog id="menu" aria-labelledby="pause-title">
+        <div class="brand"><svg aria-hidden="true"><use href="#matchball"/></svg>Sideline Soccer</div>
+        <h2 id="pause-title">Match paused</h2>
+        <button id="resume" autofocus>Resume</button>
+        <button id="sound" aria-pressed="false">Sound: Off</button>
+        <div id="instructions">
+          <p>You're <strong>Harbor Athletic</strong> in teal. The ring marks your player. Attack right in the sideline view, up in the end view.</p>
+          <p><strong>Move and aim</strong> Use WASD or arrows. Hold Shift to sprint. On touch, drag the stick farther to sprint.</p>
+          <p><strong>Attack</strong> Space passes to feet. Q plays a through ball, C crosses and E shoots. Aim toward a teammate to choose a pass.</p>
+          <p><strong>Defend</strong> Switch players with Space. E challenges for the ball. Q slides in for a tackle.</p>
+          <p><strong>Camera</strong> B changes the angle. Press R after a goal to see the finish again.</p>
+        </div>
+        <button id="new-match">Restart match</button>
+        <footer>
+          <small title="%BUILD_REVISION%">Build %BUILD_ID%</small>
+          <a class="other-game" href="../football/">Play Sideline Football</a>
+        </footer>
+      </dialog>
+    </main>
+    <script type="module" src="/src/games/soccer/soccer.ts"></script>
+  </body>
+</html>

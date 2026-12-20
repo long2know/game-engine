@@ -71,6 +71,7 @@ public sealed partial class FootballGame
 
     private void Throw(int targetId)
     {
+        players[Offense].Technique = FootballPose.Set;
         release = players[Offense].Position;
         landing = Lead(players[targetId]);
         float distance = Vector2.Distance(release, landing);
@@ -96,21 +97,35 @@ public sealed partial class FootballGame
         var at = Vector2.Lerp(release, landing, t);
         BallX = at.X;
         BallZ = at.Y;
+        if (Kick)
+        {
+            FlyKick(t, at);
+            return;
+        }
         BallY = 1.8f - .32f * t + 4 * t * (1 - t) * loft;
         var receiver = players[TargetId];
         float reach = Vector2.Distance(receiver.Position, at);
-        if (BallY < 2.5f && t > .2f)
+        if (BallY < 3.8f && t > .2f)
         {
             foreach (var defender in players)
             {
-                if (defender.Home == HomeOffense || Vector2.DistanceSquared(defender.Position, at) > .78f) continue;
-                defender.Pose = FootballPose.Reach;
-                if (reach <= .9f || !InBounds(defender.Position)) continue;
-                Carrier = defender.Id;
-                TargetId = -1;
-                if (defender.Home) Controlled = Carrier;
-                Carry();
-                Finish(FootballResult.Interception, defender.Position);
+                if (defender.Home == HomeOffense || defender.Pose == FootballPose.Down) continue;
+                float gap = Vector2.DistanceSquared(defender.Position, at);
+                if (defender.Pose == FootballPose.Dive)
+                {
+                    if (PlayTick - defender.TechniqueStart >= 18 || BallY >= 2.2f || gap > 1.7f * 1.7f) continue;
+                    TargetId = -1;
+                    landing = at;
+                    BallY = .1f;
+                    Finish(FootballResult.Incomplete, at);
+                    return;
+                }
+                bool highPoint = defender.Pose == FootballPose.Jump &&
+                    PlayTick - defender.TechniqueStart is >= 4 and < 22;
+                if (highPoint ? gap > 1.4f * 1.4f : BallY >= 2.5f || gap > .78f) continue;
+                if (defender.Pose != FootballPose.Jump) defender.Pose = FootballPose.Reach;
+                if ((!highPoint && reach <= .9f) || !InBounds(defender.Position)) continue;
+                BeginReturn(defender);
                 return;
             }
         }

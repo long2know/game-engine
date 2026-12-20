@@ -4,7 +4,8 @@
     "lock-nine": ".",
     "vatican": "vatican",
     "rome": "rome",
-    "football": "football"
+    "football": "football",
+    "soccer": "soccer"
   },
   "previews": {
     "lock-nine": {
@@ -26,6 +27,11 @@
       "title": "Sideline Football",
       "description": "Play 11-on-11 American football as the Harbor Tide against the Mesa Comets. Read the coverage from the stands or line up behind the quarterback.",
       "alt": "The Harbor Tide and Mesa Comets on the field in Sideline Football."
+    },
+    "soccer": {
+      "title": "Sideline Soccer",
+      "description": "Take Harbor Athletic onto the pitch against Mesa United. Play 11-a-side soccer, build an attack, defend your goal and replay the finish.",
+      "alt": "Harbor Athletic in teal and Mesa United in white playing Sideline Soccer."
     }
   }
 }

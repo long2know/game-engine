@@ -1,5 +1,3 @@
-import type { Frame } from './match';
-
 function mix(ctx: AudioContext) {
   const noise = ctx.createBuffer(1, ctx.sampleRate * 5, ctx.sampleRate);
   const samples = noise.getChannelData(0);
@@ -36,20 +34,20 @@ function mix(ctx: AudioContext) {
       tone.stop(time + .32);
     }
   }
-  let phase: Frame['phase'] | undefined;
-  return (s: Frame) => {
-    if (s.phase === phase) return;
+  let previous: string | undefined;
+  return (phase: string, scored: boolean, contact: boolean) => {
+    if (phase === previous) return;
     const now = ctx.currentTime;
-    stands.setTargetAtTime(s.phase === 'live' ? .14 : .065, now, .36);
+    stands.setTargetAtTime(phase === 'live' ? .14 : .065, now, .36);
     roar.cancelScheduledValues(now);
-    if (s.phase === 'live') hit(now, .37);
-    if (phase === 'live' && s.result) {
-      if (s.players.some(p => p.pose === 'down')) hit(now, .92);
+    if (phase === 'live') hit(now, .37);
+    if (previous === 'live') {
+      if (contact) hit(now, .92);
       whistle(now + .12);
-      roar.setTargetAtTime(s.result === 'Touchdown' ? .65 : .23, now, .12);
+      roar.setTargetAtTime(scored ? .65 : .23, now, .12);
     }
     roar.setTargetAtTime(.032, now + .5, .64);
-    phase = s.phase;
+    previous = phase;
   };
 }
 
@@ -79,6 +77,6 @@ export function stadiumSound(button: HTMLButtonElement) {
     pause(paused: boolean) {
       if (ctx && enabled) void (paused ? ctx.suspend() : ctx.resume()).catch(fail);
     },
-    update(s: Frame) { if (enabled) play?.(s); },
+    update(phase: string, scored: boolean, contact = false) { if (enabled) play?.(phase, scored, contact); },
   };
 }

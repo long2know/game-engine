@@ -1,19 +1,23 @@
 import * as THREE from 'three';
 import { athleteBatch } from './athlete-batch';
-import { head, joints, limbs, pelvis, torso } from './athlete-model';
+import { accessory, crown, head, joints, limbs, pelvis, torso } from './athlete-model';
 import type { Position } from './match';
 
 export interface PlayerPose {
   home: boolean;
-  role: Position;
+  role: Position | 'GK' | 'DF' | 'MF' | 'FW';
   number: number;
   x: number;
   z: number;
   yaw: number;
   speed: number;
   stride: number;
-  pose: 'ready' | 'move' | 'block' | 'throw' | 'catch' | 'tackle' | 'down';
+  pose: 'ready' | 'move' | 'block' | 'throw' | 'catch' | 'tackle' | 'down' | 'juke' | 'dive' | 'jump' | 'kick'
+    | 'slide' | 'save' | 'throwIn' | 'challenge' | 'celebrate';
+  /** Normalized action time, from anticipation (0) to follow-through (1). */
   progress: number;
+  /** Lead side in the athlete's frame (-1 or +1); celebration: wings (0), fist pump (1), salute (2). */
+  variant?: number;
   carrier: boolean;
   seconds?: number;
 }
@@ -29,14 +33,28 @@ const gait = [
   [-.612, .435, -1.27], [-.182, .426, -.98], [.245, .317, -.43], [.516, .151, .071],
 ];
 function step(phase: number, channel: number) {
-  const u = phase * gait.length, i = Math.floor(u), t = u - i;
+  const u = (phase - Math.floor(phase)) * gait.length, i = Math.floor(u), t = u - i;
   const a = gait[(i + 7) % 8][channel], b = gait[i % 8][channel];
   const c = gait[(i + 1) % 8][channel], d = gait[(i + 2) % 8][channel];
   return b + .5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
 }
 
-export function createPlayers(scene: THREE.Scene, low: boolean) {
-  const batch = athleteBatch(scene, low);
+function pulse(t: number, up: number, release: number) {
+  return smoothstep(t, 0, up) * (1 - smoothstep(t, release, 1));
+}
+function arc(t: number) {
+  return t > 0 && t < 1 ? 4 * t * (1 - t) : 0;
+}
+
+// Crown offset, depth, height and width. The same skull and hairline
+// support a close crop, swept part, high brush and two lengths of curls.
+const cuts = [
+  [0, 0, .96, .78, .97], [.002, .022, 1.07, 1.1, 1.04], [.019, -.009, 1.06, 1.18, 1.01],
+  [0, 0, 1.04, 1.08, 1.02], [0, 0, 1.12, 1.24, 1.14],
+];
+
+export function createPlayers(scene: THREE.Scene, low: boolean, soccer = false) {
+  const batch = athleteBatch(scene, low, soccer);
   const { root, bind } = batch;
   const ball = new THREE.Vector3(), carry = new THREE.Vector3();
   const hips = new THREE.Vector3(), shoulder = new THREE.Vector3(), socket = new THREE.Vector3();
@@ -92,33 +110,43 @@ export function createPlayers(scene: THREE.Scene, low: boolean) {
   }
 
   function pose(id: number, p: PlayerPose) {
-    batch.begin(id, p.home, p.number);
+    const kit = batch.begin(id, p);
+    const { seed, line, strong, height, width, depth, muscle, keeper, headScale, faceWidth } = kit;
     const slot = id % 11, qb = p.role === 'QB';
-    const line = p.role === 'OL' || p.role === 'DL';
-    const box = p.role === 'LB' || p.role === 'TE';
-    const strong = line ? 1 : box ? .61 : p.role === 'RB' ? .42 : .13;
-    const seed = sin(2.71 * id + 1.73 * p.number), lead = seed < 0 ? -1 : 1;
-    const height = 1 + .027 * seed + .025 * strong - (p.role === 'RB' ? .033 : 0);
-    const width = .953 + .227 * strong + .03 * seed, depth = .954 + .272 * strong;
-    const muscle = .94 + .21 * strong - .03 * seed;
+    const lead = p.variant && p.pose !== 'celebrate' ? Math.sign(p.variant) : kit.lead;
     root.makeRotationY(-p.yaw).scale(point.setScalar(height)).setPosition(p.x, 0, p.z);
 
-    const ready = p.pose === 'ready', handDown = ready && line && (p.role === 'DL' || slot === 8 || p.number % 3 === 0);
+    const ready = p.pose === 'ready' || (soccer && p.pose === 'move' && p.speed < .18);
+    const handDown = ready && line && (p.role === 'DL' || slot === 8 || p.number % 3 === 0);
     const block = p.pose === 'block', pass = p.pose === 'throw', catchBall = p.pose === 'catch';
     const tackle = p.pose === 'tackle', fallen = p.pose === 'down';
-    const t = p.progress, fall = tackle || fallen ? smoothstep(t, .02, .92) : 0;
-    const load = pass ? smoothstep(t, 0, .32) : 0, fire = pass ? smoothstep(t, .31, .64) : 0;
-    const follow = pass ? smoothstep(t, .61, 1) : 0;
+    const save = p.pose === 'save', dive = p.pose === 'dive', throwIn = p.pose === 'throwIn';
+    const t = clamp(p.progress, 0, 1), stretch = dive || save ? smoothstep(t, .03, .5) : 0;
+    const fall = dive || save ? smoothstep(t, .5, .96) : tackle || fallen ? smoothstep(t, .02, .92) : 0;
+    const load = pass || throwIn ? smoothstep(t, 0, .32) : 0, fire = pass || throwIn ? smoothstep(t, .31, .64) : 0;
+    const follow = pass || throwIn ? smoothstep(t, .61, 1) : 0;
     const reach = catchBall ? smoothstep(t, 0, .59) * (1 - .75 * smoothstep(t, .76, 1)) : 0;
-    const jump = .127 * reach * reach, contact = block ? smoothstep(t, 0, .47) : 0;
-    const cradle = qb && !fallen && !tackle ? 1 - smoothstep(p.speed, 4.1, 6.7) : 0;
-    const drive = ready || pass ? 0 : smoothstep(p.speed, .1, 2.8);
+    const juke = p.pose === 'juke' ? pulse(t, .24, .65) : 0, feint = lead * juke * (2 * smoothstep(t, .23, .61) - 1);
+    const slide = p.pose === 'slide' ? pulse(t, .41, .73) : 0;
+    const challenge = p.pose === 'challenge' ? pulse(t, .39, .55) : 0;
+    const kick = p.pose === 'kick' ? pulse(t, .26, .76) : 0;
+    const windup = kick * (1 - smoothstep(t, .27, .53)), through = kick * smoothstep(t, .53, .76);
+    const strike = kick - windup - through;
+    const leap = p.pose === 'jump' ? arc((t - .13) / .74) : 0;
+    const dip = p.pose === 'jump' ? pulse(t, .13, .87) - leap : 0;
+    const cheer = p.pose === 'celebrate' ? smoothstep(t, 0, .23) : 0;
+    const style = Math.floor(Math.abs(p.variant ?? id)) % 3;
+    const hop = cheer && style === 1 ? arc((t - .15) / .5) : 0;
+    const jump = .127 * reach * reach + .56 * leap + .32 * hop;
+    const contact = block ? smoothstep(t, 0, .47) : 0;
+    const cradle = qb && !fallen && !tackle && !dive ? 1 - smoothstep(p.speed, 4.1, 6.7) : 0;
+    const drive = ready || pass || throwIn ? 0 : smoothstep(p.speed, .1, 2.8);
     const effort = drive * (.65 + .35 * smoothstep(p.speed, 2, 8));
-    const phase = p.stride / ((3.68 - .32 * strong) * height) + id * .38197 + .23;
+    const phase = p.stride / ((3.68 - .32 * strong) * height * kit.cadence) + id * .38197 + .23;
     const beat = phase * tau, swing = sin(beat), bounce = sin(beat * 2);
-    const cut = bank(id, p);
-    let lean = .095 + .286 * effort + .045 * bounce * drive;
-    let twist = -.206 * drive * cos(beat + .69);
+    const cut = bank(id, p) + .53 * feint + lead * (.26 * slide - .23 * kick - .19 * challenge);
+    let lean = .082 + (soccer ? .206 : .293) * effort + .045 * bounce * drive + .04 * strong;
+    let twist = -.206 * drive * cos(beat + .69) * kit.swing;
     let y = 1.044 - drive * (.054 + .049 * bounce) - .128 * Math.abs(cut);
     let x = 0, breath = 0, shift = 0, glance = 0;
     if (ready) {
@@ -135,6 +163,12 @@ export function createPlayers(scene: THREE.Scene, low: boolean) {
       x = handDown ? -.425 : line ? -.277 : -.112;
       lean = (handDown ? 1.354 : line ? .88 : qb ? .2 : .55) + .047 * seed + .037 * shift * lead - .014 * breath;
       twist = lead * (line ? .057 : .23) + .044 * shift + .18 * glance;
+      if (soccer) {
+        y = (keeper ? .895 : 1.025) + .01 * breath + .018 * seed;
+        x = keeper ? -.108 : -.03;
+        lean = (keeper ? .43 : .14) + .049 * shift * lead - .016 * breath;
+        twist *= keeper ? .28 : .55;
+      }
     } else if (block) {
       lean = .53 + .13 * contact + .055 * swing;
       y = .826 - .05 * contact + .027 * bounce;
@@ -145,8 +179,40 @@ export function createPlayers(scene: THREE.Scene, low: boolean) {
       lean = .12 - .26 * load + .31 * fire + .24 * follow;
       x = -.12 * load + .22 * fire;
       y = .956 + .046 * fire - .05 * follow;
+    } else if (throwIn) {
+      lean = -.09 - .27 * load + .54 * fire + .19 * follow;
+      x = -.13 * load + .24 * fire;
+      y = .995 + .032 * fire - .061 * follow;
+    } else if (dive || save) {
+      y = lerp(y, save ? 1.28 : 1.075, stretch) - (save ? 1.06 : .83) * fall;
+      lean = lerp(lean, save ? 1.22 : 1.405, stretch);
+      lean = lerp(lean, 1.51, fall);
+      twist = lerp(twist, lead * (save ? .48 : -.135), stretch);
+      x = -.145 * fall;
+    } else if (slide || challenge) {
+      lean = lerp(lean, -.86, slide) - .17 * challenge;
+      twist = lerp(twist, lead * .64, slide + challenge);
+      y = lerp(y, .213, slide) - .17 * challenge;
+      x = -.163 * slide + .08 * challenge;
+    } else if (kick) {
+      twist = twist * (1 - kick) + lead * (.54 * windup - .31 * strike - .71 * through);
+      lean = lean * (1 - kick) + .41 * windup + .02 * strike - .18 * through;
+      y = lerp(y, .951, kick) - .039 * windup + .045 * through;
+    } else if (juke) {
+      y -= .117 * juke;
+      lean += .17 * juke;
+      twist = lerp(twist, -.43 * feint, juke);
+      glance = -.32 * feint;
+    } else if (p.pose === 'jump') {
+      y -= .133 * dip;
+      lean = lerp(lean, soccer ? -.2 + .53 * smoothstep(t, .41, .6) : .138, leap) + .18 * dip;
+      twist *= 1 - .78 * leap;
+    } else if (cheer) {
+      lean = lerp(lean, style === 0 ? .28 : -.16, cheer);
+      twist = lerp(twist, .22 * sin(t * tau) * lead, cheer);
     } else if (catchBall) {
-      lean = lerp(lean, .047, reach);
+      if (keeper) y = lerp(.968, y, reach);
+      lean = lerp(keeper ? .196 : lean, .047, reach);
       twist *= 1 - reach;
     } else if (tackle || fallen) {
       lean = lerp(tackle ? .78 : .47, 1.511, fall);
@@ -158,42 +224,91 @@ export function createPlayers(scene: THREE.Scene, low: boolean) {
       y -= .052 * cradle;
     }
     const rise = 1 + .013 * breath;
-    hips.set(x + .041 * shift * lead, y + jump, drive * .024 * cos(beat) + .066 * cut + .058 * shift);
-    waist.setFromEuler(angles.set(cut * .29, drive * .126 * cos(beat + .69) * (1 - fall) + .028 * shift,
-      -lean * .46 * (1 + fall), 'XZY'));
+    hips.set(x + .041 * shift * lead, y + jump, drive * .024 * cos(beat) + .066 * cut + .058 * shift + .086 * feint);
+    const roll = Math.max(stretch, fall);
+    waist.setFromEuler(angles.set(cut * .29, drive * .126 * cos(beat + .69) * (1 - roll) + .028 * shift,
+      -lean * .46 * (1 + roll), 'XZY'));
     chest.setFromEuler(angles.set(cut - .046 * swing * drive + .027 * shift, twist, -lean, 'XZY'));
     bind(pelvis, hips, waist, depth, 1, width);
     bind(torso, hips, chest, depth * rise, rise, width);
-    const nod = .044 + .046 * drive + .505 * fall - .26 * reach - .023 * breath + .07 * Math.abs(glance);
+    const nod = .044 + .046 * drive + .505 * fall - .26 * reach - .023 * breath + .07 * Math.abs(glance)
+      + (soccer ? .065 + .21 * kick + .42 * leap * smoothstep(t, .42, .62) : 0)
+      - .31 * leap - .27 * cheer - .21 * (load - fire) + .023 * drive * cos(2 * beat + .23);
     const look = twist * .23 - cut * .65 + glance + fall * (fallen ? .43 : -.32 * lead);
     q.setFromEuler(angles.set(cut * .46, look, -nod, 'XZY'));
     point.set(.023, .676 * rise, 0).applyQuaternion(chest).add(hips);
     direction.set(.027 + .093 * lean, .16 - .018 * lean, 0).applyQuaternion(q);
-    bind(head, point.add(direction), q, .985 + .036 * strong);
+    bind(head, point.add(direction), q, headScale, headScale, faceWidth);
+    if (soccer) {
+      const [dx, dz, d, h, w] = cuts[kit.cut];
+      direction.set(dx, .058 * headScale, dz).applyQuaternion(q).add(point);
+      bind(crown, direction, q, d * headScale, h * headScale, w * faceWidth);
+      const curls = kit.cut === 4 ? 1.15 : kit.cut === 3 ? 1 : .1;
+      bind(accessory, point, q, curls * headScale, curls * headScale, curls * faceWidth);
+    } else {
+      const hair = kit.cut === 4 ? 1 : .1, visor = kit.tinted ? 1 : .1;
+      direction.set(0, .058 * headScale, 0).applyQuaternion(q).add(point);
+      bind(crown, direction, q, hair * headScale, hair * headScale, hair * faceWidth);
+      bind(accessory, point, q, visor * headScale, visor * headScale, visor * faceWidth);
+    }
 
     // The two-hand pocket grip opens into a high, outside-arm tuck.
     carry.set(lerp(.152 * depth, .304 * depth, cradle), lerp(.355, .449, cradle), lerp(.264 * width, .022, cradle))
       .applyQuaternion(chest).add(hips);
-    if (catchBall) carry.copy(hips).add(point.set(.351 + .443 * reach, .54 + .326 * reach, 0));
+    if (catchBall) {
+      carry.copy(hips).add(point.set(.351 + .443 * reach, .54 + .326 * reach, 0));
+      // At rest the keeper cups the separately simulated ball in metres,
+      // irrespective of the athlete's height.
+      if (keeper) carry.lerp(point.set(.33 / height, 1.1 / height, 0), 1 - reach);
+    }
+    if (dive) carry.lerp(point.set(1.356, .17 - .188 * fall, .072).add(hips), stretch);
     carry.y = Math.max(.148, carry.y);
 
     for (const { s, thigh, shin, foot, arm, forearm, hand } of limbs) {
-      const cycle = phase + (s < 0 ? .5 : 0);
+      const cycle = phase + (s < 0 ? .5 : 0), leading = lead === s;
       let stride = lerp(-.095 * lead * s, step(cycle, 0), effort);
       let wide = lerp(.19, .124, drive) + .057 * Math.abs(cut), pitch = step(cycle, 2) * effort;
       let lift = Math.max(0, step(cycle, 1)) * effort;
       if (ready) {
-        stride = -lead * s * (line ? .165 : qb ? .113 : .245);
-        wide = line ? .288 : .208;
+        stride = -lead * s * (soccer ? .122 : line ? .165 : qb ? .113 : .245);
+        wide = keeper ? .345 : line ? .288 : .208;
       } else if (block) {
         stride = -.092 - s * lead * .267 + .09 * s * swing;
         wide = .278;
         lift *= .15;
         pitch *= .24;
-      } else if (pass) {
+      } else if (pass || throwIn) {
         stride = -s * (.225 + .11 * load) - x;
         wide = .231;
-        pitch = s > 0 ? -.6 * fire : 0;
+        pitch = pass && s > 0 ? -.6 * fire : 0;
+      } else if (kick) {
+        // Keep the supporting foot under the hip. The opposite instep
+        // passes the ball near the ground before the high follow-through.
+        stride = stride * (1 - kick) + (leading ? -.69 * windup + .326 * strike + .9 * through : .077 * kick);
+        lift = lift * (1 - kick) + (leading ? .39 * windup + (soccer ? .421 : .716) * through : 0);
+        wide = lerp(wide, leading ? .202 : .116, kick);
+        pitch = pitch * (1 - kick) - (leading ? 1.14 * windup + .43 * strike + .12 * through : 0);
+      } else if (juke) {
+        stride = lerp(stride, leading ? -.217 : .163, juke);
+        wide = lerp(wide, leading ? .226 : .39, juke);
+        lift = lerp(lift, leading ? .107 : 0, juke);
+        pitch = lerp(pitch, leading ? -.56 : 0, juke);
+      } else if (slide || challenge) {
+        stride = lerp(stride, leading ? .937 : .266, slide);
+        stride = lerp(stride, leading ? .707 : -.476, challenge);
+        wide = lerp(wide, leading ? .169 : .294, slide + challenge);
+        lift = lerp(lift, leading ? .039 : 0, slide + challenge);
+        pitch = lerp(pitch, leading ? .99 * slide + .29 * challenge : -.42, slide + challenge);
+      } else if (leap || dip || hop) {
+        const tuck = leap + hop;
+        stride = lerp(stride, leading ? .357 : -.391, tuck);
+        lift = lift * (1 - tuck) * (1 - dip) + tuck * (leading ? .4 : .167);
+        pitch = lerp(pitch, leading ? -.36 : -1.01, tuck);
+      } else if (dive || save) {
+        stride = lerp(stride, (leading ? -.915 : -.73) - (leading ? 0 : .16 * fall), stretch);
+        wide = lerp(wide, .215 + .072 * fall, stretch);
+        lift = lerp(lift, (1 - fall) * (leading ? .536 : .981) + .069 * fall, stretch);
+        pitch = lerp(pitch, -1.29 + .2 * fall, stretch);
       } else if (tackle || fallen) {
         stride = lerp(stride, -.903 + s * lead * .029, fall);
         wide = lerp(.159, .268, fall);
@@ -205,26 +320,26 @@ export function createPlayers(scene: THREE.Scene, low: boolean) {
         .09 * cos(pitch) + (pitch < 0 ? -.226 : .092) * sin(pitch));
       ankle.set(x + stride, sole + lift + jump, s * wide * width - .162 * cut);
       socket.copy(joints[thigh]).multiplyScalar(width).applyQuaternion(waist).add(hips);
-      pole.set(1 - fall, -.63 * fall, s * (wide - .062 + .344 * fall));
+      pole.set(1 - roll, -.63 * roll + .83 * (slide + challenge), s * (wide - .062 + .344 * roll));
       bend(socket, ankle, .507, .488);
       hinge.y = Math.max(hinge.y, .137 * muscle);
       segment(thigh, socket, hinge, muscle, .507);
       segment(shin, hinge, ankle, muscle, .488);
       q.setFromEuler(angles.set(0, -s * (ready || block ? .185 : .054), pitch, 'YZX'));
-      bind(foot, ankle, q, 1, 1, .97 + .109 * strong);
+      bind(foot, ankle, q, 1, 1, (soccer ? .871 : .97) + .109 * strong);
 
       shoulder.copy(joints[arm]);
       shoulder.z *= width;
       shoulder.y *= rise;
       shoulder.applyQuaternion(chest).add(hips);
-      const pump = s * sin(beat + .06), upper = -.266 + effort * (1.067 * pump - .103);
-      const lower = upper + .764 + drive * (.86 + .276 * pump);
+      const pump = s * sin(beat + .06), upper = -.266 + effort * (1.067 * pump * kit.swing - .103);
+      const lower = upper + (soccer ? .626 : .764) + drive * (.86 + .276 * pump);
       wrist.copy(shoulder).add(point.set(.353 * sin(upper) + .298 * sin(lower),
         -.353 * cos(upper) - .298 * cos(lower), s * (.042 - .151 * Math.max(0, pump) * drive)));
       pole.set(sin(upper), -cos(upper), s * .22);
       fingers.set(0, 0, 0);
-      const planted = handDown && s === lead;
-      let open = .84;
+      const planted = handDown && leading;
+      let open = keeper ? 1.13 : .84;
       if (pass) {
         wrist.copy(carry).add(point.set(-.051, -.06, s * .124));
         if (s > 0) {
@@ -239,11 +354,25 @@ export function createPlayers(scene: THREE.Scene, low: boolean) {
           pole.set(-.25, -.626, -.74);
           fingers.set(.86, .41, .37);
         }
+      } else if (throwIn) {
+        wrist.copy(shoulder).add(point.set(-.084 - .24 * load + .63 * fire + .203 * follow,
+          .524 - .13 * load + .127 * fire - .585 * follow, -s * .111));
+        fingers.set(.26 - .87 * load + 1.35 * fire, .77 - .86 * follow, -s * .42);
+        pole.set(.49, .03, s * .93);
+        open = 1.07;
       } else if (catchBall) {
-        wrist.copy(carry).add(point.set(-.084, -.088, s * .122));
+        wrist.copy(carry).add(point.set(-.084, -.088, s * (keeper ? .16 : .122)));
         pole.set(-.42, -.85, s * .38);
-        fingers.set(.66, .82, -s * .33);
+        fingers.set(keeper ? .89 : .66, .82, -s * .33);
         open = 1.14;
+      } else if (save || dive) {
+        const high = save ? (leading ? .322 : .217) : .085;
+        if (p.carrier && s > 0) wrist.copy(carry).add(point.set(.125 - .251 * stretch, -.066 + .054 * stretch, .062));
+        else if (p.carrier) wrist.lerp(point.copy(carry).add(direction.set(-.126, -.012, -.078)), stretch);
+        else wrist.lerp(point.set(.611, high - (high + .066) * fall, s * (save ? -.085 : .09)).add(shoulder), stretch);
+        pole.set(-.25, -.87, s * .65);
+        fingers.set(1, high - .17 * fall, -s * .17);
+        open = 1.12;
       } else if (p.carrier && (s > 0 || cradle > .01 || fallen)) {
         if (s > 0) {
           wrist.copy(carry).add(point.set(lerp(.125, -.052, cradle), -.066, lerp(.05, .121, cradle)));
@@ -255,7 +384,11 @@ export function createPlayers(scene: THREE.Scene, low: boolean) {
           fingers.set(.736, .515, .419);
         }
       } else if (ready) {
-        if (planted) {
+        if (soccer) {
+          wrist.copy(shoulder).add(point.set(keeper ? .318 : .061 - .073 * s * lead,
+            (keeper ? -.33 : -.574) + .025 * breath, (keeper ? .211 : .059) * s));
+          fingers.set(keeper ? .694 : .231, -.84, s * .22);
+        } else if (planted) {
           const snap = slot === 8 && p.number < 80;
           if (snap) {
             wrist.set(.302, .228, s * .089);
@@ -287,6 +420,27 @@ export function createPlayers(scene: THREE.Scene, low: boolean) {
         pole.set(-.35, -.82, s * .94);
         fingers.set(1, .24 - .37 * fall, -s * .55);
         open = 1.034;
+      } else if (slide || challenge) {
+        wrist.lerp(point.set(leading ? -.236 : .28, leading ? -.398 : .09, s * .364).add(shoulder), slide + challenge);
+        pole.set(-.74, -.5, s * .43);
+      } else if (kick || juke) {
+        const balance = kick + juke;
+        wrist.lerp(point.set(s * lead * (.32 * windup - .29 * through), leading ? -.273 : -.026,
+          s * (leading ? .369 : .56)).add(shoulder), balance);
+        pole.lerp(point.set(-.73, -.29, s * .88), balance);
+      } else if (leap) {
+        const high = !soccer && !p.carrier;
+        wrist.lerp(point.set(high ? .238 : .287, high ? .59 : leading ? -.19 : .127, s * (high ? -.095 : .166))
+          .add(shoulder), leap);
+        pole.lerp(point.set(-.23, -.83, s * .73), leap);
+        open += .22 * leap;
+      } else if (cheer) {
+        if (style === 0) point.set(-.153, .07 + s * .125 * sin(t * tau), .618 * s);
+        else if (style === 1) point.set(.164, leading ? .426 - .17 * cos(2 * t * tau) : -.31, s * .128);
+        else point.set(.07, .598, .24 * s);
+        wrist.lerp(point.add(shoulder), cheer);
+        pole.lerp(point.set(-.38, -.5, s * .76), cheer);
+        open = style === 1 ? .63 : 1.06;
       }
       wrist.y = Math.max(.114, wrist.y);
       bend(shoulder, wrist, .356, .302, planted);
@@ -295,7 +449,7 @@ export function createPlayers(scene: THREE.Scene, low: boolean) {
       segment(forearm, hinge, wrist, muscle, .302);
       if (fingers.lengthSq() === 0) fingers.subVectors(wrist, hinge);
       q.setFromUnitVectors(down, fingers.normalize());
-      bind(hand, wrist, q, .98 + .067 * strong, open);
+      bind(hand, wrist, q, keeper ? 1.24 : soccer ? .838 : .98 + .067 * strong, open);
       if (s > 0 && pass) carry.lerp(point.copy(wrist).addScaledVector(fingers, .151), load);
     }
     if (p.carrier) ball.copy(carry).applyMatrix4(root);

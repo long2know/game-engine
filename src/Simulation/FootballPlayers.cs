@@ -32,28 +32,33 @@ public sealed partial class FootballGame
             int slot = p.Id % 11;
             bool offense = p.Home == HomeOffense;
             var (role, depth, width) = (offense ? Attack : Guard)[slot];
-            if (!offense && slot == press) depth -= 1.5f;
-            if (!offense && slot == HelpSlot) (depth, width) = (8, Attack[lastRead].Width * .7f);
-            if (!HomeOffense && p.Home)
+            if (Kick) (depth, width) = KickAlignment(offense, slot);
+            else
             {
-                if (Coverage == FootballDefense.Blitz && slot == 4) (depth, width) = (2.5f, -5);
-                if (Coverage == FootballDefense.Deep && role is CB or S) depth += 3;
-                if (Coverage == FootballDefense.Stack && role == S) (depth, width) = (6, MathF.Sign(width) * 5);
+                if (!offense && slot == press) depth -= 1.5f;
+                if (!offense && slot == HelpSlot) (depth, width) = (8, Attack[lastRead].Width * .7f);
+                if (!HomeOffense && p.Home)
+                {
+                    if (Coverage == FootballDefense.Blitz && slot == 4) (depth, width) = (2.5f, -5);
+                    if (Coverage == FootballDefense.Deep && role is CB or S) depth += 3;
+                    if (Coverage == FootballDefense.Stack && role == S) (depth, width) = (6, MathF.Sign(width) * 5);
+                }
+                if (!Pass && role == QB) depth = -2.2f;
+                if (!Pass && role == RB) (depth, width) = (-5, Play == FootballPlay.Sweep ? .9f : 0);
             }
-            if (!Pass && role == QB) depth = -2.2f;
-            if (!Pass && role == RB) (depth, width) = (-5, Play == FootballPlay.Sweep ? .9f : 0);
             p.Role = role;
             Dress(p, offense ? slot : slot + 11);
             p.Target = Pass && offense && slot is >= 2 and <= 5 ? slot - 1 : 0;
             p.Position = p.Start = InField(At(depth, width));
             p.Yaw = (offense ? Direction : -Direction) * MathF.PI / 2;
             p.Velocity = default;
-            p.Pose = p.LastPose = FootballPose.Set;
-            p.Stride = p.PoseTick = 0;
+            p.Pose = p.LastPose = p.Technique = FootballPose.Set;
+            p.Stride = p.PoseTick = p.NextTechnique = 0;
         }
-        Carrier = Offense;
-        Controlled = HomeOffense ? Carrier : Defense + 4;
-        TargetId = -1;
+        Carrier = Kick ? -1 : Offense;
+        TargetId = ReturnKick ? Defense + 5 : -1;
+        Controlled = HomeOffense ? Offense : ReturnKick ? TargetId : Defense + 4;
+        landing = new(LineX, LineZ);
         (BallX, BallY, BallZ) = (LineX, .18f, LineZ);
     }
 
@@ -70,12 +75,17 @@ public sealed partial class FootballGame
         {
             int slot = p.Id % 11;
             p.Pose = FootballPose.Move;
-            wishes[p.Id] = p.Home == HomeOffense ? AttackMove(p, slot) : GuardMove(p, slot);
+            var wish = Returning ? ReturnMove(p, slot) : Kick ? KickMove(p, slot) :
+                p.Home == HomeOffense ? AttackMove(p, slot) : GuardMove(p, slot);
             bool manual = p.Id == Controlled && stick.LengthSquared() > .01f &&
-                (!HomeOffense || p.Id == Carrier && (Pass || slot != 0));
-            if (!manual) continue;
-            wishes[p.Id] = Limit(stick) * (sprint ? p.Role == QB ? 8.4f : 9.6f : 6.8f);
-            if (p.Pose == FootballPose.Block) wishes[p.Id].X = MathF.Min(wishes[p.Id].X, .6f);
+                (Defending || p.Id == Carrier && (Returning || Pass || slot != 0));
+            if (manual)
+            {
+                wish = Limit(stick) * (sprint ? p.Role == QB ? 8.4f : 9.6f : 6.8f);
+                if (p.Pose == FootballPose.Block) wish.X = MathF.Min(wish.X, .6f);
+            }
+            if (p.Id != Controlled && p.NextTechnique <= PlayTick) AutoTechnique(p);
+            wishes[p.Id] = TechniqueMove(p, wish);
         }
         foreach (var p in players)
         {
@@ -85,9 +95,10 @@ public sealed partial class FootballGame
             if (p.Velocity.LengthSquared() > .15f)
                 p.Yaw = MathF.Atan2(p.Vx, p.Vz);
             if (p.Role == QB && CanThrow) p.Yaw = Direction * MathF.PI / 2;
-            if (p.Role == QB && Carrier < 0) p.Yaw = MathF.Atan2(landing.X - p.X, landing.Y - p.Z);
+            if (p.Role == QB && Carrier < 0 && (!Kick || p.Pose == FootballPose.Kick))
+                p.Yaw = MathF.Atan2(landing.X - p.X, landing.Y - p.Z);
             if (p.Pose == FootballPose.Block)
-                p.Yaw = (p.Home == HomeOffense ? Direction : -Direction) * MathF.PI / 2;
+                p.Yaw = (p.Home ? 1 : -1) * MathF.PI / 2;
             if (p.Id != Carrier) p.Position = InField(p.Position);
             p.Stride += Vector2.Distance(previous, p.Position);
         }
@@ -130,25 +141,61 @@ public sealed partial class FootballGame
             return Go(runner, edge, 8.6f);
         }
         if (Play == FootballPlay.Dive && depth < 2) return Go(runner, At(4, -.65f), 8);
-        var goal = runner.Position + new Vector2(Direction * 6, 0);
-        if (!HomeOffense)
+        return OpenField(runner);
+    }
+
+    private Vector2 OpenField(FootballPlayer runner)
+    {
+        var goal = runner.Position + new Vector2(RunDirection * 6, 0);
+        if (!runner.Home)
         {
             for (int i = 0; i < 11; i++)
             {
                 var gap = players[i].Position - runner.Position;
-                if (gap.X * Direction is > 0 and < 5 && MathF.Abs(gap.Y) < 3)
+                if (gap.X * RunDirection is > 0 and < 5 && MathF.Abs(gap.Y) < 3)
                     goal.Y -= MathF.CopySign(3 - MathF.Abs(gap.Y), gap.Y);
             }
         }
-        return Go(runner, InField(goal), HomeOffense ? 7.4f : 8.1f);
+        return Go(runner, InField(goal), Returning ? 8.4f : runner.Home ? 7.4f : 8.1f);
+    }
+
+    private static Vector2 Pursue(FootballPlayer p, FootballPlayer runner, float speed)
+    {
+        float lead = MathF.Min(.75f, Vector2.Distance(runner.Position, p.Position) * .075f);
+        return Go(p, runner.Position + runner.Velocity * lead, speed);
+    }
+
+    private Vector2 ReturnMove(FootballPlayer p, int slot)
+    {
+        var runner = players[Carrier];
+        int elapsed = PlayTick - returnTick;
+        if (p == runner)
+            return Pass && elapsed < 24 ? Vector2.Lerp(pickCut, OpenField(p), elapsed / 24f) : OpenField(p);
+        // A receiver still reaching for a contested pass carries through the catch point.
+        if (p.Id == beatenRead && elapsed < 10)
+        {
+            p.Pose = FootballPose.Reach;
+            return p.Velocity;
+        }
+        var blocker = players[Defense + slot];
+        var chaser = players[Offense + slot];
+        if (Engaged(blocker, chaser, slot))
+        {
+            p.Pose = FootballPose.Block;
+            return new(RunDirection * .8f, MathF.Sign(p.Start.Y - LineZ));
+        }
+        if (p == blocker)
+            return Go(p, chaser.Position - new Vector2(.85f * RunDirection, 0), 7.7f);
+        return Pursue(p, runner, p.Role switch { OL => 6.7f, WR => 9.1f, RB => 8.6f, _ => 7.6f });
     }
 
     // A block needs actual contact and eventually sheds. Run blocks drive out
     // from the gap; pass protection yields ground to form a shrinking pocket.
     private bool Engaged(FootballPlayer blocker, FootballPlayer defender, int slot)
     {
-        float release = (Running ? 1.55f : 2.45f) + .24f * ((snaps + slot) % 4);
-        return blocker.Id != Carrier && Seconds < release && (defender.X - blocker.X) * Direction > -.3f &&
+        float release = (Running && !Returning ? 1.55f : 2.45f) + .24f * ((snaps + slot) % 4);
+        float elapsed = Returning ? (float)(PlayTick - returnTick) / Hz : Seconds;
+        return blocker.Id != Carrier && elapsed < release && (defender.X - blocker.X) * RunDirection > -.3f &&
             Vector2.DistanceSquared(defender.Position, blocker.Position) < 1.45f * 1.45f;
     }
 
@@ -188,8 +235,7 @@ public sealed partial class FootballGame
         if (Running || slot >= 7 || slot == 4 && Seconds > 2.5f)
         {
             var runner = players[Carrier < 0 ? TargetId : Carrier];
-            float lead = MathF.Min(.75f, Vector2.Distance(runner.Position, p.Position) * .075f);
-            return Go(p, runner.Position + runner.Velocity * lead, speed);
+            return Pursue(p, runner, speed);
         }
         if (slot < 4)
         {

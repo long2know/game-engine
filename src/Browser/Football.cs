@@ -37,10 +37,11 @@ public static partial class BrowserBridge
 
     [JSExport]
     [return: JSMarshalAs<JSType.Array<JSType.Number>>]
-    public static double[] FootballTick(double x, double z, int selection, bool action, bool sprint)
+    public static double[] FootballTick(double x, double z, int selection, bool action, bool sprint,
+        int technique, double power, double aim)
     {
         var game = Football;
-        game.Step((float)x, (float)z, selection, action, sprint);
+        game.Step((float)x, (float)z, selection, action, sprint, technique, (float)power, (float)aim);
         return FootballSnapshot(game);
     }
 
@@ -69,10 +70,12 @@ public static partial class BrowserBridge
         ReadOnlySpan<double> header = stackalloc double[]
         {
             game.Tick, GameSession.TickRate, game.College ? 1 : 0, (int)game.Phase,
-            game.HomeOffense ? (int)game.Play : (int)game.Coverage,
+            game.HomeOffense || game.Play >= FootballPlay.Punt ? (int)game.Play : (int)game.Coverage,
             (int)game.Result, game.HomeOffense ? 1 : 0, game.HomeScore, game.AwayScore, game.ClockTicks,
             game.PlayTick, game.Down, game.YardsToGo, game.Gain, game.LineX, game.LineZ, game.FirstDownX,
             game.Controlled, game.Carrier, game.TargetId, game.CanThrow ? 1 : 0, game.BallX, game.BallY, game.BallZ,
+            game.Returning ? 1 : 0, game.Conversion ? 1 : 0, game.Cooldown, game.KickDistance, FootballGame.KickRange,
+            game.TargetX, game.TargetZ,
         };
         const int stride = 12;
         var frame = new double[header.Length + stride * game.Players.Count];

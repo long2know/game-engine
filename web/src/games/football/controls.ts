@@ -1,20 +1,16 @@
 import * as THREE from 'three';
+import { byId, sidelineControls, text } from '../sideline/controls';
 import { angleFor, fieldAxes, type Mode, type View } from './broadcast';
-import type { Frame, Match } from './match';
-import { stadiumSound } from './sound';
-import { breaker } from './stadium-art';
-
-export function byId<T extends HTMLElement = HTMLElement>(id: string) {
-  const el = document.getElementById(id);
-  if (!el) throw new Error(`Missing football control: ${id}.`);
-  return el as T;
-}
+import { kicks, moves, type Frame, type Match } from './match';
+import { kickMeter } from './kick-meter';
 
 const offense = [
   ['Cross', 'PASS', 'M5 32V17L31 5m-8-1 8 1-3 7M34 32V22L6 9m1 7L6 9l7-1'],
   ['Verticals', 'PASS', 'M6 32V4l-4 6m4-6 4 6M33 32V4l-4 6m4-6 4 6M17 32V18l4-9m-7 4 7-4 2 7'],
   ['Sweep', 'RUN', 'M7 30Q32 29 32 5m-6 7 6-7 6 7M6 15h6m4 0h6m-16 5h6m4 0h6'],
   ['Dive', 'RUN', 'M20 32V4l-6 7m6-7 6 7M3 15h5m3 0h4m10 0h4m3 0h5M3 20h5m3 0h4m10 0h4m3 0h5'],
+  ['Punt', 'KICK', 'M3 31Q14 1 36 11m-4-7 4 7-7 3M2 32h9'],
+  ['Field goal', 'KICK', 'M7 4v17h26V4M20 21v12M17 14l6-8m-6 0 6 8'],
 ];
 const defense = [
   ['Match', 'MAN', 'M4 30l8-6m-8 0 8 6M28 30l8-6m-8 0 8 6M8 20V5l-5 5m5-5 5 5M32 20V5l-5 5m5-5 5 5'],
@@ -23,62 +19,48 @@ const defense = [
   ['Stack', 'RUN', 'M5 5l11 13m-8-2 8 2 1-8M35 5 24 18m-1-8 1 8 8-2M3 26h6m3 0h6m4 0h6m3 0h6'],
 ];
 
-function text(el: HTMLElement, value: string) {
-  if (el.textContent !== value) el.textContent = value;
-}
-
 function summary(s: Frame) {
   if (s.phase === 'final') {
     if (s.homeScore === s.awayScore) return 'Final / Tie game';
     return `Final / ${s.homeScore > s.awayScore ? 'Harbor' : 'Mesa'} wins`;
   }
-  if (s.result === 'Touchdown') return `Touchdown / ${s.homeOffense ? 'Harbor' : 'Mesa'} +7`;
-  if (s.result === 'Safety') return `Safety / ${s.homeOffense ? 'Mesa' : 'Harbor'} +2`;
-  if (!s.gain || s.result === 'Interception') return s.result;
+  const team = s.homeBall ? 'Harbor' : 'Mesa';
+  if (s.result === 'Touchdown') return `Touchdown / ${team} +6`;
+  if (s.result === 'Field goal') return `Field goal / ${team} +3`;
+  if (s.result === 'Extra point') return `Kick good / ${team} +1`;
+  if (s.result === 'Two-point conversion') return `Conversion / ${team} +2`;
+  if (s.result === 'Safety') return `Safety / ${s.homeBall ? 'Mesa' : 'Harbor'} +2`;
+  if (s.result === 'Interception') return `${team} pick / ${s.gain} yd return`;
+  if (!s.gain || s.conversion) return s.result;
   return `${s.result} / ${s.gain > 0 ? '+' : ''}${s.gain} yd`;
 }
 
-function tip(s: Frame, touch: boolean) {
+function tip(s: Frame, touch: boolean, charging: boolean, view: View) {
   const move = touch ? 'Drag to run' : 'WASD move  /  Shift sprint';
   if (s.phase === 'ready') {
+    if (s.play >= kicks.punt) {
+      if (!s.homeOffense) return s.kickDistance ? 'Mesa is kicking for points' : 'Harbor receives  /  Steer the return after the catch';
+      if (s.kickDistance > s.kickRange) return `Beyond ${s.kickRange} yd range  /  Punt or run a play instead`;
+      if (charging) return 'Press Kick near the top of the power bar';
+      if (s.conversion) return 'Kick for one point or choose a play for two';
+      return touch ? 'Drag to aim. Tap Power, then Kick.' : 'A/D aim  /  Space to start power, again to kick';
+    }
+    if (s.conversion && s.homeOffense) return 'Going for two  /  Choose kick for one point instead';
     if (!s.homeOffense) return 'Harbor defense  /  Pick a coverage, then snap to start';
-    if (s.play <= 2) return touch ? 'Harbor offense  /  Snap, then tap a receiver' : `Harbor offense  /  Snap, then press 1-4 to pass  /  ${move}`;
+    if (s.play <= 2) return touch ? 'Harbor offense  /  Snap, then tap a receiver' : 'Harbor offense  /  Snap, then press 1-4 to pass';
     return `Harbor offense  /  Steer the back after the handoff  /  ${move}`;
   }
   if (s.phase !== 'live') return s.phase === 'final' ? 'Start a new game or replay the last snap' : 'Watch the play from another angle or line up again';
-  if (!s.homeOffense) return `${move}  /  Close in to tackle`;
+  if (s.returning) {
+    const what = s.play < kicks.punt ? 'Interception!' : 'Return';
+    const direction = view === 'Line' ? 'down' : 'right';
+    return `${what}  /  ${s.homeBall ? `Run ${direction}  /  ${move}` : 'Stop the runner'}`;
+  }
+  if (s.play >= kicks.punt) return s.kickDistance ? 'Kick in flight' : s.homeOffense ? 'Cover the kick' : 'Fielding the kick';
+  if (!s.homeOffense) return s.carrier < 0 ? 'Jump or dive to play the pass' : `${move}  /  Close in to tackle`;
   if (s.canThrow) return touch ? 'Tap a receiver to throw' : `1-4 pass  /  ${move}`;
   if (s.carrier < 0) return 'Pass in flight';
   return `${move}  /  Follow the gold ring`;
-}
-
-function touchStick(stick: HTMLElement) {
-  const knob = stick.firstElementChild as HTMLElement;
-  let id: number | undefined, right = 0, forward = 0;
-  function reset() {
-    id = undefined;
-    right = forward = 0;
-    knob.style.transform = '';
-  }
-  function move(event: PointerEvent) {
-    if (event.pointerId !== id) return;
-    const box = stick.getBoundingClientRect(), radius = box.width * .35;
-    const x = (event.clientX - box.left - box.width / 2) / radius;
-    const y = (event.clientY - box.top - box.height / 2) / radius;
-    const size = Math.max(1, Math.hypot(x, y));
-    right = x / size;
-    forward = -y / size;
-    knob.style.transform = `translate(${right * radius}px, ${-forward * radius}px)`;
-  }
-  stick.onpointerdown = event => {
-    if (id !== undefined) return;
-    id = event.pointerId;
-    stick.setPointerCapture(id);
-    move(event);
-  };
-  stick.onpointermove = move;
-  stick.onlostpointercapture = event => { if (event.pointerId === id) reset(); };
-  return { reset, get right() { return right; }, get forward() { return forward; } };
 }
 
 function depthChart(match: Match, menu: HTMLDialogElement) {
@@ -140,35 +122,25 @@ function depthChart(match: Match, menu: HTMLDialogElement) {
 }
 
 export function footballControls(match: Match, canvas: HTMLCanvasElement) {
-  const hud = byId('hud'), menu = byId<HTMLDialogElement>('menu'), score = byId('score');
-  const home = byId('home'), away = byId('away'), time = byId('time'), distance = byId('distance');
-  const spot = byId('spot'), rules = byId('rules'), hint = byId('hint'), notice = byId('notice');
-  const angle = byId('angle'), camera = byId('camera'), action = byId('action'), verb = byId('verb');
+  const distance = byId('distance'), spot = byId('spot'), hint = byId('hint'), notice = byId('notice');
+  const action = byId<HTMLButtonElement>('action'), verb = byId('verb');
+  const jump = byId<HTMLButtonElement>('jump'), dive = byId<HTMLButtonElement>('dive');
   const calls = byId('calls'), targets = byId('targets'), replay = byId('replay');
-  const touch = matchMedia('(pointer: coarse)').matches, stick = byId('stick'), pad = touchStick(stick);
-  const sound = stadiumSound(byId<HTMLButtonElement>('sound'));
-  const closeDepth = depthChart(match, menu);
-  const keys = new Set<string>();
-  breaker(byId<HTMLCanvasElement>('tide').getContext('2d')!, 64, 64, 123);
+  const meter = kickMeter(match);
+  const ui = sidelineControls(canvas, {
+    clear: match.clear,
+    closePanel: depthChart(match, byId<HTMLDialogElement>('menu')),
+    key(code) {
+      if (code === 'Space') act();
+      if (code === 'KeyB') cycle();
+      if (code === 'KeyR') toggleReplay();
+      if (code === 'KeyE') defend(moves.dive);
+      if (code === 'KeyQ') defend(moves.jump);
+      if (/^(Digit|Numpad)[1-6]$/.test(code)) select(Number(code.at(-1)));
+    },
+  });
   let mode: Mode = 'Auto', replayView: View = 'Line';
   function view() { return match.replaying ? replayView : angleFor(mode, match.state); }
-  function clear() {
-    keys.clear();
-    pad.reset();
-    match.clear();
-  }
-  function pause(value: boolean) {
-    if (menu.open === value) return;
-    clear();
-    sound.pause(value);
-    if (value) {
-      menu.showModal();
-      menu.scrollTop = 0;
-    } else {
-      menu.close();
-      canvas.focus();
-    }
-  }
   function cycle() {
     if (match.replaying) replayView = replayView === 'Line' ? 'Sideline' : 'Line';
     else mode = mode === 'Auto' ? 'Line' : mode === 'Line' ? 'Sideline' : 'Auto';
@@ -178,71 +150,65 @@ export function footballControls(match: Match, canvas: HTMLCanvasElement) {
     match.toggleReplay();
   }
   function act() {
+    const s = match.state;
     if (match.replaying) toggleReplay();
+    else if (s.phase === 'ready' && s.homeOffense && match.call >= kicks.punt) meter.press();
+    else if (s.phase === 'live' && s.carrier === s.controlled) match.move(moves.juke);
     else match.action();
   }
+  function defend(move: number) {
+    if (match.state.phase === 'live' && !match.replaying && !match.state.homeBall) match.move(move);
+  }
   function select(n: number) {
-    if (!match.replaying && (match.state.phase === 'ready' || match.state.homeOffense && match.state.canThrow)) match.select(n);
+    const s = match.state;
+    if (match.replaying || s.play === kicks.kickoff || (s.conversion && n === kicks.punt)) return;
+    if (s.phase === 'ready' && (s.homeOffense || n <= 4)) {
+      meter.reset();
+      match.select(n);
+    } else if (s.homeOffense && s.canThrow && n <= 4) match.select(n);
   }
   let playbook: typeof offense | undefined;
+  const conversion = offense.map((entry, i) => i === 5 ? ['Extra pt', '1 PT', entry[2]] : [entry[0], '2 PT', entry[2]]);
   const buttons = offense.map((_, i) => {
     const call = document.createElement('button'), target = document.createElement('button');
+    if (i >= 4) call.className = 'special';
     target.textContent = `${i + 1}`;
     call.onclick = target.onclick = () => select(i + 1);
     calls.append(call);
-    targets.append(target);
+    if (i < 4) targets.append(target);
     return { call, target, x: 0, y: 0 };
   });
   function showCalls(s: Frame) {
-    const book = s.homeOffense ? offense : defense;
+    const book = !s.homeOffense ? defense : s.conversion ? conversion : offense;
+    calls.classList.toggle('defense', book === defense);
+    calls.classList.toggle('try', book === conversion);
+    const active = s.play === kicks.extraPoint ? kicks.fieldGoal : s.play;
     buttons.forEach(({ call }, i) => {
+      call.hidden = !book[i] || book === conversion && i + 1 === kicks.punt;
+      if (call.hidden) return;
       if (book !== playbook) {
         const [name, category, path] = book[i];
         call.innerHTML = `<svg viewBox="0 0 40 36" aria-hidden="true"><path d="${path}"/></svg>
           <span><small><kbd>${i + 1}</kbd>${category}</small>${name}</span>`;
         call.setAttribute('aria-label', `${i + 1}: ${name}`);
       }
-      call.setAttribute('aria-pressed', `${i + 1 === s.play}`);
+      call.setAttribute('aria-pressed', `${i + 1 === active}`);
     });
     playbook = book;
   }
-  camera.onclick = cycle;
   action.onclick = act;
+  dive.onclick = () => defend(moves.dive);
+  jump.onclick = () => defend(moves.jump);
   replay.onclick = toggleReplay;
-  byId('pause').onclick = () => pause(true);
-  byId('resume').onclick = () => pause(false);
   for (const kind of ['pro', 'college']) byId(kind).onclick = () => {
+    meter.reset();
     match.restart(kind === 'college');
-    pause(false);
+    ui.pause(false);
   };
-  menu.oncancel = event => { event.preventDefault(); if (!closeDepth()) pause(false); };
-  hud.addEventListener('click', () => { if (!menu.open) canvas.focus(); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); });
-  window.addEventListener('blur', clear);
-  window.addEventListener('keyup', event => keys.delete(event.code));
-  window.addEventListener('keydown', event => {
-    if (event.ctrlKey || event.metaKey || event.altKey || hud.hidden) return;
-    if (event.code === 'Escape') {
-      // Otherwise the same key's native cancel action closes the newly opened dialog.
-      event.preventDefault();
-      if (!event.repeat && !closeDepth()) pause(!menu.open);
-      return;
-    }
-    if (menu.open) return;
-    if (event.code === 'Space' && event.target instanceof HTMLButtonElement) return;
-    if (['Space', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.code)) event.preventDefault();
-    if (event.repeat) return;
-    keys.add(event.code);
-    if (event.code === 'Space') act();
-    if (event.code === 'KeyB') cycle();
-    if (event.code === 'KeyR') toggleReplay();
-    if (/^(Digit|Numpad)[1-4]$/.test(event.code)) select(Number(event.code.at(-1)));
-  });
-  const held = (a: string, b: string) => Number(keys.has(a) || keys.has(b));
   const point = new THREE.Vector3();
   function labelTargets(s: Frame, eye: THREE.PerspectiveCamera) {
     const width = innerWidth, height = innerHeight;
-    const size = touch ? 33 : 29;
+    const size = ui.touch ? 33 : 29;
     for (const p of s.players) {
       if (!p.target) continue;
       const item = buttons[p.target - 1];
@@ -261,43 +227,50 @@ export function footballControls(match: Match, canvas: HTMLCanvasElement) {
     }
   }
   return {
-    get paused() { return menu.open; },
+    get paused() { return ui.paused; },
     get view() { return view(); },
-    input() {
-      const right = pad.right + held('KeyD', 'ArrowRight') - held('KeyA', 'ArrowLeft');
-      const forward = pad.forward + held('KeyW', 'ArrowUp') - held('KeyS', 'ArrowDown');
-      return { ...fieldAxes(view(), match.state.homeOffense, right, forward),
-        sprint: !!held('ShiftLeft', 'ShiftRight') || Math.hypot(pad.right, pad.forward) > .88 };
+    input(dt: number) {
+      const { right, forward, sprint } = ui.input();
+      meter.tick(dt, right);
+      return { ...fieldAxes(view(), match.state.homeOffense, right, forward), sprint };
     },
     update(s: Frame, eye: THREE.PerspectiveCamera) {
       const film = match.replaying, live = s.phase === 'live' && !film;
       const done = s.phase === 'whistle' || s.phase === 'final';
-      const seconds = Math.ceil(s.clock / s.hz);
-      text(time, `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`);
-      text(home, `${s.homeScore}`);
-      text(away, `${s.awayScore}`);
-      text(rules, film ? 'Replay' : s.college ? 'College' : 'Pro');
-      text(angle, mode === 'Auto' && !film ? 'Auto' : view());
-      camera.title = `${view()} view / Change camera (B)`;
-      score.dataset.possession = s.homeOffense ? 'home' : 'away';
+      const kick = s.play >= kicks.punt;
+      const covering = (s.play === kicks.kickoff || s.play === kicks.punt) && !s.returning && s.homeOffense;
+      const defending = live && !s.homeBall && (!kick || s.returning);
+      const carrying = live && s.controlled === s.carrier && (s.play <= 2 || s.returning || s.carrier !== 0);
+      ui.display(s, s.homeBall, film ? 'Replay' : s.college ? 'College' : 'Pro', view(),
+        live && (!kick || s.returning || s.homeOffense && !s.kickDistance), !film && mode === 'Auto');
+      meter.display(s, film);
       const goal = s.firstDownX === 0 || s.firstDownX === 100;
-      text(distance, s.phase === 'final' ? 'Final' : `${s.down}${['', 'st', 'nd', 'rd', 'th'][s.down]} & ${goal ? 'Goal' : s.toGo}`);
+      const situation = s.returning ? (s.play < kicks.punt ? 'Pick' : 'Return') :
+        s.play === kicks.kickoff ? 'Kickoff' : s.play === kicks.punt ? 'Punt' :
+        s.conversion ? (kick ? 'PAT' : 'For two') : s.kickDistance ? 'Field goal' : '';
+      const down = `${s.down}${['', 'st', 'nd', 'rd', 'th'][s.down]} & ${goal ? 'Goal' : s.toGo}`;
+      text(distance, s.phase === 'final' ? 'Final' : situation || down);
       const yard = Math.round(s.lineX);
-      text(spot, yard === 50 ? 'Midfield' : yard < 50 ? `HBR ${yard}` : `MSA ${100 - yard}`);
-      calls.hidden = s.phase !== 'ready' || film;
+      const field = yard === 50 ? 'Midfield' : yard < 50 ? `HBR ${yard}` : `MSA ${100 - yard}`;
+      text(spot, s.returning ? `${s.gain} yd` : s.kickDistance ? `${Math.ceil(s.kickDistance)} yd` : field);
+      calls.hidden = s.phase !== 'ready' || film || s.play === kicks.kickoff || !s.homeOffense && kick;
       if (!calls.hidden) showCalls(s);
       targets.hidden = !s.homeOffense || !s.canThrow || film;
       if (!targets.hidden) labelTargets(s, eye);
-      hud.classList.toggle('live', live);
-      stick.hidden = !live || !touch;
-      if (!live) pad.reset();
       replay.hidden = !done || film;
       notice.hidden = !done || film;
       if (!notice.hidden) text(notice, summary(s));
-      action.hidden = live && s.homeOffense;
-      text(verb, film ? 'Exit replay' : live ? 'Switch' : s.phase === 'final' ? 'Rematch' : done ? 'Next play' : 'Snap');
-      text(hint, film ? 'Instant replay / Slow motion' : tip(s, touch));
-      if (!film) sound.update(s);
+      jump.hidden = dive.hidden = !defending;
+      jump.disabled = dive.disabled = s.cooldown > 0;
+      action.hidden = live && !defending && !carrying && !covering;
+      action.disabled = carrying && s.cooldown > 0;
+      const snap = !kick ? 'Snap' : !s.homeOffense ? (s.kickDistance ? 'Start' : 'Receive') : meter.charging ? 'Kick' : 'Power';
+      const next = s.result === 'Touchdown' ? 'Try' : s.conversion || s.result === 'Field goal' ? 'Kickoff' : 'Next play';
+      text(verb, film ? 'Exit replay' : live ? carrying ? 'Juke' : 'Switch' :
+        s.phase === 'final' ? 'Rematch' : done ? next : snap);
+      text(hint, film ? 'Instant replay / Slow motion' : tip(s, ui.touch, meter.charging, view()));
+      if (!film) ui.sound.update(s.phase, s.result === 'Touchdown' || s.result === 'Field goal',
+        done && s.players.some(p => p.pose === 'down'));
     },
   };
 }

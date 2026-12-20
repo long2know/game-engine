@@ -140,7 +140,7 @@ export class Uniforms {
     }
   }
 
-  add(scene: THREE.Scene, map: THREE.Texture, low: boolean) {
+  add(scene: THREE.Scene, map: THREE.Texture | null, low: boolean) {
     const g = new THREE.BufferGeometry();
     g.setIndex(this.indices);
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.positions, 3));

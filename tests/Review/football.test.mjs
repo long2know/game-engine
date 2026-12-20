@@ -10,8 +10,28 @@ test('the automatic line view follows field position, not a hidden opposing play
   assert.equal(angleFor('Auto', { ...ready, play: 4 }), 'Line');
   assert.equal(angleFor('Auto', { ...ready, play: 4, homeOffense: false }), 'Sideline');
   assert.equal(angleFor('Auto', { ...ready, lineX: 5, homeOffense: false, toGo: 5 }), 'Line');
+  assert.equal(angleFor('Auto', { ...ready, play: 6 }), 'Line');
+  assert.equal(angleFor('Auto', { ...ready, play: 7, toGo: 1 }), 'Sideline');
   assert.equal(angleFor('Sideline', { ...ready, toGo: 1 }), 'Sideline');
   assert.equal(angleFor('Line', ready), 'Line');
+});
+
+test('a kick stays in shot at its apex and the camera does not flip on a runback', () => {
+  for (const aspect of [16 / 9, 390 / 844]) for (const view of ['Sideline', 'Line']) {
+    const eye = new THREE.PerspectiveCamera(32, aspect, .15, 430), direct = broadcast(eye, false);
+    const kick = { phase: 'ready', play: 7, homeOffense: false, lineX: 65, lineZ: 0, carrier: -1,
+      target: 0, targetX: 5, targetZ: 0, players: [{ x: 5, z: 0, vx: 8, vz: 0 }] };
+    direct(kick, view, 0, true);
+    const facing = eye.getWorldDirection(new THREE.Vector3());
+    for (let tick = 0; tick <= 200; tick++) {
+      const t = tick / 200, ballX = 65 - 60 * t, ballY = .2 + 48 * t * (1 - t) + t;
+      direct({ ...kick, phase: 'live', ballX, ballY, ballZ: 0 }, view, 1 / 60, false);
+      const ndc = new THREE.Vector3(ballX, ballY, 0).project(eye);
+      assert.ok(Math.max(Math.abs(ndc.x), Math.abs(ndc.y)) < .92, `Cropped ball in ${view} at ${tick}`);
+    }
+    direct({ ...kick, phase: 'live', returning: true, carrier: 0, ballX: 5, ballY: 1, ballZ: 0 }, view, 1 / 60, false);
+    assert.ok(eye.getWorldDirection(new THREE.Vector3()).dot(facing) > .98);
+  }
 });
 
 test('dropback keeps the QB and wide routes visible and movement screen-relative in either direction', () => {

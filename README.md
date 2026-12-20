@@ -1,6 +1,6 @@
 # Game Engine
 
-Four entries share a .NET WebAssembly simulation, a Three.js renderer and an ASP.NET Core host.
+Five entries share a .NET WebAssembly simulation, a Three.js renderer and an ASP.NET Core host.
 
 | Title | Path relative to `BASE_URL` | Experience |
 |---|---|---|
@@ -8,6 +8,7 @@ Four entries share a .NET WebAssembly simulation, a Three.js renderer and an ASP
 | Vatican City: A Walk in Rome | `vatican/` | Start in St. Peter’s Square and explore the basilica, museums and Sistine Chapel. |
 | Rome: A Walk Through the Eternal City | `rome/` | Walk, ride a scooter or sport motorcycle, or drive a car through central Rome. Visit landmarks on foot or opt into two arcade street games. |
 | Sideline Football | `football/` | Play 11-on-11 American football as the Harbor Tide against the Mesa Comets. Switch between the broadcast sideline and a view behind the offense. |
+| Sideline Soccer | `soccer/` | Play a three-minute match as Harbor Athletic against Mesa United. Build an attack, win the ball back and replay goals from a different angle. |
 
 ## Play locally
 
@@ -20,15 +21,32 @@ npm run dev
 
 ### Sideline Football
 
-Open **http://127.0.0.1:5173/football/**. You're Harbor in teal. The gold ring marks your player, blue is the line of scrimmage and yellow is the line to gain. The three-minute clock runs during plays. Get ten yards in four downs or Mesa takes over. Touchdowns include the extra point for seven; a safety scores two. This is a short exhibition with two fictional teams, not licensed league rosters or a full rules simulation. There are no kicks or penalties.
+Open **http://127.0.0.1:5173/football/**. You're Harbor in teal. Press **Space** or tap **Receive** to start the opening kickoff. Your returner fields it automatically. The gold ring marks your player, blue is the line of scrimmage and yellow is the line to gain. Get ten yards in four downs or Mesa takes over. This is a three-minute exhibition with fictional teams and simplified rules, not a licensed league simulation.
 
 **Offense:** choose **1 Cross**, **2 Verticals**, **3 Sweep** or **4 Dive**, then **Space** to snap. On a pass, watch the numbered receivers and press **1–4** again to throw, or run across the blue line to scramble. On a run the quarterback hands off automatically. Use **WASD** or the **arrow keys** to steer, **Shift** to sprint. On touch, tap a play, **Snap** and the receiver; drag the stick to run, farther to sprint.
 
-**Defense:** choose **1 Match** to follow receivers, **2 Blitz** for edge pressure, **3 Deep** to protect against long passes or **4 Stack** to crowd the run. Snap to start the opponent's play. Press **Space** or tap **Switch** to change defenders. Close the gap to tackle. After the whistle, **R** plays the snap in slow motion from the other angle. **Space** returns from replay or lines up for the next down.
+**Returns and evasions:** kickoffs, punts and interceptions stay live. Steer after the catch. Press **Space** or **Juke** as a tackler arrives and steer to cut away. A well-timed move can beat one tackler, not a whole pile, and needs time to recover. In the pocket you can still pass after an evasive step behind the blue line.
+
+**Defense:** choose **1 Match** to follow receivers, **2 Blitz** for edge pressure, **3 Deep** to protect against long passes or **4 Stack** to crowd the run. Snap to start the opponent's play. Press **Space** or **Switch** to change defenders. Close in to tackle, press **E** to dive for a runner or low pass, or **Q** to jump for an interception. Miss and the runner can get past you. After the whistle **R** replays the snap from the other angle. **Space** exits replay or lines up for the next play.
+
+**Kicking:** choose **5 Punt** or **6 Field goal**. Aim with **A/D** or the slider. Press **Space** to start the power bar and again to kick. The white mark is the minimum power to reach the posts, up to 60 yards. A field goal scores three and a safety two. A touchdown scores six, followed by an untimed try: kick for one or select a run or pass for two. After scoring, use the same meter to kick off.
 
 **Personnel:** **Pause → Depth charts & substitutions** lists the 53-player Pro or 105-player College squad for each team. Before the snap, choose **Sub in** to change a Harbor starter. Pace affects movement and route timing. Your choices override the automatic power back and defensive line rotations.
 
 **Camera and options:** **B** or the camera button cycles Auto, Line and Sideline. Auto widens on the dropback and follows the pass. It switches behind the offense before short-yardage plays, near the goal line or on your Dive call. **Esc** or Pause opens sound and new-game options. **College** uses wider hashes and a one-foot rather than two-foot boundary margin. Start there directly with `football/?rules=college`. Touch starts on Low; add `?preset=High` for live shadows.
+
+### Sideline Soccer
+
+Open **http://127.0.0.1:5173/soccer/**. Harbor Athletic plays in teal and attacks to the right in the sideline view. The pitch map shows both elevens. The lime ring and arrow mark your player. Press **Space** or tap **Kick off** to start. Use **WASD** or the arrows to move and aim, **Shift** to sprint. On touch, drag the stick farther to sprint and tap the action buttons.
+
+| Control | Attacking | Defending |
+|---|---|---|
+| **Space** | Pass to feet | Switch player |
+| **E** | Shoot | Standing tackle |
+| **Q** | Play a through ball | Slide tackle |
+| **C** | Loft a cross | |
+
+Aim toward a teammate or release the stick for an assisted pass. Shoot as a cross arrives to try a header. The keepers react automatically. Play stops for throw-ins, goal kicks, corners, offside, free kicks and penalties. Press **Space** to restart for either side; the clock waits for you. After a goal, press **R** for a slow-motion replay or **Space** to continue. **B** cycles Sideline, End (attack up the screen) and Wide. **Esc** or Pause opens sound, restart and a link to the other Sideline game.
 
 ### Vatican City
 
@@ -178,6 +196,7 @@ npm run review:vatican -- http://127.0.0.1:5080/rome/ --castle
 npm run review:backlot -- http://127.0.0.1:5080/rome/
 npm run review:country -- http://127.0.0.1:5080/rome/
 npm run review:football -- http://127.0.0.1:5080/football/
+npm run review:soccer -- http://127.0.0.1:5080/soccer/
 ```
 
 The countryside review saves mounted and on-foot views, terrain contacts and replay inputs in `artifacts/review/country/`. Append `?preset=Low` to review Low. The `country` exploration scene uses the same height samples and mud footprints for the WebAssembly simulation and the rendered bridleways. The `horse` scene field is for standalone terrain without traffic or transit.
@@ -227,7 +246,7 @@ The package `ghcr.io/long2know/game-engine` is public. No login or token is need
 ```sh
 docker pull ghcr.io/long2know/game-engine:latest
 docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/long2know/game-engine:latest
-# Open http://127.0.0.1:8080/football/ or http://127.0.0.1:8080/lock-nine/ (also /).
+# Open http://127.0.0.1:8080/football/ or http://127.0.0.1:8080/soccer/.
 ```
 
 For a subpath, the same image serves the game, assets, and health check underneath `BASE_URL`:
@@ -235,14 +254,14 @@ For a subpath, the same image serves the game, assets, and health check undernea
 ```sh
 docker run --rm -p 127.0.0.1:8081:8080 -e BASE_URL=/game-engine \
   ghcr.io/long2know/game-engine:latest
-# Open http://127.0.0.1:8081/game-engine/football/ or /game-engine/lock-nine/.
+# Open http://127.0.0.1:8081/game-engine/football/ or /game-engine/soccer/.
 # Health is /game-engine/healthz.
 ```
 
-A reverse proxy must preserve the configured prefix. `-p` can choose any available host port; the container listens on 8080. The same container also serves **`/game-engine/vatican/`** and **`/game-engine/rome/`**. To add a new title to a running deployment, pull the updated image and recreate the container with its existing settings.
+A reverse proxy must preserve the configured prefix. `-p` can choose any available host port; the container listens on 8080. The same container also serves **`/game-engine/lock-nine/`** (also **`/game-engine/`**), **`/game-engine/vatican/`** and **`/game-engine/rome/`**. To add a new title to a running deployment, pull the updated image and recreate the container with its existing settings.
 
 **Link previews.** Each title serves an Open Graph and Twitter card, gameplay image and PNG icon without running the game. Preserve the public `Host` header and set `X-Forwarded-Proto: https` when the proxy terminates TLS. Kestrel includes the prefix and title in public preview URLs; loopback builds keep relative links. Messaging apps may cache an earlier preview.
 
-**Which image is running?** Open **Pause** in Lock Nine or Sideline Football, or **Guide** in Vatican City / Rome. **Build** shows the first 12 characters of the Git revision embedded in the page. Hover for the full revision. To check the host independently of the game or GPU, open `BASE_URL/version.json` (for example `/game-engine/version.json`). The `revision` matches the image’s `org.opencontainers.image.revision` label and the `:sha-<full-commit>` tag. A different page and host revision means you’re viewing an older page or different backend. Development and unversioned local builds show `local`; pass `--build-arg BUILD_REVISION="$(git rev-parse HEAD)"` to `docker build` to stamp a clean checkout.
+**Which image is running?** Open **Pause** in Lock Nine or either Sideline game, or **Guide** in Vatican City / Rome. **Build** shows the first 12 characters of the Git revision embedded in the page. Hover for the full revision. To check the host independently of the game or GPU, open `BASE_URL/version.json` (for example `/game-engine/version.json`). The `revision` matches the image’s `org.opencontainers.image.revision` label and the `:sha-<full-commit>` tag. A different page and host revision means you’re viewing an older page or different backend. Development and unversioned local builds show `local`; pass `--build-arg BUILD_REVISION="$(git rev-parse HEAD)"` to `docker build` to stamp a clean checkout.
 
-GitHub Actions runs the build and headless WASM smoke tests for all four entries and the legacy alias, with and without a prefix, for pull requests and pushes to `main`. Dispatch **Container** from `main` (`gh workflow run container.yml --ref main`) to publish the tested Linux AMD64 image as `:latest` and `:sha-<full-commit>`. Only that job can write packages. It checks both tags against the same registry digest and reports the digest in its run summary. Pull `ghcr.io/long2know/game-engine@sha256:<digest>` to pin deployments. Publishing the image is not W1 art or performance approval.
+GitHub Actions runs the build and headless WASM smoke tests for all five entries and the legacy alias, with and without a prefix, for pull requests and pushes to `main`. Dispatch **Container** from `main` (`gh workflow run container.yml --ref main`) to publish the tested Linux AMD64 image as `:latest` and `:sha-<full-commit>`. Only that job can write packages. It checks both tags against the same registry digest and reports the digest in its run summary. Pull `ghcr.io/long2know/game-engine@sha256:<digest>` to pin deployments. Publishing the image is not W1 art or performance approval.

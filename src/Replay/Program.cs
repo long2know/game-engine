@@ -95,6 +95,7 @@ static void SelfTest(Scene scene)
     TrafficChecks.Run(scene, Play);
     TransitChecks.Run(Play);
     FootballChecks.Run();
+    SoccerChecks.Run();
     ExplorationChecks();
     Console.WriteLine($"PASS: deterministic {a.Tick}-tick replay at 30 and 144 Hz, relay, wall, basin, action queuing, pause and reset.");
 }

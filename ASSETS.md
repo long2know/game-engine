@@ -30,11 +30,11 @@ The gallery and baths reuse the local mineral, glaze, and paint swatches above. 
 
 ## Link previews
 
-`web/src/hosting/share/` contains four original 180 px PNG icons and 1200 x 630 JPEG crops of HUD-free game renders: Cypress Baths (`baths-entry`), St. Peter's Square (`approach`), the Colosseum (`colosseum`) and Breakwater Field (`football`). The renders use the same credited materials and city data as the games below. The images were reframed and color-adjusted for small previews. They contain no private photographs or location metadata.
+`web/src/hosting/share/` contains five original 180 px PNG icons and 1200 x 630 JPEG crops of HUD-free game renders: Cypress Baths (`baths-entry`), St. Peter's Square (`approach`), the Colosseum (`colosseum`), a pick return (`football`) and a breakaway (`soccer`). The renders use the same credited materials and city data as the games below. The images were reframed and color-adjusted for small previews. They contain no private photographs or location metadata.
 
-## Sideline Football
+## Sideline Football and Sideline Soccer
 
-The Harbor Tide and Mesa Comets, their uniforms and crests, the articulated players, stadium, spectators, turf and markings are original procedural artwork in `web/src/games/football/`. The title icon uses the loading screen's football emblem. Stadium sounds use locally synthesized noise and oscillators. There are no imported sports game assets, league insignia, player likenesses or broadcast recordings.
+The Harbor Tide, Mesa Comets, Harbor Athletic and Mesa United are fictional teams. The two titles share an articulated rig, procedural faces, fabric folds, personalized uniforms, field lighting and stands. `web/src/games/football/` supplies the shared athletes and American football equipment. `web/src/games/soccer/` adds the pitch, netted goals, dugouts and stitched match ball. The icons use each loading screen's ball emblem. Stadium sounds use locally synthesized noise and oscillators. There are no imported sports game assets, league insignia, player likenesses or broadcast recordings.
 
 ## Vatican City and Rome
 

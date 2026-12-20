@@ -6,9 +6,9 @@ import { clearSightline, Fixtures, Panels, type Point, Uniforms } from './stadiu
 const sides = [-1, 1], gold = 0xffd323, steel = 0xa6b4bf;
 type Clock = { value: number };
 
-function daylight(scene: THREE.Scene, low: boolean, clock: Clock) {
+export function daylight(scene: THREE.Scene, low: boolean, clock: Clock, center = 50) {
   const sun = new THREE.DirectionalLight(0xfff4e5, 3.25);
-  sun.target.position.x = 50;
+  sun.target.position.x = center;
   sun.position.copy(sun.target.position).addScaledVector(sunDirection, 96);
   sun.castShadow = !low;
   sun.shadow.mapSize.set(2048, 2048);
@@ -64,7 +64,7 @@ function daylight(scene: THREE.Scene, low: boolean, clock: Clock) {
 
 // Low uses a single union of projected silhouettes baked into the turf. Contact
 // patches fill the small gaps under benches and equipment on both presets.
-function occlusion(low: boolean) {
+export function occlusion(low: boolean) {
   const ambient = new Path2D(), cast = new Path2D();
   function contact(x: number, z: number, w: number, d: number) {
     ambient.moveTo(x + w, z);
@@ -90,7 +90,7 @@ function occlusion(low: boolean) {
   return { contact, project, paint };
 }
 
-type Shade = ReturnType<typeof occlusion>;
+export type Shade = ReturnType<typeof occlusion>;
 
 function goalPosts(scene: THREE.Scene, low: boolean, shade: Shade) {
   const posts = new Fixtures(), tips: Point[] = [];
@@ -165,13 +165,13 @@ function pennants(scene: THREE.Scene, clock: Clock, flags: Point[], streamers: P
   };
 }
 
-function local([x, y, z]: Point, turn: number) {
+export function local([x, y, z]: Point, turn: number) {
   const c = Math.cos(turn), s = Math.sin(turn);
   return (right: number, up: number, forward = 0): Point =>
     [x + right * c + forward * s, y + up, z - right * s + forward * c];
 }
 
-function along(a: Point, b: Point, t: number): Point {
+export function along(a: Point, b: Point, t: number): Point {
   return [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), a[2] + t * (b[2] - a[2])];
 }
 

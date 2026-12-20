@@ -1,0 +1,183 @@
+import { MathUtils } from 'three';
+import type { Outfit } from './athlete-kit';
+import type { Pattern, Point, Ring } from './athlete-model';
+import { randomStream } from './stadium-art';
+
+const { PI, cos, sin, abs, sqrt } = Math;
+const { lerp, smoothstep } = MathUtils;
+const turn = PI * 2;
+
+// Transparent features in the same atlas as the numbers. Skin and the
+// shaded planes of the cheeks, nose and brow come through from the mesh.
+export function paintFace(ctx: CanvasRenderingContext2D, look: Outfit, soccer: boolean) {
+  const rand = randomStream(look.key ^ 0xa53d61ef);
+  const ink = `#${look.colors.hair!.toString(16).padStart(6, '0')}`;
+  const spread = 19 + rand() * 3, brow = 2 + rand() * 2, iris = rand() < .2 ? '#4c6764' : '#51362b';
+  const beard = rand(), black = !soccer && rand() < .42;
+  function oval(color: string, x: number, y: number, w: number, h: number) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.ellipse(x, y, w, h, 0, 0, turn);
+    ctx.fill();
+  }
+  ctx.save();
+  if (beard > .46) {
+    ctx.fillStyle = ink;
+    ctx.globalAlpha = beard > .77 ? .8 : .3;
+    ctx.fill(new Path2D('M9 50 Q25 88 47 91 Q64 82 81 91 Q103 88 119 50 L116 111 Q64 137 12 111Z M45 96 Q64 87 83 96 Q64 107 45 96'));
+    ctx.globalAlpha = .39;
+    for (let i = 0; i < 190; i++) {
+      const x = 13 + 102 * rand(), y = 104 + rand() * 17 - .6 * abs(x - 64);
+      if (abs(x - 64) > 20 || y > 101) ctx.fillRect(x, y, .8, 1.5);
+    }
+    ctx.globalAlpha = 1;
+  }
+  for (const s of [-1, 1]) {
+    ctx.save();
+    ctx.translate(64 + s * spread, 52);
+    ctx.scale(s, 1);
+    oval('#421e1960', 0, -2, 13, 6);
+    ctx.fillStyle = '#e6d6bf';
+    ctx.fill(new Path2D('M-9 1 Q-2 -5 9 0 Q0 5 -9 1'));
+    oval(iris, -.6, .1, 3.8, 3.4);
+    oval('#15171b', -.6, .1, 2.4, 2.6);
+    oval('#fff8ef', .3, -.7, .8, .8);
+    ctx.fillStyle = '#241416';
+    ctx.fill(new Path2D('M-10 2 Q-2 -7 11 0 Q-2 -3 -10 2'));
+    ctx.translate(0, -brow);
+    ctx.fillStyle = '#211613';
+    ctx.fill(new Path2D('M-12 -1 L-11 -5 Q5 -11 13 -5 L15 -2 Q7 -6 -12 -1'));
+    if (black) {
+      ctx.fillStyle = '#18151ade';
+      ctx.fill(new Path2D('M-7 11 L15 9 L16 14 L-6 17Z'));
+    }
+    ctx.restore();
+    oval('#341710b8', 64 + s * 5.7, 77, 2.4, 1.3);
+  }
+  oval('#f1b08d18', 64, 72, 3.4, 1.4);
+  ctx.translate(64, 94);
+  ctx.scale(.88 + rand() * .29, .85 + rand() * .42);
+  ctx.fillStyle = '#8333279f';
+  ctx.fill(new Path2D('M-18 2 L-5 -3 L0 -2 L5 -3 L18 2 Q0 12 -18 2'));
+  ctx.fillStyle = '#391919';
+  ctx.fill(new Path2D('M-18 2 Q-6 -1 0 0 Q6 -1 18 2 Q0 4 -18 2'));
+  oval('#efb89a77', 0, 4, 7, 1.1);
+  ctx.restore();
+}
+
+export function portrait(b: Pattern, head: number, crown: number, accessory: number, soccer: boolean) {
+  const { low, grid, oval } = b;
+  const face: Ring[] = [
+    [-.129, .022, .035, .06, 0, .58], [-.117, .057, .058, .044, 0, .86],
+    [-.092, .079, .076, .023], [-.074, .091, .081, .014], [-.052, .092, .086, .009],
+    [-.043, .095, .088, .006], [-.034, .098, .092, .005],
+    [-.018, .102, .094, .001], [.005, .104, .094, -.003],
+    [.023, .11, .093, -.003], [.049, .105, .092, -.006], [.079, .091, .079, -.009],
+    [.107, .055, .057, -.012], [.116, 0, 0, -.014],
+  ];
+  // Concentrate the angular samples at the bridge. Continue the outer
+  // edges of the portrait around the ears, not a second face at the nape.
+  const profile = low ? [0, 1, 3, 5, 7, 8, 9, 11, 13] : face.map((_, i) => i);
+  grid(head, 'skin', low ? 16 : 28, profile.length - 1, (u, _v, row) => {
+    const j = profile[row];
+    const [y, d, w, dx = 0, , shade = 1] = face[j];
+    const angle = turn * (u - .5), a = angle - .54 * sin(angle), c = cos(a), z = w * sin(a);
+    const nose = [0, 0, 0, 0, .003, .024, .034, .023, .012, .003, 0, 0, 0, 0][j];
+    const ridge = 1 - smoothstep(abs(z), .003, y < -.025 ? .022 : .017);
+    const socket = 1 - smoothstep(abs(abs(z) - .035), .005, .024);
+    const relief = c > 0 ? nose * ridge + socket * (j === 8 ? -.005 : j === 7 ? .004 : 0) : 0;
+    const x = dx + d * (c > 0 ? c ** .69 : c) + relief;
+    const light = shade * (soccer ? 1 : .87) * (j === 8 ? 1 - .2 * socket * Math.max(0, c) : 1);
+    return [x, y, z, light, c > 0 ? .5 - z / .218 : a < 0 ? 1 : 0, (y + .14) / .244];
+  }, false, 3);
+  if (soccer) {
+    for (const s of [-1, 1]) {
+      oval(head, 'skin', [-.006, -.017, s * .094], .019, .033, .014, low ? 5 : 8);
+      if (!low) b.cord(head, 'skin', .004, [[-.006, -.033, s * .105], [-.012, .002, s * .105],
+        [-.005, .007, s * .104], [.005, .003, s * .103]], 4);
+    }
+    haircut(b, head, crown, accessory);
+  } else helmet(b, head, crown, accessory);
+}
+
+function haircut({ low, grid, oval }: Pattern, head: number, crown: number, curls: number) {
+  // Keep the hairline sewn to the temples as the top changes height,
+  // width and parting independently of the skull.
+  grid([head, crown, .054, .129], 'hair', low ? 16 : 32, low ? 5 : 8, (u, v) => {
+    const a = turn * u, front = cos(a);
+    const start = -.058 + .077 * smoothstep(front, -.94, -.03) + .044 * smoothstep(front, .31, .59)
+      + .003 * cos(8 * a) - .004 * sin(3 * a);
+    const wave = sin(13 * a - 4 * v) + .55 * cos(9 * a + 4 * v);
+    const y = lerp(start, .147, sin(v * PI / 2));
+    const r = Math.max(0, 1 - (Math.max(0, y - .026) / .121) ** 2) ** .42
+      * (1 + .024 * wave - .075 * (1 - smoothstep(v, 0, .17)));
+    return [-.009 + .121 * r * front, y, .103 * r * sin(a), .69 + .35 * v + .19 * wave];
+  });
+  for (let i = 0; i < (low ? 9 : 14); i++) {
+    const top = i >= 9, a = i * turn / (top ? 5 : 9);
+    oval(curls, 'hair', [-.006 + (top ? .044 : .087) * cos(a), (top ? .137 : .103) + .008 * sin(3 * a),
+      (top ? .034 : .074) * sin(a)], .041, .037, .038, low ? 4 : 6);
+  }
+}
+
+function helmet({ low, grid, loft, oval, cord }: Pattern, head: number, locks: number, visor: number) {
+  const shell = low ? 16 : 28, cap = low ? 4 : 7;
+  // One uninterrupted surface for both decals, rolled ear guards and
+  // crown, so the paint never floats above the glossy shell.
+  grid(head, 'shell', shell, cap + 3, (u, _v, j) => {
+    const a = turn * u, c = cos(a), s = sin(a);
+    const bottom = -.077 - .044 * s * s + .151 * smoothstep(c, .46, .72);
+    const b = Math.max(0, j - 3) * PI / (2 * cap);
+    const y = j < 3 ? lerp(bottom, .058, j / 3) : .058 + .113 * sin(b);
+    const r = j < 3 ? .927 + .024 * j : cos(b);
+    return [.164 * r * c - .008, y, .141 * r * s, .73 + .27 * Math.min(1, j / 3),
+      .5 + .88 * c * (j < 3 ? r : 1), (y + .047) / .151];
+  }, true, 2);
+  for (const [half, dye] of [[.028, 'edge'], [.018, 'crest']] as const) {
+    grid(head, dye, low ? 10 : 18, 2, (u, v) => {
+      const z = (1 - v * 2) * half, r = sqrt(1 - (z / .141) ** 2) + (dye === 'crest' ? .024 : .011);
+      return [.164 * cos(PI * u) * r - .008, .058 + .113 * sin(PI * u) * r, z];
+    }, false);
+    grid(head, dye, 2, 1, (u, v) => {
+      const z = (1 - u * 2) * half, r = sqrt(1 - (z / .141) ** 2) + (dye === 'crest' ? .024 : .011);
+      return [-.008 - (.152 + .012 * v) * r, -.07 + .128 * v, z];
+    }, false);
+  }
+  grid(visor, 'visor', low ? 8 : 14, 3, (u, v, j) => {
+    const a = (u - .5) * 2.07;
+    return [.16 * cos(a), -.035 + .089 * v + .012 * a * a, .13 * sin(a), [.24, .52, 1.72, .39][j]];
+  }, false);
+  loft(head, 'dark', [[.041, .167, .139, -.008], [.059, .167, .143, -.008]], 10, -.93, 1.86);
+  loft(head, 'white', [[.045, .17, .145, -.008], [.068, .169, .144, -.008]], 6, -.36, .72);
+  oval(head, 'white', [.095, -.12, 0], .036, .029, .062, low ? 6 : 10);
+  grid(head, 'plate', 8, 2, (u, v) => {
+    const a = PI + (u - .5) * .77;
+    return [-.008 + (.156 + .004 * v) * cos(a), -.072 + .043 * v, .137 * sin(a), 1, 1 - u, .075 + .75 * v];
+  }, false, 1);
+  for (const s of [-1, 1]) {
+    oval(head, 'dark', [-.006, -.07, .134 * s], .018, .02, .005, low ? 5 : 8);
+    cord(head, 'white', .009, [[.029, -.063, s * .132], [.076, -.107, s * .103], [.103, -.126, s * .051]]);
+    cord(head, 'cage', .007, [[.073, .029, s * .117], [.115, .009, s * .13],
+      [.141, -.043, s * .117], [.147, -.114, s * .094]]);
+    cord(head, 'cage', .0065, [[.197, -.051, s * .053], [.19, -.119, s * .051]]);
+    if (!low) {
+      oval(head, 'chrome', [.074, .026, s * .119], .013, .014, .01);
+      oval(head, 'chrome', [.029, -.065, s * .133], .009, .009, .006, 6);
+      cord(head, 'cage', .0055, [[.041, -.084, s * .13], [.14, -.084, s * .112], [.188, -.081, s * .068]]);
+      cord(head, 'dark', .005, [[-.076, .151, s * .052], [-.036, .161, s * .052]], 4);
+      cord(head, 'dark', .005, [[.069, .136, s * .069], [.037, .15, s * .066]], 4);
+    }
+  }
+  for (const y of [-.052, -.12]) {
+    const bar: Point[] = [];
+    for (let i = -4; i <= 4; i++) {
+      const a = i * .33;
+      bar.push([.058 + .154 * cos(a) + .086 * y, y + .01 * sin(a) ** 2, (.144 + y * .16) * sin(a)]);
+    }
+    cord(head, 'cage', .007, bar);
+  }
+  for (let i = -3; i <= 3; i += low ? 2 : 1) {
+    const z = i * .029, x = -.14 + i * i * .005;
+    cord(locks, 'hair', low ? .024 : .017, [[x, -.063, z], [x + .003, -.134, z], [x - .018, -.194 + .022 * sin(i), z + .008]], low ? 4 : 5);
+  }
+}

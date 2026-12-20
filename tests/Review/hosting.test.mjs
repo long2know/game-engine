@@ -22,12 +22,14 @@ const titles = {
   vatican: 'Vatican City | A Walk in Rome',
   rome: 'Rome | A Walk Through the Eternal City',
   football: 'Sideline Football',
+  soccer: 'Sideline Soccer',
 };
 const slugs = Object.keys(titles);
 const missing = [
   'unknown-game/', 'api/session', 'lock-nine/api/session', 'lock-nine/deep/link/', 'lock-nine/missing.wasm',
   'vatican/chapel/', 'rome/colosseum/', 'vatican/scene/w1.json', 'rome/scene/w1.json',
-  'football/scene/w1.json', 'lock-nine/vatican/index.html', 'lock-nine/rome/index.html', 'lock-nine/football/index.html',
+  'football/scene/w1.json', 'soccer/scene/w1.json',
+  ...slugs.filter(slug => slug !== 'lock-nine').map(slug => `lock-nine/${slug}/index.html`),
   ...slugs.flatMap(slug => [
     `${slug}-extra/`, `${slug}/healthz`, `${slug}/_framework/missing.js`,
     ...slugs.map(nested => `${slug}/${nested}/`),
@@ -62,9 +64,10 @@ function checkEntry(html, slug, revision) {
   assert.ok(html.includes(`<title>${titles[slug]}</title>`), `Wrong title for ${slug}`);
   assert.ok(html.includes(`<meta name="title-slug" content="${slug}">`), `Wrong entry for ${slug}`);
   if (slug === 'lock-nine') return;
-  if (slug === 'football') {
-    assert.ok(html.includes('aria-label="Sideline Football, 11-on-11 American football"'));
-    assert.ok(html.includes('<h1>Sideline Football</h1>'));
+  if (slug === 'football' || slug === 'soccer') {
+    const sport = slug === 'football' ? 'American football' : 'soccer';
+    assert.ok(html.includes(`aria-label="${titles[slug]}, 11-on-11 ${sport}"`));
+    assert.ok(html.includes(`<h1>${titles[slug]}</h1>`));
     return;
   }
   const district = slug === 'rome' ? 'Rome' : 'Vatican City';
@@ -121,7 +124,7 @@ test('production builds without a revision explicitly identify as local', async 
   const directory = join(work, 'local');
   await buildWeb(directory);
   assert.deepEqual(JSON.parse(await readFile(join(directory, 'version.json'), 'utf8')), { revision: 'local' });
-  for (const path of ['index.html', 'vatican/index.html', 'rome/index.html', 'football/index.html'])
+  for (const path of ['index.html', 'vatican/index.html', 'rome/index.html', 'football/index.html', 'soccer/index.html'])
     checkBuild(await readFile(join(directory, path), 'utf8'), 'local');
 });
 
@@ -239,13 +242,14 @@ test('Vite serves all titles and the alias without a game fallback and proxies t
     assert.equal(redirect.headers.get('location'), `/${slug}/?review=1`);
   }
 
-  for (const path of ['/', '/lock-nine/', '/Lock-Nine/', '/vatican/', '/Vatican/', '/rome/', '/Rome/', '/football/', '/Football/']) {
+  for (const path of ['/', '/lock-nine/', '/Lock-Nine/', '/vatican/', '/Vatican/', '/rome/', '/Rome/',
+    '/football/', '/Football/', '/soccer/', '/Soccer/']) {
     const response = await request(base + path);
     assert.equal(response.status, 200);
     const slug = path.slice(1, -1).toLowerCase() || 'lock-nine';
     const html = await response.text();
     checkEntry(html, slug, 'local');
-    if (slug === 'football') assert.ok(html.includes('src="/src/games/football/football.ts"'));
+    if (slug === 'football' || slug === 'soccer') assert.ok(html.includes(`src="/src/games/${slug}/${slug}.ts"`));
     else if (slug !== 'lock-nine') assert.ok(html.includes('src="/src/games/vatican/walk.ts"'));
     assert.equal((await request(`${base}${path}scene/w1.json`)).status, slug === 'lock-nine' ? 200 : 404);
     const wasm = await request(`${base}${path}_framework/probe.wasm`, 'HEAD');

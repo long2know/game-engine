@@ -82,7 +82,7 @@ function spectators(low: boolean) {
   return print(ctx, 2);
 }
 
-function ribbons() {
+function ribbons(club = 'H A R B O R   T I D E', venue = 'B R E A K W A T E R   F I E L D') {
   const ctx = canvas(1536, 512);
   ctx.textAlign = 'center';
   for (let row = 0; row < 3; row++) {
@@ -105,7 +105,7 @@ function ribbons() {
       breaker(ctx, 1372, y + 64, 146);
       ctx.font = 'italic 900 92px sans-serif';
       ctx.fillStyle = row ? '#f5fcf3' : '#60ecd3';
-      ctx.fillText(row ? 'H A R B O R   T I D E' : 'B R E A K W A T E R   F I E L D', 768, y + 98, 1024);
+      ctx.fillText(row ? club : venue, 768, y + 98, 1024);
     }
     ctx.fillStyle = row === 1 ? '#ffba40' : '#49d6ba';
     ctx.fillRect(0, y + 117, 1536, 5);
@@ -151,29 +151,35 @@ function videoBoard() {
   return print(ctx);
 }
 
+type Bowl = {
+  center: number; halfLength: number; halfWidth: number;
+  club: string; venue: string; screen: THREE.Texture; cutaway: typeof clearSightline;
+};
+
 // Moving the corners out along their normals fans the rows out round the bends
 // without stretching either straightaway or leaving seams between sections.
-function section(index: number, side: number) {
+function section(index: number, side: number, bowl?: Bowl) {
+  const { center = 50, halfLength: x = 55, halfWidth: z = 22 } = bowl ?? {};
   function edge(i: number, depth: number) {
     const r = 17 + depth;
-    if (i <= 8) return [-55 + i * 13.75, -22 - r];
-    if (i >= 12 && i <= 16) return [55 + r, -22 + 11 * (i - 12)];
+    if (i <= 8) return [-x + i * x / 4, -z - r];
+    if (i >= 12 && i <= 16) return [x + r, -z + z / 2 * (i - 12)];
     const angle = (i < 12 ? i - 12 : i - 16) * Math.PI / 8;
-    return [55 + r * Math.cos(angle), (i < 12 ? -22 : 22) + r * Math.sin(angle)];
+    return [x + r * Math.cos(angle), (i < 12 ? -z : z) + r * Math.sin(angle)];
   }
   function at(t: number, depth: number, y: number): Point {
     const a = edge(index, depth), b = edge(index + 1, depth);
-    return [50 + side * (a[0] + (b[0] - a[0]) * t), y, side * (a[1] + (b[1] - a[1]) * t)];
+    return [center + side * (a[0] + (b[0] - a[0]) * t), y, side * (a[1] + (b[1] - a[1]) * t)];
   }
   return at;
 }
 
-export function grandstands(scene: THREE.Scene, low: boolean) {
+export function grandstands(scene: THREE.Scene, low: boolean, bowl?: Bowl) {
   const structures = new Panels(), crowd = new Panels(), strips = new Panels(), screens = new Panels();
   const iron = new Fixtures(), flags: Point[] = [];
   const random = randomStream(28988);
   for (const side of [-1, 1]) for (let i = 0; i < 20; i++) {
-    const at = section(i, side);
+    const at = section(i, side, bowl);
     const portal = i === 9 || i === 18;
     const screen = i === 13 || i === 14;
     const light = .76 + side * (i < 8 ? .19 : -.09);
@@ -201,7 +207,7 @@ export function grandstands(scene: THREE.Scene, low: boolean) {
       face(0, -.2, 1.94, 0x093443, .37);
       face(0, 1.94, 2.11, 0x5ca8a3);
       slab(0, .62, 2.1, 0x4c6671);
-      if (i % 3 !== 1) stripe(i % 3 === 2 ? 0 : 2, -.02, .35, 1.14, .06, .94);
+      if (!bowl && i % 3 !== 1) stripe(i % 3 === 2 ? 0 : 2, -.02, .35, 1.14, .06, .94);
       else for (let k = 0; k < 8; k++) face(-.02, .1, 1.83, 0x0e4353, .64, k / 8, (k + .98) / 8);
       iron.rod(0xb2c1c4, at(0, .19, 2.66), at(1, .19, 2.66), .039);
       for (const t of [0, .25, .5, .75]) iron.rod(0x9dabae, at(t, .19, 2.1), at(t, .19, 2.66), .027);
@@ -224,8 +230,9 @@ export function grandstands(scene: THREE.Scene, low: boolean) {
         const row = visitor && random() < .8 ? 13 + Math.floor(random() * 3) : Math.floor(random() * 13);
         const cover = upper ? (i < 8 && j > 9 ? .6 : 1) : (j > 18 ? .54 : 1);
         // Inclined cutouts at each tread retain parallax, silhouettes and gaps over real seats.
+        const top = d + (bowl && side < 0 && i < 8 ? -.29 : .65);
         crowd.quad(at(aisle, d + .38, y), at(1 - aisle, d + .38, y),
-          at(1 - aisle, d + .65, y + 2.16), at(aisle, d + .65, y + 2.16), 0xffffff, .5,
+          at(1 - aisle, top, y + 2.16), at(aisle, top, y + 2.16), 0xffffff, .5,
           [u / 64, 1 - (row + .95) / 16, (u + n) / 64, 1 - (row + .025) / 16], light * cover);
       }
       const rail = (j: number, h: number) => at(0, start + j * .86, base + j * rise + h);
@@ -287,10 +294,11 @@ export function grandstands(scene: THREE.Scene, low: boolean) {
       flags.push(tip);
     }
   }
-  clearSightline(structures.add(scene, null, 0, true).material);
-  clearSightline(crowd.add(scene, spectators(low), .35).material);
-  clearSightline(strips.add(scene, ribbons()).material);
-  clearSightline(screens.add(scene, videoBoard()).material);
-  clearSightline(iron.add(scene, low, false));
+  const cutaway = bowl?.cutaway ?? clearSightline;
+  cutaway(structures.add(scene, null, 0, true).material);
+  cutaway(crowd.add(scene, spectators(low), .35, !!bowl).material);
+  cutaway(strips.add(scene, ribbons(bowl?.club, bowl?.venue)).material);
+  cutaway(screens.add(scene, bowl?.screen ?? videoBoard()).material);
+  cutaway(iron.add(scene, low, false));
   return flags;
 }

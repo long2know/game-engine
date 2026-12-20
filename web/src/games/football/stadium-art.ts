@@ -255,7 +255,17 @@ function grass(ctx: CanvasRenderingContext2D) {
   worn.addColorStop(1, '#c5964900');
   ctx.fillStyle = worn;
   ctx.fillRect(0, -13, 100, 26);
+  grassGrain(ctx, random);
+  for (let i = 0; i < 9000; i++) {
+    const x = 100 * random(), z = (random() - .5) * (i % 3 ? 52 : 16);
+    ctx.fillStyle = i % 2 ? '#edea921b' : '#0c452625';
+    ctx.fillRect(x, z, .04 + .17 * random(), .05);
+  }
+}
+
+export function grassGrain(ctx: CanvasRenderingContext2D, random: () => number) {
   ctx.save();
+  ctx.resetTransform();
   ctx.globalCompositeOperation = 'overlay';
   for (const size of [32, 112, 512]) {
     const grain = canvas(size * 2, size);
@@ -266,14 +276,9 @@ function grass(ctx: CanvasRenderingContext2D) {
     }
     grain.putImageData(image, 0, 0);
     ctx.globalAlpha = size === 512 ? .078 : .045;
-    ctx.drawImage(grain.canvas, -24, -42, 148, 84);
+    ctx.drawImage(grain.canvas, 0, 0, ctx.canvas.width, ctx.canvas.height);
   }
   ctx.restore();
-  for (let i = 0; i < 9000; i++) {
-    const x = 100 * random(), z = (random() - .5) * (i % 3 ? 52 : 16);
-    ctx.fillStyle = i % 2 ? '#edea921b' : '#0c452625';
-    ctx.fillRect(x, z, .04 + .17 * random(), .05);
-  }
 }
 
 function fibres() {
@@ -296,10 +301,10 @@ function fibres() {
   return tex;
 }
 
-export function turf(scene: THREE.Scene, low: boolean, shade: (ctx: CanvasRenderingContext2D) => void) {
+export function grassSurface(scene: THREE.Scene, low: boolean, center = 50, depth = 84) {
   const scale = low ? 18 : 27;
-  const ctx = canvas(148 * scale, 84 * scale);
-  ctx.setTransform(scale, 0, 0, scale, 24 * scale, 42 * scale);
+  const ctx = canvas(148 * scale, depth * scale);
+  ctx.setTransform(scale, 0, 0, scale, (74 - center) * scale, depth / 2 * scale);
   const map = print(ctx, low ? 4 : 8), detail = fibres();
   const material = new THREE.MeshLambertMaterial({ map });
   material.onBeforeCompile = shader => {
@@ -310,11 +315,21 @@ export function turf(scene: THREE.Scene, low: boolean, shade: (ctx: CanvasRender
       diffuseColor.rgb *= 1. + grain * vec3(1.13, .93, .83);
     `);
   };
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(148, 84), material);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(148, depth), material);
   ground.rotation.x = -Math.PI / 2;
-  ground.position.x = 50;
+  ground.position.x = center;
   ground.receiveShadow = !low;
-  scene.add(ground);
+  // Steep cameras can see underneath a cut-away tier, past the edge of the turf.
+  const apron = new THREE.Mesh(new THREE.PlaneGeometry(256, 208),
+    new THREE.MeshBasicMaterial({ color: 0x15323e, toneMapped: false }));
+  apron.rotation.x = ground.rotation.x;
+  apron.position.set(center, -.12, 0);
+  scene.add(ground, apron);
+  return { ctx, map };
+}
+
+export function turf(scene: THREE.Scene, low: boolean, shade: (ctx: CanvasRenderingContext2D) => void) {
+  const { ctx, map } = grassSurface(scene, low);
   let layout: boolean | undefined;
   function setLayout(college: boolean) {
     if (layout === college) return;

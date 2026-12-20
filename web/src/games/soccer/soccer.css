@@ -1,0 +1,55 @@
+:root {
+  --gold: #d7ff72;
+  --surface: linear-gradient(115deg, #102d37f7, #061c28fa);
+}
+#loading { background: radial-gradient(ellipse at 50% 110%, #116c55, #0e3240 50%, #06121c); }
+#score .clock { min-width: 94px; border: 0; color: var(--gold); }
+#score .harbor { background: linear-gradient(110deg, #006674, #095059); }
+aside {
+  position: absolute; bottom: var(--bottom); left: max(var(--edge), env(safe-area-inset-left));
+  background: #0a212ed6; border-radius: 7px; padding: 7px; box-shadow: var(--lift);
+}
+#radar { display: block; width: clamp(132px, 12vw, 202px); }
+#player {
+  text-align: center; font-size: 12px; letter-spacing: .03em; text-transform: uppercase;
+  color: var(--gold); font-weight: 800; margin-top: 6px;
+}
+#notice { border-color: var(--gold); }
+#action, #resume { background: linear-gradient(#edffa8, #b9f548); border-color: #e1ff93; }
+.tray { gap: 7px; }
+.tray button { min-width: 104px; height: 45px; }
+.tray button kbd { border: 1px solid #ffffff70; border-radius: 4px; padding: 4px; }
+#instructions { margin-top: 16px; }
+#new-match { width: 100%; }
+footer { margin-top: 15px; }
+@media (max-width: 940px) {
+  aside { padding: 4px; }
+  #radar { width: 108px; }
+  #player { margin-top: 2px; font-size: 10px; }
+  .tray { gap: 5px; }
+  .tray button { min-width: 74px; padding: 0 9px; font-size: 13px; }
+}
+@media (pointer: coarse) and (orientation: landscape) {
+  #hud.live aside { left: max(145px, calc(130px + env(safe-area-inset-left))); }
+  #hud.live #notice { margin: 0 16px 7px auto; font-size: 14px; padding: 6px 10px; }
+  #hud.live #hint { margin-right: 20px; }
+  #hud.live .tray { padding-right: max(12px, env(safe-area-inset-right)); }
+}
+@media (max-width: 740px) and (orientation: landscape) {
+  #hud.live #radar { width: 84px; }
+  #hud.live #player { display: none; }
+  #hud.live aside { bottom: 40px; left: 124px; }
+  .tray button { min-width: 0; font-size: 12px; }
+  #action { min-width: 80px; }
+}
+@media (max-width: 620px), (orientation: portrait) {
+  aside, #hud.live aside { top: calc(var(--top) + 58px); bottom: auto; left: var(--edge); }
+  #radar { width: 106px; }
+  #hud.live .tray { margin: 0 14px 23px auto; padding: 0; max-width: 200px; flex-wrap: wrap; gap: 6px; }
+  #hud.live .tray button { min-width: 84px; padding: 0 10px; font-size: 13px; }
+  #stick { bottom: 45px; }
+  #hud.live #notice { font-size: 14px; padding: 7px 9px; margin-bottom: 36px; }
+}
+@media (max-width: 620px) and (orientation: landscape) {
+  aside { display: none; }
+}

@@ -1,9 +1,12 @@
 import * as THREE from 'three';
-import { athleteGeometry, dyes, head, inks, joints, limbs, pelvis } from './athlete-model';
+import { paintFace } from './athlete-head';
+import { dyes, inks, outfit, type Outfit } from './athlete-kit';
+import { athleteGeometry, head, joints, limbs, pelvis } from './athlete-model';
+import type { PlayerPose } from './players';
 import { breaker, canvas, print, sunDirection } from './stadium-art';
 
-const count = 22, tile = 128, columns = 6, rows = 4;
-const skin = [0x683b2b, 0x8c4e32, 0xa96343, 0xcd8658, 0xe4ab83, 0x583025, 0xb77955, 0xf4bd94];
+const count = 22, tile = 128, columns = 8, rows = 6, portraits = count + 2;
+const clubs = ['Harbor Athletic', 'Mesa United'];
 const type = [
   'M0 3L3 0H8L11 3V15L8 18H3L0 15ZM3 4V14L4 15H7L8 14V4L7 3H4Z',
   'M1 3L5 0H7V15H10V18H1V15H4V4L1 6Z',
@@ -17,42 +20,53 @@ const type = [
   'M0 3L3 0H8L11 3V15L8 18H0V15H7L8 14V11H3L0 8ZM3 4V7L4 8H8V4L7 3H4Z',
 ];
 
-function transfers() {
+function transfers(soccer: boolean) {
   const ctx = canvas(tile * columns, tile * rows), texture = print(ctx);
   const glyphs = type.map(path => new Path2D(path));
   function cell(slot: number) {
     ctx.setTransform(1, 0, 0, 1, slot % columns * tile, Math.floor(slot / columns) * tile);
     ctx.clearRect(0, 0, tile, tile);
   }
-  cell(22);
-  breaker(ctx, 64, 64, 122);
-  cell(23);
+  cell(count);
+  breaker(ctx, 64, 64, 111);
+  cell(count + 1);
+  ctx.translate(6, 6);
+  ctx.scale(.91, .91);
   ctx.fillStyle = '#fffaf3';
-  ctx.fill(new Path2D('M4 89L67 51L76 21L88 47L122 38L98 65L112 91L80 79L52 105L61 76ZM9 104L55 78L49 90Z'));
+  const star = new Path2D('M4 89L67 51L76 21L88 47L122 38L98 65L112 91L80 79L52 105L61 76ZM9 104L55 78L49 90Z');
+  if (soccer) {
+    ctx.lineWidth = 7;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#a51d28';
+    ctx.stroke(star);
+  }
+  ctx.fill(star);
   ctx.fillStyle = '#ffc341';
   ctx.fill(new Path2D('M36 77L74 55L78 40L85 55L103 50L90 64L97 77L80 71L65 84L70 66Z'));
 
-  function number(slot: number, home: boolean, value: number) {
+  function printKit(slot: number, look: Outfit) {
+    const { home, keeper, number } = look;
     cell(slot);
-    ctx.fillStyle = home ? '#ffffff' : '#d92311';
-    ctx.strokeStyle = home ? '#0fdac4' : '#7d1625';
+    ctx.fillStyle = keeper ? (home ? '#09213a' : '#ffffff') : home ? '#ffffff' : '#d92311';
+    ctx.strokeStyle = keeper ? (home ? '#ffc76a' : '#361445') : home ? '#0fdac4' : '#7d1625';
     ctx.textAlign = 'center';
-    ctx.font = '900 11px sans-serif';
-    ctx.fillText(home ? 'T I D E' : 'C O M E T S', 64, 15);
-    const digits = String(value);
-    ctx.translate(digits.length === 1 ? 39 : 8, 23);
-    ctx.scale(4.45, 5.25);
+    ctx.font = soccer ? '900 10px sans-serif' : '900 11px sans-serif';
+    ctx.fillText(soccer ? clubs[look.team].toUpperCase() : home ? 'T I D E' : 'C O M E T S', 64, 18, 105);
+    const digits = String(number), span = 14 * digits.length - 3, scale = Math.min(4.22, 97 / span);
+    ctx.translate(64 - scale * span / 2, 27);
+    ctx.scale(scale, 4.85);
     ctx.lineJoin = 'bevel';
-    ctx.lineWidth = 1.1;
+    ctx.lineWidth = 1.25;
     for (const digit of digits) {
       const path = glyphs[Number(digit)];
       ctx.stroke(path);
       ctx.fill(path, 'evenodd');
       ctx.translate(14, 0);
     }
-    texture.needsUpdate = true;
+    cell(portraits + slot);
+    paintFace(ctx, look, soccer);
   }
-  return { texture, number };
+  return { texture, printKit };
 }
 
 // One matrix palette row per athlete. A rigid vertex needs just three
@@ -66,11 +80,11 @@ const rig = /* glsl */`
   }
   mat4 joint(float jointIndex) {
     int i = int(jointIndex) * 3;
-    return transpose(mat4(lookupKit(i), lookupKit(i + 1), lookupKit(i + 2), vec4(0., 0., 0., 1.)));
+    return transpose(mat4(lookupKit(i), lookupKit(i + 1), lookupKit(i + 2), vec4(0.0, 0.0, 0.0, 1.0)));
   }
   mat4 uniformPose() {
     mat4 bone = joint(binding.x);
-    if (binding.z > .0) bone += (joint(binding.y) - bone) * binding.z;
+    if (binding.z > 0.0) bone += (joint(binding.y) - bone) * binding.z;
     return bone;
   }
 `;
@@ -87,24 +101,31 @@ function uniform(roster: THREE.DataTexture, atlas: THREE.Texture, low: boolean) 
         vec3 objectNormal = mat3(frame) * normal;
         vFabric = lookupKit(${colors} + int(fabric.x));
         vFabric.rgb *= fabric.y;
-        float cell = binding.w > 1.5 ? lookupKit(${colors + inks.length}).x : float(gl_InstanceID);
-        vec2 tile = vec2(mod(cell, ${columns}.), ${rows - 1}. - floor(cell / ${columns}.));
-        vPrint = vec3((tile + clamp(fabric.zw, .014, .986)) / vec2(${columns}., ${rows}.), binding.w > .5 ? fabric.y : .0);
+        vPrint = vec3(0.0);
+        if (binding.w > 0.5) {
+          float cell = float(gl_InstanceID);
+          if (binding.w == 3.0) cell += ${portraits}.0;
+          else if (binding.w == 2.0) cell = lookupKit(${colors + inks.length}).x;
+          vec2 tile = vec2(mod(cell, ${columns}.0), ${rows - 1}.0 - floor(cell / ${columns}.0));
+          vPrint.xy = (tile + clamp(fabric.zw, 0.03, 0.97)) / vec2(${columns}.0, ${rows}.0);
+          vPrint.z = binding.w == 4.0 ? -fabric.y : fabric.y;
+        }
       `)
-      .replace('#include <begin_vertex>', 'vec3 transformed = (frame * vec4(position, 1.)).xyz;');
+      .replace('#include <begin_vertex>', 'vec3 transformed = (frame * vec4(position, 1.0)).xyz;');
     shader.fragmentShader = varying + 'uniform sampler2D patches;\n' + shader.fragmentShader
       .replace('#include <color_fragment>', /* glsl */`
         diffuseColor.rgb *= vFabric.rgb;
-        if (vPrint.z > .0) {
+        if (vPrint.z != 0.0) {
           vec4 mark = texture2D(patches, vPrint.xy);
-          diffuseColor.rgb = mix(diffuseColor.rgb, mark.rgb * vPrint.z, mark.a);
+          vec3 ink = vPrint.z < 0.0 ? vec3(0.98) : mark.rgb;
+          diffuseColor.rgb = mix(diffuseColor.rgb, ink * abs(vPrint.z), mark.a);
         }
       `)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vFabric.a;')
-      .replace('#include <specularmap_fragment>', 'float specularStrength = .014 + pow(1. - vFabric.a, 4.);')
+      .replace('#include <specularmap_fragment>', 'float specularStrength = 0.014 + pow(1.0 - vFabric.a, 4.0);')
       .replace('#include <emissivemap_fragment>', /* glsl */`
-        float rim = 1. - saturate(dot(normal, normalize(vViewPosition)));
-        totalEmissiveRadiance += vec3(.12, .22, .3) * rim * rim * (1. - smoothstep(.3, .55, vFabric.a));
+        float rim = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
+        totalEmissiveRadiance += vec3(0.12, 0.22, 0.3) * rim * rim * (1.0 - smoothstep(0.3, 0.55, vFabric.a));
       `);
   };
   material.addEventListener('dispose', () => { atlas.dispose(); roster.dispose(); });
@@ -140,7 +161,8 @@ function contacts(scene: THREE.Scene, cast: boolean) {
   }
   function player(width: number) {
     const center = points[pelvis];
-    spot(center.x, center.z, .73, .54 * width);
+    const weight = 1 - .57 * THREE.MathUtils.smoothstep(center.y, 1.06, 1.61);
+    spot(center.x, center.z, .73 * weight, .54 * width * weight);
     for (const { foot } of limbs) {
       const p = points[foot], w = 1 - THREE.MathUtils.smoothstep(p.y, .11, .46);
       if (w > 0) spot(p.x, p.z, .27 * w, .23 * w);
@@ -164,48 +186,44 @@ function contacts(scene: THREE.Scene, cast: boolean) {
   return { points, player, finish };
 }
 
-export function athleteBatch(scene: THREE.Scene, low: boolean) {
+export function athleteBatch(scene: THREE.Scene, low: boolean, soccer = false) {
   const root = new THREE.Matrix4(), frame = new THREE.Matrix4(), scale = new THREE.Vector3(), color = new THREE.Color();
   const data = new Float32Array(count * row);
   const roster = new THREE.DataTexture(data, row / 4, count, THREE.RGBAFormat, THREE.FloatType);
-  const atlas = transfers(), looks = new Int32Array(count).fill(-1);
-  const geometry = athleteGeometry(low), mesh = new THREE.Mesh(geometry, uniform(roster, atlas.texture, low));
+  const atlas = transfers(soccer), looks: Outfit[] = [];
+  const geometry = athleteGeometry(low, soccer), mesh = new THREE.Mesh(geometry, uniform(roster, atlas.texture, low));
   mesh.frustumCulled = false;
-  mesh.name = 'Harbor Tide / Mesa Comets';
+  mesh.name = soccer ? clubs.join(' / ') : 'Harbor Tide / Mesa Comets';
   mesh.castShadow = mesh.receiveShadow = !low;
   if (!low) {
     const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
     depth.onBeforeCompile = shader => {
       shader.uniforms.roster = { value: roster };
       shader.vertexShader = rig + shader.vertexShader.replace('#include <begin_vertex>',
-        'vec3 transformed = (uniformPose() * vec4(position, 1.)).xyz;');
+        'vec3 transformed = (uniformPose() * vec4(position, 1.0)).xyz;');
     };
     mesh.customDepthMaterial = depth;
     mesh.material.addEventListener('dispose', () => depth.dispose());
   }
   scene.add(mesh);
   const shadows = contacts(scene, low);
-  let next = 0, offset = 0;
-  function begin(id: number, home: boolean, number: number) {
-    const slot = next++, identity = id * 200 + Number(home) * 100 + number;
+  let next = 0, offset = 0, changed = false;
+  function begin(id: number, p: PlayerPose) {
+    const slot = next++, last = looks[slot];
     offset = slot * row;
-    if (looks[slot] === identity) return;
-    looks[slot] = identity;
-    atlas.number(slot, home, number);
-    const seed = 31 * id + 13 * number + (home ? 3 : 0);
-    const tone = skin[seed % skin.length];
-    const team = home ? 0 : 1;
+    if (last?.id === id && last.home === p.home && last.number === p.number && last.role === p.role) return last;
+    const look = looks[slot] = outfit(id, p, soccer);
+    atlas.printKit(slot, look);
+    changed = true;
     for (let i = 0; i < inks.length; i++) {
       const name = inks[i], dye = dyes[name];
-      let tint = dye[team];
-      if (name === 'skin' || name === 'left' || name === 'right') tint = tone;
-      if ((name === 'left' && seed % 5 < 2) || (name === 'right' && seed % 7 < 2))
-        tint = seed % 2 ? dyes.white[team] : dyes.shade[team];
+      const tint = look.colors[name] ?? dye[look.team];
       const start = offset + (colors + i) * 4;
       color.setHex(tint).toArray(data, start);
       data[start + 3] = dye[2];
     }
-    data[offset + row - 4] = 22 + team;
+    data[offset + row - 4] = count + look.team;
+    return look;
   }
   function bind(bone: number, at: THREE.Vector3, q: THREE.Quaternion, x = 1, y = 1, z = x) {
     frame.compose(at, q, scale.set(x, y, z)).premultiply(root);
@@ -221,6 +239,8 @@ export function athleteBatch(scene: THREE.Scene, low: boolean) {
   }
   function finish() {
     geometry.instanceCount = next;
+    if (changed) atlas.texture.needsUpdate = true;
+    changed = false;
     roster.needsUpdate = true;
     shadows.finish();
     next = 0;
