@@ -6,7 +6,7 @@ import { crown } from '../tree-mesh';
 import { vegetation, type ExpressMap } from './express-land';
 import { refill, sceneryBatch } from './express-mesh';
 import {
-  apronEdge, loadingBay, localRoad, motorway, shore, span, stationZ, streamAxis, streams, terminus, tevere, tiberAxis, type RailPlan,
+  apronEdge, localRoad, motorway, shore, span, stationZ, streamAxis, streams, terminus, tevere, tiberAxis, type RailPlan,
 } from './express-plan';
 
 const { sin, cos, abs, PI } = Math;
@@ -42,7 +42,7 @@ export function groves(trees: Grove, cover: ExpressMap['cover'], high: boolean, 
       root.add(mesh);
     }
 
-    return (center: number) => {
+    return (center: number, surface: (x: number, m: number) => number) => {
       for (const mesh of parts) mesh.count = 0;
       for (const b of [trunks, sprays, blades, reeds]) b.reset();
       const random = seed(Math.imul(center, 7919) ^ 0x174a3);
@@ -52,7 +52,7 @@ export function groves(trees: Grove, cover: ExpressMap['cover'], high: boolean, 
       function plant(x: number, m: number, h: number, cypress = false) {
         const r = abs(x), bank = shore(x, m);
         const riverside = bank < 13;
-        if (bank < 1 || r < 8 || m < 118 || m > terminus - 175 || apronEdge(x, m) < 6 || loadingBay(x, m)) return;
+        if (bank < 1 || r < 8 || m < 118 || m > terminus - 175 || apronEdge(x, m) < 6 || plan.paved(x, m, 3)) return;
         if (r < 37 && station && abs(station.z - stationZ(m)) < 76 || m < 12400 && abs(r - 10.5) < 3.5 ||
           r < 16 && m > 30300 || m < 1540 && r < 47 || !riverside && density(x, m, 0) > 218) return;
         if (abs(x - motorway(m)) < 13 || abs(x - localRoad(m)) < 7.5 ||
@@ -61,7 +61,7 @@ export function groves(trees: Grove, cover: ExpressMap['cover'], high: boolean, 
           const dx = x - p.x, dm = m - p.m;
           if (abs(dx * p.c + dm * p.s) < p.w / 2 + 2 && abs(dx * p.s - dm * p.c) < p.d / 2 + 3) return;
         }
-        const y = plan.ground(x, m, bank) - .14, z = center - m;
+        const y = surface(x, m) - .14, z = center - m;
         const pine = !riverside && !cypress && h > 8 && random() < (m < 18000 ? .43 : .14);
         const split = h * (pine ? .64 : h < 4 ? .23 : .33);
         if (!cypress && h > 3.5 && r < (high ? 86 : 45) && near.trunks.count < near.trunks.instanceMatrix.count) {
@@ -137,21 +137,23 @@ export function groves(trees: Grove, cover: ExpressMap['cover'], high: boolean, 
           const bank = shore(x, m);
           if (bank < .31 || abs(x - motorway(m)) < 12.3 || abs(x - localRoad(m)) < 6.3) continue;
           const wet = bank < 4.5;
-          if (loadingBay(x, m) || !wet && density(x, m, 0) > (abs(x + 2.3) > 9 ? 111 : 184)) continue;
+          if (plan.paved(x, m, 1.6) || !wet && density(x, m, 0) > (abs(x + 2.3) > 9 ? 111 : 184)) continue;
           const mass = sin(.17 * m + .29 * x) + cos(.089 * m - .21 * x);
           const h = (wet ? 3.8 : 1.15 + .38 * mass) * (.41 + random());
-          const w = 1.26 + random() * 1.13, y = plan.ground(x, m, bank);
-          blades.add(grasses[i % grasses.length], x, y - .028, z, w, h, w, random() * PI, .86 + random());
+          const w = .85 + random() * .92, y = surface(x, m);
+          const slope = surface(x + .5, m) - surface(x - .5, m);
+          const width = w / (1 + .94 * abs(slope));
+          blades.add(grasses[i % grasses.length], x, y, z, width, h, width, random() * PI, .86 + random());
           if (i % 18 === 0 && (wet || mass > .38)) plant(x, m, .73 + random() * 2.49);
         }
         if (center > 12400 && center < 30300) for (let i = 0; i < (high ? 480 : 240); i++) {
           const m = center + span * (random() - .5), x = side * (13 + 28 * random());
           const bank = shore(x, m), crop = density(x, m, 1);
           if (bank < .56 || bank > 5 && (crop < 140 || crop > 211) || density(x, m, 0) > 72 ||
-              abs(x - motorway(m)) < 12 || abs(x - localRoad(m)) < 6 || loadingBay(x, m) ||
+              abs(x - motorway(m)) < 12 || abs(x - localRoad(m)) < 6 || plan.paved(x, m, 1.6) ||
               station && abs(stationZ(m) - station.z) < 75) continue;
           const height = (bank < 5 ? 1.64 : .68) * (.61 + .47 * random());
-          reeds.add(bank < 5 ? 0xaec568 : 0xf8eac2, x, plan.ground(x, m, bank), center - m,
+          reeds.add(bank < 5 ? 0xaec568 : 0xf8eac2, x, surface(x, m), center - m,
             1.06, height, 1.19, PI * random());
         }
         // Short hedges between furrows, and rough scrub along the cutting.

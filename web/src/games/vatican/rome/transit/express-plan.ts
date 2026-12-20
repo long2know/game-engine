@@ -1,5 +1,6 @@
 import { MathUtils } from 'three';
 import type { BuildingKind } from './express-buildings';
+import { apronDepth, foundations, tread, type Footing } from './express-ground.ts';
 import { platforms } from './layout.ts';
 
 const { abs, min, max, sin, cos } = Math;
@@ -12,18 +13,20 @@ export function apronEdge(x: number, m: number) {
   return max(abs(x - apron.x) - apron.width / 2, abs(m - apron.m) - apron.length / 2);
 }
 
-export const depots = [
-  { m: 17466, parking: 34, storage: 26 }, { m: 19156, parking: 73, storage: 94 },
-  { m: 19378, parking: 54, storage: 75 }, { m: 25450, parking: -49, storage: -63 },
+const depots = [
+  { m: 17466, parking: 27.6, storage: 36, front: 22, back: 40 },
+  { m: 19156, parking: 73, storage: 94, front: 63, back: 101 },
+  { m: 19378, parking: 54, storage: 75, front: 47, back: 82 },
+  { m: 25450, parking: -49, storage: -63, front: -42, back: -70 },
 ];
-export function loadingBay(x: number, m: number) {
-  return depots.find(d => abs(m - d.m) < 29 && x > min(d.parking, d.storage) - 6 && x < max(d.parking, d.storage) + 6);
-}
+export const gateHalf = 5.8, yardHalf = 27;
+export type Yard = typeof depots[number] & { side: number; level: number };
 
 export type Lot = [m: number, x: number, width: number, height: number, depth: number, angle: number, kind: BuildingKind];
-interface Site {
+export interface Site {
   m: number; x: number; w: number; h: number; d: number; yaw: number; kind: BuildingKind;
   base: number; c: number; s: number;
+  footing?: Footing;
 }
 export interface Survey {
   stops: { name: string; m: number }[];
@@ -62,6 +65,27 @@ export function railPlan({ terrain, lots, stops, flyovers }: Survey) {
     return max(waterline(m) + 1.9 - smoothstep(m, 30070, 30750) * 8.4, grade(x, m) + .46);
   }
 
+  const yards: Yard[] = depots.map(bay => {
+    const { m, front, back } = bay, street = localRoad(m);
+    const side = Math.sign(front), road = carriageway(m, street);
+    const rise = .065 * (abs(front - street) - 3.8);
+    const level = clamp(grade((front + back) / 2, m), road - rise, road + rise);
+    return { ...bay, side, level };
+  });
+
+  function driveway(yard: Yard, m: number, t: number) {
+    const street = localRoad(m);
+    return { x: lerp(street + yard.side * 3.72, yard.front, t), y: lerp(carriageway(m, street) + .034, yard.level, t) };
+  }
+
+  function loadingBay(x: number, m: number, margin = 0) {
+    return yards.some(({ m: center, side, front, back }) => {
+      const along = abs(m - center);
+      if (along > yardHalf + margin || side * (x - back) > margin) return false;
+      return side * (x - front) >= -margin || along <= gateHalf + margin && side * (x - localRoad(m)) >= 0;
+    });
+  }
+
   // Cut a level forecourt into the hillside at the street entrance. Index
   // the full footprint across tile edges before planting either neighbour.
   for (const [m, x, w, h, d, angle, kind] of lots) {
@@ -73,7 +97,7 @@ export function railPlan({ terrain, lots, stops, flyovers }: Survey) {
     let base = lerp(grade(x, m), grade(x + s * d / 2, m - c * d / 2), .65);
     if (shore(x, m) < max(dx, dm) + 24) base = max(base, waterline(m) + .91);
     if (apronEdge(x, m) < dx + 8) base = apron.y;
-    const site = { m, x, w, h, d, yaw, kind, base, c, s };
+    const site: Site = { m, x, w, h, d, yaw, kind, base, c, s };
     const key = Math.floor(m / span);
     if (!plots.has(key)) plots.set(key, []);
     plots.get(key)!.push(site);
@@ -112,11 +136,11 @@ export function railPlan({ terrain, lots, stops, flyovers }: Survey) {
     let y = lerp(rail, grade(x, m) + roll * (.43 + .57 * smoothstep(edge, 9, 64)), roadbed);
     if (m < 1800) y = lerp(y, -.55, (1 - smoothstep(edge, 40, 57)) * (1 - smoothstep(m, 1540, 1800)));
     y = terrace(x, m, y);
-    if (abs(x - road) < 18)
-      y = lerp(y, carriageway(m, road), (1 - smoothstep(abs(x - road), 11, 18)) *
+    if (abs(x - road) < 21)
+      y = lerp(y, carriageway(m, road), (1 - smoothstep(abs(x - road), 14, 21)) *
         smoothstep(abs(road), 17, 23) * (1 - smoothstep(abs(road), 515, 640)));
-    if (abs(x - street) < 9)
-      y = lerp(y, carriageway(m, street), (1 - smoothstep(abs(x - street), 4.6, 9)) * streetMix(m));
+    if (abs(x - street) < 10)
+      y = lerp(y, carriageway(m, street), (1 - smoothstep(abs(x - street), 5.4, 10)) * streetMix(m));
     if (bank < 24) {
       const water = waterline(m);
       const lip = lerp(clamp(y, water + .91, water + 10.9), y, smoothstep(bank, 9, 24));
@@ -124,19 +148,56 @@ export function railPlan({ terrain, lots, stops, flyovers }: Survey) {
       y = lerp(water, lip, smoothstep(bank, 0, margin));
     }
     if (m > 30900) y = lerp(apron.y - .08, y, smoothstep(apronEdge(x, m), 1, 9));
-    if (m > 17400 && m < 25500) {
-      const bay = loadingBay(x, m);
-      if (bay) {
-        const u = (bay.parking + bay.storage) / 2, half = abs(bay.parking - bay.storage) / 2;
-        y = lerp(grade(u, bay.m), y, smoothstep(max(abs(x - u) - half - 6, abs(m - bay.m) - 29), -2, 0));
+    for (const yard of yards) {
+      const along = abs(m - yard.m);
+      if (along >= yardHalf + 6) continue;
+      const { front, back, side, level } = yard;
+      const edge = max(side * (front - x), side * (x - back), along - yardHalf);
+      const run = side * (x - street) - 3.72;
+      if (run <= 0) continue;
+      if (edge < 6) y = lerp(y, level - .22, (1 - smoothstep(edge, 1.8, 6)) * smoothstep(run, 0, 1.5));
+      if (along < gateHalf + 4 && side * (x - front) < 0) {
+        const t = run / (side * (front - street) - 3.72);
+        const bed = driveway(yard, m, t).y - .21;
+        y = lerp(y, bed, (1 - smoothstep(along, gateHalf + 1.5, gateHalf + 4)) * smoothstep(run, 0, 1.5));
       }
     }
     return lerp(y, -1, smoothstep(abs(x), 610, 757));
   }
 
+  const fit = foundations(ground, (x, m) =>
+    abs(x - localRoad(m)) > 5.7 && abs(x - motorway(m)) > 12 && !loadingBay(x, m, 1.5));
+  // Follow the verge to the foot of a flight or the edge of a low court.
+  // Don't paint a path through another terrace, a yard or a steep cut.
+  const paths = new Map<number, { m: number; end: number }>();
+  for (const lots of plots.values()) for (const site of lots) {
+    if (site.m < 14400 || site.m >= 19680 || abs(site.x) >= 164) continue;
+    site.footing = fit(site);
+    const { top, steps, riser } = site.footing;
+    if (site.x < 0 || site.kind === 'shed' || (!steps && top - site.base >= .33)) continue;
+    const reach = site.d / 2 + apronDepth + tread * steps;
+    const end = site.x + site.s * reach, m = site.m - site.c * reach;
+    const road = localRoad(m), run = end - road - 4, rise = top - steps * riser - carriageway(m, road);
+    if (streetMix(m) < 1 || run < 5 || run > 60 || abs(rise) > .21 * run || shore(road, m) < 30) continue;
+    let clear = true;
+    for (let x = road + 4; x < end && clear; x += 2) {
+      clear = !loadingBay(x, m, 5) && !pads.get(Math.floor(m / 16))?.some(p => p !== site &&
+        abs((x - p.x) * p.c + (m - p.m) * p.s) < p.w / 2 + 3 &&
+        abs((x - p.x) * p.s - (m - p.m) * p.c) < p.d / 2 + 3);
+    }
+    if (!clear) continue;
+    const path = { m, end };
+    for (let j = Math.floor(m) - 8; j <= m + 8; j++) paths.set(j, path);
+  }
+  const pathAt = (m: number) => paths.get(Math.floor(m));
+  function paved(x: number, m: number, margin: number) {
+    const path = pathAt(m);
+    return loadingBay(x, m, margin) || !!path && abs(m - path.m) <= 1.45 + margin &&
+      x >= localRoad(m) && x <= path.end + margin;
+  }
   const stations = stops.map(s => ({ z: stationZ(s.m), name: s.name }));
   const bridges = flyovers.map(stationZ);
-  return { ground, carriageway, plots, stations, bridges };
+  return { ground, carriageway, plots, stations, bridges, yards, driveway, pathAt, paved };
 }
 
 export type RailPlan = ReturnType<typeof railPlan>;
@@ -199,6 +260,7 @@ const streets = [
     [16500, 17], [16900, 19], [17220, 17], [17700, 16], [18000, 17], [18500, 21], [19170, 29],
     [19500, 33], [19700, 19], [20000, 18], [20500, 29], [20730, 24], [20900, 41], [21200, 26],
     [21500, 39], [21880, 116]],
+  [[25130, -31], [25450, -31], [25650, -32]],
   [[27080, -36], [27340, -30], [27750, -31], [27890, -51]],
 ];
 function roadside(paths: number[][][], m: number) {

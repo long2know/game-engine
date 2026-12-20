@@ -17,7 +17,7 @@ export function courtDepth(court: SteppedCourt, x: number, z: number) {
   return rise * (steps - Math.max(0, Math.min(steps, 1 + Math.floor((r - radius) / tread))));
 }
 
-function triangle(a: number, b: number, c: number, d: number, f: number, g: number) {
+export function triangle(a: number, b: number, c: number, d: number, f: number, g: number) {
   return f + g <= 1 ? a + f * (b - a) + g * (c - a) : d + (1 - f) * (c - d) + (1 - g) * (b - d);
 }
 

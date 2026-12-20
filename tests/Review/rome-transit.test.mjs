@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import town from '../../web/src/games/vatican/rome/streets.json' with { type: 'json' };
 import survey from '../../web/src/games/vatican/rome/transit/express.json' with { type: 'json' };
-import { localRoad, motorway, railPlan, shore, span, stationZ, terminus } from '../../web/src/games/vatican/rome/transit/express-plan.ts';
+import { apronDepth, groundSampler, tread } from '../../web/src/games/vatican/rome/transit/express-ground.ts';
+import {
+  gateHalf, localRoad, motorway, railPlan, shore, span, stationZ, terminus, yardHalf,
+} from '../../web/src/games/vatican/rome/transit/express-plan.ts';
 import { expressDepartures, schedule, serviceDates } from '../../web/src/games/vatican/rome/transit/schedule.ts';
 import { level } from '../../web/src/games/vatican/route.ts';
 
@@ -101,4 +104,54 @@ test('level frontages cross streamed tile edges without burying their doors', ()
     }
   }
   assert.ok(shared > 100);
+});
+
+test('Magliana and Muratella foundations contain both rendered terrain profiles, including rotated corners', () => {
+  const { ground, plots } = railPlan(survey);
+  const lots = [...plots.values()].flat().filter(p => p.m >= 14500 && p.m <= 19500 && Math.abs(p.x) < 150);
+  assert.ok(lots.some(p => p.m === 15650) && lots.some(p => p.m === 17458));
+  for (const high of [false, true]) {
+    const at = groundSampler(ground, high);
+    for (const { x, m, w, d, c, s, footing } of lots) {
+      assert.ok(footing);
+      const { top, bottom, steps, riser } = footing;
+      for (const side of [-1, 1]) for (let i = -8; i <= 8; i++) {
+        for (const [u, v] of [[side * w / 2, d * i / 16], [w * i / 16, side * d / 2]]) {
+          const y = at(x + u * c + v * s, m + u * s - v * c);
+          assert.ok(bottom < y && y < top, `Exposed or buried footing at ${x}, ${m}: ${bottom} < ${y} < ${top}`);
+        }
+      }
+      if (!steps) continue;
+      const reach = d / 2 + apronDepth + tread * steps;
+      const y = at(x + s * reach, m - c * reach);
+      assert.ok(Math.abs(top - riser * steps - y) < .19, `Suspended landing at ${x}, ${m}`);
+    }
+  }
+});
+
+test('freight yards have level, plant-free truck bays with a clear ramp to the adjacent road', () => {
+  const { yards, driveway, paved, carriageway, ground } = railPlan(survey);
+  assert.ok(yards.some(y => y.front < 0) && yards.some(y => y.front > 0));
+  for (const high of [false, true]) {
+    const surface = groundSampler(ground, high);
+    for (const yard of yards) {
+      const { m, parking, storage, front, level } = yard;
+      for (const [center, half] of [[parking, 4.2], [storage, 3.06]]) for (const dx of [-half, 0, half]) {
+        for (let t = -yardHalf + 1; t < yardHalf; t += 2) {
+          const x = center + dx, y = surface(x, m + t);
+          assert.ok(paved(x, m + t, 0) && y < level && y > level - 1.2, `Missing pavement at ${x}, ${m + t}`);
+        }
+      }
+      for (const v of [m - gateHalf, m, m + gateHalf]) {
+        const road = localRoad(v), entry = driveway(yard, v, 0);
+        assert.ok(Math.abs(entry.x - road) < 4 && Math.abs(entry.y - carriageway(v, road)) < .05);
+        assert.ok(Math.abs(level - entry.y) < .1 * Math.abs(front - entry.x), `Ramp too steep at ${m}`);
+        for (let i = 0; i <= 12; i++) {
+          const { x, y } = driveway(yard, v, i / 12);
+          assert.ok(paved(x, v, .01) && surface(x, v) < y, `Obstructed gate at ${x}, ${v}`);
+        }
+        assert.deepEqual(driveway(yard, v, 1), { x: front, y: level });
+      }
+    }
+  }
 });

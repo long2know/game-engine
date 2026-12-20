@@ -1163,6 +1163,22 @@ test('boarding passengers do not also appear in the queue outside the open bus d
   assert.equal(new Set([...queue, ...riders.map(p => p.likeness)]).size, riders.length + queue.length);
 });
 
+function visiblePassengers(root, cast) {
+  const people = [];
+  root.traverseVisible(mesh => {
+    if (!mesh.geometry?.attributes.links || !mesh.layers.isEnabled(0)) return;
+    const shader = { uniforms: {}, vertexShader: '', fragmentShader: '' };
+    mesh.material.onBeforeCompile(shader);
+    const { width, data } = shader.uniforms.crowdPoses.value.image;
+    for (let i = 0; i < mesh.geometry.instanceCount; i++) {
+      const row = mesh.geometry.attributes.person.getX(i) * width * 4;
+      const world = row + cast.joints.length * 8 + 12;
+      people.push([mesh.name, ...data.slice(world + 12, world + 15), data[world + 19]]);
+    }
+  });
+  return people;
+}
+
 test('the same people board the front rail car at both detail levels', async t => {
   const [{ cabin }, { carriage }, { default: cast }, crowd] = await Promise.all([
     vite.ssrLoadModule('/web/src/games/vatican/rome/transit/coach-cabin.ts'),
@@ -1173,26 +1189,47 @@ test('the same people board the front rail car at both detail levels', async t =
     const root = new THREE.Group(), c = carriage(kind, high);
     const place = cabin(root, c, new THREE.MeshBasicMaterial(), crowd, []);
     place(1, new THREE.Vector3(0, c.floor + 1.55, 1.6));
-    const front = [];
-    root.traverse(mesh => {
-      if (!mesh.visible || !mesh.geometry?.attributes.links || !mesh.layers.isEnabled(0)) return;
-      const shader = { uniforms: {}, vertexShader: '', fragmentShader: '' };
-      mesh.material.onBeforeCompile(shader);
-      const { width, data } = shader.uniforms.crowdPoses.value.image;
-      for (let i = 0; i < mesh.geometry.instanceCount; i++) {
-        const row = mesh.geometry.attributes.person.getX(i) * width * 4;
-        const world = row + cast.joints.length * 8 + 12;
-        if (data[world + 14] >= c.end) continue;
-        front.push([mesh.name, ...data.slice(world + 12, world + 15), data[world + 19]]);
-      }
-    });
-    return front;
+    return visiblePassengers(root, cast).filter(([, , , z]) => z < c.end);
   }
   for (const kind of ['metro', 'express']) {
     const high = passengers(kind, true);
     assert.ok(high.length >= 5);
     assert.deepEqual(passengers(kind, false), high);
   }
+});
+
+test('the Express passes occupied platforms on both sides and restores the same travellers after a seek', async t => {
+  const [{ waitingPassengers }, { railPlan }, { platforms }, { default: survey }, { default: cast }, crowd] = await Promise.all([
+    ...['transit/express-passengers.ts', 'transit/express-plan.ts', 'transit/layout.ts', 'transit/express.json', 'citizens.json']
+      .map(name => vite.ssrLoadModule(`/web/src/games/vatican/rome/${name}`)),
+    crowdAssets(t),
+  ]);
+  const { stations } = railPlan(survey);
+  function journey(high) {
+    const root = new THREE.Group();
+    root.position.x = platforms.termini[0];
+    const update = waitingPassengers(root, high, crowd, stations);
+    function sample(z) {
+      update(z, 0, new THREE.Vector3(root.position.x + .75, 2.35, z));
+      return visiblePassengers(root, cast);
+    }
+    const outward = stations.map(({ z, name }) => {
+      const people = sample(z);
+      for (const [, x, , along] of people) {
+        const across = x < 0 ? -4.6 - x : x;
+        assert.ok(across > 3 && across < 6.7 && Math.abs(along) < 60, `Passenger off ${name} platform`);
+      }
+      for (const side of [-1, 1]) {
+        assert.ok(people.some(([, x]) => x * side > 0), `Empty platform at ${name}`);
+        assert.ok(people.some(([, x, , along]) => x > 0 && Math.abs(along - side * 18) < 9), `Empty shelter at ${name}`);
+      }
+      return people;
+    });
+    assert.deepEqual(sample(platforms.fiumicino[2]), []);
+    for (const [i, stop] of stations.entries().toArray().reverse()) assert.deepEqual(sample(stop.z), outward[i]);
+    return outward;
+  }
+  assert.deepEqual(journey(false), journey(true));
 });
 
 test('Trevi conversation partners turn toward each other again after leaving the tiers and seeking back', async () => {

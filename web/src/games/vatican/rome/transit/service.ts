@@ -57,7 +57,7 @@ export function buildService(root: THREE.Group, network: Network, art: CommonSur
       }
       if (line) {
         line.root.visible = surface;
-        if (surface) line.update(z, data.seconds);
+        if (surface) line.update(z, data.seconds, time, observer);
       }
     }
     let platform: THREE.Group | undefined;

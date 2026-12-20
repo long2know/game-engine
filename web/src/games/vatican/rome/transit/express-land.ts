@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { brush } from '../../art';
 import { skyPlate } from '../../daylight';
 import { platforms } from './layout';
+import { meshSampler, rowSpacing, sections } from './express-ground';
 import { airportJunction, localRoad, motorway, shore, span, streetMix, type RailPlan, type Survey } from './express-plan';
 import coverage from './express.webp';
 import database from './express.json?url';
@@ -37,8 +38,8 @@ function farmland(cover: THREE.Texture, grass: THREE.Texture) {
   material.userData.localWear = material.userData.noShadow = true;
   material.onBeforeCompile = shader => {
     shader.uniforms.turf = { value: grass };
-    const vary = 'varying vec2 field, street;\n';
-    shader.vertexShader = 'attribute vec2 accessRoad;\n' + vary + shader.vertexShader.replace('#include <begin_vertex>', /* glsl */`
+    const vary = 'varying vec2 field;\nvarying vec4 street;\n';
+    shader.vertexShader = 'attribute vec4 accessRoad;\n' + vary + shader.vertexShader.replace('#include <begin_vertex>', /* glsl */`
       #include <begin_vertex>
       field = vec2(position.x, ${platforms.termini[2]}. - modelMatrix[3].z - position.z);
       street = accessRoad;
@@ -63,6 +64,11 @@ function farmland(cover: THREE.Texture, grass: THREE.Texture) {
         float speck = .29 * clump.b + .38 * grain.r + .33 * clump.g;
         float crop = saturate(cover.g + .17 * (patchwork.g - .5) + .12 * (speck - .5));
         float rows = x * .88 + field.y * .177 + .28 * patchwork.r + 1.63 * swath.r;
+        vec3 slope = inverseTransformDirection(cross(dFdx(vViewPosition), dFdy(vViewPosition)), viewMatrix);
+        float hillside = 1. - smoothstep(.89, .985, abs(slope.y));
+        float suburb = smoothstep(14200., 14800., m) * (1. - smoothstep(18300., 19100., m));
+        float cutting = max(hillside, suburb * (1. - smoothstep(64., 142., abs(x))));
+        float furrow = (1. - cutting) * (1. - smoothstep(.21, .54, cover.r));
         float line = cos(6.283 * rows) * (1. - smoothstep(.12, .6, fwidth(rows)));
         float band = cos(.54 * rows) * (1. - smoothstep(1., 6., fwidth(rows)));
         float rut = abs(abs(mod(.93 * rows, 16.) - 8.) - .85);
@@ -73,7 +79,7 @@ function farmland(cover: THREE.Texture, grass: THREE.Texture) {
         vec3 soil = mix(vec3(.086, .044, .019), vec3(.293, .147, .076), patchwork.r);
         meadow = mix(meadow, stubble, smoothstep(.515, .74, crop));
         meadow = mix(meadow, soil, smoothstep(.79, .925, crop));
-        meadow *= (.38 + .94 * speck) * (1. + .25 * line + .106 * band - .4 * tyre);
+        meadow *= (.38 + .94 * speck) * (1. + furrow * (.25 * line + .106 * band - .4 * tyre));
         meadow *= (1. - .61 * cover.b) * (.55 + .88 * patchwork.r);
         float bank = vMapUv.x;
         float verge = 1. - smoothstep(8., 21., abs(x + 2.3) + 4. * clump.b);
@@ -96,7 +102,8 @@ function farmland(cover: THREE.Texture, grass: THREE.Texture) {
         float waste = saturate(cover.r - .39 * green + .49 * (speck - .5) + .22 * (patchwork.r - .5)
           - .51 * industrial * scrub);
         vec3 city = mix(stone * (.39 + .71 * clump.r), tar, smoothstep(.61, .94, cover.r));
-        float road = smoothstep(.86, .977, cover.r) * smoothstep(2., 5., abs(street.x) - 3.8);
+        float road = smoothstep(.86, .977, cover.r) * smoothstep(2., 5., abs(street.x) - 3.8) * (1. - hillside)
+          * (1. - suburb * (1. - smoothstep(9., 15., abs(x))));
         meadow = mix(meadow, city, max(road, smoothstep(.29, .83, waste)) * smoothstep(5., 11., bank));
         meadow *= cover.a;
         meadow = mix(meadow, tar * (.79 + .18 * smoothstep(.13, .62, abs(dist - 5.09))),
@@ -106,10 +113,19 @@ function farmland(cover: THREE.Texture, grass: THREE.Texture) {
         float paint = 1. - smoothstep(.022, .126 + fwidth(t), fringe);
         vec3 edge = mix(tar, stone, smoothstep(3.84, 4.29, t));
         edge += .319 * paint * min(1., .125 / max(.01, fwidth(t)));
-        vec3 slope = inverseTransformDirection(cross(dFdx(vViewPosition), dFdy(vViewPosition)), viewMatrix);
-        float hillside = 1. - smoothstep(.89, .985, abs(slope.y));
-        vec3 brush = mix(leaf * vec3(.24, .37, .23), soil, .32 + .51 * patchwork.r);
-        meadow = mix(meadow, brush, hillside * (1. - paved) * .69);
+        vec3 brush = mix(leaf * vec3(.39, .62, .31), soil, smoothstep(.27, .83, .51 * patchwork.r + .49 * clump.g));
+        meadow = mix(meadow, brush * (.39 + 1.1 * speck), cutting * (1. - paved) * (1. - road) * .84);
+        float wheels = 1. - smoothstep(.16, .51, abs(abs(t - 1.8) - .68));
+        edge *= (.94 + .22 * grain.g) * (1. - .186 * wheels);
+        float gutter = 1. - smoothstep(.06, .28, abs(t - 3.91));
+        edge *= 1. - gutter * .48;
+        float path = (1. - smoothstep(1.24, 1.45, abs(street.z))) * smoothstep(-.22, .08, street.w)
+          * smoothstep(3.84, 4.25, street.x);
+        float joint = (1. - smoothstep(.016, .061 + fwidth(x), abs(fract(x * .93) - .5)))
+          * (1. - smoothstep(.14, .63, fwidth(x)));
+        vec3 pavers = stone * vec3(1.18, 1.12, .99) * (1. - .32 * joint);
+        meadow = mix(meadow, pavers, path);
+        edge = mix(edge, pavers, path);
         meadow = mix(meadow, edge, street.y * (1. - smoothstep(4.41, 4.82, t)) * smoothstep(6., 11., bank));
         meadow = mix(meadow, stone * (.32 + .94 * texture2D(strata, field * 2.8).b), yard);
         float water = 1. - smoothstep(-.21, .42, bank + .32 * (grain.r - .5));
@@ -157,35 +173,38 @@ function farmland(cover: THREE.Texture, grass: THREE.Texture) {
 
 export function landscape(cover: THREE.Texture, grass: THREE.Texture, high: boolean, plan: RailPlan) {
   const material = farmland(cover, grass);
-  const right = [0, 3, 4, 6, 9];
-  for (let x = 10; x < 769; x += x < 34 ? 1.5 : x < 113 ? 4 : x < 286 ? 9 : x < 505 ? 16 : 26)
-    right.push(x);
-  const xs = right.slice(1).reverse().map(x => -x).concat(right);
-  const rows = high ? 32 : 24, columns = xs.length;
+  const spacing = rowSpacing(high), rows = span / spacing, columns = sections.length;
   return (root: THREE.Group) => {
     // The two unrendered apron rows give both neighbours exactly the same
     // triangle normals on their shared edge, including across a ring refill.
     const g = new THREE.PlaneGeometry(1, 1, columns - 1, rows + 2);
     const { position, uv } = g.attributes;
-    const access = new THREE.BufferAttribute(new Float32Array(position.count * 2), 2);
+    const access = new THREE.BufferAttribute(new Float32Array(position.count * 4), 4);
     g.setAttribute('accessRoad', access);
     g.setDrawRange(6 * (columns - 1), rows * 6 * (columns - 1));
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 800);
     root.add(new THREE.Mesh(g, material));
+    let start = 0;
+    const surface = meshSampler((i, m) => {
+      const row = 1 + (start - m) / spacing;
+      return row >= 0 && row <= rows + 2 ? position.getY(row * columns + i) : plan.ground(sections[i], m);
+    }, high);
     return (center: number) => {
+      start = center + span / 2;
       for (let row = -1; row <= rows + 1; row++) {
-        const z = row * (span / rows) - span / 2, m = center - z;
-        const road = motorway(m), street = localRoad(m), fade = streetMix(m);
+        const z = row * spacing - span / 2, m = center - z;
+        const road = motorway(m), street = localRoad(m), fade = streetMix(m), path = plan.pathAt(m);
         for (let col = 0; col < columns; col++) {
-          const x = xs[col], i = (row + 1) * columns + col;
+          const x = sections[col], i = (row + 1) * columns + col;
           const bank = shore(x, m);
           position.setXYZ(i, x, plan.ground(x, m, bank, road, street), z);
           uv.setXY(i, Math.min(bank, 24), x - road);
-          access.setXY(i, x - street, fade);
+          access.setXYZW(i, x - street, fade, path ? m - path.m : 0, path ? path.end - x : -700);
         }
       }
       position.needsUpdate = uv.needsUpdate = access.needsUpdate = true;
       g.computeVertexNormals();
+      return surface;
     };
   };
 }

@@ -45,6 +45,7 @@ export function instances(root: THREE.Group, name: string, geometry: THREE.Buffe
   for (const [i, { at, yaw }] of placements.entries())
     mesh.setMatrixAt(i, matrix.makeRotationY(yaw).setPosition(...at));
   root.add(mesh);
+  return mesh;
 }
 
 // A separate clamped mask keeps adjacent atlas colours out of the tiny foot shadows.
