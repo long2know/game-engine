@@ -774,6 +774,18 @@ function paintCar(color: THREE.Color, kind: AutomobileKind, serial: number) {
   return paint;
 }
 
+export function distantShell(kind: AutomobileKind, tint?: THREE.Color) {
+  const { geometry } = bodywork(kind, false, true);
+  const { color, coach } = geometry.attributes;
+  if (tint) for (let i = 0; i < color.count; i++) {
+    if (coach.getX(i) === enamel.finish)
+      color.setXYZ(i, tint.r * color.getX(i), tint.g * color.getY(i), tint.b * color.getZ(i));
+  }
+  geometry.deleteAttribute('coach');
+  geometry.deleteAttribute('mount');
+  return geometry;
+}
+
 // Visible across the shared apron before the street map is loaded. Bake
 // only the distant shells and their footprints, not a second traffic fleet.
 export function parkedVista(b: DressingBatch) {
@@ -782,16 +794,8 @@ export function parkedVista(b: DressingBatch) {
   const shade = contactShade(), tint = new THREE.Color();
   for (const [id, { kind, x, z, yaw }] of parkingPlan().bays.entries()) {
     if (z > 420 || Math.abs(x) > 18) continue;
-    const { geometry } = bodywork(kind, false, true);
-    const { color, coach } = geometry.attributes;
     paintCar(tint, kind, vehicleSerial(id));
-    for (let i = 0; i < color.count; i++) {
-      if (coach.getX(i) === enamel.finish)
-        color.setXYZ(i, tint.r * color.getX(i), tint.g * color.getY(i), tint.b * color.getZ(i));
-    }
-    geometry.deleteAttribute('coach');
-    geometry.deleteAttribute('mount');
-    b.add(shell, geometry.rotateY(-yaw), [x, 0, z]);
+    b.add(shell, distantShell(kind, tint).rotateY(-yaw), [x, 0, z]);
     const ground = new THREE.PlaneGeometry(track(kind) / footprint.track, automobileSize[kind].wheelbase / footprint.wheelbase);
     b.add(shade, ground.rotateX(-Math.PI / 2).rotateY(-yaw), [x, .008, z]);
   }

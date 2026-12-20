@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import town from '../../web/src/games/vatican/rome/streets.json' with { type: 'json' };
+import survey from '../../web/src/games/vatican/rome/transit/express.json' with { type: 'json' };
+import { localRoad, motorway, railPlan, shore, span, stationZ, terminus } from '../../web/src/games/vatican/rome/transit/express-plan.ts';
 import { expressDepartures, schedule, serviceDates } from '../../web/src/games/vatican/rome/transit/schedule.ts';
 import { level } from '../../web/src/games/vatican/route.ts';
 
@@ -51,4 +53,52 @@ test('Leonardo Express respects half-hour gaps and the two exceptional nights', 
   assert.equal(expressDepartures('2026-12-20', true)[0], at(0, 23));
   const train = schedule(town, level.street).lines.at(-1);
   assert.ok(train.runs.some(([a, b]) => a === at(23, 53) && b === at(24, 25)));
+});
+
+test('passing FL1 landmarks follow the same ground in both directions without adding scheduled stops', () => {
+  const { lines } = schedule(town, level.street);
+  const [out, back] = lines.filter(l => l.kind === 'express');
+  const { stations, ground } = railPlan(survey);
+  assert.equal(out.stops.length, 2);
+  assert.deepEqual(back.stops, out.stops.toReversed());
+  assert.deepEqual(stations.map(s => s.name), ['Roma Tuscolana', 'Roma Ostiense', 'Roma Trastevere', 'Villa Bonelli',
+    'Magliana', 'Muratella', 'Ponte Galeria', 'Fiera di Roma', 'Parco Leonardo']);
+  for (const [i, { z }] of stations.entries()) {
+    const m = survey.stops[i].m;
+    assert.ok(z < (stations[i - 1]?.z ?? out.path[0][1]) && z > back.path[0][1]);
+    assert.equal(z, back.path[0][1] + back.calls.at(-1) - m);
+    for (const x of [0, -4.6]) assert.ok(ground(x, m) < -.4, `Ground over rails at ${m}`);
+  }
+  assert.equal(stationZ(terminus), out.path.at(-1)[1]);
+});
+
+test('the railway crosses the Tiber, follows the hills and rises above the coastal plain', () => {
+  const { ground, carriageway } = railPlan(survey);
+  for (const x of [-60, -15, 0, 55]) assert.ok(shore(x, 8147) < 0 && ground(x, 8147) < -7);
+  assert.ok(shore(0, 15520) > 0 && shore(-105, 15520) < 0);
+  assert.ok(ground(155, 15520) - ground(-155, 15520) > 30);
+  assert.ok(Math.abs(ground(155, 29500) - ground(-155, 29500)) < 4);
+  assert.ok(ground(-40, 31156) < -7);
+  assert.ok(motorway(22000) < 0 && motorway(27000) > 0);
+  for (const m of [16105, 21178]) {
+    const x = localRoad(m);
+    assert.ok(shore(x, m) < 0 && carriageway(m, x) - ground(x, m) > 4, `Submerged road at ${m}`);
+  }
+});
+
+test('level frontages cross streamed tile edges without burying their doors', () => {
+  const { plots, ground } = railPlan(survey);
+  let shared = 0;
+  for (const [key, lots] of plots) {
+    for (const { x, m, base, c, s, d, w } of lots) {
+      const u = x + s * d / 2, v = m - c * d / 2;
+      assert.ok(Math.abs(ground(u, v) - base) < .8, `Unsupported frontage at ${x}, ${m}`);
+      const edge = Math.round(m / span) * span;
+      if (Math.abs(m - edge) > w / 2) continue;
+      shared++;
+      assert.equal(key, Math.floor(m / span));
+      assert.ok(Math.abs(ground(x, edge - .001) - ground(x, edge + .001)) < .1, `Split lot at ${x}, ${edge}`);
+    }
+  }
+  assert.ok(shared > 100);
 });

@@ -46,7 +46,8 @@ async function grove(s: Studio, town: Town, trees: Vec2[], pause?: () => Promise
     new THREE.TextureLoader().loadAsync(foliage), treeSurfaces(s.high, pause),
   ]);
   map.colorSpace = THREE.SRGBColorSpace;
-  const batch = nursery(s.high, wood, needles(map, alphaMap));
+  const leaves = needles(map, alphaMap);
+  const batch = nursery(s.high, wood, leaves);
   const areas = new Map<number, Vec2[]>();
   for (const p of trees) {
     const k = Math.floor(p[0] / 270) * 100 + Math.floor(p[1] / 270);
@@ -109,7 +110,7 @@ async function grove(s: Studio, town: Town, trees: Vec2[], pause?: () => Promise
     }
     s.root.add(trunks, branches, crowns);
   }
-  return map;
+  return { leaves, batch };
 }
 
 export async function promenade(s: Studio, town: Town, pause?: () => Promise<void>) {

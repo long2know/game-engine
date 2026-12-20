@@ -14,6 +14,8 @@ import { loadTown, planUrl, type Town } from './rome/plan';
 import { castleLevel } from './rome/sites';
 import { transitKeys, type Journey } from './rome/transit/journey';
 import { railArea } from './rome/transit/layout';
+import expressData from './rome/transit/express.json?url';
+import expressLand from './rome/transit/express.webp';
 import credits from './credits.txt?url&no-inline';
 import basilicaCredits from './basilica/CREDITS.txt?url&no-inline';
 import mapCredits from './gallery/CREDITS.txt?url&no-inline';
@@ -538,6 +540,8 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
   byId<HTMLAnchorElement>('forum-credits').href = forumCredits;
   byId<HTMLAnchorElement>('atac-credits').href = atacCredits;
   byId<HTMLAnchorElement>('map-data').href = planUrl;
+  byId<HTMLAnchorElement>('express-data').href = expressData;
+  byId<HTMLAnchorElement>('express-land').href = expressLand;
   function capture() {
     if (!view.requestPointerLock) return;
     const failed = () => { look.textContent = 'Drag or use arrows to look'; };

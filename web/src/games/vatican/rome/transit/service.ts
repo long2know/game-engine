@@ -4,6 +4,9 @@ import type { PerspectiveMode } from '../../perspective';
 import type { CommonSurfaces } from '../../surfaces';
 import { contactShade } from '../furnishings-mesh';
 import { coach } from './coaches';
+import type { ExpressMap } from './express-land';
+import { expressLine } from './express-line';
+import type { Grove } from './express-plants';
 import type { Coach, Journey } from './journey';
 import { platforms, railArea, underground, type Platform } from './layout';
 import { railway } from './railway';
@@ -29,22 +32,33 @@ function passengerCamera(camera: THREE.PerspectiveCamera, mode: PerspectiveMode,
 }
 
 export function buildService(root: THREE.Group, network: Network, art: CommonSurfaces,
-  foliage: THREE.Texture, grass: THREE.Texture, high: boolean, boarding: readonly number[]) {
+  trees: Grove, grass: THREE.Texture, map: ExpressMap, high: boolean, boarding: readonly number[]) {
   const fleet: Record<Mode, ReturnType<typeof coach>[]> = { bus: [], metro: [], express: [] };
   const places = new Map<Platform, ReturnType<typeof station>>();
   const stops = Object.keys(platforms) as Platform[];
   let tracks: ReturnType<typeof railway> | undefined;
+  let line: ReturnType<typeof expressLine> | undefined;
   const eye = new THREE.Vector3(), inverse = new THREE.Quaternion();
   function draw(data: Journey, x: number, z: number, time: number, observer: THREE.Vector3, light: (node: THREE.Object3D) => void) {
     const rail = railArea(x);
     if (rail && !tracks) {
-      tracks = railway(art, foliage, grass, high);
+      tracks = railway(high);
       tracks.root.traverse(light);
       root.add(tracks.root);
     }
     if (tracks) {
       tracks.root.visible = rail;
       if (rail) tracks.update(underground(x), z);
+      const surface = rail && !underground(x);
+      if (surface && !line) {
+        line = expressLine(art, trees, grass, map, high);
+        line.root.traverse(light);
+        tracks.root.add(line.root);
+      }
+      if (line) {
+        line.root.visible = surface;
+        if (surface) line.update(z, data.seconds);
+      }
     }
     let platform: THREE.Group | undefined;
     for (const id of stops) {

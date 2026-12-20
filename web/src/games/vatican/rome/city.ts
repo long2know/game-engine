@@ -33,6 +33,7 @@ import { castel, colosseum, constantine, navona, palatine, pantheon, trevi, vene
 import { buildTerrain, type Town } from './terrain';
 import { buildTiber } from './tiber';
 import { buildTraffic, vehicleView } from './traffic';
+import { loadExpress } from './transit/express-land';
 import { buildLandings, commuters } from './transit/landings';
 import { schedule } from './transit/schedule';
 import { buildService } from './transit/service';
@@ -106,7 +107,7 @@ export async function buildCity(s: Studio, art: CommonSurfaces, avenue: Awaited<
   await buildArch(local(constantine, 390));
   await buildForum(local(palatine, 884), art, pause);
   const facades = await buildBlocks(s, streets, art, pause);
-  const foliage = await promenade(s, town, pause);
+  const [trees, corridor] = await Promise.all([promenade(s, town, pause), loadExpress()]);
   await pause?.();
   const water = await buildTiber(s, town, hdr, pause);
   await pause?.();
@@ -136,7 +137,7 @@ export async function buildCity(s: Studio, art: CommonSurfaces, avenue: Awaited<
   await pause?.();
   const people = neighbours(edges);
   const boarding = commuters(people, avenue.network);
-  const transit = buildService(rail.root, avenue.network, art, foliage, avenue.grass, s.high, boarding);
+  const transit = buildService(rail.root, avenue.network, art, trees, avenue.grass, corridor, s.high, boarding);
   windowShoppers(people);
   promenades(people);
   people.castWalkers();

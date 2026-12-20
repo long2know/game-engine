@@ -3,8 +3,8 @@ ROME | A WALK FROM ST. PETER'S
 STREETS AND TERRAIN
 
 Map data © OpenStreetMap contributors, available under the Open Database
-License (ODbL) 1.0. The adapted local street and building database is
-distributed under that same license. This does not license the separate
+License (ODbL) 1.0. The adapted local street, building and railway
+databases are distributed under that same license. This does not license the separate
 artwork or software under the ODbL.
   https://www.openstreetmap.org/copyright
   https://opendatacommons.org/licenses/odbl/1-0/
@@ -84,6 +84,16 @@ source details. The Leonardo Express uses Trenitalia's 13 December 2026
 winter timetable. Services are offline simulations, not travel advice.
   https://romamobilita.it/sistemi-e-tecnologie/open-data/
   https://www.trenitalia.com/content/dam/trenitalia/allegati/info/orario-digitale/collegamenti/orari-leonardo-express.pdf
+
+Airport railway: OpenStreetMap contributors (ODbL), Geofabrik Centro,
+14 December 2026. Guide > Public transport offers the adapted data.
+The 32 km strip straightens the outbound route. The FL1 stations are
+landmarks, not Express stops. Field boundaries, buildings and roads are
+simplified and supplemented. TINITALY 1.1 (attribution above, CC BY 4.0)
+is resampled across the track, smoothed and stored in decimetres relative
+to the railway. Riverbanks, viaducts and the airport are interpretations.
+  https://www.openstreetmap.org/relation/392946
+  https://www.openstreetmap.org/relation/11856
 
 CASTEL SANT'ANGELO
 

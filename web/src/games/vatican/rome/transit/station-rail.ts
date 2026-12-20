@@ -271,7 +271,7 @@ function link(s: Station, z: number, glass: THREE.Material, clear: THREE.Materia
   for (let x = 17; x < 29; x += 2) s.lamp(0xeafaff, [x, 4.41, z], [.34, .08, 6.05]);
 }
 
-function baggageTrain(s: Station, x: number, z: number) {
+export function baggageTrain(s: Station, x: number, z: number) {
   const yellow = 0xdab344;
   for (let i = 0; i < 3; i++) {
     const at = z + i * 3.15;
@@ -301,6 +301,28 @@ function baggageTrain(s: Station, x: number, z: number) {
   }
 }
 
+export function apronPaving(high: boolean, repeats: number) {
+  const tar = paint('Pista / calcestruzzo', high, 1024, 1024, c => {
+    const random = seed(919);
+    c.fillStyle = '#8c8a86'; c.fillRect(0, 0, 1024, 1024);
+    for (let i = 0; i < 64; i++) {
+      const x = i % 8 * 128, y = Math.floor(i / 8) * 128;
+      c.fillStyle = `rgba(226,226,218,${random() * .14})`;
+      c.fillRect(x + 1, y + 1, 126, 126);
+      c.strokeStyle = '#464341a8'; c.strokeRect(x, y, 128, 128);
+    }
+    for (let j = 0; j < 2600; j++)
+      oval(c, 1024 * random(), 1024 * random(), 1 + 6 * random(), .35 + 1.5 * random(), '#342d2833');
+    for (const x of [164, 235, 552, 618]) for (let i = 0; i < 14; i++)
+      line(c, [[x + 13 * random(), random() * 391], [x + 12 * random(), 669 + random() * 355]], '#241e1a09', 2 + 12 * random());
+    grain(c, 1024, 1024, 64);
+    grain(c, 1024, 1024, 29, 6);
+  });
+  tar.wrapT = THREE.RepeatWrapping;
+  tar.repeat.y = repeats;
+  return new THREE.MeshStandardMaterial({ map: tar, roughness: .82 });
+}
+
 function apron(s: Station) {
   const sky = paint('Pista / cielo', s.high, 1024, 256, c => {
     const rand = seed(171);
@@ -324,25 +346,7 @@ function apron(s: Station) {
   });
   s.b.plane(new THREE.MeshBasicMaterial({ name: sky.name, map: sky }), [73, 24.6, mid], [220, 55], -half);
   s.box(0x9a9b98, [44.9, -.56, mid], [57.1, .4, 219]);
-  const tar = paint('Pista / calcestruzzo', s.high, 1024, 1024, c => {
-    const random = seed(919);
-    c.fillStyle = '#8c8a86'; c.fillRect(0, 0, 1024, 1024);
-    for (let i = 0; i < 64; i++) {
-      const x = i % 8 * 128, y = Math.floor(i / 8) * 128;
-      c.fillStyle = `rgba(226,226,218,${random() * .14})`;
-      c.fillRect(x + 1, y + 1, 126, 126);
-      c.strokeStyle = '#464341a8'; c.strokeRect(x, y, 128, 128);
-    }
-    for (let j = 0; j < 2600; j++)
-      oval(c, 1024 * random(), 1024 * random(), 1 + 6 * random(), .35 + 1.5 * random(), '#342d2833');
-    for (const x of [164, 235, 552, 618]) for (let i = 0; i < 14; i++)
-      line(c, [[x + 13 * random(), random() * 391], [x + 12 * random(), 669 + random() * 355]], '#241e1a09', 2 + 12 * random());
-    grain(c, 1024, 1024, 64);
-    grain(c, 1024, 1024, 29, 6);
-  });
-  tar.wrapT = THREE.RepeatWrapping;
-  tar.repeat.y = 4;
-  s.b.add(new THREE.MeshStandardMaterial({ map: tar, roughness: .82 }),
+  s.b.add(apronPaving(s.high, 4),
     new THREE.PlaneGeometry(57.1, 219).rotateX(-half), [44.9, -.357, mid]);
   for (const x of [26.93, 46.9]) for (let i = 0; i < 16; i++)
     s.box(0xf6efe0, [x, -.341, -8 + i * 2.4], [.18, .02, 1.41]);

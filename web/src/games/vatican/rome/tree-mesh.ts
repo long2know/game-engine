@@ -61,7 +61,7 @@ function timber(high: boolean) {
   return { trunk: trunk.finish(), branch: { geometry: branch.finish(), middle, far } };
 }
 
-function crown() {
+export function crown() {
   const g = surface();
   // Fan out from the fork instead of wrapping a ball. Keep the whole
   // feathered photo on each spray and light them as one rounded bough.
