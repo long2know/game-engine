@@ -27,6 +27,8 @@ Cross the glass-roofed court and turn right at the **Four Gates**. Beyond the sc
 
 Use **WASD** and the mouse or arrow keys. Hold **Shift** to run or **Z** to magnify and identify artwork. **H** hides the interface and **R** returns to the current district’s start: the square or the avenue. On touchscreens, drag on the left to move, farther forward to run and on the right to look. Tap the lens to magnify. Touch-first devices start on Low; use `?preset=High` for more detail or `?preset=Low` for lighter rendering on desktop.
 
+**Software rendering.** If the browser uses the CPU instead of a GPU, choose `?preset=Low`. On recognized software renderers, Low uses a smaller drawing buffer and a single color pass instead of the floating-point effects. Hardware-accelerated Low and High keep their normal rendering settings.
+
 **Camera in Rome and Vatican City:** press **B** or tap the camera button to cycle through first person, third person and overhead. This works on foot, on either bike and in a car. The camera pulls in near walls and returns to eye level in tight passages or while magnifying. Your selected view returns when there is room.
 
 **Esc** or **Guide** opens the two north-up maps, destinations, sound and motion controls, and art credits. Jump to any Vatican stop by key or URL, for example `vatican/#entrance`:

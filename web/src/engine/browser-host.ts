@@ -50,7 +50,7 @@ function requireGraphicsContext(gl: WebGLRenderingContext | WebGL2RenderingConte
 }
 
 export async function warmViewports(renderer: THREE.WebGLRenderer, world: THREE.Scene, camera: THREE.Camera,
-  viewpoints: readonly (() => void)[]) {
+  viewpoints: readonly (() => void)[], presentFirst?: () => void) {
   const gl = renderer.getContext();
   if (!(gl instanceof WebGL2RenderingContext)) throw new Error('Graphics warm-up requires WebGL2.');
 
@@ -67,10 +67,13 @@ export async function warmViewports(renderer: THREE.WebGLRenderer, world: THREE.
     // Some drivers queue the uploads and first draws even after compileAsync resolves.
     // Bound each batch independently so slow, progressing views do not look like a hang.
     await waitForGraphics(gl);
-    for (const view of viewpoints) {
+    for (const [i, view] of viewpoints.entries()) {
       view();
       camera.updateMatrixWorld();
-      renderer.render(world, camera);
+      // A complete presentation already drew the scene. Don't queue a
+      // second copy of the heaviest view behind the same startup fence.
+      if (i === 0 && presentFirst) presentFirst();
+      else renderer.render(world, camera);
       await waitForGraphics(gl);
     }
   } finally {

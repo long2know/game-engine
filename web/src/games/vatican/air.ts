@@ -375,9 +375,17 @@ const finish = /* glsl */`
   }
 `;
 
+// CPU rasterizers can advertise float colour and MSAA but stall for seconds
+// per frame on the depth, shadow and lens passes. Keep Low on the direct path.
+export function softwareRasterizer(renderer: THREE.WebGLRenderer) {
+  const gl = renderer.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info');
+  const name = gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+  return /swiftshader|llvmpipe|softpipe|software rasterizer|basic render driver/i.test(name);
+}
+
 export function presentation(renderer: THREE.WebGLRenderer, scene: THREE.Scene, eye: THREE.PerspectiveCamera,
-  sun: THREE.DirectionalLight, full: boolean, weather: Weather, world: THREE.Group) {
-  if (!renderer.extensions.has('EXT_color_buffer_float')) {
+  sun: THREE.DirectionalLight, full: boolean, weather: Weather, world: THREE.Group, floatingPoint: boolean) {
+  if (!floatingPoint) {
     const resolve = lowLens(renderer, scene, eye, weather);
     if (!renderer.getContext().getContextAttributes()?.antialias) return resolve;
     return () => weather.lensRain.value ? resolve() : renderer.render(scene, eye);

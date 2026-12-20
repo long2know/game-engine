@@ -4,7 +4,7 @@ import { createWebGL, fitViewport, startManaged, warmViewports, webGLContextLost
 import { activeTitle, titleAssetBase } from '../../hosting/title-entry';
 import type { Pose, ReplayFile } from '../../scene';
 import { poseFields } from '../../world-snapshot';
-import { addSky, presentation } from './air';
+import { addSky, presentation, softwareRasterizer } from './air';
 import { createStudio, magnifier } from './art';
 import type { Backlot } from './backlot';
 import { byId, controls } from './controls';
@@ -137,6 +137,8 @@ async function start() {
   // 720p. Large Low views keep the reduced fill budget.
   const scale = Math.min(1, Math.max(.82, 960 / Math.sqrt(view.clientWidth * view.clientHeight)));
   const renderer = createWebGL(view, high, high ? 1 : scale, .97);
+  const software = !high && softwareRasterizer(renderer);
+  if (software) renderer.setPixelRatio(.73);
   const sound = tourSound(byId<HTMLButtonElement>('sound'), demo?.backlotSound, trails?.chorus);
   let replay: { resolve: (end: ReturnType<typeof snapshot>) => void; reject: (error: unknown) => void } | undefined;
   function fail(error: unknown) {
@@ -160,7 +162,7 @@ async function start() {
     startManaged<{ BrowserBridge: WalkBridge }>(titleAssetBase(), 'Browser.dll'), loadCommonSurfaces(high),
   ]);
   const fountains = special ? undefined : await buildPiazza(studio, surfaces);
-  const floatingPoint = renderer.extensions.has('EXT_color_buffer_float');
+  const floatingPoint = !software && renderer.extensions.has('EXT_color_buffer_float');
   const hdr = high && floatingPoint;
   const load = (id: District, pause?: () => Promise<void>) =>
     buildDistrict(id, surfaces, objects, camera, high, floatingPoint, pause ?? progress, pause);
@@ -186,16 +188,15 @@ async function start() {
     weather.lightDirection.value = new THREE.Vector3(-.51, .364, -.81).normalize();
     sunlight(new THREE.Vector3(...trails.starts[0].eye), weather.lightDirection.value);
   }
-  const draw = presentation(renderer, scene, camera, sun, hdr, weather, world);
+  const draw = presentation(renderer, scene, camera, sun, hdr, weather, world, floatingPoint);
   const identify = magnifier(world);
-  const warm = (district: Scenery, poses: (Pose | null)[]) => warmViewports(renderer, scene, camera, poses.map((pose, i) => () => {
+  const warm = (district: Scenery, poses: (Pose | null)[]) => warmViewports(renderer, scene, camera, poses.map(pose => () => {
     if (pose) {
       camera.position.set(...pose.eye);
       camera.rotation.set(pose.pitch, -pose.yaw, 0);
     }
     district.update?.(camera, 0);
-    if (i === 0) draw();
-  }));
+  }), draw);
   renderer.shadowMap.needsUpdate = true;
   await warm(current, special?.starts ?? districts[initial].warm);
   if (failed) return;
