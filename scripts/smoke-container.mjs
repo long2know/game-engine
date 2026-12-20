@@ -7,6 +7,7 @@ import { localImage, useContainer } from './review/container.mjs';
 import { playBasinTraversal } from './review/hydraulics.mjs';
 import { crossBridgeGate, crossGardenDoor } from './review/gardens.mjs';
 import { smokeDistrict } from './review/vatican.mjs';
+import { smokeFootball } from './review/football.mjs';
 import { mounts } from './review/packet.mjs';
 
 const route = JSON.parse(await readFile(new URL('../tests/container-replay.json', import.meta.url)));
@@ -160,6 +161,7 @@ async function main(reference) {
       await useContainer(image, 0, mount, abort.signal, async ({ address, uid }) => {
         await smokeBrowser(browser, address);
         await smokeBrowser(browser, new URL('lock-nine/', address), { gameplay: false });
+        await smokeFootball(browser, new URL('football/', address));
         for (const district of ['vatican', 'rome'])
           await smokeDistrict(browser, new URL(`${district}/`, address));
         console.log(`Container ${mount} ran on port 8080 as UID ${uid}.`);

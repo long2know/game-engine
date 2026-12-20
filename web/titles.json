@@ -3,7 +3,8 @@
   "titles": {
     "lock-nine": ".",
     "vatican": "vatican",
-    "rome": "rome"
+    "rome": "rome",
+    "football": "football"
   },
   "previews": {
     "lock-nine": {
@@ -20,6 +21,11 @@
       "title": "Rome | A Walk Through the Eternal City",
       "description": "Explore Rome in 3D. Walk or drive to the Colosseum, ride bus 40 or the Metro to Termini, and catch the Leonardo Express to Fiumicino Airport.",
       "alt": "The Colosseum above visitors and pigeons in the streets of virtual Rome."
+    },
+    "football": {
+      "title": "Sideline Football",
+      "description": "Play 11-on-11 American football as the Harbor Tide against the Mesa Comets. Read the coverage from the stands or line up behind the quarterback.",
+      "alt": "The Harbor Tide and Mesa Comets on the field in Sideline Football."
     }
   }
 }

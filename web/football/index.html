@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="build-revision" content="%BUILD_REVISION%">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#091822">
+  </head>
+  <body>
+    <svg class="symbols" aria-hidden="true">
+      <defs>
+        <symbol id="pigskin" viewBox="0 0 64 64">
+          <path fill="currentColor" d="M58 6C39 4 25 9 16 20S4 43 6 58c16 2 29-1 39-11S60 22 58 6Z"/>
+          <path fill="none" stroke="#0b1c2a" stroke-width="4" d="M31 10q5 17 23 23M10 31q5 17 23 23M21 41l20-20m-17 9 10 10m-4-16 10 10"/>
+        </symbol>
+        <symbol id="comets" viewBox="0 0 40 40">
+          <path fill="#ffb45d" d="M0 13 26 5 7 18l9-1L0 29l8-11Zm10 24L33 9l-1 13Z"/>
+          <path fill="white" d="M27 6 30 15l10 1-8 7 2 10-8-6-10 6 4-11-8-4 11-2Z"/>
+        </symbol>
+      </defs>
+    </svg>
+    <main>
+      <canvas id="view" aria-label="Sideline Football, 11-on-11 American football" tabindex="0" aria-describedby="instructions"></canvas>
+      <section id="loading" role="status">
+        <svg aria-hidden="true"><use href="#pigskin"/></svg>
+        <h1>Sideline Football</h1>
+        <p id="status">Opening the stadium...</p>
+      </section>
+      <div id="hud" hidden>
+        <header>
+          <div class="brand"><svg aria-hidden="true"><use href="#pigskin"/></svg>Sideline</div>
+          <div id="score" role="group" aria-label="Scoreboard">
+            <div class="team harbor" aria-label="Harbor Tide">
+              <canvas id="tide" width="128" height="128" aria-hidden="true"></canvas>HBR<b id="home">0</b>
+            </div>
+            <div class="team mesa" aria-label="Mesa Comets">
+              <svg aria-hidden="true"><use href="#comets"/></svg>MSA<b id="away">0</b>
+            </div>
+            <div class="clock"><span id="rules"></span><b id="time"></b></div>
+            <div class="down"><b id="distance"></b><span id="spot"></span></div>
+          </div>
+          <nav aria-label="Game controls">
+            <button id="camera" title="Change camera (B)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="13" height="12" rx="2"/><path d="m15 10 7-4v12l-7-4"/></svg>
+              <span id="angle"></span>
+            </button>
+            <button id="pause" aria-label="Pause and game options" aria-controls="menu" title="Pause (Esc)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path stroke-width="4" d="M8 4v16M16 4v16"/></svg>
+            </button>
+          </nav>
+        </header>
+        <div id="targets" role="group" aria-label="Pass targets" hidden></div>
+        <div id="stick" aria-hidden="true" hidden><span></span></div>
+        <section id="controls">
+          <div id="notice" role="status" hidden></div>
+          <div class="tray">
+            <div id="calls" role="group" aria-label="Choose a play"></div>
+            <button id="replay" hidden><kbd>R</kbd>Replay</button>
+            <button id="action"><span id="verb">Snap</span><kbd>Space</kbd></button>
+          </div>
+          <p id="hint"></p>
+        </section>
+      </div>
+      <dialog id="menu" aria-labelledby="pause-title">
+        <div class="brand"><svg aria-hidden="true"><use href="#pigskin"/></svg>Sideline Football</div>
+        <h2 id="pause-title">Game paused</h2>
+        <div id="options">
+          <button id="resume" autofocus>Resume</button>
+          <button id="sound" aria-pressed="false">Sound: Off</button>
+          <button id="roster">Depth charts &amp; substitutions</button>
+          <div id="instructions">
+            <p>You're the <strong>Harbor Tide</strong> in teal. The gold ring marks your player. Advance from blue to yellow in four downs.</p>
+            <p><strong>Offense</strong> Choose a play, then snap. On a pass, tap a target or press its number before the rush arrives. Run after the catch.</p>
+            <p><strong>Defense</strong> Choose a coverage and snap. Press Space or tap Switch to take a nearby defender. Close in to tackle.</p>
+            <p><strong>Move</strong> Use WASD or arrows and hold Shift to sprint. On touch, drag the stick farther to sprint.</p>
+            <p><strong>Camera</strong> Press B to cycle views. Auto looks downfield on short yardage and stays steady during the play.</p>
+          </div>
+          <fieldset>
+            <legend>Start a new game</legend>
+            <button id="pro">Pro</button>
+            <button id="college">College</button>
+            <p>College uses wider hash marks and one foot in bounds instead of two.</p>
+          </fieldset>
+          <small title="%BUILD_REVISION%">Build %BUILD_ID%</small>
+        </div>
+        <section id="depth" hidden>
+          <select id="unit" aria-label="Team and unit">
+            <option value="home-attack">Harbor Tide / Offense</option>
+            <option value="home-defense">Harbor Tide / Defense</option>
+            <option value="away-attack">Mesa Comets / Offense</option>
+            <option value="away-defense">Mesa Comets / Defense</option>
+          </select>
+          <button id="back">Back</button>
+          <p id="roster-info" role="status"></p>
+          <div class="scroll">
+            <table aria-label="Depth chart">
+              <thead><tr><th>Pos</th><th>Player</th><th>Pace</th><th>Lineup</th></tr></thead>
+              <tbody id="squad"></tbody>
+            </table>
+          </div>
+        </section>
+      </dialog>
+    </main>
+    <script type="module" src="/src/games/football/football.ts"></script>
+  </body>
+</html>

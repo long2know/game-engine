@@ -20,6 +20,7 @@
     "review:vatican": "node scripts/review/vatican.mjs",
     "review:backlot": "node scripts/review/backlot.mjs",
     "review:country": "node scripts/review/country.mjs",
+    "review:football": "node scripts/review/football.mjs",
     "verify:w1": "node scripts/review/verify.mjs",
     "smoke:container": "node scripts/smoke-container.mjs"
   },

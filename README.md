@@ -1,12 +1,13 @@
 # Game Engine
 
-Three entries share a .NET WebAssembly simulation, a Three.js renderer and an ASP.NET Core host.
+Four entries share a .NET WebAssembly simulation, a Three.js renderer and an ASP.NET Core host.
 
 | Title | Path relative to `BASE_URL` | Experience |
 |---|---|---|
 | Lock Nine: Last Shift | `lock-nine/` or the root | Restore a pumping station, wade in the civic baths and cross the canal to Starfall Vale. |
 | Vatican City: A Walk in Rome | `vatican/` | Start in St. Peter’s Square and explore the basilica, museums and Sistine Chapel. |
 | Rome: A Walk Through the Eternal City | `rome/` | Walk, ride a scooter or sport motorcycle, or drive a car through central Rome. Visit landmarks on foot or opt into two arcade street games. |
+| Sideline Football | `football/` | Play 11-on-11 American football as the Harbor Tide against the Mesa Comets. Switch between the broadcast sideline and a view behind the offense. |
 
 ## Play locally
 
@@ -16,6 +17,18 @@ Use Node **26.13.1**, npm **12.2.3**, the **.NET 11.0.101 SDK**, and Chrome or E
 npm ci
 npm run dev
 ```
+
+### Sideline Football
+
+Open **http://127.0.0.1:5173/football/**. You're Harbor in teal. The gold ring marks your player, blue is the line of scrimmage and yellow is the line to gain. The three-minute clock runs during plays. Get ten yards in four downs or Mesa takes over. Touchdowns include the extra point for seven; a safety scores two. This is a short exhibition with two fictional teams, not licensed league rosters or a full rules simulation. There are no kicks or penalties.
+
+**Offense:** choose **1 Cross**, **2 Verticals**, **3 Sweep** or **4 Dive**, then **Space** to snap. On a pass, watch the numbered receivers and press **1–4** again to throw, or run across the blue line to scramble. On a run the quarterback hands off automatically. Use **WASD** or the **arrow keys** to steer, **Shift** to sprint. On touch, tap a play, **Snap** and the receiver; drag the stick to run, farther to sprint.
+
+**Defense:** choose **1 Match** to follow receivers, **2 Blitz** for edge pressure, **3 Deep** to protect against long passes or **4 Stack** to crowd the run. Snap to start the opponent's play. Press **Space** or tap **Switch** to change defenders. Close the gap to tackle. After the whistle, **R** plays the snap in slow motion from the other angle. **Space** returns from replay or lines up for the next down.
+
+**Personnel:** **Pause → Depth charts & substitutions** lists the 53-player Pro or 105-player College squad for each team. Before the snap, choose **Sub in** to change a Harbor starter. Pace affects movement and route timing. Your choices override the automatic power back and defensive line rotations.
+
+**Camera and options:** **B** or the camera button cycles Auto, Line and Sideline. Auto widens on the dropback and follows the pass. It switches behind the offense before short-yardage plays, near the goal line or on your Dive call. **Esc** or Pause opens sound and new-game options. **College** uses wider hashes and a one-foot rather than two-foot boundary margin. Start there directly with `football/?rules=college`. Touch starts on Low; add `?preset=High` for live shadows.
 
 ### Vatican City
 
@@ -164,6 +177,7 @@ npm run review:vatican -- http://127.0.0.1:5080/rome/ --rome
 npm run review:vatican -- http://127.0.0.1:5080/rome/ --castle
 npm run review:backlot -- http://127.0.0.1:5080/rome/
 npm run review:country -- http://127.0.0.1:5080/rome/
+npm run review:football -- http://127.0.0.1:5080/football/
 ```
 
 The countryside review saves mounted and on-foot views, terrain contacts and replay inputs in `artifacts/review/country/`. Append `?preset=Low` to review Low. The `country` exploration scene uses the same height samples and mud footprints for the WebAssembly simulation and the rendered bridleways. The `horse` scene field is for standalone terrain without traffic or transit.
@@ -213,7 +227,7 @@ The package `ghcr.io/long2know/game-engine` is public. No login or token is need
 ```sh
 docker pull ghcr.io/long2know/game-engine:latest
 docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/long2know/game-engine:latest
-# Open http://127.0.0.1:8080/lock-nine/ (or the original /).
+# Open http://127.0.0.1:8080/football/ or http://127.0.0.1:8080/lock-nine/ (also /).
 ```
 
 For a subpath, the same image serves the game, assets, and health check underneath `BASE_URL`:
@@ -221,14 +235,14 @@ For a subpath, the same image serves the game, assets, and health check undernea
 ```sh
 docker run --rm -p 127.0.0.1:8081:8080 -e BASE_URL=/game-engine \
   ghcr.io/long2know/game-engine:latest
-# Open http://127.0.0.1:8081/game-engine/lock-nine/ (or /game-engine/).
+# Open http://127.0.0.1:8081/game-engine/football/ or /game-engine/lock-nine/.
 # Health is /game-engine/healthz.
 ```
 
-A reverse proxy must preserve the configured prefix. `-p` can choose any available host port; the container listens on 8080. With the prefix above the linked entries are **`/game-engine/vatican/`** and **`/game-engine/rome/`**. A previously published image does not pick up new entries from the repository.
+A reverse proxy must preserve the configured prefix. `-p` can choose any available host port; the container listens on 8080. The same container also serves **`/game-engine/vatican/`** and **`/game-engine/rome/`**. To add a new title to a running deployment, pull the updated image and recreate the container with its existing settings.
 
 **Link previews.** Each title serves an Open Graph and Twitter card, gameplay image and PNG icon without running the game. Preserve the public `Host` header and set `X-Forwarded-Proto: https` when the proxy terminates TLS. Kestrel includes the prefix and title in public preview URLs; loopback builds keep relative links. Messaging apps may cache an earlier preview.
 
-**Which image is running?** Open **Pause** in Lock Nine or **Guide** in Vatican City / Rome. **Build** shows the first 12 characters of the Git revision embedded in the page. Hover for the full revision. To check the host independently of the game or GPU, open `BASE_URL/version.json` (for example `/game-engine/version.json`). The `revision` matches the image’s `org.opencontainers.image.revision` label and the `:sha-<full-commit>` tag. A different page and host revision means you’re viewing an older page or different backend. Development and unversioned local builds show `local`; pass `--build-arg BUILD_REVISION="$(git rev-parse HEAD)"` to `docker build` to stamp a clean checkout.
+**Which image is running?** Open **Pause** in Lock Nine or Sideline Football, or **Guide** in Vatican City / Rome. **Build** shows the first 12 characters of the Git revision embedded in the page. Hover for the full revision. To check the host independently of the game or GPU, open `BASE_URL/version.json` (for example `/game-engine/version.json`). The `revision` matches the image’s `org.opencontainers.image.revision` label and the `:sha-<full-commit>` tag. A different page and host revision means you’re viewing an older page or different backend. Development and unversioned local builds show `local`; pass `--build-arg BUILD_REVISION="$(git rev-parse HEAD)"` to `docker build` to stamp a clean checkout.
 
-GitHub Actions runs the build and headless WASM smoke tests for all three entries and the legacy alias, with and without a prefix, for pull requests and pushes to `main`. Dispatch **Container** from `main` (`gh workflow run container.yml --ref main`) to publish the tested Linux AMD64 image as `:latest` and `:sha-<full-commit>`. Only that job can write packages. It checks both tags against the same registry digest and reports the digest in its run summary. Pull `ghcr.io/long2know/game-engine@sha256:<digest>` to pin deployments. Publishing the image is not W1 art or performance approval.
+GitHub Actions runs the build and headless WASM smoke tests for all four entries and the legacy alias, with and without a prefix, for pull requests and pushes to `main`. Dispatch **Container** from `main` (`gh workflow run container.yml --ref main`) to publish the tested Linux AMD64 image as `:latest` and `:sha-<full-commit>`. Only that job can write packages. It checks both tags against the same registry digest and reports the digest in its run summary. Pull `ghcr.io/long2know/game-engine@sha256:<digest>` to pin deployments. Publishing the image is not W1 art or performance approval.
