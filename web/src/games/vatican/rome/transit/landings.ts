@@ -189,6 +189,7 @@ export function buildLandings(s: Studio, network: Network) {
 }
 
 export function commuters(people: Footpaths, network: Network) {
+  const boarding: number[] = [];
   const forecourt = point([-131.4, 35.73, 3825.4], 2.47536);
   for (const [x, z, run] of [[-56, 9, 105], [-39, 17, 76], [-32, 54, 69], [-22, 95, 50]]) {
     const [a, , b] = forecourt(x, 0, z), [c, , d] = forecourt(x + run, 0, z);
@@ -199,7 +200,8 @@ export function commuters(people: Footpaths, network: Network) {
     const p = point(stop.at, -stop.yaw);
     for (let j = 0; j < 2 + i % 3; j++) {
       const [x, , z] = p(j === 0 ? 2.5 : -1.07 * j, 0, .63 * Math.sin(i + j));
-      people.watch([x, z], stop.yaw + .36 * j);
+      const waiting = people.watch([x, z], stop.yaw + .36 * j);
+      if (stop.id === 'bus' && waiting?.likeness !== undefined) boarding.push(waiting.likeness);
     }
   }
   // People arriving in the Piazza dei Cinquecento disperse between the
@@ -212,4 +214,5 @@ export function commuters(people: Footpaths, network: Network) {
     people.watch([x, z], -.65, undefined, 'chat');
     people.watch([x - .68, z - .89], 2.28);
   }
+  return boarding;
 }

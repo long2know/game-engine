@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
-import { boxClipper, createPerspective } from '../../web/src/games/vatican/perspective.ts';
+import { boxClipper, createPerspective, riseLens } from '../../web/src/games/vatican/perspective.ts';
 import { readFractures } from '../../web/src/engine/breakables.ts';
 import { rearViews } from '../../web/src/games/vatican/rome/rear-views.ts';
+import { streetReflection } from '../../web/src/games/vatican/rome/street-reflection.ts';
 
 function setup(piazza) {
   const camera = new THREE.PerspectiveCamera(63, 16 / 9, .085, 790), view = createPerspective(piazza);
@@ -24,6 +25,29 @@ function plane(y) {
   roof.position.y = y;
   return roof;
 }
+
+test('lens rise reduces edge lean without shifting the walking sightline', () => {
+  const eye = new THREE.PerspectiveCamera(63, 16 / 9, .085, 790);
+  eye.position.set(-3, 1.65, 7);
+  for (const pitch of [.32, -.25]) {
+    eye.rotation.set(pitch, -.41, 0, 'YXZ');
+    eye.updateProjectionMatrix();
+    eye.updateMatrixWorld();
+    const centre = new THREE.Vector3(0, 0, -18).applyMatrix4(eye.matrixWorld);
+    const base = new THREE.Vector3(13, -7, -18).applyMatrix4(eye.matrixWorld);
+    const top = base.clone().add(new THREE.Vector3(0, 2, 0));
+    const edge = new THREE.Vector3(.45, -.99, .88).unproject(eye);
+    const lean = () => Math.abs(base.clone().project(eye).x - top.clone().project(eye).x);
+    const before = lean();
+    riseLens(eye);
+    eye.updateMatrixWorld();
+    assert.ok(before > .01 && lean() < before * .5);
+    const point = centre.clone().project(eye);
+    assert.ok(Math.hypot(point.x, point.y) < 1e-8);
+    assert.ok(point.unproject(eye).distanceTo(centre) < 1e-8);
+    if (pitch < 0) assert.ok(edge.project(eye).y > -1, 'The shift cropped the near edge');
+  }
+});
 
 test('cycling frames the player, while the magnifier and first person preserve the exact eye pose', () => {
   const { view, camera, frame } = setup(), root = new THREE.Group();
@@ -224,7 +248,7 @@ function scooterMirrors(high) {
   const eye = new THREE.PerspectiveCamera(68, 16 / 9, .085, 790);
   eye.position.copy(root.localToWorld(new THREE.Vector3(0, 1.46, .32)));
   eye.rotation.y = root.rotation.y;
-  const rig = rearViews({ root, mirrors }, high, high);
+  const rig = rearViews(new THREE.Group(), { root, mirrors }, high, high);
   const draws = [], screen = new THREE.WebGLRenderTarget();
   const renderer = {
     shadowMap: { needsUpdate: true }, target: screen,
@@ -286,4 +310,107 @@ test('rear passes alternate under load, synchronize on pause and stop when out o
   for (const t of [left, right]) t.addEventListener('dispose', () => disposed.add(t));
   rig.dispose();
   assert.equal(disposed.size, 2);
+});
+
+test('the car mirror turns with the chassis and cannot reflect its own render target', t => {
+  const street = new THREE.Group(), scooter = new THREE.Group();
+  street.position.y = -3.15;
+  const rig = rearViews(street, { root: scooter, mirrors: [] }, false, false);
+  t.after(() => rig.dispose());
+  const eye = new THREE.PerspectiveCamera(63, 16 / 9, .085, 790);
+  const mount = new THREE.Matrix4(), pane = street.children[0];
+  const renderer = {
+    shadowMap: { needsUpdate: true }, target: null, draws: 0,
+    getRenderTarget() { return this.target; },
+    setRenderTarget(target) { this.target = target; },
+    render() {
+      assert.ok(!pane.visible && this.target.texture === pane.material.map);
+      this.draws++;
+    },
+  };
+  for (const yaw of [0, 1.7]) {
+    const point = new THREE.Vector3(17, 1.36, 317);
+    mount.makeRotationY(yaw).setPosition(point);
+    eye.rotation.y = yaw;
+    eye.position.set(-.31, -.11, .58).applyMatrix4(mount).add(street.position);
+    const [rear] = rig.prepare(eye, yaw * 60, false, mount);
+    const behind = new THREE.Vector3(0, -.71, 16).applyMatrix4(mount).add(street.position).project(rear);
+    assert.ok(Math.abs(behind.x) < .01 && Math.abs(behind.y) < .17 && Math.abs(behind.z) < 1);
+    rig.render(renderer);
+    assert.ok(pane.visible && renderer.target === null && renderer.shadowMap.needsUpdate);
+  }
+  assert.equal(rig.prepare(eye, 117, false).length, 0);
+  rig.render(renderer);
+  assert.ok(!pane.visible && renderer.draws === 2);
+});
+
+test('a parked flank reflects its own side of the street, even when a closer bonnet is visible', t => {
+  const street = new THREE.Group(), probe = streetReflection(false);
+  const { flankImage, flankOrigin } = probe.uniforms;
+  t.after(probe.dispose);
+  street.position.y = -3.15;
+  street.updateMatrixWorld();
+  const directions = [], original = new THREE.WebGLRenderTarget();
+  t.after(() => original.dispose());
+  const renderer = {
+    extensions: { has: () => false },
+    shadowMap: { needsUpdate: true }, target: original,
+    getRenderTarget() { return this.target; },
+    setRenderTarget(target) { this.target = target; },
+    render(_, camera) {
+      assert.notEqual(this.target, original);
+      assert.equal(flankImage.value, null);
+      assert.equal(flankOrigin.value.w, 0);
+      directions.push(camera.getWorldDirection(new THREE.Vector3()));
+    },
+  };
+  const side = new THREE.Matrix4(), nose = new THREE.Matrix4().makeRotationY(Math.PI / 2);
+  for (const x of [-4, 4]) {
+    const eye = new THREE.Vector3(x, 1.5, 0);
+    probe.begin();
+    nose.setPosition(x / 2, 0, 0);
+    if (x < 0) probe.offer(9, 5, eye, nose, 2, 1.5, 3.8);
+    probe.offer(7, 17, eye, side, 2, 1.5, 4.3);
+    if (x > 0) probe.offer(9, 5, eye, nose, 2, 1.5, 3.8);
+    probe.render(renderer, null, street, 42, true);
+    probe.render(renderer, null, street, 42, true);
+    assert.ok(directions.at(-1).x * Math.sign(x) > .9);
+    assert.ok(flankOrigin.value.x * Math.sign(x) > 1 && flankOrigin.value.y < -2);
+    assert.equal(flankImage.value.type, THREE.UnsignedByteType);
+    assert.ok(renderer.target === original && renderer.shadowMap.needsUpdate);
+  }
+  probe.begin();
+  probe.render(renderer, null, street, 43, false);
+  assert.equal(flankOrigin.value.w, 0);
+  assert.equal(directions.length, 2);
+});
+
+test('the parked-car probe follows the bonnet and boot around a turn without seeing its own cabin', t => {
+  const root = new THREE.Group(), probe = streetReflection(true);
+  t.after(probe.dispose);
+  const chassis = new THREE.Matrix4().makeRotationY(.8).setPosition(6, .3, -4);
+  const along = new THREE.Vector3().setFromMatrixColumn(chassis, 2);
+  const captured = [];
+  const renderer = {
+    extensions: { has: name => name === 'EXT_color_buffer_float' },
+    shadowMap: { needsUpdate: true },
+    getRenderTarget() { return null; },
+    setRenderTarget(target) { this.target = target; },
+    render(_, camera) {
+      assert.equal(this.target.texture.type, THREE.HalfFloatType);
+      const local = camera.position.clone().applyMatrix4(chassis.clone().invert());
+      const bearing = camera.getWorldDirection(new THREE.Vector3()).dot(along);
+      assert.ok(Math.abs(local.x) < .001 && Math.abs(local.z) > 2.25);
+      assert.ok(bearing * Math.sign(local.z) > .94);
+      captured.push(Math.sign(local.z));
+    },
+  };
+  for (const z of [-4, -4, 4, 1]) {
+    const eye = new THREE.Vector3(0, 1.5, z).applyMatrix4(chassis);
+    probe.begin();
+    probe.offer(2, z * z + .5, eye, chassis, 2, 1.5, 4.5);
+    probe.render(renderer, null, root, 41, true);
+  }
+  assert.deepEqual(captured, [-1, 1]);
+  assert.equal(probe.uniforms.flankOrigin.value.w, 0);
 });

@@ -3,6 +3,20 @@ import test from 'node:test';
 import { grade } from '../../web/src/games/vatican/rome/grade.ts';
 import { contour, court, drop, streetRadius } from '../../web/src/games/vatican/rome/trevi-plan.ts';
 import { offset, trevi } from '../../web/src/games/vatican/rome/sites.ts';
+import { mud, trailMap, trails, wetness } from '../../web/src/games/vatican/rome/country/plan.ts';
+
+test('both bridleways stay clear of crops and meet the same muddy stretches as the horse', () => {
+  const { cover, crop } = trailMap();
+  const visited = new Set();
+  for (const path of trails) for (const { x, z } of path) {
+    assert.equal(cover(x, z) + crop(x, z), 0, 'Vegetation on the centre line');
+    if (wetness(x, z) > .75) for (const patch of mud)
+      if (Math.hypot(x - patch.x, z - patch.z) < Math.max(patch.rx, patch.rz)) visited.add(patch);
+  }
+  assert.equal(visited.size, mud.length);
+  const ford = mud[0];
+  assert.ok(cover(ford.x - 8, ford.z) > .9 && crop(ford.x + 13, ford.z) > .9);
+});
 
 test('the landing, curved Trevi stair and both side runs meet the same ten tread heights', () => {
   const field = { minX: -200, minZ: 2200, columns: 2, spacing: 240, heights: [5, 5, 5, 5], court };

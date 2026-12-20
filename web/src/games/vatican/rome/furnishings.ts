@@ -79,17 +79,23 @@ function planter(high: boolean, olive = false) {
     [0, 0, 0], olive ? 0xc78665 : 0xffffff);
   b.add(iron, new THREE.CircleGeometry(.429, n).rotateX(-half), [0, .53, 0], 0x9b654f);
   if (olive) {
-    const fork: Vec3 = [.042, 1.06, -.031];
-    b.add(plank(2), strut([0, .518, 0], fork, .047, .029, 6));
+    const fork: Vec3 = [.091, 1.64, -.048];
+    b.add(plank(2), strut([0, .518, 0], fork, .089, .057, 9));
     for (let i = 0; i < 9; i++) {
-      const a = i * 2.4, r = .274 - .027 * i;
-      const tip: Vec3 = [r * Math.sin(a), 1.32 + .071 * i, r * Math.cos(a)];
-      b.add(plank(2), strut(fork, tip, .023, .009));
-      for (let j = 0; j < n; j++) {
-        const slope = (j / n - .5) * 2.51;
-        b.add(leaf, sheet(1, 2, (u, v) => [
-          (u - .5) * .104 * (1 - .89 * v ** 3), .031 * Math.sin(v * Math.PI), v * .243,
-        ]).rotateX(slope).rotateY(j * 2.4 + a), tip, j % 3 ? 0x859a7a : 0xc4c5a9);
+      const a = i * 2.4, r = .716 - .063 * i;
+      const tip: Vec3 = [r * Math.sin(a), 2.05 + .151 * i, r * Math.cos(a)];
+      b.add(plank(2), strut(fork, tip, .029, .013));
+      for (let k = 0; k < 5; k++) {
+        const angle = k * 2.4 + a;
+        const twig: Vec3 = [tip[0] + .361 * Math.sin(angle), tip[1] + .179 + .31 * Math.sin(angle * 2),
+          tip[2] + .362 * Math.cos(angle)];
+        b.add(plank(2), strut(tip, twig, .012, .003));
+        for (let j = 0; j < n; j++) {
+          const slope = (j / n - .5) * 2.51;
+          b.add(leaf, sheet(1, 2, (u, v) => [
+            (u - .5) * .112 * (1 - .89 * v ** 3), .033 * Math.sin(v * Math.PI), v * .312,
+          ]).rotateX(slope).rotateY(j * 2.4 + angle), twig, j % 3 ? 0x6c895a : 0xb6be89);
+        }
       }
     }
     return b.geometry();

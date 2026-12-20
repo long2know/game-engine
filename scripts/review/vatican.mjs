@@ -228,6 +228,12 @@ async function riderCockpit(page, dir) {
   return { hands: { fingers, dial }, mirrors: { entering, inside, leaving } };
 }
 
+function checkCutouts({ data }, id, limit = 128) {
+  let black = 0;
+  for (let j = 0; j < data.length; j += 4) if (!(data[j] || data[j + 1] || data[j + 2])) black++;
+  assert.ok(black < limit, `Invalid black cutout or reflection at ${id}: ${black} pixels`);
+}
+
 async function streetGames(page, dir) {
   const shot = async (name, start, inputs, mode = 'chase', pixels = false) => {
     const result = await page.evaluate(async ({ start, inputs, mode }) => {
@@ -266,9 +272,10 @@ async function streetGames(page, dir) {
   assert.ok(slide.car.drifting && !slide.car.braking && !slide.car.damage && slide.car.slip < -.5 * slide.car.speed,
     'A handbrake tap did not leave a sustained, powered slide');
   const firstHit = [...board, throttle(190)];
-  const glass = await shot('car-windshield', 'car', firstHit, 'first');
+  const { image: windshield, ...glass } = await shot('car-windshield', 'car', firstHit, 'first', true);
   assert.ok(glass.car.damage?.front > .5 && !glass.car.damage.wreckTick && glass.car.speed === 0,
     'First impact did not damage the front of the car');
+  checkCutouts(windshield, 'car-windshield');
   const backUp = [[380, 0, -1, 0, 0, 0], press(8, 40)];
   const wreck = await shot('car-ignition', 'car', [...firstHit, ...backUp, throttle(180), ...backUp, throttle(180), wait(108)]);
   const damage = await page.evaluate(() => [...window.vatican.snapshot().scooter.damageById.values()]);
@@ -598,12 +605,8 @@ async function inspect(page, dir) {
     if (captions[id]) assert.match(await page.evaluate(() => window.vatican.identify()), captions[id], id);
     const frame = await page.screenshot({ path: join(dir, `${id}.png`) });
     const cityEdge = ['tevere', 'angels', 'trevi', 'stadium'].includes(id) || id.startsWith('trevi-');
-    if (cityEdge || ['portal', 'basilica', 'crossing'].includes(id)) {
-      const { data } = PNG.sync.read(frame);
-      let black = 0;
-      for (let j = 0; j < data.length; j += 4) if (!(data[j] || data[j + 1] || data[j + 2])) black++;
-      assert.ok(black < (cityEdge ? 128 : 256), `Invalid black cutout or reflection at ${id}: ${black} pixels`);
-    }
+    if (cityEdge || ['portal', 'basilica', 'crossing'].includes(id))
+      checkCutouts(PNG.sync.read(frame), id, cityEdge ? 128 : 256);
   }
   const spray = async (start, ticks) => {
     await page.evaluate(({ start, ticks }) => window.vatican.playReplay({

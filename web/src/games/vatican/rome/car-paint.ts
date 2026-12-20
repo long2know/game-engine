@@ -91,11 +91,32 @@ function residue(g: Brush) {
 }
 
 function optics(g: Brush) {
-  wash(g, 512, 768, 256, 128, ['#465863', '#a7b6c1', '#fff', '#797477', '#fdf7df', '#fff', '#778188']);
-  for (let x = 512; x < 767; x += 8) {
-    g.fillStyle = '#30313259'; g.fillRect(x, 768, 2, 128);
-    g.fillStyle = '#ffffffb7'; g.fillRect(x + 2, 768, 1.5, 128);
-    for (let y = 772; y < 892; y += 13) g.fillRect(x + 3, y + (x % 16 ? 6 : 0), 4, 2);
+  // A recessed circular reflector and a linear prism bank occupy separate
+  // tiles. Only the state of the lamp supplies emission, not the atlas.
+  const x = 576, y = 832;
+  wash(g, 512, 768, 128, 128, ['#212935', '#7d898f', '#f6fcff', '#313640', '#fbebc4', '#55575a']);
+  for (let j = 0; j < 36; j++) {
+    const a = j * Math.PI / 18, c = Math.cos(a), s = Math.sin(a);
+    line(g, [[x + c * 23, y + s * 23], [x + c * 56, y + s * 56]], '#25293488', 2.3);
+    line(g, [[x + c * 29 - s, y + s * 29 + c], [x + c * 56 - 2 * s, y + s * 56 + 2 * c]], '#fffbeba3', 1.4);
+  }
+  for (const r of [59, 52, 26, 21]) {
+    g.beginPath();
+    g.arc(x, y, r, 0, 2 * Math.PI);
+    g.strokeStyle = r === 59 || r === 26 ? '#171c25' : '#e7eff7';
+    g.lineWidth = r === 26 ? 6 : 3;
+    g.stroke();
+  }
+  const bulb = g.createRadialGradient(x - 4, y - 5, 2, x, y, 22);
+  bulb.addColorStop(0, '#fff9dc'); bulb.addColorStop(.3, '#a0b9cc');
+  bulb.addColorStop(.68, '#394653'); bulb.addColorStop(1, '#122034');
+  g.fillStyle = bulb;
+  g.beginPath(); g.arc(x, y, 19.5, 0, 2 * Math.PI); g.fill();
+  wash(g, 640, 768, 128, 128, ['#303944', '#89969d', '#dbe5e9', '#676663', '#fdf7df', '#fff', '#504f55']);
+  for (let u = 642; u < 766; u += 5) {
+    g.fillStyle = '#30313259'; g.fillRect(u, 768, 1.4, 128);
+    g.fillStyle = '#ffffffa7'; g.fillRect(u + 1.4, 768, 1, 128);
+    for (let v = 772; v < 892; v += 12) g.fillRect(u + 2, v + (u % 2 ? 5 : 0), 2, 2);
   }
   g.fillStyle = '#101316'; g.fillRect(512, 896, 256, 128);
   for (let y = 898; y < 1020; y += 9) for (let x = 514; x < 760; x += 12) {

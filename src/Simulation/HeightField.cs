@@ -13,6 +13,10 @@ public sealed record HeightField(double MinX, double MinZ, double Spacing, int C
         Court?.Validate();
     }
 
+    internal bool Contains(double x, double z, double radius) =>
+        x - radius >= MinX && x + radius <= MinX + Spacing * (Columns - 1) &&
+        z - radius >= MinZ && z + radius <= MinZ + Spacing * (Heights.Length / Columns - 1);
+
     internal double At(double x, double z)
     {
         var u = (x - MinX) / Spacing;

@@ -44,9 +44,10 @@ clothing, hair and animation are original.
 PEDESTRIANS AND PASSENGERS
 
 The shared outdoor and transit crowds in Rome and Vatican City use twelve
-adult avatars and seven motions per rig adapted from Microsoft Rocketbox.
+adult avatars and ten motions per rig adapted from Microsoft Rocketbox.
 The v0.1.4 Three.js conversion was repacked into local meshes, animation
-samples, expression shapes and texture atlases. No endorsement is implied.
+samples, expression shapes and texture atlases. The drivers and the player's
+steering grip also adapt these meshes. No endorsement is implied.
   https://github.com/microsoft/Microsoft-Rocketbox
   https://github.com/ch-bas/rocketbox-threejs/releases/tag/v0.1.4
   https://doi.org/10.3389/frvir.2020.561558

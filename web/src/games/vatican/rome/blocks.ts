@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Vec2, Vec3 } from '../../../scene';
 import { brush, type Studio } from '../art';
 import { transfers } from '../borgo-walls';
+import { fountainLayer } from '../daylight';
 import { seed, type Rect } from '../museums-paint';
 import { shutters } from '../piazza-rome';
 import { point } from '../piazza-stone';
@@ -17,7 +18,7 @@ import fronts from './palazzi.webp';
 import doors from './portoni.webp';
 import { grade, type Town } from './terrain';
 import { treviFront } from './trevi-houses';
-import { inside, streetSeed, trevi } from './sites';
+import { inside, navona, streetSeed, trevi } from './sites';
 import { buildWindowBoxes } from './window-boxes';
 
 async function elevations(s: Studio, art: CommonSurfaces, pause?: () => Promise<void>) {
@@ -25,7 +26,7 @@ async function elevations(s: Studio, art: CommonSurfaces, pause?: () => Promise<
   const [houses, entries] = await Promise.all([image.loadAsync(fronts), image.loadAsync(doors)]);
   await Promise.all([houses.decode(), entries.decode(), art.street.image.decode()]);
   await pause?.();
-  const canvas = document.createElement('canvas'), scale = s.high ? 1 : .5;
+  const canvas = document.createElement('canvas'), scale = s.high ? 1 : .625;
   canvas.width = 4096 * scale;
   canvas.height = 3072 * scale;
   const g = brush(canvas);
@@ -83,7 +84,7 @@ async function elevations(s: Studio, art: CommonSurfaces, pause?: () => Promise<
   map.addEventListener('dispose', () => bitmap.close());
   map.needsUpdate = true;
   map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = s.high ? 8 : 2;
+  map.anisotropy = s.high ? 8 : 6;
   const walls = new THREE.MeshStandardMaterial({ name: 'Roma / painted intonaco', map, vertexColors: true, roughness: .84 });
   walls.userData.finish = 'plaster';
   weatherPlinths(walls, s.high);
@@ -101,6 +102,7 @@ interface Footing {
 // Street returns and cloth share the wall draw; only solid trim uses the cube.
 class BlockBatch {
   detailedFront = false;
+  besideBasin = false;
   private readonly xyz: number[] = [];
   private readonly colors: number[] = [];
   private readonly uv: number[] = [];
@@ -270,6 +272,7 @@ class BlockBatch {
       g.computeVertexNormals();
       const m = new THREE.Mesh(g, mat);
       m.name = mat.name;
+      if (this.besideBasin) m.layers.enable(fountainLayer);
       s.root.add(m);
       return g;
     };
@@ -334,6 +337,11 @@ export async function buildBlocks(s: Studio, town: Town, art: CommonSurfaces, pa
     const id = ids[index];
     let b = batches.get(id);
     if (!b) batches.set(id, b = new BlockBatch(s.high));
+    // A reflected sightline can run through the narrow gaps between
+    // Trevi's dressed fronts. Include the adjoining walls and roofs on
+    // the local reflection layer, not the rest of the city or its trim.
+    if (!b.besideBasin && points.some(p => (p.x - trevi.x) ** 2 + (p.y - trevi.z) ** 2 < 55 ** 2))
+      b.besideBasin = true;
     // The long rear wing of Palazzo Poli climbs a hill. Taking its highest
     // ground sample as datum projected a false gable above the fountain.
     const poli = points.some(p => p.x === -112.1 && p.y === 2355.7) && points.some(p => p.x === -129.2 && p.y === 2309.1);
@@ -374,22 +382,28 @@ export async function buildBlocks(s: Studio, town: Town, art: CommonSurfaces, pa
       }
       const count = Math.max(1, Math.round(width / 15.82));
       const span = width / count;
+      const west = (z - navona.z) * Math.cos(navona.turn) + (x - navona.x) * Math.sin(navona.turn);
+      const terrace = Math.abs(x - navona.x) < 117 && west > -31 && west < -21 && Math.cos(yaw - navona.turn) > .95;
       const lane = z > 1040 && z < 1440 && x > -205 && x < -177;
+      const avenue = z < 771 && Math.abs(x) < 54;
       const residence = span > 8 && z > 770 && (lane ? width > 26 || address % 3 === 0 : address % 8 === 1);
       const bays = Math.max(1, Math.round(span / (residence ? 3.84 : 4.32))), w = span / bays;
       const entrance = Math.floor(count * bays / 2);
+      let lastFront = -1, nextShop = address;
       for (let j = 0; j < count; j++) {
         const u = -width / 2 + span * j;
         const offset = wear() * 37;
         const base = street(u + span * .5);
         const sill = Math.min(roof - 1.6, base + 4.13);
         const style = Math.floor(random() * 8);
-        const front = residence ? 5 + address % 3 : z < 771 && Math.abs(x) < 54 ? style % 3 : style;
+        let front = residence ? 5 + address % 3 : avenue ? style % 3 : style;
+        if (terrace && front === lastFront) front = (front + 3 + address % 3) % 8;
+        lastFront = front;
         color.setHex(colors[Math.floor(random() * colors.length)]);
         if (residence) color.setHex(limewash[address % limewash.length]);
         const at = p(u + span * .5, sill);
-        const near = !b.detailedFront && close(at[0], at[2]);
-        const pool = near && (!s.high || litFront(at[0], at[2]));
+        const near = !b.detailedFront && (terrace || close(at[0], at[2]));
+        const pool = near && litFront(at[0], at[2]);
         // Key the occupants to the surveyed frontage without advancing either paint seed.
         const rooms = !b.detailedFront && span > 2.7 && roof - sill > 2.6 ?
           (lane ? 128 : 1) + streetSeed(at[0], at[2]) % 127 : 0;
@@ -402,9 +416,9 @@ export async function buildBlocks(s: Studio, town: Town, art: CommonSurfaces, pa
             const x = (pane - row.x) * scale - crop[0] * span / crop[2];
             if (x < width / 2 || x + width / 2 > span) continue;
             b.box(p(u + x, y, .106), width, .108, .29, yaw, 0xe2cfaf);
-            if (lane && width > .92 && (address + j + column) % 5 === 3)
+            if ((lane || terrace || avenue) && width > .92 && (address + j + column) % 5 === 3)
               sills.push({ at: p(u + x, y + .054), yaw, width });
-            if (!s.high || (front < 5 && front !== 0) || (address + j + column) % 5 !== 1 || width < 1.4) continue;
+            if ((!s.high && !avenue) || (front < 5 && front !== 0) || (address + j + column) % 5 !== 1 || width < 1.4) continue;
             b.box(p(u + x, y + .83, .24), width * .75, .047, .051, yaw, 0x433c35);
             for (let post = -3; post <= 3; post++)
               b.box(p(u + x + post * width * .117, y + .428, .24), .023, .798, .025, yaw, 0x36332d);
@@ -416,7 +430,7 @@ export async function buildBlocks(s: Studio, town: Town, art: CommonSurfaces, pa
         b.box(p(u, (shoe + roof + .255) / 2, .033), .164, roof + .255 - shoe, .23, yaw, 0xbfa98e);
         b.box(p(u, (toe + shoe) / 2, .031), .16, shoe - toe, .221, yaw, wear() < .5 ? 0x897564 : 0x98856f);
         const venue = random() < (lane ? .58 : .39) && !residence;
-        if ((lane || residence) && span > 4.2) {
+        if ((lane || residence || terrace) && span > 4.2) {
           const pipe = u + .16, baseY = street(pipe), height = roof - baseY;
           if (lane && z < 1110) piers.push({ at: p(u, 0), yaw });
           b.box(p(pipe, baseY + height * .5, .08), .087, height, .091, yaw, 0x6f5140);
@@ -429,11 +443,16 @@ export async function buildBlocks(s: Studio, town: Town, art: CommonSurfaces, pa
           const a = u + w * k, center = a + w / 2;
           const middle = street(center), right = street(a + w);
           const shop = venue && k < bays - 1 && w > 2.2 && (!lane || (j + address + 3 * k) % 5 !== 0);
-          let door = shop ? 8 + (address + j + k) % 6 : k === bays - 1 ? 16 + (address + j) % 2 : k % 3 === 1 ? 14 : 18;
+          // A single palazzo can house several businesses. Don't repeat
+          // its last sign and display on the first bay of the next one.
+          let door = shop ? 8 + nextShop++ % 6 : k === bays - 1 ? 16 + (address + j) % 2 : k % 3 === 1 ? 14 : 18;
+          if (terrace && !shop && k < bays - 1)
+            door = [palazzo.grille, palazzo.shutter, 14, palazzo.grille + 1][(address + k + j) % 4];
           if (residence) door = j * bays + k === entrance ? palazzo.portal :
             address % 5 === 0 ? palazzo.shutter : palazzo.grille + (k + j) % 2;
           const portal = door === palazzo.portal;
-          const opening = portal ? .5 : residence ? .31 : door === 16 ? .60 : door === 17 ? .44 : door === 18 ? .43 : .94;
+          const opening = portal ? .5 : residence || door >= palazzo.grille ? .31 :
+            door === 16 ? .60 : door === 17 ? .44 : door === 18 ? .43 : .94;
           const threshold = Math.max(left, middle, right) +
             (residence ? .087 : door === 18 ? .14 + .105 * wear() : .074 + .05 * wear());
           if (!residence) color.setHex(shop ? 0xfff9ed : colors[(address + j) % colors.length]);
@@ -491,7 +510,8 @@ export async function buildBlocks(s: Studio, town: Town, art: CommonSurfaces, pa
           }
           if (!shop) continue;
           b.box(p(center, sill - .101, .094), w, .134, .324, yaw, shade);
-          if (k % 2 === 0 && s.high) b.awning(p, center, sill, w - .093, sill - threshold, fabric % 4);
+          if (terrace ? door !== 9 && door !== 12 : k % 2 === 0 && s.high)
+            b.awning(p, center, sill, w - .093, sill - threshold, (fabric + (terrace ? door : 0)) % 4);
         }
         if (span > 6 && random() < .19)
           b.panel(p(u + .16, 2.71 + base, .185), p(u + 1.42, 2.71 + base, .185), 4.63 + base, 19, color.setHex(0xfff4d9));

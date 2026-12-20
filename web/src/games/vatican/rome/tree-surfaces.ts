@@ -17,9 +17,9 @@ function tile(pixels: Uint8Array, format: THREE.PixelFormat) {
 function fringe(x: number, y: number, grain: number) {
   const u = (x + .5) * 2 / size - 1, v = (y + .5) * 2 / size - 1;
   const d = u * u + v * v;
-  if (d < .25 || d > 1) return d < .25 ? 255 : 0;
-  const rim = .63 + .13 * Math.sin(16 * u + 2 * Math.cos(13 * v)) * Math.cos(19 * v + 3 * Math.sin(11 * u))
-    + .078 * Math.sin(46 * v - 27 * u) + .27 * (grain - .5);
+  if (d < .18 || d > 1) return d < .18 ? 255 : 0;
+  const rim = .69 + .28 * Math.sin(12 * u + 1.86 * Math.cos(10 * v)) * Math.cos(13 * v + 2.46 * Math.sin(9 * u))
+    + .143 * Math.sin(37 * v - 24 * u) + .43 * (grain - .5);
   return 255 * THREE.MathUtils.smoothstep(rim - d, -.075, .075);
 }
 
@@ -64,11 +64,20 @@ export async function treeSurfaces(high: boolean, pause?: () => Promise<void>) {
 
 export function needles(map: THREE.Texture, alphaMap: THREE.Texture) {
   const leaves = new THREE.MeshStandardMaterial({ name: 'Roma / pini', map, alphaMap, vertexColors: true,
-    side: THREE.DoubleSide, alphaTest: .41, roughness: .92 });
+    side: THREE.DoubleSide, alphaTest: .34, alphaToCoverage: true, roughness: .92 });
   leaves.onBeforeCompile = shader => {
     // Shade the volume, not the two sides of each spray. The city's sun is
     // the last direct light; reuse its shadowed irradiance for transmission.
     shader.fragmentShader = shader.fragmentShader
+      .replace('#include <map_fragment>', /* glsl */`
+      #include <map_fragment>
+      // At oblique angles, fetch the brighter needles from just inside
+      // the silhouette rather than averaging them into the dark heart.
+      vec3 spray = texture2D(map, clamp(vMapUv * .916 + .042, .0, 1.), -.72).rgb;
+      float lobes = smoothstep(.29, .86, length(vMapUv - .5) * 2.);
+      diffuseColor.rgb = mix(diffuseColor.rgb, spray * vColor.rgb, .31 * lobes);
+      diffuseColor.rgb *= vec3(.87, .984, .795) * (.79 + .38 * lobes);
+      `)
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);')
       .replace('#include <lights_fragment_begin>', /* glsl */`
       #include <lights_fragment_begin>

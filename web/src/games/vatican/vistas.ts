@@ -2,7 +2,11 @@ import * as THREE from 'three';
 import { DressingBatch } from '../../dressing-geometry';
 import type { Vec2, Vec3 } from '../../scene';
 import { position, type Studio } from './art';
+import { seed } from './museums-paint';
+import { pineSprays } from './piazza-rome';
 import { point, sides, stem, up } from './piazza-stone';
+import { parkedVista } from './rome/automobiles';
+import { installSetts, roadMarkings } from './rome/pavement-setts';
 import { cityEdge } from './rome/sites';
 import { churchScale, level, squareScale } from './route';
 import type { CommonSurfaces } from './surfaces';
@@ -119,18 +123,27 @@ function blocks(s: Studio, b: DressingBatch, street: THREE.Texture) {
 
 function trees(s: Studio, b: DressingBatch) {
   const wood = s.finish('wood', '#655347'), leaves = s.finish('paint', '#425333');
+  const rand = seed(9731), tips = pineSprays(rand);
   for (const [x, z, h] of [
     [-5.1, 394, 13], [20.4, 396, 15], [-4, 422, 13], [21.5, 423, 12], [21.9, 450, 13], [-.9, 476, 10],
     [-.5, 502, 11], [23.1, 506, 14], [23.8, 534, 14], [1.2, 541, 12], [24.2, 559, 12], [1.9, 562, 15],
     [-7.9, 788, 14], [-2.6, 797, 16], [2.9, 805, 14], [8.4, 814, 11], [13.2, 822, 10], [30.5, 809, 11], [35.3, 802, 12],
   ]) {
-    const fork: Vec3 = [x, h * .48, z];
-    stem(b, wood, [x, 0, z], fork, .28, .19, 5);
+    const fork: Vec3 = [x + .74 * (rand() - .5), h * (.37 + .22 * rand()), z];
+    stem(b, wood, [x, 0, z], fork, .28, .19, 6);
+    const spread = .12 + .131 * rand();
     for (let i = 0; i < 5; i++) {
-      const a = i * Math.PI / 2 + x;
-      const tip = point(fork, a)(0, h * (i ? .29 + .05 * Math.sin(a) : .4), i ? h * .16 : 0);
+      const a = i * 2.4 + x + .53 * rand();
+      const tip = point(fork, a)(0, h * (i ? .236 + .13 * rand() : .41), i ? h * spread : 0);
       stem(b, wood, fork, tip, .13, .06, 4);
-      b.add(leaves, new THREE.IcosahedronGeometry(h, z < 430 ? 1 : 0).scale(.21, .15, .2).rotateY(a), tip);
+      const w = h * (.143 + .081 * rand());
+      b.add(leaves, new THREE.IcosahedronGeometry(w, 1).scale(.79, .52, .73).rotateY(a), tip);
+      for (let j = 0; j < 7; j++) {
+        const yaw = a + j * 2.4;
+        const spray = new THREE.PlaneGeometry(1.86 * w, 1.43 * w)
+          .rotateZ(.47 * Math.sin(yaw)).rotateX(.98 * rand()).rotateY(yaw);
+        b.add(tips, spray, point(tip, yaw)(0, w * (.32 * rand() - .11), .58 * w));
+      }
     }
   }
 }
@@ -138,7 +151,10 @@ function trees(s: Studio, b: DressingBatch) {
 export function avenueVista(s: Studio, art: CommonSurfaces, paved = false) {
   const { root } = position(s, [0, level.street, 0]);
   const b = new DressingBatch();
-  if (!paved) paving(b, art);
+  if (!paved) {
+    paving(b, art);
+    parkedVista(b);
+  }
   blocks(s, b, art.street);
   trees(s, b);
   b.finish(root, 'Vista / Via della Conciliazione');
@@ -153,6 +169,16 @@ function paving(b: DressingBatch, art: CommonSurfaces) {
   const road = new THREE.MeshStandardMaterial({ name: 'Via / sampietrini', map, bumpMap, bumpScale: .021,
     color: new THREE.Color(1.25, 1.15, 1.07), roughness: .817 });
   road.userData.noShadow = true;
+  installSetts(road, 2.44, /* glsl */`
+    float axisX = via.x - .042 * max(.0, via.y - 324.);
+    float lateral = abs(axisX);
+    if (lateral < 10.78) {
+      vec3 worn = sett.color;
+      float chip = grit.a - .5, repair = .0, asphalt = .0, fissure = .0;
+      ${roadMarkings}
+      sett.color = worn;
+    }
+  `);
   const ground = new THREE.PlaneGeometry(180 * squareScale, end - cityEdge)
     .rotateX(-Math.PI / 2).translate(0, 0, (cityEdge + end) / 2);
   const { position: p, uv } = ground.attributes;

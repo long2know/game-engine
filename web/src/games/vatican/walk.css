@@ -88,6 +88,7 @@ kbd {
 }
 #stick span { position: absolute; left: 31px; top: 31px; width: 32px; height: 32px; border-radius: 50%; background: #fff9; }
 #hud:not([data-riding]) .on-bike, #hud[data-riding] :is(.on-foot, #sight) { display: none; }
+html:not([data-country]) .on-horse, #hud:not([data-riding]) .on-horse, [data-country] .on-bike { display: none; }
 #vehicle {
   position: absolute; top: calc(var(--edge) + 88px); left: var(--edge); display: flex;
   align-items: center; gap: 6px; font-size: 14px;
@@ -222,15 +223,22 @@ dialog::backdrop { background: #0a1418ab; backdrop-filter: blur(5px); }
 #arcade { align-items: center; }
 #arcade span { color: #e6dfcf; font-size: 12px; }
 #arcade kbd { margin-left: 5px; }
-#arcade a, #set-guide a { align-self: center; padding: 10px; font-size: 13px; }
-[data-backlot] :is(#hud header svg, #menu .region, #menu .keys, #note, #menu nav, .map, #photo-open, .photo-key, .transport-key) {
+#arcade a, #set-guide a, #country-guide a { align-self: center; padding: 10px; font-size: 13px; }
+#horse-link {
+  display: block; background: #354637; color: #f4dfaf; border: 1px solid #e6d6b755;
+  padding: 12px 5px; margin-bottom: 10px; text-decoration: none; font: 15px Georgia, serif;
+}
+#horse-link:hover, #horse-link:focus-visible { border-color: var(--gold); }
+[data-backlot] #hud header svg,
+:is([data-backlot], [data-country]) :is(#menu .region, #menu .keys, #note, #menu nav, .map, #photo-open, .photo-key, .transport-key) {
   display: none;
 }
-[data-backlot] #menu { width: min(540px, 95vw); }
-[data-backlot] .guide-heading .small { display: none; }
-[data-backlot] #directions { max-width: calc(100% - 2 * var(--edge)); }
-#set-guide { display: grid; gap: 12px; }
-#set-guide button { min-height: 44px; }
+:is([data-backlot], [data-country]) #menu { width: min(540px, 95vw); }
+:is([data-backlot], [data-country]) .guide-heading .small { display: none; }
+:is([data-backlot], [data-country]) #directions { max-width: calc(100% - 2 * var(--edge)); }
+#set-guide, #country-guide { display: grid; gap: 12px; }
+#set-guide button, #country-guide button { min-height: 44px; }
+#trail-map { width: min(100%, 36dvh); height: auto; justify-self: center; border: 1px solid #e6d6b755; }
 #set-reset {
   pointer-events: auto; position: absolute; right: var(--edge); top: calc(var(--edge) + 65px);
   padding: 10px 14px; min-height: 44px; background: #172220ed; border: 1px solid #eed49a99; border-radius: 3px;
@@ -329,7 +337,7 @@ a, #photo-open { color: var(--gold); text-underline-offset: .2em; }
     display: block; position: fixed; right: var(--edge); bottom: calc(var(--edge) + 114px);
     min-width: 70px; min-height: 55px;
   }
-  #controls, .keys:not(.mobile) { display: none; }
+  #controls, .keys:not(.mobile), .trail-keys { display: none; }
   #touch, .mobile { display: block; }
   #magnify {
     display: grid; place-items: center; position: absolute; top: calc(var(--edge) + 54px); right: var(--edge);

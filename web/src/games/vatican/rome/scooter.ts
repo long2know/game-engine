@@ -27,14 +27,14 @@ function finishes(s: Studio, atlas: THREE.Texture) {
     m.userData.movingShadow = true;
     m.roughness = roughness;
     m.metalness = metalness;
-    if (s.high && (kind === 'bronze' || (kind === 'paint' && metalness < .5))) bikeFinish(m, atlas);
+    if (kind === 'bronze' || (kind === 'paint' && metalness < .5)) bikeFinish(m, atlas);
     return m;
   }
-  const enamel = local('paint', '#19b4a3', .221, .135);
+  const enamel = local('paint', '#238f81', .182, .206);
   enamel.side = THREE.DoubleSide;
   return {
     enamel, chrome: local('bronze', '#f1f5f6', .151, .79), alloy: local('bronze', '#989a98', .34, .56),
-    rubber: local('cloth', '#191d20', .79), leather: local('cloth', '#733a25', .49),
+    rubber: local('cloth', '#191d20', .79), leather: local('cloth', '#68382a', .54),
     cream: local('paint', '#ffedc8', .34), mirror: local('paint', '#c7ecff', .14, .85),
     amber: local('glass', '#ff7b13', .23), tail: local('glass', '#dd2018', .19),
     head: local('glass', '#fff0c6', .17),
@@ -77,6 +77,13 @@ function body(b: DressingBatch, m: ScooterFinishes, high: boolean) {
     [.746, .714, .799, .101], [.771, .737, .775, .042], [.775, .754, .754, 0],
   ];
   b.add(m.leather, pressing(seat, n, .57));
+  for (const side of sides) {
+    for (const [along, material] of [[.61, m.rubber], [.635, m.leather]] as const) {
+      const seam = seat.slice(1, -1).map(([z, low, top, width]): Vec3 =>
+        [width * along * side, .5 * (low + top + (top - low) * (1 - along * along) ** .285), z]);
+      b.add(material, strand(seam, .0017, high ? 31 : 20, 4));
+    }
+  }
   b.add(m.rubber, sheet(n / 2, 1, (u, v) => {
     const a = Math.PI * u;
     return [.17 * Math.cos(a), .735 + .007 * v + .057 * Math.sin(a) ** .57, .415 + .028 * v];
@@ -106,6 +113,9 @@ function body(b: DressingBatch, m: ScooterFinishes, high: boolean) {
   }
   b.box(m.chrome, [0, .582, .872], [.144, .087, .064], .026);
   b.box(m.tail, [0, .584, .897], [.127, .068, .042], .019);
+  for (let i = -4; i <= 4; i++)
+    b.box(m.tail, [i * .0118, .584, .918], [.0041, .046 - i * i * .00063, .004], .0015);
+  for (const side of sides) b.cylinder(m.chrome, [side * .052, .584, .918], .0037, .0043, back, 8);
   b.add(m.alloy, new THREE.BoxGeometry(.154, .124, .018).rotateX(-.25), [0, .426, .914]);
   const plate = plaque('Targa', 300, 224, c => {
     c.fillStyle = '#fbf5dd';

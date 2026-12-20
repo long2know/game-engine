@@ -11,17 +11,18 @@ import { byId, controls } from './controls';
 import type { PilotBridge } from './rome/gps';
 import { followSun, illuminate } from './daylight';
 import { address, buildDistrict, districts, poseDistrict, releaseDistrict, type District, type Scenery } from './districts';
-import { createPerspective, type PerspectiveMode } from './perspective';
+import { createPerspective, riseLens, type PerspectiveMode } from './perspective';
 import { photographViewer } from './photographs';
 import { buildPiazza } from './piazza';
 import { prepareCollision, type Preparation } from './prepare-collision';
 import { isOutbreak, outbreakOnFoot, readRide, type Bike, type Ride } from './ride';
 import { buildBodycamHands } from './rome/bodycam-hands';
+import type { Country } from './rome/country';
 import { grade, settlement } from './rome/grade';
 import { castel, sheltered } from './rome/sites';
 import { journey, type Journey } from './rome/transit/journey';
 import { railArea } from './rome/transit/layout';
-import { destinations, districtAt, level, piazzaExit, place } from './route';
+import { destinations, districtAt, level, piazzaExit, place, portico } from './route';
 import { tourSound } from './sound';
 import { streetBudget, warmStreet } from './streaming';
 import { loadCommonSurfaces } from './surfaces';
@@ -32,6 +33,7 @@ interface WalkBridge extends Preparation, PilotBridge {
   Load(json: string): void;
   Frame(elapsed: number, x: number, z: number, yaw: number, pitch: number, buttons: number): number[];
   Traffic(): number[];
+  Horse(): number[];
   Transit(): number[];
   Driving(): number[];
   Condition(): number[];
@@ -45,12 +47,13 @@ interface WalkBridge extends Preparation, PilotBridge {
   LoadReplay(json: string): void;
 }
 
-function snapshot(state: number[], ride?: Ride, trip?: Journey, lot?: Backlot) {
+function snapshot(state: number[], ride?: Ride, trip?: Journey, lot?: Backlot, country?: Country) {
   return {
     tick: state[0], x: state[6], y: state[7], z: state[8], yaw: state[9], pitch: state[10],
-    area: lot ? 'backlot' : place(state[6], state[7], state[8]).id, grounded: state[poseFields.grounded] === 1,
+    area: lot ? 'backlot' : country ? 'country' : place(state[6], state[7], state[8]).id, grounded: state[poseFields.grounded] === 1,
     paused: state[12] === 1, sprinting: state[poseFields.sprinting] === 1,
     scooter: ride, car: ride?.car, arcade: ride?.arcade, transit: trip,
+    horse: country?.horse, hoofbeats: country?.marks.beats, spray: country?.marks.spray,
     fractures: lot && Object.fromEntries(lot.hits),
   };
 }
@@ -111,8 +114,11 @@ function showError(error: unknown) {
 async function start() {
   const entry = activeTitle();
   if (entry !== 'rome' && entry !== 'vatican') throw new Error('Unknown walk entry.');
-  const demo = entry === 'rome' && params.get('demo') === 'backlot' ? await import('./backlot') : undefined;
-  const arrival = (demo?.starts ?? destinations).find(stop => stop.id === location.hash.slice(1));
+  const mode = entry === 'rome' ? params.get('demo') : null;
+  const demo = mode === 'backlot' ? await import('./backlot') : undefined;
+  const trails = mode === 'horse' ? await import('./rome/country') : undefined;
+  const special = demo ?? trails;
+  const arrival = (special?.starts ?? destinations).find(stop => stop.id === location.hash.slice(1));
   const initial = arrival ? districtAt(arrival.eye[2]) : entry;
   heading(initial);
   if (demo) {
@@ -120,10 +126,18 @@ async function start() {
     loading.querySelector('h1')!.textContent = 'Studi Aurora';
     loading.querySelector('.small')!.textContent = 'Breakaway set';
     status.textContent = 'Preparing the backlot...';
+  } else if (trails) {
+    document.title = 'Campagna Romana | Horseback riding';
+    loading.querySelector('h1')!.textContent = 'Campagna Romana';
+    loading.querySelector('.small')!.textContent = 'Horseback riding';
+    status.textContent = 'Opening the bridleways...';
   }
   const view = byId<HTMLCanvasElement>('view');
-  const renderer = createWebGL(view, high, high ? 1 : .73, .97);
-  const sound = tourSound(byId<HTMLButtonElement>('sound'), demo?.backlotSound);
+  // Keep lettering and facial detail at one sample per CSS pixel up to
+  // 720p. Large Low views keep the reduced fill budget.
+  const scale = Math.min(1, Math.max(.82, 960 / Math.sqrt(view.clientWidth * view.clientHeight)));
+  const renderer = createWebGL(view, high, high ? 1 : scale, .97);
+  const sound = tourSound(byId<HTMLButtonElement>('sound'), demo?.backlotSound, trails?.chorus);
   let replay: { resolve: (end: ReturnType<typeof snapshot>) => void; reject: (error: unknown) => void } | undefined;
   function fail(error: unknown) {
     replay?.reject(error);
@@ -145,24 +159,33 @@ async function start() {
   const [{ BrowserBridge: bridge }, surfaces] = await Promise.all([
     startManaged<{ BrowserBridge: WalkBridge }>(titleAssetBase(), 'Browser.dll'), loadCommonSurfaces(high),
   ]);
-  const fountains = demo ? undefined : await buildPiazza(studio, surfaces);
-  const hdr = high && renderer.extensions.has('EXT_color_buffer_float');
+  const fountains = special ? undefined : await buildPiazza(studio, surfaces);
+  const floatingPoint = renderer.extensions.has('EXT_color_buffer_float');
+  const hdr = high && floatingPoint;
   const load = (id: District, pause?: () => Promise<void>) =>
-    buildDistrict(id, surfaces, objects, camera, high, hdr, pause ?? progress, pause);
+    buildDistrict(id, surfaces, objects, camera, high, floatingPoint, pause ?? progress, pause);
   const lot = await demo?.buildBacklot(surfaces, high, hdr);
-  if (lot) perspective.mode = 'chase';
-  let current = lot?.scenery ?? await load(initial), previous: Scenery | undefined;
+  const country = await trails?.buildCountry(surfaces, high);
+  if (special) perspective.mode = 'chase';
+  let current = country?.scenery ?? lot?.scenery ?? await load(initial), previous: Scenery | undefined;
   world.add(current.root);
   bridge.Load(current.collision);
   current.collision = '';
   if (arrival) bridge.Visit(arrival.id);
-  const people = visitors(scene, high, surfaces.crowd);
-  const hands = buildBodycamHands(scene, high);
+  const people = visitors(scene, high, country ? undefined : surfaces.crowd);
+  const hands = country ? undefined : buildBodycamHands(scene, high);
   let visitorCount = 0, cars: readonly number[] = [];
   const { sun, light, setHorizon, weather, setWeather } = illuminate(scene, high, surfaces);
-  addSky(scene, surfaces.clouds, weather);
+  addSky(scene, weather);
   setHorizon(current.horizon);
   const sunlight = followSun(sun, renderer);
+  if (trails) {
+    scene.fog = new THREE.FogExp2(0x94adc7, .00216);
+    sun.color.setRGB(1, .789, .548);
+    sun.intensity = 5.84;
+    weather.lightDirection.value = new THREE.Vector3(-.51, .364, -.81).normalize();
+    sunlight(new THREE.Vector3(...trails.starts[0].eye), weather.lightDirection.value);
+  }
   const draw = presentation(renderer, scene, camera, sun, hdr, weather, world);
   const identify = magnifier(world);
   const warm = (district: Scenery, poses: (Pose | null)[]) => warmViewports(renderer, scene, camera, poses.map((pose, i) => () => {
@@ -174,13 +197,14 @@ async function start() {
     if (i === 0) draw();
   }));
   renderer.shadowMap.needsUpdate = true;
-  await warm(current, demo?.starts ?? districts[initial].warm);
+  await warm(current, special?.starts ?? districts[initial].warm);
   if (failed) return;
   if (initial !== entry) address(initial, arrival?.id);
   const body = createBodyMotion();
   let state = bridge.Frame(0, ...idle), last: number | undefined;
   let trip: Journey | undefined;
   function vehicles() {
+    country?.sync(bridge.Horse());
     if (lot?.sync(bridge.Fractures())) renderer.shadowMap.needsUpdate = true;
     trip = current.transit && journey(current.transit.network, bridge.Transit());
     const traffic = current.traffic;
@@ -295,16 +319,17 @@ async function start() {
   }
   async function visit(id: string) {
     if (replay) throw new Error('Finish the active walk before visiting another location.');
-    const district = lot ? 'rome' : poseDistrict(id);
+    const district = special ? 'rome' : poseDistrict(id);
     input?.cancelRoute();
     if (district !== current.id || current.beyond) await change(district, false);
     bridge.Visit(id);
+    country?.reset();
     state = bridge.Frame(0, ...idle);
     ride = vehicles();
     perspective.reset();
     resetInput();
     if (!review) {
-      if (lot) history.replaceState(history.state, '', `#${id}`);
+      if (special) history.replaceState(history.state, '', `#${id}`);
       else address(district, id);
     }
   }
@@ -319,18 +344,19 @@ async function start() {
   }
   const photos = review ? null : photographViewer(renderer);
   const input = photos && controls(view, id => { void visit(id).catch(fail); }, pause, photos, bringScooter,
-    kind => bridge.SelectBike(kind), perspective, bridge, lot);
+    kind => bridge.SelectBike(kind), perspective, bridge, lot, country);
   if (review) window.vatican = {
-    snapshot: () => snapshot(state, ride, trip, lot), identify: () => identify(camera), visit, pause,
+    snapshot: () => snapshot(state, ride, trip, lot, country), identify: () => identify(camera), visit, pause,
     setCamera: mode => { perspective.mode = mode; },
     street: () => ({
       camera: perspective.mode, eye: camera.position.toArray(), avatar: perspective.avatarVisible, visitors: visitorCount, cars,
     }),
     async playReplay(file) {
       if (replay) throw new Error('A walk is already running.');
-      const district = lot ? 'rome' : poseDistrict(file.start);
+      const district = special ? 'rome' : poseDistrict(file.start);
       if (district !== current.id || current.beyond) await change(district, false);
       bridge.LoadReplay(JSON.stringify(file));
+      country?.reset();
       state = bridge.Frame(0, ...idle);
       ride = vehicles();
       perspective.reset();
@@ -373,13 +399,13 @@ async function start() {
     const crouch = state[poseFields.crouched] === 1, grounded = state[poseFields.grounded] === 1;
     const run = state[poseFields.sprinting] === 1;
     ride = vehicles();
-    const car = ride?.car;
+    const car = ride?.car, horse = country?.horse;
     const outbreak = isOutbreak(ride);
-    const dusk = !outbreak && !lot && current.id === 'rome' && !railArea(state[6]) &&
+    const dusk = !outbreak && !special && current.id === 'rome' && !railArea(state[6]) &&
       (input?.rainy ?? params.get('weather') === 'rain');
     const first = perspective.mode === 'first' && !trip?.aboard && !input?.zoom;
     const bodycam = first && outbreakOnFoot(ride);
-    const gait = trip?.aboard || ride?.riding || car?.driving || car?.busy || !input?.motion.body || state[12] ? 'off' :
+    const gait = trip?.aboard || ride?.riding || horse?.riding || car?.driving || car?.busy || !input?.motion.body || state[12] ? 'off' :
       !grounded ? 'air' : crouch ? 'crouch' : run ? 'run' : 'walk';
     const speed = 60 * Math.hypot(state[6] - state[1], state[8] - state[3]);
     const sway = body.update(dt, speed, gait);
@@ -387,7 +413,11 @@ async function start() {
     camera.position.set(mix(state[1], state[6], a) + Math.cos(yaw) * sway.sway,
       mix(state[2], state[7], a) + height + sway.rise, mix(state[3], state[8], a) + Math.sin(yaw) * sway.sway);
     camera.rotation.set(mix(state[5], state[10], a), -yaw, sway.roll);
-    const seconds = (state[0] + a) / 60;
+    const frozen = !!state[12] || !!state[18];
+    // Mounted poses interpolate from the preceding tick. Pause/replay end
+    // snaps to the current tick, so the gait clock must not step backwards.
+    const seconds = Math.max(0, state[0] + a - (country && !frozen ? 1 : 0)) / 60;
+    const rider = country?.pose(camera, seconds, !!input?.motion.reduced, input?.motion.body ?? true);
     if (bodycam) {
       const stun = input?.motion.body && !state[12] ? ride?.arcade?.stun ?? 0 : 0;
       const stagger = stun * Math.sin(Math.PI * stun);
@@ -419,8 +449,9 @@ async function start() {
     // Keep both grips in view on portrait displays without widening the chase camera.
     const ridingFov = ride?.riding && perspective.mode === 'first'
       ? THREE.MathUtils.clamp(2 * THREE.MathUtils.radToDeg(Math.atan(.56 / camera.aspect)), 68, 108) : 68;
-    const target = input?.zoom ? 27 : car?.driving ? 74 : ride?.riding ? ridingFov : bodycam ? 75 : fov;
-    if (camera.far !== far) {
+    const target = input?.zoom ? 27 : car?.driving ? 74 : horse?.riding && first ? 72 :
+      ride?.riding ? ridingFov : bodycam ? 75 : fov;
+    if (camera.far !== far || camera.projectionMatrix.elements[9] !== 0) {
       camera.far = far;
       camera.updateProjectionMatrix();
     }
@@ -430,10 +461,12 @@ async function start() {
       camera.updateProjectionMatrix();
     }
     const caption = input?.zoom && !trip?.aboard ? identify(camera) : '';
-    const external = !trip?.aboard && perspective.update(camera, station ? { root: station } : current, state[12] ? 0 : dt, ride, input?.motion.reduced,
-      input?.zoom, current.traffic?.clip);
+    const external = !trip?.aboard && perspective.update(camera, station ? { root: station } : current,
+      state[12] ? 0 : dt, horse ?? ride, input?.motion.reduced, input?.zoom, current.traffic?.clip);
     if (car?.driving) car.firstPerson = !external;
     const driver = car?.driving ? car : ride?.riding ? ride : undefined;
+    if (first && !driver && !external && !car?.busy && !outbreak && !special && camera.position.z > portico)
+      riseLens(camera);
     if (!input?.motion.reduced && !input?.zoom && driver?.damage) {
       const age = state[0] - driver.damage.hitTick;
       if (age < 23) {
@@ -444,8 +477,8 @@ async function start() {
     }
     input?.update(state[6], state[7], state[8], state[9], caption, current.town, ride, trip, state[0], current.navigate);
     current.update?.(camera, input?.motion.reduced ? seconds * .52 : seconds, state, input?.motion.reduced, ride, dusk);
-    visitorCount = people(camera, state, external, ride, current.people, input?.motion.reduced);
-    hands(camera, ride, state[0] + a, first && !ride?.riding && !car?.driving && !car?.busy, !!input?.motion.reduced);
+    visitorCount = people.place(camera, state, external, ride, current.people, input?.motion.reduced, rider);
+    hands?.(camera, ride, state[0] + a, first && !ride?.riding && !car?.driving && !car?.busy, !!input?.motion.reduced);
     const outside = (dusk || outbreak) && !sheltered(state[6], state[7] - level.street, state[8]);
     const wetLens = outside && (bodycam || dusk && first && !car?.driving && !car?.busy) &&
       !input?.motion.reduced && !state[12];
@@ -453,16 +486,18 @@ async function start() {
     sunlight(camera.position, weather.lightDirection.value);
     fountains?.(input?.motion.reduced ? seconds * .52 : seconds);
     if (!state[12]) sound.active?.update(state[0], state[6], state[7], state[8], yaw, grounded, crouch, run, ride, cars,
-      current.traffic?.movingCount, trip, lot?.hits, dusk);
+      current.traffic?.movingCount, trip, lot?.hits, dusk, country);
+    current.traffic?.reflections(renderer, scene, state[0] + a, frozen);
+    people.phone.render(renderer, state[0] + a, frozen);
     current.mirrors?.render(renderer, scene);
     // Follow the street grade, not a wheel's centimetre-scale trip through a rut.
-    const ground = hdr && dusk && outside ? current.town?.terrain : undefined;
+    const ground = floatingPoint && dusk && outside ? current.town?.terrain : undefined;
     const streetHeight = ground
       ? level.street + grade(ground, state[6], state[8]) - settlement(ground, state[6], state[8]) : undefined;
-    draw(!input?.motion.reduced && !input?.zoom && !external && !car?.driving && !ride?.riding && !trip?.aboard,
+    draw(!input?.motion.reduced && !input?.zoom && !external && !car?.driving && !ride?.riding && !rider && !trip?.aboard,
       streetHeight);
     if (replay && state[18]) {
-      replay.resolve(snapshot(state, ride, trip, lot));
+      replay.resolve(snapshot(state, ride, trip, lot, country));
       replay = undefined;
     }
     requestAnimationFrame(render);

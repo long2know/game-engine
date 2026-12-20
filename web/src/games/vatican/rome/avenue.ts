@@ -1,6 +1,6 @@
 import type { Vec3 } from '../../../scene';
 import { seed } from '../museums-paint';
-import { point, sides, stem, up, type Yard } from '../piazza-stone';
+import { point, relief, sides, stem, up, type Yard } from '../piazza-stone';
 import { bayLength, islandHeight, islandSpan, islandWidth } from './curbs';
 import { avenueAxis } from './sites';
 
@@ -44,6 +44,21 @@ export function avenue(w: Yard) {
             [.022, -.012, .194, .066], [.111, .082, .059, .194]])
             b.plane(m.pale, at(u, 2.996 + v, .606), [w, h], turn);
         }
+        if (i === 0 || i === 2 || i === 7 || i === 14 || i === 24) {
+          const turn = side > 0 ? 0 : Math.PI, at = point(foot, turn);
+          b.box(bronze, at(-.56, 3.26, .291), [1.45, .069, .067], 0, turn);
+          b.box(bronze, at(-1.19, 3.16, .36), [.776, .776, .081], 0, turn);
+          b.plane(m.white, at(-1.19, 3.16, .404), [.748, .748], turn);
+          b.plane(enamel, at(-1.19, 3.16, .407), [.712, .712], turn);
+          const sign = point(at(-1.19, 3.16, .411), turn);
+          relief(b, m.white, sign(0, 0), [[0, .294], [-.319, -.275], [.319, -.275]], .003, turn);
+          b.cylinder(hole, sign(.024, .086, .006), .035, .006, [0, 0, side], 12);
+          for (const [x, y, u, v] of [[-.1, -.047, .007, .022], [.007, .022, .081, -.072],
+            [.012, .029, -.084, -.182], [-.04, -.079, .076, -.182]])
+            stem(b, hole, sign(x, y, .007), sign(u, v, .007), .019);
+          for (let k = -2; k <= 2; k++) b.plane(hole, sign(k * .099, -.231, .007), [.061, .028], turn);
+          stem(b, bronze, at(0, 3.69, .36), at(-1.03, 3.27, .291), .024);
+        }
         for (let k = 0; k < 6; k++) {
           const q = point(foot, k * Math.PI / 3);
           stem(b, m.iron, q(0, 10.112, .23), q(0, 10.956, .483), .039);
@@ -78,13 +93,6 @@ export function avenue(w: Yard) {
           b.box(grating, p(a, .021, d), [.027, .016, .696], 0, yaw);
         }
       }
-      for (let k = 0; k < 12; k++) {
-        const dz = (k - 5.5) * bayLength / 12;
-        b.box(random() < .1 ? stone() : m.pale, p(side * 4.71, .004, dz),
-          [.16 + random() * .025, .016, 1.39 + random() * .036], 0, yaw);
-      }
-      if (i % 3 === 1) for (let j = 0; j < 5; j++)
-        b.box(j === 1 ? m.sand : m.limestone, p(side * (5.7 + j * 1.041), .008, 5.82), [.44, .018, 2.27], 0, yaw);
     }
   }
   b.finish(s.root, 'Roma / lampioni della Conciliazione');

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { PlacedObject, Vec2 } from '../../../scene';
 import { position, type Studio } from '../art';
 import { lightPools } from '../ash';
+import { fountainLayer } from '../daylight';
 import { isOutbreak, type Ride } from '../ride';
 import { level } from '../route';
 import type { CommonSurfaces } from '../surfaces';
@@ -19,7 +20,7 @@ import { buildImperial } from './imperial';
 import { buildLitter } from './litter';
 import { buildNavona } from './navona';
 import { createNavigation } from './navigation';
-import { neighbours } from './neighbours';
+import { neighbours, promenades, windowShoppers } from './neighbours';
 import { buildPalatine } from './palatine';
 import { buildPantheon } from './pantheon';
 import { promenade } from './promenade';
@@ -53,7 +54,7 @@ export async function buildAvenue(s: Studio, art: CommonSurfaces, plan: Town,
   const mask = contactMask(s.high);
   const [surface, traffic] = await Promise.all([
     buildTerrain(s, town, art, mask, pause),
-    buildTraffic(s, town, art.street.image, pause),
+    buildTraffic(s, town, art, pause),
   ]);
   await pause?.();
   signposts(s, town);
@@ -79,9 +80,10 @@ export async function buildAvenue(s: Studio, art: CommonSurfaces, plan: Town,
     road, update, people: pause ? neighbours(street) : undefined };
 }
 
-export async function buildCity(s: Studio, art: CommonSurfaces, avenue: Awaited<ReturnType<typeof buildAvenue>>, hdr: boolean,
+export async function buildCity(s: Studio, art: CommonSurfaces, avenue: Awaited<ReturnType<typeof buildAvenue>>, floatingPoint: boolean,
   piazza: PlacedObject[], objects: PlacedObject[], pause?: () => Promise<void>) {
   const { town, road, mask } = avenue;
+  const hdr = s.high && floatingPoint;
   const districts: { root: THREE.Group; x: number; z: number; range: number }[] = [];
   function local({ x, z, turn, height }: Site, range: number) {
     const place = position(s, [x, height, z], 1, 1, turn);
@@ -94,11 +96,12 @@ export async function buildCity(s: Studio, art: CommonSurfaces, avenue: Awaited<
   // These builders append to the same collision list. Keep the order
   // independent of decode speed, quality level and available frame time.
   const spring = await buildPantheon(local(pantheon, 320), art, pause);
-  const pool = await buildTrevi(fountain, hdr, pause);
+  const pool = await buildTrevi(fountain, floatingPoint, pause);
   await pause?.();
   treviCourt(fountain, art);
   await pause?.();
   treviHouses(piazzaTrevi, art, pool.palace);
+  if (!hdr) piazzaTrevi.root.traverse(mesh => mesh.layers.enable(fountainLayer));
   await pause?.();
   await buildArch(local(constantine, 390));
   await buildForum(local(palatine, 884), art, pause);
@@ -117,7 +120,6 @@ export async function buildCity(s: Studio, art: CommonSurfaces, avenue: Awaited<
   await pause?.();
   const rail = position(s, [0, -level.street, 0]);
   buildLandings(rail, avenue.network);
-  const transit = buildService(rail.root, avenue.network, art, foliage, avenue.grass, s.high);
   await pause?.();
   const scenery = [...piazza, ...objects];
   const edges = await streetEdges(town, scenery, pause);
@@ -133,7 +135,11 @@ export async function buildCity(s: Studio, art: CommonSurfaces, avenue: Awaited<
   }
   await pause?.();
   const people = neighbours(edges);
-  commuters(people, avenue.network);
+  const boarding = commuters(people, avenue.network);
+  const transit = buildService(rail.root, avenue.network, art, foliage, avenue.grass, s.high, boarding);
+  windowShoppers(people);
+  promenades(people);
+  people.castWalkers();
   const wildlife = position(s, [0, 0, 0]);
   const animals = buildFauna(wildlife, edges);
   const ashfall = buildAshfall(s, scenery, edges, avenue.horizon.lights, facades.sources);

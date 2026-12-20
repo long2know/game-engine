@@ -4,7 +4,7 @@ import { stem, up, type Yard } from '../piazza-stone';
 import type { CommonSurfaces } from '../surfaces';
 import { skin, turn } from './navona-carving';
 import type { Water } from './navona-water';
-import { installSetts } from './pavement-setts';
+import { drainage, installSetts } from './pavement-setts';
 
 export const spacing = 93;
 export const levels = { basin: .174, shell: 1.036, rivers: .352 };
@@ -34,6 +34,8 @@ export function stadium({ b }: Yard, art: CommonSurfaces) {
     sett.color *= (1. - .19 * tread + .23 * scaleLine) * mix(vec3(1.), vec3(.47, .54, .62), damp);
     sett.rough = mix(mix(sett.rough, .39, tread), .34, damp);
     sett.height *= 1. - .24 * tread;
+    float along = mod(via.x + 6.31 * sign(via.y), 15.78) - 7.89;
+    if (navona.x < 93.) drain(sett, vec2(along, navona.y - 15.78), grit, pixel);
 
     // The travertine is laid in individual lengths around the two bends.
     // Its cut joints replace, rather than inherit, the relief of the basalt.
@@ -55,7 +57,12 @@ export function stadium({ b }: Yard, art: CommonSurfaces) {
       sett.height = mix(sett.height, .0015 * (slab - .5) + .00065 * (grit.g - .5), ribbon) - .0028 * seam;
       sett.rough = min(.98, mix(sett.rough, .54 + .17 * grain.g, ribbon) + .12 * seam);
     }
-  `);
+  `, /* glsl */`
+    // The travertine ribbons separate the transverse edge courses
+    // from the long paving runs down the centre of the old stadium.
+    if (abs(via.y) > 10.08 && abs(via.y) < 18.72 && abs(via.x) < 93.) settUV = settUV.yx;
+    courseShift = 1.27;
+  `, drainage);
   const plan = new THREE.Shape();
   plan.absarc(99, 0, 22, -Math.PI / 2, Math.PI / 2, false);
   plan.absarc(-99, 0, 22, Math.PI / 2, 3 * Math.PI / 2, false);

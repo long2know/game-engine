@@ -22,7 +22,7 @@ export async function buildBacklot(art: CommonSurfaces, high: boolean, hdr: bool
   for (const { id, at, size, yaw } of pieces) set.solid(id, at, size, yaw);
   const dressing = buildPieces(set, art, pieces);
   const debris = buildDebris(set, pieces);
-  const traffic = await buildFleet(street, art.street.image, ground, [
+  const traffic = await buildFleet(street, art, ground, [
     { kind: 'hatch', x: 0, z: stageZ + 31, yaw: 0 },
   ]);
   const vehicles = await vehicleView(street, ground, hdr, traffic);

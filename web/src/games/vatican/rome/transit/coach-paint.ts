@@ -12,6 +12,8 @@ export const tile = {
   vents: [512, 392, 256, 256], glass: [768, 392, 256, 256],
   console: [0, 648, 440, 120], exit: [440, 648, 268, 120], tray: [712, 648, 136, 120],
   button: [852, 648, 80, 80], white: [940, 656, 76, 104],
+  cloth: [768, 392, 256, 92], tag: [768, 488, 72, 155], paper: [844, 488, 180, 155],
+  lens: [852, 732, 80, 36],
 } satisfies Record<string, Rect>;
 
 const services = {
@@ -26,8 +28,8 @@ const services = {
 function atlas(kind: Kind, high: boolean) {
   const { name, led, stops, ink, serial } = services[kind];
   const canvas = document.createElement('canvas'), random = seed(143);
-  canvas.width = high ? 1024 : 512;
-  canvas.height = high ? 768 : 384;
+  canvas.width = high ? 1024 : 768;
+  canvas.height = high ? 768 : 576;
   const g = brush(canvas);
   g.scale(canvas.width / 1024, canvas.height / 768);
   g.textBaseline = 'middle'; g.textAlign = 'center';
@@ -42,6 +44,25 @@ function atlas(kind: Kind, high: boolean) {
     }
   }
   display(led);
+  if (kind === 'express') {
+    wash(g, 768, 392, 256, 92, ['#dddad3', '#fffdfa', '#ded9cc']);
+    g.fillStyle = '#194838'; g.fillRect(768, 461, 256, 6);
+    g.font = 'bold 22px sans-serif';
+    g.fillText('Leonardo Express', 896, 428, 222);
+    g.fillStyle = '#e8e2d2'; g.fillRect(768, 488, 72, 155);
+    g.fillStyle = '#b75a2b'; g.fillRect(768, 488, 72, 27);
+    g.fillStyle = '#1d2631'; g.font = 'bold 23px sans-serif'; g.fillText('FCO', 804, 536);
+    for (let x = 775; x < 832; x += 2 + random() * 4) g.fillRect(x, 561, 1 + random() * 2, 58);
+    wash(g, ...tile.paper, ['#aaa69c', '#e8e4d7', '#d8d9d3']);
+    g.fillStyle = '#253445'; g.font = 'bold 29px serif'; g.fillText('Roma Oggi', 934, 510, 168);
+    g.fillStyle = '#885042'; g.fillRect(850, 528, 167, 4);
+    g.fillStyle = '#395969'; g.fillRect(850, 537, 77, 46);
+    g.fillStyle = '#484339';
+    for (let i = 0; i < 18; i++) {
+      g.fillRect(936, 538 + 5 * i, 61 + random() * 19, 2);
+      if (i > 10) g.fillRect(850, 538 + 5 * i, 59 + random() * 17, 2);
+    }
+  }
 
   g.fillStyle = '#f5f1e4'; g.fillRect(0, 144, 1024, 248);
   g.fillStyle = ink; g.fillRect(0, 144, 1024, 42); g.fillRect(0, 288, 664, 104);
@@ -113,9 +134,14 @@ function atlas(kind: Kind, high: boolean) {
     line(g, [[x, 688], [892 + d * 4, 688]], '#173321', 4);
     line(g, [[x - 8 * d, 679], [x, 688], [x - 8 * d, 697]], '#173321', 4);
   }
+  wash(g, ...tile.lens, ['#747975', '#e7e5d8', '#fffffe', '#fffef8', '#d0d4ca', '#77766b']);
+  for (let x = 854; x < 930; x += 3) {
+    g.fillStyle = '#3c414239'; g.fillRect(x, 732, .9, 36);
+    g.fillStyle = '#ffffff68'; g.fillRect(x + .9, 732, .76, 36);
+  }
   const map = new THREE.CanvasTexture(canvas);
   map.name = name; map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = high ? 8 : 2;
+  map.anisotropy = high ? 8 : 4;
   let shown = led;
   function headsign(text?: string) {
     if (!text || shown === text) return;
@@ -134,6 +160,6 @@ export function finishes(c: Car) {
   const glass = new THREE.MeshStandardMaterial({ ...common, name: 'Cristalli', roughness: .14, metalness: .18,
     transparent: true, depthWrite: false, opacity: .32, forceSinglePass: true });
   response(glass, c);
-  if (c.high) response(paint, c);
+  response(paint, c);
   return { paint, light, glass, headsign };
 }

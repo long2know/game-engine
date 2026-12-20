@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { DressingBatch } from '../../../../dressing-geometry';
 import type { Vec2, Vec3 } from '../../../../scene';
 import { half, inset } from '../../basilica-masonry';
+import { movingReceiver } from '../../daylight';
 import { wash } from '../../museums-paint';
 import { contactShade, tint } from '../furnishings-mesh';
 import { artwork, grain, paint, sheetSize, stationPrint, stops, type Print, type StationId } from './station-paint';
@@ -17,7 +18,6 @@ type Instance = [color: number, matrix: THREE.Matrix4];
 // become a metre-wide highlight when the same box spans an entire platform.
 function fittings(high: boolean) {
   const m = new THREE.MeshStandardMaterial({ name: 'Smalto', metalness: .17, roughness: .43 });
-  if (!high) return m;
   m.map = paint('Smalto / satinatura', high, 256, 256, c => {
     c.fillStyle = '#fcfcfa';
     c.fillRect(0, 0, 256, 256);
@@ -43,12 +43,13 @@ function fittings(high: boolean) {
         float bevel = vCoating.z < 0. ? cut.y : min(cut.x, cut.y);
         vec2 slope = vec2(dFdx(bevel), dFdy(bevel));
         float pixel = max(.0001, length(slope)), radius = abs(vCoating.z);
-        float roll = (1. - smoothstep(0., radius + pixel * .55, bevel)) * min(1., radius / pixel);
+        float resolved = smoothstep(.0, 3.6 * pixel, min(vPanel.z, vPanel.w));
+        float roll = (1. - smoothstep(0., radius + pixel * .55, bevel)) * min(1., radius / pixel) * resolved;
         vec3 fillet = normalize(dFdx(-vViewPosition)) * slope.x + normalize(dFdy(-vViewPosition)) * slope.y;
         normal = normalize(normal - .82 * roll * fillet / pixel);
         float kick = 1. - smoothstep(.0, .41, vCoating.w);
         diffuseColor.rgb *= 1. - .24 * kick;
-        roughnessFactor = vCoating.x - .08 * roll + .09 * kick;
+        roughnessFactor = vCoating.x - .08 * roll + .09 * kick + .29 * (1. - resolved);
         metalnessFactor = vCoating.y;
       `);
   };
@@ -102,6 +103,16 @@ export class Station {
     this.size = size;
     this.sculpted = new THREE.MeshStandardMaterial({ name: 'Profili', map, vertexColors: true,
       roughness: .38, metalness: .11, side: THREE.DoubleSide });
+    // The pressed seat bends through almost 90 degrees in a few rows.
+    // Use its smooth lighting normal for passing shadows, not a separate
+    // face normal reconstructed from every triangle in the depth buffer.
+    this.sculpted.onBeforeCompile = shader => {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', /* glsl */`
+        #include <opaque_fragment>
+        bool diffuseSkin = false;
+        ${movingReceiver}
+      `);
+    };
   }
 
   box(color: number, at: Vec3, size: Vec3, yaw = 0) {
@@ -140,8 +151,8 @@ export class Station {
 
   sign(key: Print, [x, y, z]: Vec3, [w, h]: Vec2, yaw = -half, twoSided = false) {
     this.box(dark, [x, y, z], [w + .075, h + .075, .12], yaw);
-    if (this.high && w > 1) {
-      this.box(steel, [x, y - h / 2 - .021, z], [w + .062, .009, .124], yaw);
+    if (w > 1 && (this.high || Math.abs(z) < 16)) {
+      this.box(steel, [x, y - h / 2 - .039, z], [w + .062, .012, .126], yaw);
       if (this.metro && x > wall - .2 && x < wall)
         this.b.plane(this.shade, [wall - .005, y - .083, z], [w * 1.48, h * 1.97], yaw);
     }
@@ -154,7 +165,7 @@ export class Station {
     const metal = fittings(this.high);
     const instances = (g: THREE.BufferGeometry, m: THREE.Material, list: Instance[]) => {
       const mesh = new THREE.InstancedMesh(g, m, list.length), color = new THREE.Color();
-      const coating = this.high && m === metal ? new THREE.InstancedBufferAttribute(new Float32Array(3 * list.length), 3) : null;
+      const coating = m === metal ? new THREE.InstancedBufferAttribute(new Float32Array(3 * list.length), 3) : null;
       if (coating) g.setAttribute('coating', coating);
       mesh.name = `${this.stop.name} / ${m.name}`;
       list.forEach(([hex, matrix], i) => {
@@ -169,7 +180,7 @@ export class Station {
       this.root.add(mesh);
     };
     instances(new THREE.BoxGeometry(), metal, this.boxes);
-    instances(new THREE.CylinderGeometry(.5, .5, 1, this.high ? 12 : 7), metal, this.pipes);
+    instances(new THREE.CylinderGeometry(.5, .5, 1, this.high ? 16 : 10), metal, this.pipes);
     instances(new THREE.BoxGeometry(), diffusers(this.high), this.lamps);
     this.b.finish(this.root, this.stop.name);
     if (this.high) for (const z of [-8, 0]) {

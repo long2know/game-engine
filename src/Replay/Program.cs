@@ -91,6 +91,7 @@ static void SelfTest(Scene scene)
     MovementChecks.Run(scene);
     DoorChecks.Run(scene, Play);
     ScooterChecks.Run(scene, Play);
+    HorseChecks.Run(scene, Play);
     TrafficChecks.Run(scene, Play);
     TransitChecks.Run(Play);
     ExplorationChecks();

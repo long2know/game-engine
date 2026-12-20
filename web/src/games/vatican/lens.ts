@@ -9,17 +9,75 @@ const edges = /* glsl */`
   // eyelash and lettering detail before the edge stops shimmering.
   vec3 resolveEdge(vec3 centre, float threshold) {
     vec2 d = px * .635;
-    float a = luma(texture2D(image, vUv + d).rgb);
-    float b = luma(texture2D(image, vUv - d).rgb);
-    float c = luma(texture2D(image, vUv + vec2(d.x, -d.y)).rgb);
-    float e = luma(texture2D(image, vUv + vec2(-d.x, d.y)).rgb);
+    vec3 ne = textureLod(image, vUv + d, .0).rgb, sw = textureLod(image, vUv - d, .0).rgb;
+    vec3 se = textureLod(image, vUv + vec2(d.x, -d.y), .0).rgb;
+    vec3 nw = textureLod(image, vUv + vec2(-d.x, d.y), .0).rgb;
+    float a = luma(ne), b = luma(sw), c = luma(se), e = luma(nw);
     vec2 slope = vec2(a - b + c - e, a - b + e - c);
     float span = max(abs(slope.x), abs(slope.y));
     float contrast = span / (.092 + a + b + c + e);
-    if (contrast < threshold) return centre;
-    vec2 edge = vec2(slope.y, -slope.x) * px * (.81 / span);
-    vec3 along = .5 * (texture2D(image, vUv + edge).rgb + texture2D(image, vUv - edge).rgb);
-    return mix(centre, along, .8 * smoothstep(threshold, 3.1 * threshold, contrast));
+    // A sub-pixel glint or strand can sit between all four samples.
+    // Bound just the isolated outlier rather than blurring the contour.
+    float lo = min(min(a, b), min(c, e)), hi = max(max(a, b), max(c, e));
+    float value = luma(centre);
+    vec3 footprint = .25 * (ne + sw + nw + se);
+    // A thin rail can alternate between bright and dark even when its
+    // gradient cancels. Don't sharpen that residual back into a staircase.
+    float mean = luma(footprint);
+    float ripple = smoothstep(.053, .27, abs(value - mean) / (.074 + value + mean));
+    float peak = max(lo - value, value - hi) / (.12 + hi);
+    float isolated = smoothstep(.12, .51, peak);
+    centre = mix(centre, footprint, .51 * isolated);
+    // Recover fine, low-contrast detail inside the edge. Bound the
+    // correction by the local luminance so it can't draw a dark halo.
+    vec3 detail = centre - footprint;
+    float limit = .21 * max(.0, value);
+    float coarse = smoothstep(.00105, .00143, px.y);
+    float textureGain = (.55 + .17 * coarse) * (1. - max(isolated, ripple));
+    centre += textureGain * clamp(detail, -limit, limit) * (1. - smoothstep(.033, .135, contrast));
+    // Opposing gradients cancel at the centre of a thin highlight.
+    // Follow whichever axis continues that line, without sharpening
+    // a single bright sample into a row of alternating dots.
+    if (peak > .041 && contrast < .34) {
+      vec2 x = vec2(px.x, .0), y = vec2(.0, px.y);
+      vec3 h = .5 * (textureLod(image, vUv - x, .0).rgb + textureLod(image, vUv + x, .0).rgb);
+      vec3 v = .5 * (textureLod(image, vUv - y, .0).rgb + textureLod(image, vUv + y, .0).rgb);
+      float dx = abs(value - luma(h)), dy = abs(value - luma(v));
+      vec3 aligned = mix(h, v, smoothstep(-.16, .16, (dx - dy) / (.027 + dx + dy)));
+      float sharp = smoothstep(.041, .22, peak);
+      centre = mix(centre, aligned, (.33 + .36 * sharp) * (1. - smoothstep(.19, .34, contrast)));
+    }
+    float coverage = (.18 + .13 * coarse) * ripple;
+    if (contrast < threshold) return mix(centre, footprint, coverage);
+    vec2 tangent = vec2(slope.y, -slope.x) / span;
+    vec2 edge = tangent * px;
+    vec3 along = .5 * (textureLod(image, vUv + edge * .64, .0).rgb + textureLod(image, vUv - edge * .64, .0).rgb);
+    vec3 outer = .5 * (textureLod(image, vUv + edge * 1.53, .0).rgb + textureLod(image, vUv - edge * 1.53, .0).rgb);
+    float gap = abs(luma(outer) - luma(along)) / max(.01, hi - lo);
+    along = mix(along, outer, .39 * (1. - smoothstep(.15, .53, gap)));
+    // Average farther along a diagonal only if both ends still agree.
+    // Otherwise the longer filter would round off a corner or thin line.
+    vec3 wide = along;
+    if (contrast > .14) {
+      vec3 pos = textureLod(image, vUv + edge * 2.67, .0).rgb;
+      vec3 neg = textureLod(image, vUv - edge * 2.67, .0).rgb;
+      float reach = 1. - smoothstep(.13, .52, abs(luma(pos) - luma(neg)) / max(.01, hi - lo));
+      wide = mix(along, .5 * (pos + neg), .26 * reach);
+    }
+    // A thin glazing bead has a dark and a bright edge less than a
+    // pixel apart. Sample both sides symmetrically; selecting just the
+    // brighter neighbour flips sign at every step along a shallow slope.
+    if (contrast > .092) {
+      vec2 normal = vec2(-tangent.y, tangent.x) * px;
+      vec3 h = textureLod(image, vUv + normal * .74, .0).rgb;
+      vec3 l = textureLod(image, vUv - normal * .74, .0).rgb;
+      float change = abs(luma(h) - luma(l)) / (.047 + hi - lo);
+      float reach = smoothstep(.09, .28, contrast) * smoothstep(.34, .97, change);
+      wide = mix(wide, .5 * (h + l), (.172 + .156 * coarse) * reach);
+    }
+    float gradient = smoothstep(threshold, 2.24 * threshold, contrast);
+    float sparkle = smoothstep(.26, .66, contrast) * smoothstep(.46, 1.12, hi);
+    return mix(mix(centre, wide, .86 * gradient), footprint, max(coverage, .21 * sparkle));
   }
 `;
 
@@ -72,8 +130,8 @@ const lensRain = /* glsl */`
   }
 `;
 
-// Low has neither MSAA nor the HDR passes. Resolve its already tone-mapped
-// colour on the GPU, without multisampling the city or copying depth.
+// No floating-point framebuffer: resolve the already tone-mapped colour
+// without multisampling the city or copying depth.
 export function lowLens(renderer: THREE.WebGLRenderer, scene: THREE.Scene, eye: THREE.Camera, weather: Weather) {
   const size = new THREE.Vector2(), px = new THREE.Vector2();
   const image = { value: null as THREE.FramebufferTexture | null };
@@ -121,10 +179,13 @@ export function lowLens(renderer: THREE.WebGLRenderer, scene: THREE.Scene, eye: 
 // Resolve the lens after shading, so that the shadows of an out-of-focus
 // object cannot leave a sharp outline on the pavement.
 export function lens(image: THREE.Texture, depth: THREE.DepthTexture,
-  scale: THREE.Vector2, clip: THREE.Vector2, px: THREE.Vector2, weather: Weather) {
+  scale: THREE.Vector2, clip: THREE.Vector2, px: THREE.Vector2, weather: Weather, full: boolean, samples: number) {
   const closeFocus = { value: true };
   const material = new THREE.ShaderMaterial({
     name: 'Rome / photographic response', dithering: true, depthTest: false, depthWrite: false,
+    // A multisampled edge has already been filtered once. Don't blur
+    // fine seams and stone joints a second time on the smaller frame.
+    defines: { LENS_TAPS: full ? 12 : 8, EDGE_THRESHOLD: samples >= 4 ? full ? .112 : .084 : samples ? .077 : .068 },
     uniforms: {
       image: { value: image }, depth: { value: depth }, closeFocus,
       scale: { value: scale }, clip: { value: clip }, px: { value: px },
@@ -139,13 +200,21 @@ export function lens(image: THREE.Texture, depth: THREE.DepthTexture,
       float inverseDepth(vec2 uv) {
         return (clip.y - textureLod(depth, uv, .0).x) / clip.x;
       }
+      float plane(float y) {
+        float left = inverseDepth(vec2(.392, y)), right = inverseDepth(vec2(.608, y));
+        float a = inverseDepth(vec2(.428, y)), b = inverseDepth(vec2(.464, y));
+        float c = inverseDepth(vec2(.5, y)), d = inverseDepth(vec2(.536, y)), e = inverseDepth(vec2(.572, y));
+        // A face can be just to one side of the crosshair. Require a
+        // pair of adjacent samples so a railing alone cannot take focus.
+        return max(max(min(left, a), min(right, e)), max(min(b, max(a, c)), min(d, max(c, e))));
+      }
       void main() {
         vUv = uv;
-        // Sample the median in dioptres once per corner, not once per pixel.
-        float a = inverseDepth(vec2(.47, .5));
-        float b = inverseDepth(vec2(.53, .5));
-        float d = clamp(inverseDepth(vec2(.5)), min(a, b), max(a, b));
-        focus = closeFocus ? min(1.65, d) * smoothstep(.41, .92, d) : .0;
+        float a = plane(.444), b = plane(.50), c = plane(.556);
+        // Prefer the upper part of a nearby subject. A raised phone can
+        // fill both lower rows while the face above it is much farther away.
+        float d = min(clamp(b, min(a, c), max(a, c)), max(c, plane(.612)));
+        focus = closeFocus ? min(1.44, d) * smoothstep(.84, 1.4, d) : .0;
         gl_Position = vec4(position.xy, .0, 1.0);
       }
     `,
@@ -162,41 +231,65 @@ export function lens(image: THREE.Texture, depth: THREE.DepthTexture,
       }
       ${edges}
       ${lensRain}
-      vec3 develop(vec3 centre) {
+      // Average only the visibility term. Test depth on each side of
+      // a contact so we never filter a face into a sleeve or the sky.
+      vec3 groundLight(float centre) {
+        float z = clip.y - textureLod(depth, vUv, .0).r;
+        float sum = centre * 1.8, weight = 1.8;
+        for (int i = 0; i < 4; i++) {
+          vec2 uv = vUv + px * vec2(i < 2 ? -.86 : .86, i % 2 == 0 ? -.86 : .86);
+          float delta = abs(clip.y - textureLod(depth, uv, .0).r - z);
+          float w = 1. - smoothstep(.0018, .012, delta / max(z, .00002));
+          sum += w * textureLod(image, uv, .0).a;
+          weight += w;
+        }
+        float shade = sum / weight;
+        return shade * mix(vec3(1.057, .997, .932), vec3(1.), shade);
+      }
+      vec3 develop(vec4 centre) {
         // Thin lens, 24 mm sensor height. Reject taps crossing the subject
         // and keep foreground objects and normal street views sharp.
         // Leave room behind a raised hand or phone for the face that owns it.
-        float radius = min(5., .024 / (8. * 2.35 * scale.y * scale.y * px.y) * (separation(vUv) - .18));
-        if (radius <= .56) return resolveEdge(centre, .134);
+        float radius = min(5., .024 / (8. * 2.16 * scale.y * scale.y * px.y) * (separation(vUv) - .23));
+        vec3 ambient = groundLight(centre.a);
+        if (radius <= .56) return resolveEdge(centre.rgb, EDGE_THRESHOLD) * ambient;
+        float lod = max(.0, log2(radius) - 1.34);
         vec2 dir = vec2(.91, .4146);
-        vec3 sum = centre;
+        vec3 sum = centre.rgb * ambient;
         float total = 1.;
-        for (int i = 0; i < 16; ++i) {
-          float ring = sqrt((float(i) + .5) / 16.);
+        for (int i = 0; i < LENS_TAPS; ++i) {
+          float ring = sqrt((float(i) + .5) / float(LENS_TAPS));
           vec2 uv = vUv + dir * px * radius * ring;
           float weight = smoothstep(.0, .26, separation(uv));
-          sum += texture2D(image, uv).rgb * weight;
+          vec4 tap = textureLod(image, uv, lod);
+          sum += tap.rgb * tap.a * weight;
           total += weight;
           dir = mat2(-.73737, .67549, -.67549, -.73737) * dir;
         }
-        return mix(centre, sum / total, smoothstep(.56, 1.43, radius));
+        return mix(centre.rgb * ambient, sum / total, smoothstep(.56, 1.43, radius));
       }
       void main() {
-        vec3 color = rainOnGlass(develop(texture2D(image, vUv).rgb));
-        vec3 lit = vec3(.0);
-        for (int i = 0; i < 3; i++) {
-          vec2 blur = px * (1.65 + float(i * i) * 2.13);
-          vec3 halo = texture2D(image, vUv + blur).rgb + texture2D(image, vUv - blur).rgb
-            + texture2D(image, vUv + vec2(-blur.x, blur.y)).rgb + texture2D(image, vUv + vec2(blur.x, -blur.y)).rgb;
-          lit += clamp(.25 * halo - .94, .0, 3.2) * (.023 - .006 * float(i));
-        }
+        vec4 sampleHere = textureLod(image, vUv, .0);
+        vec3 color = rainOnGlass(develop(sampleHere));
+        // Resolve lens scatter at progressively broader angular scales.
+        // Sample linear light, before highlight compression.
+        float stop = max(.0, log2(.005 / px.y));
+        vec3 near = textureLod(image, vUv, stop).rgb;
+        vec3 mid = textureLod(image, vUv, stop + 1.63).rgb;
+        vec3 far = textureLod(image, vUv, stop + 3.14).rgb;
+        vec3 lit = .047 * clamp(near - .81, .0, 4.) + .036 * clamp(mid - .69, .0, 3.)
+          + .021 * clamp(far - .53, .0, 2.);
         vec2 edge = vUv - .5;
         float luminance = luma(color);
         float shoulder = smoothstep(.73, 3.73, luminance);
-        color = mix(vec3(luminance), color, .917 - .21 * shoulder);
-        color *= mix(vec3(.986, 1.017, 1.064), vec3(1.066, 1.026, .969), smoothstep(.04, .91, luminance));
-        color *= 1. + .12 * (1. - smoothstep(.0, .32, luminance)) - .071 * shoulder;
-        color = (color + lit + vec3(.0026, .0032, .004)) * (1. - .41 * dot(edge, edge));
+        color = mix(vec3(luminance), color, .907 - .24 * shoulder);
+        color *= mix(vec3(.982, 1.012, 1.077), vec3(1.086, 1.034, .947), smoothstep(.03, .81, luminance));
+        // Keep the toe open and give middle greys more local contrast.
+        // Suppress the correction across a very bright window or open sky.
+        float base = luma(mid), ratio = (luminance - base) / (.124 + base + luminance);
+        float localContrast = clamp(.21 * ratio, -.063, .074) * (1. - smoothstep(.53, 1.5, base));
+        color *= .971 + .181 * smoothstep(.07, .55, luminance) - .165 * shoulder + localContrast;
+        color = (color + lit + vec3(.003, .0042, .0056)) * (1. - .57 * dot(edge, edge));
         gl_FragColor = vec4(color, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

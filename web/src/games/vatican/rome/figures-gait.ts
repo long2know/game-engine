@@ -2,33 +2,94 @@ import * as THREE from 'three';
 import { barPivot, barYaw, gripRake, handleGrip } from '../ride';
 import type { FigurePose } from './figures';
 import type { Outfit } from './figures-clothes';
-import { phoneAngle, phoneCentre } from './figures-clothing-hands';
-import { chest, detailOffset, eyes, gazeOffset, head, type Joint, paletteOffset, pelvis, rowWidth, shadeOffset, sides, turn } from './figures-mesh';
+import { knuckles, phoneAngle, phoneCentre, wheelFrame, wheelWrist } from './figures-clothing-hands';
+import { chest, detailOffset, expressionOffset, eyes, gazeOffset, head, type Joint, paletteOffset, pelvis, rowWidth, shadeOffset, sides, turn } from './figures-mesh';
 
 const { cos, sin, PI } = Math;
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const sole = .087;
-const screen = new THREE.Vector3(.21, -.79, -.57).normalize();
-const bottom = new THREE.Vector3().crossVectors(screen, new THREE.Vector3(.84, -.15, .52)).normalize();
+const screen = new THREE.Vector3(.086, -.729, -.71).normalize();
+const bottom = new THREE.Vector3().crossVectors(screen, new THREE.Vector3(.97, -.09, .16)).normalize();
 const gripTilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -phoneAngle);
 const phoneGrip = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(
   screen, new THREE.Vector3().crossVectors(bottom, screen), bottom)).multiply(gripTilt);
+const mapGrip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -.36).multiply(phoneGrip);
 const portraitGrip = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(
   new THREE.Vector3(0, 0, -1), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, -1, 0))).multiply(gripTilt);
 const grips = sides.map(({ s }) => {
   const { base, axis } = handleGrip(s);
   return new THREE.Vector3(...base).addScaledVector(new THREE.Vector3(...axis).normalize(), .099);
 });
-// A telescopic suitcase grip runs along the platform Z axis. Both hands
-// approach from +X, with the thumb on the traveller's side of the handle.
+// Telescopic suitcase grips run along local Z. In the train, passengers
+// approach the bar from the opposite side to those on the platform.
 const luggage = sides.map(({ s }) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(
   new THREE.Vector3(0, s, 0), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, -s))));
+
+export function photoPhase(seconds: number, seed: number, portrait?: FigurePose['portrait']) {
+  if (portrait) {
+    const { leg, phase, hold } = portrait;
+    // One exposure after the subject has arrived and turned to face us.
+    const left = 2 * leg - (seconds + phase * leg) % (2 * leg);
+    return (turn + 4.61 - 4.97 * clamp((left - .06) / (hold - .86), 0, 1)) % turn;
+  }
+  return (.62 + .39 * seed) * (seconds + 41 * seed) % turn;
+}
+
+export function photoAim(seconds: number, seed: number, portrait?: FigurePose['portrait']) {
+  return smoothstep(sin(photoPhase(seconds, seed, portrait)), -.16, .63);
+}
+
+export function speechBeat(seconds: number, seed: number) {
+  return sin((1.37 + .81 * seed) * (seconds + 37 * seed));
+}
+
+export function lookPhase(seconds: number, seed: number) {
+  return (.84 + .34 * seed) * (seconds + 41 * seed) + 7 * seed;
+}
+
+export function handleRoll(time: number) {
+  return .093 + .123 * sin(1.26 * time - .51);
+}
+
+export function ticketLift(time: number) {
+  return smoothstep(sin(time * .83), -.56, .66);
+}
+
+export function checkCall(time: number) {
+  return smoothstep(cos(.533 * time), .64, .956);
+}
+
+// A person may start halfway back or during the pause at either end.
+// Count just the motion since then, without resetting every two legs.
+export function walked(clock: number, initial: number, leg: number, span: number, speed: number) {
+  const complete = Math.floor(clock / leg) - Math.floor(initial / leg);
+  return complete * span + Math.min(span, clock % leg * speed) - Math.min(span, initial % leg * speed);
+}
+
+export function guideBeat(seconds: number) {
+  return sin(1.19 * seconds + .26 * sin(2.9 * seconds));
+}
+
+export function exchangeBeat(seconds: number, a: Pick<FigurePose, 'x' | 'z'>, b: Pick<FigurePose, 'x' | 'z'>) {
+  return 1.47 * seconds + .059 * (a.x + b.x) - .055 * (a.z + b.z);
+}
+
+// Use the reader's live position even when the player has stepped into
+// the group. The paper, pointing finger and eyelines share this target.
+export function guideCentre(reader: Pick<FigurePose, 'x' | 'y' | 'z' | 'yaw'>, seconds: number, out: THREE.Vector3) {
+  const show = smoothstep(guideBeat(seconds), -.67, .46);
+  const distance = .374 + .052 * show + .011 * sin(seconds * 1.37);
+  const across = .031 * cos(seconds * 1.63) - .025 * show;
+  return out.set(reader.x + distance * sin(reader.yaw) + across * cos(reader.yaw),
+    reader.y + 1.183 + .054 * show + .019 * cos(seconds * 1.93),
+    reader.z - distance * cos(reader.yaw) + across * sin(reader.yaw));
+}
 
 export function createGait(data: Float32Array, shadows: THREE.InstancedMesh) {
   const world = new THREE.Matrix4(), result = new THREE.Matrix4(), angles = new THREE.Euler();
   const bones = Array.from({ length: paletteOffset / 4 }, () => new THREE.Matrix4());
   const scale = new THREE.Vector3(), q = new THREE.Quaternion(), down = new THREE.Vector3(0, -1, 0);
-  const curl = new THREE.Quaternion(), rim = new THREE.Quaternion();
+  const curl = new THREE.Quaternion(), rim = new THREE.Quaternion(), inverse = new THREE.Quaternion();
   const axis = new THREE.Vector3(), pole = new THREE.Vector3(), center = new THREE.Vector3();
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
   const target = new THREE.Vector3(), palm = new THREE.Vector3(), shutter = new THREE.Vector3();
@@ -39,6 +100,15 @@ export function createGait(data: Float32Array, shadows: THREE.InstancedMesh) {
     const bone = bones[joint.index];
     bone.compose(at, q, scale.set(x, y, z)).multiply(joint.inverse);
     result.multiplyMatrices(world, bone).toArray(data, row + joint.index * 16);
+  }
+
+  function digit(hand: Joint, finger: Joint, pivot: THREE.Vector3, frame: THREE.Quaternion,
+    x: number, y: number, z: number) {
+    q.setFromRotationMatrix(bones[hand.index]).multiply(inverse.copy(frame).invert())
+      .multiply(curl.setFromEuler(angles.set(x, y, z, 'YXZ'))).multiply(frame);
+    axis.copy(pivot).applyMatrix4(bones[hand.index]);
+    axis.add(pole.subVectors(finger.at, pivot).applyQuaternion(q));
+    bind(finger, axis);
   }
 
   // Two-link IK with a preferred bend plane. The contact point is fixed,
@@ -87,7 +157,8 @@ export function createGait(data: Float32Array, shadows: THREE.InstancedMesh) {
     seed: number, style?: Outfit, reading = false, observer?: THREE.Vector3, shadeBody = false, retarget = false) => {
     row = instance * rowWidth * 4;
     const drive = pose.pose === 'drive', ride = pose.pose === 'ride', sit = drive || pose.pose === 'sit';
-    const onFoot = !ride && !sit, vehicle = ride || drive, zombie = onFoot && pose.zombie;
+    const saddle = pose.saddle;
+    const onFoot = !ride && !sit && !saddle, vehicle = ride || drive || !!saddle, zombie = onFoot && pose.zombie;
     const rising = onFoot && pose.pulled !== undefined;
     const help = onFoot ? pose.pulled ?? pose.pull ?? 0 : 0;
     const lift = smoothstep(help, .21, .8);
@@ -106,6 +177,7 @@ export function createGait(data: Float32Array, shadows: THREE.InstancedMesh) {
     const waiting = onFoot ? relaxed * (1 - walk) : 0;
     const standing = pose.player ? 0 : waiting;
     const bag = standing ? pose.suitcase : undefined;
+    const reverseGrip = bag && sin(pose.yaw) > 0;
     const favor = sin(27 * seed), poise = sin(35 * seed);
     const time = seconds + seed * 41, slow = sin(.92 * time);
     const lungs = (1.47 + .49 * seed) * time;
@@ -150,16 +222,27 @@ export function createGait(data: Float32Array, shadows: THREE.InstancedMesh) {
       - (.046 + .012 * poise) * free - .053 * buckle - .17 * stun;
     const py = ride ? .87 / height : sit ? .45 / height + .099 : lerp(rest, .49 - .017 * doubleStep * walk, crouch);
     center.set(ride || sit ? 0 : sway, py, ride ? .228 / height : sit ? 0 : .014 + .225 * crouch);
+    if (saddle) {
+      center.copy(saddle.seat).divideScalar(height);
+      center.y += .092;
+    }
     const twist = lead * walk * cos(angle) * .11;
     const hipRoll = lerp(-.81 * sway, lerp(.053 * transfer, .041 * support, walk), relaxed);
-    q.setFromEuler(angles.set(0, twist, ride || sit ? 0 : hipRoll, 'YXZ'));
+    q.setFromEuler(angles.set(0, twist, vehicle || sit ? 0 : hipRoll, 'YXZ'));
     bind(pelvis, center, hips, 1, build);
 
     for (let i = 0; i < sides.length; i++) {
       const { s, hip, knee, ankle } = sides[i], foot = feet[i];
       a.copy(hip.at).applyMatrix4(bones[pelvis.index]);
       const drag = zombie && s !== lead;
-      if (drive) {
+      if (saddle) {
+        // Locate the ball of the boot on the iron, not the ankle joint.
+        foot.pitch = .06;
+        foot.yaw = -.12 * s;
+        q.setFromEuler(angles.set(foot.pitch, foot.yaw, 0, 'YXZ'));
+        c.set(0, sole, .108).applyQuaternion(q).add(saddle.stirrups[i]);
+        foot.lift = 0;
+      } else if (drive) {
         foot.pitch = .27;
         foot.yaw = -.04 * s;
         c.set(.112 * s / height, .393 / height, (-.548 - .032 * s) / height);
@@ -195,7 +278,7 @@ export function createGait(data: Float32Array, shadows: THREE.InstancedMesh) {
       }
       foot.at.copy(c);
       const kneeTurn = drag ? .16 * s : sit && !drive ? .04 * favor - .047 * s * poise : 0;
-      bend(.433, .423, s * (ride ? .51 : .064 + .28 * crouch) + kneeTurn, 0, -1);
+      bend(.433, .423, s * (saddle ? 1.03 : ride ? .51 : .064 + .28 * crouch) + kneeTurn, 0, -1);
       link(hip, a, b, .433, hips);
       link(knee, b, c, .423, Math.sqrt(hips));
       q.setFromEuler(angles.set(foot.pitch, foot.yaw, 0, 'YXZ'));
@@ -210,7 +293,8 @@ export function createGait(data: Float32Array, shadows: THREE.InstancedMesh) {
       }
     }
 
-    const lean = ride ? .264 : drive ? .13 : sit ? .135 - .081 * poise + .013 * slow + (style === 'rucksack' ? .07 : 0)
+    const lean = saddle ? .091 + .239 * smoothstep(speed, .9, 10) + .73 * (saddle.seat.y - 1.53)
+      : ride ? .264 : drive ? .13 : sit ? .135 - .081 * poise + .013 * slow + (style === 'rucksack' ? .07 : 0)
       : .021 + .058 * walk + .146 * run + .67 * crouch + waiting * (.017 - .026 * poise)
       + (.246 + .061 * poise) * free + .117 * buckle + .21 * strike - .12 * windup - .48 * stun
       + hold * (rising ? .12 : .23 - .32 * lift);
@@ -221,7 +305,8 @@ export function createGait(data: Float32Array, shadows: THREE.InstancedMesh) {
       lerp(-.068 * transfer + .025 * poise - .092 * (bag?.side ?? 0), -.012 * support, walk);
     center.copy(chest.at).applyMatrix4(bones[pelvis.index]);
     const slump = lead * ((.11 + .039 * poise) * free + .093 * buckle);
-    q.setFromEuler(angles.set(-lean + (.016 * relaxed - .009) * breath, shoulderYaw, lerp(.95 * sway, counter, relaxed) + slump, 'YXZ'));
+    const bank = saddle ? -.114 * steer * smoothstep(speed, 1, 8) : lerp(.95 * sway, counter, relaxed) + slump;
+    q.setFromEuler(angles.set(-lean + (.016 * relaxed - .009) * breath, shoulderYaw, bank, 'YXZ'));
     const pedestrian = pose.player || vehicle ? 0 : 1;
     bind(chest, center, build * (1 - pedestrian * .044 + .004 * relaxed * breath), 1 + (.004 + .003 * relaxed) * breath,
       build * (1 + .013 * relaxed * breath));
@@ -238,48 +323,79 @@ export function createGait(data: Float32Array, shadows: THREE.InstancedMesh) {
     const follow = interest * smoothstep(t, notice + .09, notice + .61) * (1 - smoothstep(t, leave + .12, leave + .74));
     const atRest = pose.player ? 0 : sit ? relaxed : waiting;
     const chin = atRest * (.059 * poise - (sit ? .101 * (1 - poise) : 0));
-    const speech = pose.gesture === 'chat' ? Math.max(0, sin(1.9 * (seconds + seed * 37))) : 0;
+    const speech = pose.gesture === 'chat' || pose.gesture === 'call' ? Math.max(0, speechBeat(seconds, seed)) : 0;
     const nod = .016 * cos(time) + .156 * follow * up - walk * .015 * doubleStep + .058 * speech * sin(6.9 * time);
     const glance = reading ? 1 - .91 * Math.abs(follow) : 0;
     let tilt = lerp(-.036 + chin - .13 * crouch + nod + .56 * stun, -.55 + .026 * slow, glance);
-    let turnTo = vehicle ? -.35 * steer : lerp(.46 * follow * across + .022 * slow - .023 * transfer + .215 * atRest * favor, -.19, glance);
-    let attention = 0;
+    if (pose.gesture === 'lean') tilt -= .26 + .17 * slow;
+    let turnTo = vehicle ? -.35 * steer : .146 * (pose.curvature ?? 0)
+      + lerp(.46 * follow * across + .022 * slow - .023 * transfer + .215 * atRest * favor, -.19, glance);
+    let attention = 0, lingering = 0;
     const photo = pose.gesture === 'photo';
-    const aim = photo ? smoothstep(sin((.68 + .31 * seed) * time), -.48, .42) : 0;
+    const aim = photo ? photoAim(seconds, seed, pose.portrait) : 0;
     if (zombie) {
       tilt -= (.092 + .065 * poise + .119 * lag) * free;
       turnTo += (.084 * favor - .11 * lead * lag) * free;
     } else if (photo) {
       // Pause to frame the landmark, then lower the phone to review the shot.
-      shutter.set((retarget ? .136 : .074) + .018 * slow, -.234 + .213 * aim,
-        retarget ? -.28 - .025 * aim : -.313 - .046 * aim).add(center);
-      rim.setFromEuler(angles.set(-.58 + .72 * aim, -.146 + .08 * aim, .043 * slow, 'YXZ')).multiply(portraitGrip);
+      const { portrait } = pose;
+      const lap = portrait ? (seconds + portrait.phase * portrait.leg) % (2 * portrait.leg) : 0;
+      const show = portrait ? 1 - smoothstep(Math.abs(lap - portrait.leg + portrait.hold / 2), 1.54, 3.34) : 0;
+      // Leave a sightline over the top edge, including the shutter finger.
+      shutter.set((retarget ? .048 : .074) + .018 * slow + .058 * show,
+        retarget ? -.309 + .182 * aim - .021 * show : -.234 + .213 * aim,
+        retarget ? -.245 - .032 * aim + .032 * show : -.313 - .046 * aim).add(center);
+      const framing = retarget ? (.18 - .12 * aim) * sin(31 * seed) + .077 * sin(time * 1.42) : 0;
+      const aimYaw = retarget ? (portrait ? .056 : .19 * sin(37 * seed)) + .061 * sin(time * .64) : 0;
+      rim.setFromEuler(angles.set(-.58 + .61 * aim - .61 * show, -.146 + .08 * aim + aimYaw + .67 * show,
+        .043 * slow + framing, 'YXZ')).multiply(portraitGrip);
       shutter.sub(pole.fromArray(phoneCentre).multiplyScalar(Math.sqrt(build)).applyQuaternion(rim));
-      tilt = -.555 + .496 * aim + .018 * breath;
-      turnTo = (retarget ? -.317 : -.209) - .049 * slow;
-    } else if (observer && !vehicle && !reading && !action && !zombie) {
+      tilt = -.555 + (retarget ? .451 : .496) * aim + .018 * breath;
+      turnTo = (retarget ? -.116 : -.209) - .049 * slow;
+    } else if (pose.companion && (!reading || pose.gesture === 'guide') && !action) {
+      const partner = pose.companion;
+      const bearing = Math.atan2(partner.x - pose.x, pose.z - partner.z) - pose.yaw;
+      const limit = 1.08 + (retarget ? .38 * walk : 0);
+      const face = clamp(Math.atan2(sin(bearing), cos(bearing)), -limit, limit);
+      // Walking companions share a beat but look up at different times.
+      const exchange = sin(exchangeBeat(seconds + .26, pose, partner));
+      const listening = pose.gesture === 'listen';
+      const dwell = lerp(smoothstep(sin(time * (.72 + .31 * seed) + 23 * seed), -.95, -.23),
+        smoothstep(listening ? -exchange : exchange, -.97, .34), retarget ? walk : 0);
+      turnTo = lerp(turnTo, -.92 * face, dwell);
+      tilt += dwell * ((pose.gesture === 'listen' ? .041 : .014) * sin(5.37 * time) - .042);
+      if (reading) tilt = lerp(tilt, -.031, smoothstep(-guideBeat(seconds - .27), .34, .97));
+    } else if (observer && !vehicle && !reading && !action && !zombie && pose.gesture !== 'call' && pose.gesture !== 'ticket') {
       // A passer-by looks up briefly, only if the observer is in front.
       // Work in body space, including the pose of a seated passenger.
       target.copy(observer).applyMatrix4(result.copy(world).invert()).sub(center);
       const bearing = Math.atan2(target.x, -target.z);
       const range = Math.hypot(target.x, target.z), slope = Math.atan2(target.y, range);
-      const dwell = smoothstep(cos((.84 + .34 * seed) * time + 7 * seed), -.19, .82);
-      attention = (1 - smoothstep(range, .95, 3.32)) * (1 - smoothstep(Math.abs(bearing), .51, 1.24))
-        * (1 - smoothstep(Math.abs(slope), .39, .93)) * (1 - .61 * walk) * dwell;
-      if (sit || pose.gesture) attention *= .32;
+      const phase = lookPhase(seconds, seed);
+      const near = (1 - smoothstep(range, .95, 3.32)) * (1 - smoothstep(Math.abs(bearing), .51, 1.24))
+        * (1 - smoothstep(Math.abs(slope), .39, .93)) * (1 - .61 * walk) * (sit || pose.gesture ? .32 : 1);
+      attention = near * smoothstep(cos(phase), -.19, .82);
+      // The smile outlasts eye contact. Sample the same clock a little
+      // earlier so looking away still works on a replay seek.
+      lingering = Math.max(0, near * smoothstep(cos(phase - 1.05), -.19, .82) - attention);
       tilt = lerp(tilt, .68 * slope + .024 * slow - .038 * favor, attention);
       turnTo = lerp(turnTo, -.77 * bearing + .045 * poise, attention);
     }
+    if (pose.gesture === 'rest') tilt -= .17;
     q.setFromEuler(angles.set(tilt, turnTo,
-      .015 * slow + .052 * follow * across + .067 * atRest * poise + .063 * attention * favor
+      .015 * slow + .052 * follow * across + .067 * atRest * poise + .063 * attention * favor + (pose.gesture === 'rest' ? .23 : 0)
       + lead * (.161 + .074 * poise + .123 * lag) * free - .26 * wobble, 'YXZ'));
     const face = .61 + .39 * build + .036 * sin(47 * seed) + .048 * pedestrian;
     const depth = .91 + .09 * build + .037 * pedestrian, length = 1 + .037 * cos(31 * seed) + .035 * pedestrian;
     bind(head, center, face, length, depth);
     axis.copy(eyes.at).applyMatrix4(bones[head.index]);
     const lidTime = time % (3.5 + 1.8 * seed) - 2.48;
-    const blink = smoothstep(Math.abs(lidTime), .012, lidTime < 0 ? .078 : .146);
-    const squint = vehicle ? 0 : .056 + .041 * slow + .059 * look + .066 * glance + .056 * attention;
+    const blinkAt = (dt: number) => smoothstep(Math.abs(dt), .012, dt < 0 ? .078 : .146);
+    // Blink as the gaze breaks, not indiscriminately in the middle of
+    // eye contact. Stagger it from the slower turn of the head.
+    const lookAway = retarget && !vehicle ? lerp(blinkAt(t - leave - .094), 1, smoothstep(attention, .12, .65)) : 1;
+    const blink = Math.min(blinkAt(lidTime), lookAway);
+    const squint = vehicle ? 0 : .052 + .034 * slow + .047 * look + .061 * glance + .033 * attention;
     const aperture = zombie ? .84 + .112 * poise + .028 * breath : blink * (1 - squint);
     const opening = .026 + .974 * aperture * (1 - stun);
     bind(eyes, axis, face, length * opening, depth);
@@ -288,6 +404,7 @@ export function createGait(data: Float32Array, shadows: THREE.InstancedMesh) {
     data[gaze + 1] = .055 + up * (.24 * look - .15 * follow) + .022 * breath - .52 * glance;
     data[gaze + 2] = opening;
     const near = row + detailOffset * 4;
+    data[row + expressionOffset * 4] = lingering;
     data[near + 1] = reading ? .128 : 0;
     if (zombie) {
       data[gaze] = -.084 * favor;
@@ -326,9 +443,15 @@ export function createGait(data: Float32Array, shadows: THREE.InstancedMesh) {
       const satchel = style === 'breton' && seed < .62 && s < 0;
       const handle = bag?.side === s ? bag : undefined;
       const phone = (reading || photo) && s > 0;
-      const wristRoll = handle ? .37 + .11 * slow : 0;
+      const shared = pose.gesture === 'guide' && !!pose.companion;
+      const wristRoll = handle ? (retarget ? .247 + .028 * slow - (handle.turn ? handleRoll(time) : 0) : .37 + .11 * slow) : 0;
       const leading = s === reachSide;
-      if (ride) {
+      let slip = 0;
+      if (saddle) {
+        rim.setFromEuler(angles.set(1.31, .14 * s, -.18 * s, 'YXZ'));
+        c.set(0, .068, 0).applyQuaternion(rim).add(saddle.grips[i]);
+        bend(.305, .263, s * .44, -.82, .69);
+      } else if (ride) {
         curl.setFromEuler(angles.set(0, barYaw(steer), 0));
         rim.setFromEuler(angles.set(0, barYaw(steer) - s * Math.atan(gripRake), 0));
         palm.copy(grips[i]).applyQuaternion(curl).add(target.set(...barPivot)).divideScalar(height);
@@ -345,9 +468,29 @@ export function createGait(data: Float32Array, shadows: THREE.InstancedMesh) {
         bend(.305, .263, s * .54, -.84, .51);
       } else if (drive) {
         // Wrap the palms around the outside of the .17 m wheel in its tilted frame.
-        rim.setFromEuler(angles.set(-.34, 0, .337 * s - 2 * steer, 'XYZ'));
-        c.set(.174 * s, -.031, .05).applyQuaternion(rim).add(target.set(0, .935, -.555)).divideScalar(height);
-        bend(.305, .263, s * .48, -1, .3);
+        const pressure = smoothstep(steer * s, -.27, .26);
+        // Re-seat just the trailing palm when easing off. Stagger the
+        // two short adjustments so there is always a hand under tension.
+        const rest = (time + (s > 0 ? .31 : 4.67)) % 8.27;
+        const relax = smoothstep(rest, .16, .84) * (1 - smoothstep(rest, 2.86, 3.53));
+        const loose = 1 - smoothstep(Math.abs(steer), .04, .32);
+        slip = loose * relax;
+        const release = -.126 - .346 * s * slip;
+        const ease = pose.player ? release + .203 * sin(steer * 3.4)
+          + .058 * sin(.64 * time + 1.54 * s) + .186 * steer * (1 - pressure) : 0;
+        rim.setFromEuler(angles.set(-.34, 0, .337 * s - 2 * steer + ease, 'XYZ'));
+        if (pose.player) {
+          // Roll the wrist about the contacted arc, not the forearm. The
+          // upper hand pulls; the opposite palm slides round the rim.
+          const roll = -.225 + .42 * pressure + .035 * sin(lungs + s) + .165 * slip;
+          curl.setFromAxisAngle(axis.set(0, s, 0), roll);
+          c.set((wheelWrist[0] - .17) * s, wheelWrist[1], wheelWrist[2]).applyQuaternion(curl);
+          c.x += .17 * s;
+          c.applyQuaternion(rim);
+          rim.multiply(curl);
+        } else c.set(.174 * s, -.031, .05).applyQuaternion(rim);
+        c.add(target.set(0, .935, -.555)).divideScalar(height);
+        bend(.305, .263, s * (.34 + .36 * pressure), -1, .28);
       } else if (zombie) {
         if (leading) {
           c.set(s * (.098 + .058 * favor - .025 * reach), -.206 + .271 * reach + .092 * poise, -.373 - .148 * reach);
@@ -360,18 +503,32 @@ export function createGait(data: Float32Array, shadows: THREE.InstancedMesh) {
       } else if (handle) {
         // Pivot about the bar, not the wrist: a broad palm or dropped
         // shoulder changes the wrist offset without dislodging the fingers.
-        const pad = .043 * Math.sqrt(build) * height;
-        c.set(handle.x + .056 * cos(wristRoll) - pad * sin(wristRoll),
-          handle.y + pad * cos(wristRoll) + .056 * sin(wristRoll), handle.z).applyMatrix4(result.copy(world).invert());
-        bend(.305, .263, s * .23, -.76, .81);
+        const pad = (retarget ? .0509 : .043) * Math.sqrt(build) * height;
+        const reach = (reverseGrip ? -1 : 1) * (.056 * cos(wristRoll) - pad * sin(wristRoll));
+        const turn = handle.turn ?? 0;
+        const shift = handle.turn ? .033 * Math.tanh(1.59 * sin(1.26 * time)) : 0;
+        c.set(handle.x + reach * cos(turn) + shift * sin(turn), handle.y + pad * cos(wristRoll) + .056 * sin(wristRoll),
+          handle.z - reach * sin(turn) + shift * cos(turn)).applyMatrix4(result.copy(world).invert());
+        const ease = retarget && handle.turn ? sin(1.26 * time - .51) : 0;
+        bend(.305, .263, s * (.23 + .19 * ease), -.76 - .16 * ease, .81);
       } else if (phone) {
         if (photo) c.copy(shutter);
-        else c.set(.102 + .028 * poise, .218 + .094 * glance + .01 * slow,
-          (retarget ? -.226 : -.328) - .013 * breath).applyMatrix4(bones[chest.index]);
+        else if (shared) {
+          guideCentre(pose, seconds, c).applyMatrix4(result.copy(world).invert());
+          c.sub(pole.fromArray(phoneCentre).applyQuaternion(mapGrip));
+        } else if (pose.gesture === 'guide') c.set(.091 + .014 * slow, .299 + .025 * breath, -.283)
+          .applyMatrix4(bones[chest.index]);
+        else c.set((retarget ? .086 : .102) + .024 * poise, .213 + .108 * glance + .01 * slow,
+          (retarget ? -.223 : -.328) - .013 * breath).applyMatrix4(bones[chest.index]);
         bend(.305, .263, photo ? .92 : .61, -1, .19);
       } else if (signal) {
         c.set(-.266 + .079 * sin(2.23 * time), .141 + (pointing ? .39 : .128) * gesture,
           -.27 - (pointing ? .213 : .079) * gesture).applyMatrix4(bones[chest.index]);
+        if (!retarget && pointing && pose.companion?.map) {
+          const map = pose.companion;
+          target.set(map.x, pose.y + 1.244, map.z).applyMatrix4(result.copy(world).invert());
+          c.lerp(target, .24 + .43 * gesture);
+        }
         bend(.305, .263, -.47, -1, .2);
       } else if (sit) {
         // Rest on the actual thigh, not at a fixed height above the seat.
@@ -440,9 +597,15 @@ export function createGait(data: Float32Array, shadows: THREE.InstancedMesh) {
       link(shoulder, a, b, .305, build);
       link(elbow, b, c, .263, Math.sqrt(build), sit && !drive ? (.59 + .2 * over) * s : 0);
       let fold: number;
-      if (ride) {
+      if (saddle) {
+        q.copy(rim);
+        fold = 1.71;
+      } else if (ride) {
         q.setFromEuler(angles.set(1.43, s * 1.46, 0, 'XYZ')).premultiply(rim);
         fold = 1.14;
+      } else if (drive && pose.player) {
+        q.multiplyQuaternions(rim, wheelFrame[i]);
+        fold = 0;
       } else if (drive) {
         q.setFromEuler(angles.set(2.07, 0, .32 * s, 'XYZ')).premultiply(rim);
         fold = 2.1;
@@ -451,11 +614,12 @@ export function createGait(data: Float32Array, shadows: THREE.InstancedMesh) {
         else wrist(s, -.11, -1, .54, .19 + .27 * poise);
         fold = leading ? .78 - .62 * reach + .12 * poise : .48 + .15 * breath;
       } else if (handle) {
-        q.setFromAxisAngle(pole.set(0, 1, 0), pose.yaw)
+        q.setFromAxisAngle(pole.set(0, 1, 0), pose.yaw + (handle.turn ?? 0) + (reverseGrip ? PI : 0))
           .multiply(curl.setFromAxisAngle(pole.set(0, 0, 1), wristRoll)).multiply(luggage[i]);
         fold = 1.51;
       } else if (phone) {
         if (photo) q.copy(rim);
+        else if (shared) q.copy(mapGrip);
         else q.setFromEuler(angles.set(.07 * slow, .04 * breath, .12 * (1 - glance))).multiply(phoneGrip);
         fold = -.075;
       } else if (signal) {
@@ -488,8 +652,23 @@ export function createGait(data: Float32Array, shadows: THREE.InstancedMesh) {
       if (action) q.slerp(curl.setFromUnitVectors(down, palm.normalize()), action);
       const grip = vehicle || (!sit && !zombie && (camera || strap));
       const width = Math.sqrt(build) * (s > 0 ? 1 + .28 * strike : 1);
-      const handLength = handle ? 1 / height : drive ? 1 : lerp(grip ? .9 : 1, clench ? .9 : 1, action);
+      const handLength = handle ? 1 / height : drive || saddle ? 1 : lerp(grip ? .9 : 1, clench ? .9 : 1, action);
       bind(hand, c, width, phone ? width : handLength);
+      if (drive && pose.player) {
+        // Rest the free index finger along the rim. Curl it back onto
+        // the wheel on turn-in. Its pivot is the source metacarpal joint.
+        const hold = smoothstep(Math.abs(steer), .03, .33);
+        const loosen = (1 - .84 * hold) * (s > 0 ? .54 + .17 * slow : .22 - .13 * slow) + .42 * slip;
+        digit(hand, fingers, knuckles[i].index, wheelFrame[i], .45 * loosen, -.25 * s * loosen, .3 * s * loosen);
+        digit(fingers, sides[i].indexTip, knuckles[i].indexTip, wheelFrame[i],
+          .19 * loosen, -.49 * s * loosen, .073 * s * loosen);
+        const thumb = (.52 - .35 * hold) * (.78 + .22 * sin(.79 * time + s)) + .41 * slip;
+        digit(hand, sides[i].thumb, knuckles[i].thumb, wheelFrame[i], .274 * thumb, .148 * s * thumb, -.145 * s * thumb);
+        const flex = .15 + .201 * hold + .22 * slip + .124 * sin(1.67 * time + s);
+        digit(sides[i].thumb, sides[i].thumbTip, knuckles[i].thumbTip, wheelFrame[i],
+          -.38 * flex, .47 * s * flex, -.54 * s * flex);
+        continue;
+      }
       axis.copy(fingers.at).applyMatrix4(bones[hand.index]);
       q.multiply(curl.setFromEuler(angles.set(0, 0, -s * lerp(fold, clench, action))));
       bind(fingers, axis, width, phone ? width : drive ? .86 : 1);

@@ -68,9 +68,10 @@ export interface Scenery {
 }
 
 export async function buildDistrict(id: District, common: CommonSurfaces, piazza: PlacedObject[],
-  camera: THREE.PerspectiveCamera, high: boolean, hdr: boolean, progress: (message: string) => Promise<void>,
+  camera: THREE.PerspectiveCamera, high: boolean, floatingPoint: boolean, progress: (message: string) => Promise<void>,
   pause?: () => Promise<void>): Promise<Scenery> {
   const { studio, objects } = createStudio(high);
+  const hdr = high && floatingPoint;
   const contract = {
     version: 1, zone: 'vatican', rules: 'exploration', units: 'meters', entrance: districts[id].entrance.id, poses: views,
   };
@@ -101,14 +102,14 @@ export async function buildDistrict(id: District, common: CommonSurfaces, piazza
         async build() {
           const far = createStudio(high);
           const city = await buildCity(position(far.studio, [0, level.street, 0]), common, avenue,
-            hdr, [...piazza, ...objects], far.objects, pause);
+            floatingPoint, [...piazza, ...objects], far.objects, pause);
           await pause();
           const collision = JSON.stringify({ ...contract, objects: far.objects, population: city.people.population() });
           return { id, root: far.studio.root, collision, ...city };
         },
       };
     } else {
-      ({ update, people, canPark, transit, navigate } = await buildCity(street, common, avenue, hdr, piazza, objects));
+      ({ update, people, canPark, transit, navigate } = await buildCity(street, common, avenue, floatingPoint, piazza, objects));
     }
   } else {
     const { buildVatican } = await import('./interiors');

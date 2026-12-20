@@ -57,7 +57,7 @@ function windowGlass(s: Station) {
   const glass = new THREE.MeshStandardMaterial({ name: map.name, map, emissiveMap: map, emissive: 0x747f88,
     transparent: true, opacity: .098, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
     roughness: .14, metalness: .09 });
-  if (s.high) glass.onBeforeCompile = shader => {
+  glass.onBeforeCompile = shader => {
     // Mirror the two real rows of diffusers in the apron windows, without
     // an extra camera or a reflection pass. The station is translated only.
     shader.vertexShader = 'varying vec3 vPane;\n' + shader.vertexShader.replace('#include <begin_vertex>',
@@ -71,11 +71,45 @@ function windowGlass(s: Station) {
       float strip = min(abs(hit.x - 2.56), abs(hit.x - 5.79));
       float glow = (1. - smoothstep(.09, .41, strip)) * smoothstep(.09, .23, reflected.y)
         * (1. - smoothstep(3.21, 3.58, abs(mod(hit.y + 4., 8.) - 4.))) * step(0., distanceToLight);
+      float band = abs(vPane.y - 1.88);
+      float safety = 1. - smoothstep(.019, .036, band);
+      float dots = length(vec2(mod(vPane.z, .218) - .109, band - .113));
+      safety += 1. - smoothstep(.028, .041, dots);
+      float base = 1. - smoothstep(.0, .46, vPane.y - 1.39);
       outgoingLight += vec3(1.19, 1.28, 1.35) * glow;
-      diffuseColor.a += .51 * grazing + .064 * glow;
+      outgoingLight = mix(outgoingLight, vec3(.61, .683, .714), .73 * safety);
+      diffuseColor.a += .51 * grazing + .064 * glow + .37 * safety + .13 * base;
       #include <opaque_fragment>`);
   };
   return glass;
+}
+
+function column(s: Station, z: number, top: number, colour: number) {
+  const x = 7.88;
+  s.pipe(colour, [x, s.deck, z], [x, top, z], .263);
+  s.pipe(steel, [x, s.deck, z], [x, 1.43, z], .308);
+  s.pipe(dark, [x, 1.424, z], [x, 1.456, z], .282);
+  s.pipe(steel, [x, 6.17, z], [x, 6.45, z], .293);
+  if (!s.high && Math.abs(z) > 14) return;
+  // Fluted jacketing, expansion rings and the service hatch below the sign.
+  function band(tint: number, y: number, h: number, r: number) {
+    s.piece(tint, new THREE.CylinderGeometry(r, r, h, 36), [x, y + .5 * h, z]);
+  }
+  s.piece(0xd1d5d5, new THREE.CylinderGeometry(.268, .268, 1.027, 36, 1, true), [x, 1.969, z], 'soffit');
+  for (const y of [1.46, 2.36, 2.484, 3.19]) {
+    band(dark, y - .009, .015, .273);
+    band(steel, y, .026, .28);
+  }
+  band(s.stop.accent, 2.384, .095, .272);
+  s.box(dark, [x - .25, 2.046, z], [.047, .411, .253]);
+  s.box(steel, [x - .272, 2.046, z], [.012, .399, .241]);
+  for (const side of [-1, 1]) for (const y of [1.866, 2.226])
+    s.pipe(dark, [x - .278, y, z + side * .103], [x - .282, y, z + side * .103], .006);
+  for (let i = 0; i < 6; i++)
+    s.box(dark, [x - .279, 2.016 + .023 * i, z], [.005, .007, .166]);
+  s.box(ivory, [x - .279, 1.926, z], [.006, .051, .119]);
+  for (let i = 0; i < 22; i++)
+    s.box(dark, [x - .283, 1.93, z + (i - 10.5) * .0046], [.003, .026, i % 3 ? .0015 : .003]);
 }
 
 function canopy(s: Station, glass: THREE.Material) {
@@ -95,23 +129,18 @@ function canopy(s: Station, glass: THREE.Material) {
     }
     for (let i = 0; i < n; i++) {
       s.beam(color, rib(i, z, .14), rib(i + 1, z, .14), s.air ? .29 : .69, s.air ? .26 : .52);
-      if (s.air && s.high) {
+      if (s.air && (s.high || Math.abs(z) < 18)) {
         s.beam(steel, rib(i, z, .93), rib(i + 1, z, .93), .115);
         s.beam(steel, rib(i, z, i % 2 ? .93 : .19), rib(i + 1, z, i % 2 ? .19 : .93), .087);
       }
     }
     s.shadow(7.88, z, 1.97, 1.72);
-    if (s.air) {
-      s.pipe(color, [7.88, s.deck, z], [7.88, height(7.88), z], .263);
-      s.pipe(steel, [7.88, s.deck, z], [7.88, 1.43, z], .308);
-      if (s.high) {
-        s.pipe(dark, [7.88, 1.424, z], [7.88, 1.456, z], .282);
-        s.pipe(steel, [7.88, 6.17, z], [7.88, 6.45, z], .293);
-      }
-    } else {
+    if (s.air) column(s, z, height(7.88), color);
+    else {
       s.box(color, [7.88, 5.86, z], [.66, 10.12, .7]);
       s.box(0x8c7d67, [7.88, 1.05, z], [.71, .5, .77]);
-      if (s.high) for (const dz of [-.23, 0, .23]) s.box(0xe9ddc5, [7.54, 5.86, z + dz], [.076, 9.35, .07]);
+      if (s.high || Math.abs(z) < 13) for (const dz of [-.23, 0, .23])
+        s.box(0xe9ddc5, [7.54, 5.86, z + dz], [.076, 9.35, .07]);
     }
     for (const x of [5.29, 10.5]) {
       s.beam(color, [7.88, 6.26, z], [x, height(x) - .2, z], s.air ? .23 : .45, .38);
@@ -157,19 +186,42 @@ function headhouse(s: Station, glass: THREE.Material, h: number) {
     s.box(0x806a53, [right - .23, 3.55, z], [.16, 2.37, 8]);
     s.piece(0xbb9f7e, new THREE.PlaneGeometry(7.98, 2.37).rotateY(-half), [right - .32, 3.55, z], 'soffit');
     s.box(steel, [right - .264, 2.382, z], [.137, .048, 7.98]);
-    if (s.high) {
+    if (s.high || Math.abs(z) < 14) {
       s.box(0x887e6b, [13.61, .98, z - 3.74], [.581, .354, .528]);
       for (const y of [1.18, 4.735]) s.box(steel, [13.61, y, z - 3.74], [.59, .041, .53]);
       s.shadow(13.61, z - 3.74, 1.44, 1.37);
+      // Recess the glazed entrances behind the columns.
+      for (const dz of [-3.21, -1.61, 0, 1.61, 3.21]) {
+        s.box(dark, [16.346, 1.586, z + dz], [.107, 1.57, .062]);
+        s.box(steel, [16.284, 1.586, z + dz], [.039, 1.57, .04]);
+      }
+      for (const dy of [.88, 1.54, 2.28]) s.box(steel, [16.329, dy, z], [.105, .056, 7.63]);
+      for (const dz of [-.139, .139]) {
+        s.pipe(dark, [16.197, 1.503, z + dz], [16.197, 2.017, z + dz], .019);
+        for (const dy of [1.546, 1.97]) s.pipe(steel, [16.197, dy, z + dz], [16.394, dy, z + dz], .014);
+      }
+      s.box(0x717671, [16.359, .934, z], [.057, .179, 7.61]);
+      for (let j = -3; j <= 3; j++) {
+        const seam = z + j * 1.06;
+        s.box(0x564735, [16.069, 3.55, seam], [.026, 2.32, .012]);
+        if (s.high) for (const dy of [2.59, 4.54])
+          s.pipe(steel, [16.068, dy, seam + .071], [16.096, dy, seam + .071], .019);
+      }
     }
     s.lamp(0xffedba, [14.8, 4.88, z], [.27, .19, 6.69]);
     if (z % 16 === 0) {
+      for (const side of [-1, 1]) {
+        const u = z + side * 2.64;
+        s.sign(side > 0 ? 'poster' : 'route', [15.94, 2.32, u], [1.83, side > 0 ? 1.72 : .43]);
+        s.box(steel, [15.85, 3.26, u], [.23, .086, 1.94]);
+        s.lamp(0xffe9af, [15.79, 3.219, u], [.119, .026, 1.73]);
+      }
       s.sign('title', [15.96, 7.26, z], [7.1, 1.78]);
       s.sign('board', [11.65, 2.72, z], [4.23, 2.64], -half, true);
       for (const dz of [-1.84, 1.84]) {
         s.box(steel, [11.65, 1.13, z + dz], [.24, .66, .14]);
         s.box(dark, [11.65, .826, z + dz], [.31, .052, .212]);
-        if (s.high) {
+        if (s.high || Math.abs(z) < 12) {
           s.box(dark, [11.65, 1.371, z + dz], [.258, .061, .163]);
           s.shadow(11.65, z + dz, .69, .47);
         }
@@ -217,6 +269,36 @@ function link(s: Station, z: number, glass: THREE.Material, clear: THREE.Materia
     for (let x = 10.25; x < 22; x += 1.94) s.box(steel, [x, 1.56, z + dz], [.052, .38, .065]);
   }
   for (let x = 17; x < 29; x += 2) s.lamp(0xeafaff, [x, 4.41, z], [.34, .08, 6.05]);
+}
+
+function baggageTrain(s: Station, x: number, z: number) {
+  const yellow = 0xdab344;
+  for (let i = 0; i < 3; i++) {
+    const at = z + i * 3.15;
+    const truck = !i;
+    s.box(truck ? yellow : steel, [x, .142, at], [1.31, .29, 2.55]);
+    s.shadow(x, at, 2.24, 3.58, -.36);
+    for (const end of [-1, 1]) {
+      const u = at + end * .91;
+      s.pipe(0x21252a, [x - .731, -.076, u], [x + .731, -.076, u], .277);
+      s.pipe(steel, [x - .743, -.076, u], [x - .734, -.076, u], .147);
+    }
+    if (truck) {
+      s.box(yellow, [x, .537, at - .61], [1.276, .515, 1.18]);
+      s.box(dark, [x, .694, at + .473], [1.202, .93, 1.15]);
+      s.box(0x385266, [x, 1.32, at + .473], [1.206, .961, 1.15]);
+      for (const side of [-1, 1]) s.box(yellow, [x - .603, 1.309, at + .473 + side * .546], [.074, 1.21, .081]);
+      s.box(ivory, [x, 1.849, at + .473], [1.354, .119, 1.283]);
+      s.lamp(0xff941c, [x, 2.002, at + .91], [.156, .186, .168]);
+      s.box(dark, [x - .65, .53, at - .58], [.023, .211, .66]);
+    } else {
+      s.pipe(dark, [x, .116, at - 1.93], [x, .116, at - 1.21], .049);
+      s.box(0x516b77, [x, .71, at], [1.18, .931, 2.34]);
+      s.box(ivory, [x, 1.219, at], [1.34, .104, 2.51]);
+      for (const dz of [-1.15, -.41, .41, 1.15]) s.box(steel, [x - .614, .763, at + dz], [.066, .962, .079]);
+      s.box(yellow, [x - .653, .263, at], [.04, .092, 2.4]);
+    }
+  }
 }
 
 function apron(s: Station) {
@@ -270,6 +352,7 @@ function apron(s: Station) {
     s.piece(0xfffcf2, new THREE.CylinderGeometry(.097, .135, .15, 9), [x, .11, z]);
   }
   for (const x of [26, 36.92, 49]) s.box(0xffcc38, [x, -.348, mid], [.23, .02, 160]);
+  baggageTrain(s, 28.18, 3.69);
   for (let z = -64; z < 96; z += 16) {
     s.box(0xc1c7c5, [64, 1, z], [6, 3.15, 15.83]);
     s.box(0x506a7a, [60.84, 1.46, z], [.37, .95, 15.88]);
@@ -310,7 +393,7 @@ function terminal(s: Station, glass: THREE.Material, h: number) {
       s.b.plane(clear, [right, h / 2, z], [8, h], -half);
       s.box(steel, [right, 1.07, z], [.24, .56, 8]);
       s.box(steel, [right, 5.3, z], [.15, .12, 8]);
-      if (s.high) {
+      if (s.high || Math.abs(z) <= 16) {
         s.box(dark, [right, 1.342, z], [.236, .046, 7.99]);
         s.box(0xbec7c4, [right, 1.39, z], [.225, .043, 7.99]);
         for (const dz of [-1.33, 1.33]) {

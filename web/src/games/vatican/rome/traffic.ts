@@ -1,14 +1,15 @@
 import * as THREE from 'three';
 import type { PlacedObject, Vec2 } from '../../../scene';
 import type { Studio } from '../art';
-import { seed } from '../museums-paint';
 import { boxClipper, type PerspectiveClip } from '../perspective';
 import { trafficStride, type Ride } from '../ride';
+import type { CommonSurfaces } from '../surfaces';
 import { automobileSeat, automobileSize, buildAutomobiles, type AutomobileKind } from './automobiles';
 import { circuits } from './circuits';
 import { crashEffects, type EffectsVehicle } from './crash-effects';
 import { streetGround } from './edges';
 import { motorino } from './motorino';
+import { models, parkingPlan, type Bay } from './parking';
 import { avenueAxis } from './sites';
 import { skids } from './skids';
 import type { Town } from './plan';
@@ -19,17 +20,7 @@ export interface TrafficLane {
   cars: { offset: number; width: number; length: number; height: number; doorZ: number }[];
 }
 
-interface Bay {
-  x: number; z: number; yaw: number; kind: AutomobileKind; occupied?: boolean;
-}
-
-const models: AutomobileKind[] = ['hatch', 'estate', 'classic', 'hatch', 'van', 'hatch', 'classic'];
-
 // Use existing bays and lane slots, keeping the other drivers' IDs and paint seeds stable.
-const curbside: Partial<Record<number, AutomobileKind>> = {
-  0: 'beetle', 3: 'microbus', 10: 'beetle', 36: 'microbus', // Via della Conciliazione
-  43: 'beetle', 60: 'beetle', 64: 'beetle', 73: 'microbus', // Navona, Corso and Colosseum
-};
 const circulating: Partial<Record<number, AutomobileKind>> = {
   2: 'microbus', 8: 'beetle', 29: 'beetle', 55: 'microbus',
 };
@@ -59,38 +50,8 @@ function boulevard() {
   return path;
 }
 
-export async function buildTraffic(s: Studio, town: Town, fronts: CanvasImageSource, pause?: () => Promise<void>) {
-  const random = seed(1948);
-  const bays: Bay[] = [];
-  function park(x: number, z: number, yaw: number, occupied = false) {
-    const regular = models[Math.floor(random() * models.length)];
-    const kind = curbside[bays.length] ?? regular;
-    const turn = yaw + .053 * (random() - .5);
-    bays.push({ x, z, yaw: turn, occupied, kind });
-  }
-  for (const [side, ...stations] of [
-    [-1, 307, 313, 325, 343, 352, 406, 413, 437, 444, 453, 489, 495, 525, 532, 586, 592, 598, 649, 686, 692, 714],
-    [1, 307, 320, 326, 348, 354, 390, 396, 418, 424, 447, 453, 483, 492, 514, 521, 547, 587, 593, 612, 637, 698, 706],
-  ]) {
-    for (const z of stations) {
-      const waiting = side === 1 && z === 307;
-      // At the Guide stops the driver's door opens onto the pavement.
-      const outward = waiting || side === 1 && (z === 354 || z === 547);
-      const inward = side === -1 && z === 307;
-      park(avenueAxis(z) + side * (9.19 + random() * .28), z,
-        (inward || side === 1 && !outward ? 0 : Math.PI) - (z < 324 ? 0 : .042), waiting);
-    }
-  }
-  // Short runs on wide kerbs, kept out of pedestrian squares and bridge approaches.
-  for (const [x, z, yaw, count] of [
-    [-371.8, 1563, 1.486, 4], [-372.5, 1554.6, -1.655, 3], [-566.2, 1586.7, 1.476, 3],
-    [-692.7, 1932.5, -.018, 4], [-635.4, 1633, -.15, 3], [-229.4, 2128.4, -1.899, 4],
-    [-1445.3, 3053.3, .027, 5], [-925.2, 2928.7, 2.817, 4], [-221.6, 1637.3, -1.61, 3],
-    [-719.4, 1767.3, -1.556, 3], [162.4, 662, -1.45, 3],
-  ]) {
-    for (let i = 0; i < count; i++) park(x - 6 * Math.sin(yaw) * i, z + 6 * Math.cos(yaw) * i, yaw);
-  }
-
+export async function buildTraffic(s: Studio, town: Town, art: CommonSurfaces, pause?: () => Promise<void>) {
+  const { bays, random } = parkingPlan();
   const moving: AutomobileKind[] = [];
   const lanes: TrafficLane[] = [boulevard(), ...circuits].map((path, j) => {
     const distance = path.reduce((d, [x, z], k) => {
@@ -99,7 +60,9 @@ export async function buildTraffic(s: Studio, town: Town, fronts: CanvasImageSou
     }, 0);
     const count = Math.max(2, Math.floor(distance / 58));
     const offsets = j ? Array.from({ length: count }, (_, i) => (i + .18 + .52 * random()) * distance / count)
-      : [28, 96, 149, 264, 348, 417, 480, 527, 618, 672, 747, 826];
+      // Keep the gaps on the inbound side for cars leaving parking.
+      // A short outbound group clears the first crossing together.
+      : [28, 96, 149, 264, 348, 417, 480, 527, 618, 497, 747, 826];
     const cars = offsets.map((offset, i) => {
       const regular = j ? (i % 3 === 1 ? 'classic' : 'hatch') : models[(i + 2) % models.length];
       const kind = circulating[moving.length] ?? regular;
@@ -108,16 +71,16 @@ export async function buildTraffic(s: Studio, town: Town, fronts: CanvasImageSou
     });
     return { path, speed: j ? 5.4 : 6.5, cars };
   });
-  return buildFleet(s, fronts, (x, z) => streetGround(town, x, z), bays, lanes, moving, pause);
+  return buildFleet(s, art, (x, z) => streetGround(town, x, z), bays, lanes, moving, pause);
 }
 
-export async function buildFleet(s: Studio, fronts: CanvasImageSource, ground: (x: number, z: number) => number,
+export async function buildFleet(s: Studio, art: CommonSurfaces, ground: (x: number, z: number) => number,
   bays: Bay[], lanes: TrafficLane[] = [], moving: AutomobileKind[] = [], pause?: () => Promise<void>) {
   const parking = bays.map(({ x, z, yaw, occupied = false, kind }) => ({ x, z, yaw, occupied, size: dimensions(kind, 0) }));
   const parked = bays.map(bay => bay.kind);
   const effects = crashEffects(s, ground);
   const affected: EffectsVehicle[] = [];
-  const fleet = await buildAutomobiles(s, fronts, pause);
+  const fleet = await buildAutomobiles(s, art, pause);
   const kinds = [...moving, ...parked];
   function info(id: number) {
     const kind = kinds[id];
@@ -159,23 +122,37 @@ export async function buildFleet(s: Studio, fronts: CanvasImageSource, ground: (
     }
     return clear;
   };
-  function vehicle(kind: AutomobileKind, id: number, x: number, z: number, yaw: number, distance: number, braking: boolean,
-    seconds: number) {
-    const { wheelbase, width, length, height } = automobileSize[kind];
+  const orientation = new THREE.Euler(0, 0, 0, 'YXZ'), transform = new THREE.Matrix4(), lens = new THREE.Vector3();
+  function chassis(kind: AutomobileKind, x: number, z: number, yaw: number) {
+    const { wheelbase, width } = automobileSize[kind];
     const sn = Math.sin(yaw), cs = Math.cos(yaw);
     const u = wheelbase * .5, v = (width - .37) * .5;
     const front = ground(x + sn * u, z - cs * u), rear = ground(x - sn * u, z + cs * u);
     const right = ground(x + cs * v, z + sn * v), left = ground(x - cs * v, z - sn * v);
+    orientation.set(Math.atan2(front - rear, wheelbase), -yaw, Math.atan2(right - left, 2 * v));
+    return (front + rear) / 2;
+  }
+  function mirrorMount(car: NonNullable<Ride['car']>) {
+    const { kind, x, z, yaw } = car, pane = fleet.rearView(kind);
+    if (!pane) throw new Error(`Missing rear-view mirror for ${kind}`);
+    const y = chassis(kind, x, z, yaw);
+    transform.makeRotationFromEuler(orientation).setPosition(x, y, z);
+    lens.set(pane[0], pane[1], pane[2] + .001).applyMatrix4(transform);
+    return transform.setPosition(lens);
+  }
+  function vehicle(kind: AutomobileKind, id: number, x: number, z: number, yaw: number, distance: number, braking: boolean,
+    seconds: number) {
+    const { width, length, height } = automobileSize[kind];
     const parkedId = id - moving.length;
     const active = ride?.car?.id === id ? ride.car : undefined;
-    const damage = ride?.damageById.get(id), y = (front + rear) / 2;
+    const damage = ride?.damageById.get(id), y = chassis(kind, x, z, yaw);
     const occupied = (parkedId < 0 || parking[parkedId].occupied) && !ride?.taken.includes(id);
     const taking = active?.phase === 'pulling' && active.progress < .25;
     const seated = active?.driving || active?.phase === 'entering' && active.progress >= .7 ||
       active?.phase === 'exiting' && active.progress < .3;
     // Keep paint, trim and wheel phase with the same car when it leaves its lane.
     const paint = fleet.place(kind, parkedId < 0 ? id + parked.length : parkedId, x, y, z, yaw,
-      Math.atan2(front - rear, wheelbase), Math.atan2(right - left, 2 * v),
+      orientation.x, orientation.z,
       parkedId < 0 || ride?.taken.includes(id) ? distance : undefined, braking, {
         damage, seconds, door: active?.door, driver: seated ? 'player' : occupied || taking ? 'npc' : 'none',
         driverId: 2000 + id, zombie: ride?.arcade?.zombies && !seated && ride.arcade.result === 'playing',
@@ -200,7 +177,11 @@ export async function buildFleet(s: Studio, fronts: CanvasImageSource, ground: (
     }
     effects(tick, reduced, affected);
   }
-  return { lanes, parking, sync, draw, clip, info, obstacles, movingCount: moving.length, atlas: fleet.atlas,
+  function reflections(renderer: THREE.WebGLRenderer, scene: THREE.Scene, tick: number, frozen: boolean) {
+    if (ride?.riding || ride?.car?.driving) fleet.probe.begin();
+    fleet.probe.render(renderer, scene, s.root, tick, frozen);
+  }
+  return { lanes, parking, sync, draw, clip, info, obstacles, mirrorMount, reflections, movingCount: moving.length, atlas: fleet.atlas,
     get poses() { return traffic; } };
 }
 
@@ -212,7 +193,8 @@ export async function vehicleView(s: Studio, ground: (x: number, z: number) => n
     bike.update(frame, ride, reduced);
     if (!frame) return;
     const car = ride?.car, tick = frame[0] + frame[11];
-    const rear = bike.mirrors.prepare(camera, tick, !!frame[12] || !!frame[18]);
+    const mount = car?.driving && car.firstPerson ? traffic.mirrorMount(car) : undefined;
+    const rear = bike.mirrors.prepare(camera, tick, !!frame[12] || !!frame[18], mount);
     traffic.draw(camera, tick, reduced, rear);
     const tyre = car?.driving ? { ...car, axle: car.wheelbase / 2, track: car.width - .37 }
       : ride?.riding ? { ...ride, axle: .63, track: 0 } : undefined;

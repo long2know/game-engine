@@ -12,11 +12,40 @@ export const lightDirection = new THREE.Vector3(-.54, .75, .38).normalize();
 const moon = new THREE.Vector3(-.19, .318, .929).normalize();
 const sunset = new THREE.Vector3(-.28, .184, -.942).normalize();
 export const streetShadowLayer = 1;
+export const fountainLayer = 3;
+
+// The sky and its reflection must agree on the sun's bearing and the
+// drift of the photographed clouds, even when the vehicle is turning.
+export const skyPlate = /* glsl */`
+  vec2 cloudUv(vec3 ray, vec3 sun, float time, float mu) {
+    float turn = atan(ray.x, -ray.z) - atan(sun.x, -sun.z);
+    float u = .593 + .15915494 * turn + .009 * sin(time * .029) * (1. - pow(mu, 8.));
+    return vec2(u, .63661977 * asin(clamp(ray.y, .0, 1.)));
+  }
+  vec3 daylightSky(vec3 scan, float v) {
+    return scan * (1.21 + 1.32 * scan) + vec3(.046, .042, .033) * (1. - v);
+  }
+`;
+
+// A skin tag must stay distinguishable from a 0..1 light fraction even
+// after averaging four MSAA samples where a hair or glasses cross a cheek.
+export const skinTag = 8;
+export const movingReceiver = /* glsl */`
+  vec3 keyLight = reflectedLight.directDiffuse + reflectedLight.directSpecular;
+  vec3 luminanceWeights = vec3(.25, .62, .13);
+  float directShare = dot(keyLight, luminanceWeights) / max(.002, dot(outgoingLight, luminanceWeights));
+  gl_FragColor.a = (diffuseSkin ? ${skinTag + 1.01} : 1.01) + saturate(directShare);
+`;
 
 const surfaces: Record<Finish, number> = {
   stone: 1, plaster: 2, marble: 3, granite: 4, bronze: 5, gold: 6, wood: 7, roof: 8,
   cloth: 0, paint: 0, glass: 0,
 };
+
+// The shadow map is stationary between neighbourhoods. Keep the PCF disk
+// stationary too; per-pixel rotation stipples the whole edge of a shadow.
+const sunKernel = THREE.ShaderChunk.shadowmap_pars_fragment
+  .replace('interleavedGradientNoise( gl_FragCoord.xy )', '.387');
 
 const stone = /* glsl */`
   uniform sampler2D strata, mineral;
@@ -48,7 +77,8 @@ const stone = /* glsl */`
     float tint = .11 * (seam.g - .5) + .072 * (seam.b - .5);
     float bump = .00046 * (grit.g + grit.b + .37 * grit.a);
     float polish = .069 * (grit.r - .5);
-    if (finishId < .5) return vec3(1.0 + .17 * wear, .22 * bump, polish);
+    float reflectance = 1.;
+    if (finishId < .5 && !exposedWall) return vec3(1.0 + .17 * wear, .22 * bump, polish);
     float scale = finishId < 2.5 ? .39 : finishId < 3.5 ? .26 : 1.07;
     float grain = texture2D(mineral, q * scale).r - .5;
     if (finishId < 2.5) {
@@ -58,7 +88,15 @@ const stone = /* glsl */`
       tint += .57 * grain - (.043 + .235 * exp(-max(.0, p.y - floorHeight))) * grime;
       bump += .0027 * grain;
       tint -= .14 * smoothstep(.79, .96, grit.a);
-      if (finishId < 1.5 && a.y < .25) {
+      if (exposedWall && p.z > 285. && a.y < .5) {
+        float age = smoothstep(.33, .69, .34 * seam.b + .41 * stain + .25 * grit.g);
+        float water = 1. - smoothstep(.0, 1.93, p.y - floorHeight + .51 * (grit.r - .5));
+        // Stains absorb a fraction of the remaining light. Subtracting
+        // both the joint and water masks can give negative reflectance.
+        reflectance = (1. - .119 * age) * (1. - water * (.117 + .286 * age));
+        polish += .06 * age;
+      }
+      if (finishId > .5 && finishId < 1.5 && a.y < .25) {
         float course = (q.y - floorHeight) / .91;
         float cut = q.x / 1.88 + .5 * mod(floor(course), 2.0);
         float edge = min(abs(fract(course + .5) - .5), 2.0 * abs(fract(cut + .5) - .5));
@@ -80,7 +118,7 @@ const stone = /* glsl */`
     } else {
       tint += .24 * (texture2D(strata, q * vec2(.83, .032)).b - .5);
     }
-    return vec3(1.0 + wear + tint, bump, polish);
+    return vec3((1.0 + wear + tint) * reflectance, bump, polish);
   }
 
   float shelter(vec3 p) {
@@ -246,6 +284,7 @@ export function illuminate(scene: THREE.Scene, high: boolean, scans: CommonSurfa
   sun.shadow.radius = 1;
   scene.add(sun, sun.target, fill);
   const weather = {
+    clouds: { value: scans.clouds },
     strata: { value: makeWeather(1564, high ? 4 : 1) },
     lightDirection: { value: lightDirection },
     weatherTime: { value: 0 }, outbreak: { value: false }, dusk: { value: false }, lensRain: { value: 0 },
@@ -281,7 +320,8 @@ export function illuminate(scene: THREE.Scene, high: boolean, scans: CommonSurfa
     const kind: Finish = material.userData.finish ?? 'paint';
     const compile = material.onBeforeCompile;
     const key = material.customProgramCacheKey();
-    material.customProgramCacheKey = () => `${key}/vatican/${kind === 'cloth' ? 'cloth' : 'surface'}`;
+    const localWear = kind === 'cloth' || material.userData.localWear;
+    material.customProgramCacheKey = () => `${key}/vatican/${localWear ? 'local' : 'surface'}`;
     material.onBeforeCompile = function (shader, renderer) {
       compile.call(this, shader, renderer);
       // Discarding neighbours before the bump derivatives leaves black fringes at cutout edges.
@@ -296,10 +336,11 @@ export function illuminate(scene: THREE.Scene, high: boolean, scans: CommonSurfa
         lantern: { value: !!material.userData.lantern },
         mineral: { value: mineral }, finishId: { value: surfaces[kind] } });
       if (kind === 'cloth') shader.uniforms.portraitAtlas = { value: scans.portraits };
-      // Faces and garments already carry their own microstructure. Projecting
-      // world-space masonry grain onto them makes the features crawl in motion.
-      const wear = kind === 'cloth' ? '' : patina;
+      // Vehicle scuffs and fabric belong to the moving surface. Projecting
+      // the fixed masonry grain onto them makes highlights crawl in motion.
+      const wear = localWear ? '' : patina;
       shader.fragmentShader = shader.fragmentShader
+        .replace('#include <shadowmap_pars_fragment>', sunKernel)
         .replace('#include <normal_pars_fragment>', `#include <normal_pars_fragment>\n${stone}\n${platformLight}`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${surfacePoint}\n${wear}`)
         .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${bounced}`)
@@ -314,13 +355,16 @@ export function illuminate(scene: THREE.Scene, high: boolean, scans: CommonSurfa
     };
   }
   function light(node: THREE.Object3D) {
-    if (node instanceof THREE.Light) node.layers.enable(streetShadowLayer);
+    if (node instanceof THREE.Light) {
+      node.layers.enable(streetShadowLayer);
+      node.layers.enable(fountainLayer);
+    }
     if (!(node instanceof THREE.Mesh || node instanceof THREE.Points)) return;
     const materials = Array.isArray(node.material) ? node.material : [node.material];
     for (const m of materials) {
       if (m instanceof THREE.ShaderMaterial) {
-        if (m.uniforms.outbreak) m.uniforms.outbreak = weather.outbreak;
-        if (m.uniforms.dusk) m.uniforms.dusk = weather.dusk;
+        for (const key of ['outbreak', 'dusk', 'clouds', 'lightDirection', 'weatherTime'] as const)
+          if (m.uniforms[key]) m.uniforms[key] = weather[key];
       }
       if (!(m instanceof THREE.MeshStandardMaterial)) continue;
       if (m.userData.movingShadow) node.layers.enable(streetShadowLayer);

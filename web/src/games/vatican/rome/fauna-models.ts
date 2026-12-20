@@ -126,29 +126,33 @@ function pigeon(high: boolean, peck = false, fly = false, beat = 0) {
   return f.mesh();
 }
 
-const fur = 0xb2a89b, stripe = 0x51483f, bib = 0xfff6e6;
+const fur = 0xa99e91, stripe = 0x534c42, bib = 0xeee9dd;
 
 function cat(high: boolean, stride?: number, flick = 0) {
   const f = new Figure(high), walking = stride !== undefined;
   const sway = walking ? Math.sin(stride) : flick;
   const back = walking ? .219 + .009 * Math.cos(stride * 2) : .096;
   const head = walking ? .266 : .165 + .019 * flick, nose = walking ? .216 : .194;
-  f.sweep(fur, [[0, back, -.227, 0], [0, back, -.181, .071, .084], [0, back, -.126, .088, .093, stripe],
-    [0, back, -.097, .085, .089], [0, back, -.055, .079, .08, stripe], [0, back - .008, -.028, .078, .084],
-    [0, back - .009, .032, .079, .082, stripe], [0, back - .008, .064, .078, .085],
-    [0, back, .122, .082, .091], [0, back, .159, .071, .085, bib], [0, head, nose, 0]]);
-  f.oval(bib, 0, back, .155, .06, .078, .052);
-  f.oval(fur, .014 * sway, head, nose, .079, .071, .073);
+  f.sweep(fur, [[0, back, -.227, 0], [0, back, -.205, .054, .056], [0, back, -.181, .074, .081],
+    [0, back + .003, -.126, .091, .094], [0, back + .003, -.097, .087, .09],
+    [0, back, -.055, .083, .087], [0, back - .004, -.028, .082, .086],
+    [0, back - .008, .032, .079, .081], [0, back - .006, .064, .078, .082],
+    [0, back, .122, .08, .09], [0, back + .014, .15, .073, .081],
+    [0, head - .034, nose - .022, .058, .065], [0, head, nose, 0]], high ? 20 : 12);
+  f.oval(bib, 0, back, .155, .055, .076, .049);
+  f.oval(fur, .014 * sway, head, nose, .072, .068, .071, high ? 18 : 12);
   for (const side of sides) {
     const x = (w: number) => .014 * sway + side * w;
     const ear = (dz: number, r: number, h: number, color: number) =>
       f.sweep(color, [[x(.045), head + .021, nose + dz, 0], [x(.046), head + .049, nose + dz, r, r * .61],
         [x(.067), head + h, nose + dz - .011, 0]], 6);
-    ear(-.01, .037, .118, stripe);
-    ear(.009, .023, .104, 0xce8d7d);
+    ear(-.01, .033, .109, stripe);
+    ear(.009, .022, .096, 0xc38f86);
     const eye = walking ? .012 : .004 + flick * .008;
-    f.oval(0xb3be64, x(.036), head + .01, nose + .061, .016, eye, .008, 8);
-    f.oval(0x21191a, x(.036), head + .01, nose + .068, .005, eye, .003, 6);
+    f.oval(0x3b312c, x(.032), head + .006, nose + .061, .014, eye + .002, .006, 10);
+    f.oval(0xa1a76b, x(.032), head + .006, nose + .064, .012, eye, .005, 10);
+    f.oval(0x21191a, x(.032), head + .006, nose + .068, .005, eye, .003, 8);
+    f.oval(bib, x(.029), head + .009, nose + .071, .0022, .002, .0012, 6);
     f.sweep(stripe, [[x(.022), head + .066, nose + .007, 0], [x(.017), head + .054, nose + .044, .008],
       [x(.009), head + .022, nose + .069, 0]], 5);
     f.oval(bib, x(.018), head - .018, nose + .062, .027, .022, .028, 8);

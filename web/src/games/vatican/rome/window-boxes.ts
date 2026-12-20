@@ -124,7 +124,7 @@ export function buildWindowBoxes(s: Studio, sills: readonly { at: Vec3; yaw: num
   geometry.computeVertexNormals();
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .84, side: THREE.DoubleSide });
   const mesh = new THREE.Mesh(geometry, material);
-  mesh.name = 'Roma / fioriere dei Coronari';
+  mesh.name = 'Roma / fioriere';
   mesh.raycast = () => {};
   s.root.add(mesh);
 }

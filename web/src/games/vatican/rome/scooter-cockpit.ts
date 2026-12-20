@@ -57,7 +57,9 @@ function speedometer(bars: THREE.Group, m: ScooterFinishes, n: number) {
   dial.rotation.x = -.88;
   bars.add(dial);
   b.turned(m.enamel, origin, back, [[.079, -.063], [.08, -.041], [.074, -.019], [.067, -.004]], n);
-  b.turned(m.chrome, origin, back, [[.068, -.012], [.068, .002], [.065, .007], [.06, .007], [.059, 0]], n);
+  b.turned(m.chrome, origin, back, [[.068, -.012], [.068, .002], [.0678, .004], [.0669, .0056],
+    [.0653, .0068], [.0633, .0073], [.0621, .0072], [.061, .0066]], n);
+  b.turned(m.rubber, origin, back, [[.061, .0066], [.06, .0057], [.059, 0]], n);
   b.add(face, new THREE.CircleGeometry(.06, n), [0, 0, .001]);
   b.cylinder(m.rubber, [0, 0, .006], .0085, .006, back, 16);
   b.cylinder(m.chrome, [0, 0, .009], .006, .003, back, 16);
@@ -77,9 +79,12 @@ function speedometer(bars: THREE.Group, m: ScooterFinishes, n: number) {
 const glassDepth = .0175;
 
 function mirrorGlass(n: number) {
-  // Keep the convex silvering, but project the image across the disc, not around the lathe.
+  // Continue the silvering out to the rolled rim. UVs outside the unit
+  // disc belong to the gasket and metal, not more of the rear image.
   const radius = .05;
-  const profile = [[radius, .012], [.041, .014], [.024, .016], [.009, .0173], [0, glassDepth]];
+  const profile = [[.057, .011], [.0566, .013], [.0554, .0147], [.0539, .0156], [.0528, .0158],
+    [.052, .0156], [.0502, .0151], [.049, .0136], [.0488, .0124],
+    [.041, .014], [.024, .016], [.009, .0173], [0, glassDepth]];
   const glass = new THREE.LatheGeometry(profile.map(([r, z]) => new THREE.Vector2(r, z - glassDepth)), n)
     .rotateX(Math.PI / 2);
   const { position, normal, uv } = glass.attributes;
@@ -94,13 +99,14 @@ function mirrorGlass(n: number) {
 function mirror(b: DressingBatch, m: ScooterFinishes, side: number, n: number, glass: THREE.BufferGeometry) {
   const center: Vec3 = [side * .333, .213, -.008], axis: Vec3 = [-side * .092, .061, 1];
   b.cylinder(m.chrome, [side * .188, .039, .024], .015, .023, up, 6);
-  b.cylinder(m.rubber, [side * .188, .057, .024], .011, .017, up, 12, .014);
+  b.turned(m.rubber, [side * .188, .05, .024], up, [[.015, 0], [.014, .006], [.013, .007],
+    [.013, .011], [.01, .018], [.008, .019]], 20);
   b.add(m.chrome, strand([[side * .188, .05, .024], [side * .192, .12, .007],
-    [side * .225, .184, -.01], [side * .283, .205, -.014], center], .006, 16, 8));
-  b.turned(m.chrome, center, axis, [[0, -.024], [.029, -.019], [.05, -.009], [.057, 0],
-    [.057, .012], [.054, .016], [.051, .016], [.05, .01]], n);
-  // The gasket turns down over the glass edge to close the seam at oblique angles.
-  b.turned(m.rubber, center, axis, [[.052, .013], [.049, .013], [.049, .011]], n);
+    [side * .225, .184, -.01], [side * .283, .205, -.014], center], .0072, 36, 24));
+  b.turned(m.alloy, [side * .275, .204, -.014], [side, .145, .059],
+    [[.0071, -.013], [.009, -.011], [.009, -.006], [.012, -.003], [.013, .013]], 20);
+  b.turned(m.alloy, center, axis, [[0, -.024], [.029, -.019], [.05, -.009], [.055, -.004],
+    [.0567, -.001], [.057, .002], [.057, .011]], n);
   const face = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(glass, m.mirror);
   face.name = side < 0 ? 'Specchio sinistro' : 'Specchio destro';
   face.receiveShadow = true;
@@ -144,10 +150,11 @@ export function cockpit(bars: THREE.Group, m: ScooterFinishes, high: boolean) {
       return [x, .006 + r * Math.sin(a), -.124 - .02 * r / .074 * Math.cos(a)];
     }), .0008, 10, 4));
   }
-  const glass = mirrorGlass(n);
+  const rim = high ? 80 : 64;
+  const glass = mirrorGlass(rim);
   const mirrors = sides.map(side => {
     grip(b, m, side);
-    const face = mirror(b, m, side, n, glass);
+    const face = mirror(b, m, side, rim, glass);
     bars.add(face);
     return { side, face };
   });
@@ -163,7 +170,7 @@ export function cockpit(bars: THREE.Group, m: ScooterFinishes, high: boolean) {
     b.add(m.chrome, new THREE.SphereGeometry(.01, 10, 6), end);
     b.finish(lever, 'Leva');
   }
-  const gauge = speedometer(bars, m, n);
+  const gauge = speedometer(bars, m, high ? 72 : 60);
   function update(speed: number, braking: boolean, riding: boolean) {
     gauge(speed, riding);
     levers[0].rotation.y = braking ? .23 : 0;

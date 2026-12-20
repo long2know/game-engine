@@ -13,11 +13,24 @@ const iron = 0x303832, brass = 0xc89345, beech = 0x8b4f28, china = 0xfff4dc;
 
 function finishes(high: boolean) {
   const map = cafePrint(high);
+  const glass = new THREE.MeshStandardMaterial({ name: 'Bicchieri', transparent: true, depthWrite: false,
+    opacity: .32, color: 0xd5f2fd, roughness: .13, side: THREE.DoubleSide, forceSinglePass: true });
+  glass.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', /* glsl */`
+      float graze = pow(1. - saturate(dot(normal, geometryViewDir)), 3.);
+      float glint = smoothstep(.67, .97, ray.y);
+      vec2 dust = texture2D(strata, tourPoint.xz * 6.21 + tourPoint.y).gb;
+      float dew = smoothstep(.69, .88, dust.g + .23 * dust.r);
+      diffuseColor.a = .13 + .6 * graze + .12 * dew;
+      outgoingLight = .47 * outgoingLight + radiance * (.28 + .48 * graze)
+        + vec3(.67, .82, .96) * (.72 * glint + .19 * dew);
+      #include <opaque_fragment>
+    `);
+  };
   return {
     print: new THREE.MeshStandardMaterial({ name: 'Arredi e tele', map, vertexColors: true,
       side: THREE.DoubleSide, alphaTest: .42, roughness: .61, metalness: .046 }),
-    glass: new THREE.MeshStandardMaterial({ name: 'Bicchieri', transparent: true, depthWrite: false,
-      opacity: .32, color: 0xd5f2fd, roughness: .13 }),
+    glass,
     shade: contactShade(),
   };
 }
@@ -196,13 +209,29 @@ function coffee(f: Frame, milk: boolean) {
 }
 
 function dessert(f: Frame) {
-  f.lathe(0xc3e6df, [[.041, 0], [.041, .006], [.014, .013], [.014, .059], [.048, .086], [.075, .131]], 8);
-  for (const [i, color] of [0xe68b7c, 0xffe4ae, 0xa6ba6c].entries()) {
-    const a = i * turn / 3;
-    f.add(color, new THREE.IcosahedronGeometry(.047, f.t.s.high ? 1 : 0), [.033 * Math.sin(a), .14, .033 * Math.cos(a)]);
+  const n = f.t.s.high ? 24 : 14;
+  f.lathe('glass', [[.045, 0], [.046, .005], [.013, .013], [.009, .059], [.047, .074],
+    [.064, .093], [.074, .129], [.072, .132], [.069, .128], [.06, .094]], n);
+  f.add(0xc7d2c1, new THREE.TorusGeometry(.073, .0016, 4, n).rotateX(half), [0, .13, 0]);
+  f.lathe(0xc58c67, [[.012, .069], [.059, .091], [.068, .117], [.061, .129], [0, .128]], n);
+  for (const [i, color] of [0xdc8975, 0xffe8bd, 0xb2b967].entries()) {
+    const a = i * turn / 3, r = .043, d = .035;
+    // Each scoop has a slightly flattened base and an irregular rolled edge.
+    const scoop = new THREE.SphereGeometry(r, n, n / 2), p = scoop.attributes.position;
+    for (let j = 0; j < p.count; j++) {
+      const x = p.getX(j), y = p.getY(j), z = p.getZ(j);
+      const lip = Math.exp(-(((y + .012) / .007) ** 2));
+      const k = 1 + .099 * lip + .052 * Math.sin(174 * x + 32 * y + i) * Math.cos(136 * z - 46 * y)
+        + .043 * Math.sin(93 * (x - z) + 112 * y) + .021 * Math.cos(491 * (x + y) + i);
+      p.setXYZ(j, k * x, Math.max(-.032, k * y), k * z);
+    }
+    scoop.computeVertexNormals();
+    f.add(motifs.marble, scoop, [d * Math.sin(a), .139 + .009 * i, d * Math.cos(a)], color);
   }
   f.add(motifs.wafer, new THREE.BoxGeometry(.049, .107, .009).rotateZ(-.42), [.044, .178, -.027]);
-  f.rod(brass, [-.015, .11, -.036], [-.064, .24, -.043], .005);
+  f.rod(brass, [-.015, .11, -.036], [-.064, .24, -.043], .003);
+  f.add(motifs.metal, new THREE.SphereGeometry(.009, 8, 6).scale(1, 2.09, .32).rotateZ(.34),
+    [-.063, .24, -.043], 0xf1d992);
 }
 
 function maritozzo(f: Frame) {
@@ -259,7 +288,7 @@ function table(f: Frame, order: number) {
         side * (.372 + (1 - v) * (.011 + .009 * Math.cos(turn * u))), .754 - (1 - v) * (.169 + u * .016), .25 * (u - .5),
       ]));
   } else {
-    const n = s.high ? 24 : 14;
+    const n = s.high ? 48 : 32;
     f.lathe(motifs.metal, [[0, .709], [.374, .709], [.387, .742], [.384, .752], [.367, .752]], n, 0xe9b468);
     const spin = Math.round(order * .382 * n) * turn / n - half;
     f.add(motifs.marble, new THREE.CircleGeometry(.371, n).rotateX(-half).rotateY(spin), [0, .7525, 0]);
@@ -285,7 +314,10 @@ function table(f: Frame, order: number) {
     bottle.add(motifs.metal, new THREE.CylinderGeometry(.019, .019, .022, 8), [0, .264, 0], 0xeac385);
   } else {
     const vase = f.local([.22, .754, 0]);
-    vase.lathe(0x427c7a, [[.031, 0], [.039, .055], [.018, .109], [.023, .123]], 7);
+    vase.lathe(motifs.clay, [[.03, 0], [.033, .006], [.041, .036], [.039, .055], [.023, .09],
+      [.017, .106], [.02, .119], [.023, .121], [.023, .125], [.017, .126], [.015, .112]], s.high ? 18 : 12, 0x458a8e);
+    vase.lathe(brass, [[.023, .119], [.024, .124]], 14);
+    for (const d of sides) vase.rod(0x586432, [0, .104, 0], [.024 * d, .183, -.014 * d], .0017);
     for (const angle of [0, half])
       vase.add(motifs.oleander, new THREE.PlaneGeometry(.165, .157).rotateY(angle), [0, .184, 0]);
   }
@@ -348,7 +380,12 @@ const fronts: [Site, Shop, x: number, z: number, yaw: number, bays: number, wall
   [pantheon, caffe, 75.91, 21.3, -1.2123, 2],
 ];
 
-const terraces = fronts.map(([site, shop, x, z, yaw, count, wall], i) => {
+const north: typeof fronts = [
+  [navona, aperitivi, 42.16, -19.97, .005, 2],
+  [navona, gelati, 58.3, -20.1, .005, 1],
+];
+
+const terraces = [...fronts, ...north].map(([site, shop, x, z, yaw, count, wall], i) => {
   const [u, v] = offset(site, x, z), at: Vec3 = [u, site.height, v];
   const bays = Array.from({ length: count }, (_, j) => {
     const x = (j - (count - 1) / 2) * pitch;
@@ -372,10 +409,13 @@ const terraces = fronts.map(([site, shop, x, z, yaw, count, wall], i) => {
 
 // City coordinates before level.street. The seat is .465 m above ground;
 // local +Z (sin(yaw), cos(yaw)) faces the table.
-export const cafeSeats: Placement[] = terraces.flatMap(({ at, yaw, seats }) => {
+function places({ at, yaw, seats }: typeof terraces[number]): Placement[] {
   const p = point(at, yaw);
   return seats.map(seat => ({ at: p(...seat.at), yaw: yaw + seat.yaw }));
-});
+}
+
+export const cafeSeats = terraces.slice(0, fronts.length).flatMap(places);
+export const northSeats = terraces.slice(fronts.length).flatMap(places);
 
 export async function buildCafes(s: Studio, pause?: () => Promise<void>) {
   const m = finishes(s.high), chairs = new Map<Shop, THREE.BufferGeometry>();

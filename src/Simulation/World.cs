@@ -29,16 +29,17 @@ public sealed class World
     public SurveyActivity Activity { get; }
     internal BikeProfile Bike { get; set; } = BikeProfile.Vespa;
     public Scooter? Scooter { get; private set; }
+    public Horse? Horse { get; }
     public RoadTraffic? Traffic => geometry.Traffic;
     public Transit? Transit => geometry.Transit;
     internal Geometry Streets => geometry;
-    public bool Mounted => Scooter?.Riding == true || Traffic?.Driving == true || Transit?.Aboard == true;
+    public bool Mounted => Horse?.Riding == true || Scooter?.Riding == true || Traffic?.Driving == true || Transit?.Aboard == true;
     public IReadOnlyList<DoorState> Doors => doors;
     public Transform Player { get; private set; }
     public bool Crouched { get; private set; }
     public bool Grounded { get; private set; }
     public double CameraHeight => Transit?.Aboard == true ? 1.55 : Traffic is { Driving: true } car ? car.EyeHeight :
-        Scooter?.Riding == true ? Scooter.EyeHeight : Crouched ? CrouchEyeHeight : EyeHeight;
+        Scooter?.Riding == true ? Scooter.EyeHeight : Horse?.Riding == true ? Horse.EyeHeight : Crouched ? CrouchEyeHeight : EyeHeight;
     public IReadOnlyList<WorldEvent> Events => events;
     private double BodyHeight => Crouched ? CrouchHeadHeight : HeadHeight;
 
@@ -49,6 +50,7 @@ public sealed class World
         doors = scene.Doors?.Select(d => new DoorState(d)).ToArray() ?? [];
         geometry = new(scene, doors);
         if (scene.Scooter is { } spawn) Scooter = new(this, geometry, spawn);
+        if (scene.Horse is { } horse) Horse = new(this, horse);
     }
 
     internal Geometry SwitchGeometry(Scene scene, Geometry? prepared, int tick)
@@ -95,6 +97,7 @@ public sealed class World
         lastTraffic = null;
         serviceOffset = 0;
         Scooter?.Reset();
+        Horse?.Reset();
         Traffic?.Reset();
         Transit?.Reset(this);
     }
@@ -184,6 +187,7 @@ public sealed class World
         foreach (var door in doors) door.SyncPose();
         Activity.SyncPoses();
         Scooter?.SyncPose();
+        Horse?.SyncPose();
         Traffic?.SyncPoses();
     }
 
@@ -251,7 +255,7 @@ public sealed class World
             }
         }
         if (!geometry.Blocked(toX, raised, toZ, BodyHeight) && Scooter?.BlocksWalk(toX, raised, toZ, BodyHeight, Radius) != true
-            && Traffic?.BlocksWalk(toX, raised, toZ, Player) != true)
+            && Horse?.BlocksWalk(toX, raised, toZ, BodyHeight) != true && Traffic?.BlocksWalk(toX, raised, toZ, Player) != true)
             (x, y, z) = (toX, raised, toZ);
     }
 
@@ -263,6 +267,7 @@ public sealed class World
         private readonly List<Collider> unindexed = [];
         private readonly double walkPadding;
         private readonly double indexPadding;
+        private readonly bool boundToTerrain;
         public HeightField? Terrain { get; }
         public Breakage? Breakage { get; }
         public RoadTraffic? Traffic { get; }
@@ -275,7 +280,8 @@ public sealed class World
             if (scene.Traffic is { Length: > 0 } || scene.Parking is { Length: > 0 })
                 Traffic = new(scene.Traffic ?? [], Terrain ?? throw new InvalidDataException("Traffic requires street terrain."),
                     scene.Parking ?? [], Transit);
-            walkPadding = scene.Scooter == null ? Radius : Scooter.Radius;
+            boundToTerrain = scene.Horse != null;
+            walkPadding = scene.Horse != null ? Horse.Radius : scene.Scooter == null ? Radius : Scooter.Radius;
             indexPadding = scene.Parking == null && scene.Traffic == null ? walkPadding : TrafficCar.MaxWidth / 2;
             if (scene.Breakables is { Length: > 0 } plans) Breakage = new(plans);
             foreach (var box in scene.Objects)
@@ -342,7 +348,8 @@ public sealed class World
             return ground;
         }
 
-        public bool TryRoad(double x, double y, double z, double tolerance, out double ground, double radius = Radius)
+        public bool TryRoad(double x, double y, double z, double tolerance, out double ground, double radius = Radius,
+            double height = HeadHeight)
         {
             // The body may straddle the edge, but only a tyre on the paving
             // gains height. Keep the usual grade limit everywhere else.
@@ -362,7 +369,7 @@ public sealed class World
             var onCurb = sidewalk > ground && sidewalk <= ground + MaxCurb + Epsilon;
             if (onCurb) ground = sidewalk;
             if (onCurb || leaving && y > ground) tolerance = Math.Max(tolerance, MaxCurb + Epsilon);
-            return Math.Abs(ground - y) <= tolerance && !Blocked(x, ground, z, HeadHeight, radius);
+            return Math.Abs(ground - y) <= tolerance && !Blocked(x, ground, z, height, radius);
         }
 
         public bool WheelProbe(double x, double y, double z, double tolerance, double radius,
@@ -384,7 +391,7 @@ public sealed class World
 
         public bool Blocked(double x, double y, double z, double height, double radius = Radius)
         {
-            if (Terrain != null && Terrain.At(x, z) > y + Epsilon) return true;
+            if (Terrain != null && (Terrain.At(x, z) > y + Epsilon || boundToTerrain && !Terrain.Contains(x, z, radius))) return true;
             foreach (var collider in Nearby(x, z))
             {
                 if (collider.Top > y + Epsilon && collider.Bottom < y + height - Epsilon

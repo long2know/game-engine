@@ -29,7 +29,7 @@ function passengerCamera(camera: THREE.PerspectiveCamera, mode: PerspectiveMode,
 }
 
 export function buildService(root: THREE.Group, network: Network, art: CommonSurfaces,
-  foliage: THREE.Texture, grass: THREE.Texture, high: boolean) {
+  foliage: THREE.Texture, grass: THREE.Texture, high: boolean, boarding: readonly number[]) {
   const fleet: Record<Mode, ReturnType<typeof coach>[]> = { bus: [], metro: [], express: [] };
   const places = new Map<Platform, ReturnType<typeof station>>();
   const stops = Object.keys(platforms) as Platform[];
@@ -59,14 +59,17 @@ export function buildService(root: THREE.Group, network: Network, art: CommonSur
         places.set(id, group);
       }
       if (group) group.root.visible = close;
-      if (close) group?.people(time, x - at[0], z - at[2]);
+      if (group && close) {
+        eye.subVectors(observer, group.root.position);
+        group.people(time, eye);
+      }
       if (close && data.stop === id) platform = group?.root;
     }
     const used = { bus: 0, metro: 0, express: 0 };
     for (const v of data.fleet) {
       const pool = fleet[v.kind], i = used[v.kind]++;
       if (!pool[i]) {
-        const vehicle = coach(v.kind, high && i === 0, art.crowd);
+        const vehicle = coach(v.kind, high && i === 0, art.crowd, v.kind === 'bus' ? boarding : []);
         vehicle.root.userData.cameraIgnore = true;
         if (v.kind === 'bus') {
           const shade = new THREE.Mesh(new THREE.PlaneGeometry(4.9, 19.2).rotateX(-Math.PI / 2), contactShade());

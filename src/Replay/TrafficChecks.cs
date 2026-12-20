@@ -404,6 +404,10 @@ internal static class TrafficChecks
 
     private static void CheckOutbreak(Scene street, Func<Scene, Replay, int, GameSession> play)
     {
+        var walker = new StreetWalker(152, 0, -9, 1, 0, 4, 1, 1, 0, TurnRadius: .34);
+        Check(Near(walker.At(2).Z, -8.66) && Near(walker.At(4.5).X, 4.34) &&
+            Near(walker.At(7).Z, -9.34) && Near(walker.At(9.5).X, -.34),
+            "A promenade encounter missed the returning lane or cut through its turnaround");
         var road = street with
         {
             Terrain = new(-100, -100, 200, 2, [0, 0, 0, 0]), Traffic = null,

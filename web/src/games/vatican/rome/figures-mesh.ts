@@ -13,10 +13,12 @@ function joint(x: number, y: number, z = 0) {
 }
 export type Joint = ReturnType<typeof joint>;
 export const pelvis = joint(0, 0), chest = joint(0, .105), head = joint(0, .69, -.035), eyes = joint(0, .688, -.035);
+export const strapBuckle: Point = [.148, .337, -.124];
 export const sides = [-1, 1].map(s => ({
   s, hip: joint(s * .092, 0), knee: joint(s * .092, -.433), ankle: joint(s * .092, -.856),
   shoulder: joint(s * .193, .479), elbow: joint(s * .193, .174), hand: joint(s * .193, -.089),
-  fingers: joint(s * .193, -.169),
+  fingers: joint(s * .193, -.169), thumb: joint(s * .193, -.118),
+  indexTip: joint(s * .193, -.201), thumbTip: joint(s * .193, -.152),
 }));
 export const pigments = ['white', 'skin', 'hair', 'coat', 'shirt', 'trim', 'trousers', 'leather', 'bag', 'iris', 'face'] as const;
 export const paletteOffset = count * 4, gazeOffset = paletteOffset + pigments.length;
@@ -77,6 +79,71 @@ export class Pattern {
     this.joint = a;
     this.seam = seam;
     this.upper = upper;
+  }
+
+  grip({ s: side, elbow, fingers, thumb, indexTip, thumbTip }: typeof sides[number],
+    { position, tones, triangles, cuff, finger, wrist }: {
+      position: number[]; tones: number[]; triangles: number[]; cuff: number[]; finger: number[]; wrist: number[];
+    },
+    frame: THREE.Quaternion) {
+    const first = this.positions.length / 3, origin = this.joint.at;
+    const triangle = (a: number, b: number, c: number) => this.triangles.push(a, side > 0 ? b : c, side > 0 ? c : b);
+    const p = new THREE.Vector3();
+    for (let i = 0; i < position.length; i += 3) {
+      p.fromArray(position, i).multiplyScalar(.0001);
+      // Register skin detail in the unsteered wheel frame so the nail
+      // plate moves with the thumb instead of slipping across it.
+      const u = p.x + wrist[0] * .001, v = p.y + wrist[1] * .001, h = p.z + wrist[2] * .001;
+      const ridge = Math.exp(-(((u - .198) / .019) ** 2 + ((h - .027 + .62 * v) / .021) ** 2));
+      const crease = .5 + .5 * Math.sin((v - .23 * h) * 305);
+      const tendon = Math.exp(-(((u - .194) / .017) ** 2 + ((h - .048) / .025) ** 2));
+      const ridgeLine = Math.cos(364 * (v - .41 * h) + 2.13);
+      p.x = side * (p.x + .0027 * ridge * crease + .0011 * tendon * ridgeLine);
+      const { x, y, z } = p.applyQuaternion(frame);
+      this.positions.push(origin.x + x, origin.y + y, origin.z + z);
+      const contact = 1 - THREE.MathUtils.smoothstep(Math.hypot(Math.hypot(u, v) - .17, h), .016, .03);
+      const knuckle = Math.exp(-(((u - .197) / .016) ** 2 + ((v - .007) / .038) ** 2));
+      const shade = 1 - .46 * contact + .29 * ridge * (crease - .52) + .074 * tendon * ridgeLine;
+      this.colors.push(Math.round(tones[i] * 256 * shade * (1 + .19 * knuckle)),
+        Math.round(tones[i + 1] * 256 * shade * (1 - .157 * knuckle)),
+        Math.round(tones[i + 2] * 256 * shade * (1 - .113 * knuckle)));
+      const weight = finger[i / 3];
+      if (weight < 0) {
+        const across = .887 * (u - .144) + .324 * (v - .033 + h);
+        const along = .707 * (v - .033 - h);
+        this.grain.push(Math.round(32767 * across), Math.round(32767 * along));
+      } else this.grain.push(Math.round(32767 * (x + .53 * z)), Math.round(32767 * (y - .29 * z)));
+      const digit = weight < 0 ? thumb : fingers;
+      // The distal pad rolls against the rim after the palm has settled.
+      // Blend from palm to knuckle first, then from knuckle to fingertip.
+      const curl = weight < 0 ? THREE.MathUtils.smoothstep(v - h, -.006, .022)
+        : THREE.MathUtils.smoothstep(.012 - h, .0, .027);
+      if (Math.abs(weight) >= 246 && curl > 0) {
+        this.bindings.push(digit.index, (weight < 0 ? thumbTip : indexTip).index,
+          Math.round(255 * curl), pigments.indexOf('skin'));
+      } else this.bindings.push(this.joint.index, digit.index, Math.abs(weight), pigments.indexOf('skin'));
+    }
+    for (let i = 0; i < triangles.length; i += 3)
+      triangle(first + triangles[i], first + triangles[i + 1], first + triangles[i + 2]);
+    // The hole in the hand and the sleeve must share an edge, not two
+    // nearly coincident discs. Ease the twist through the wrist.
+    let ring = cuff.map(i => i + first);
+    for (const [y, w, d, light, blend] of [[.016, .022, .028, .92, 111],
+      [.026, .024, .032, .84, 192], [.044, .028, .036, .61, 255], [.059, .029, .037, .41, 255]]) {
+      const end = this.positions.length / 3;
+      for (let i = 0; i < ring.length; i++) {
+        const angle = 1.09 - turn * i / ring.length;
+        const x = side * w * Math.sin(angle), z = d * Math.cos(angle);
+        this.positions.push(origin.x + x, origin.y + y, origin.z + z);
+        this.grain.push(Math.round(32767 * (x + .53 * z)), Math.round(32767 * (y - .29 * z)));
+        this.bindings.push(this.joint.index, elbow.index, blend, pigments.indexOf('skin'));
+        this.colors.push(Math.round(32767 * light), Math.round(31100 * light), Math.round(30700 * light));
+        const j = (i + 1) % ring.length;
+        triangle(ring[j], ring[i], end + i);
+        triangle(end + i, end + j, ring[j]);
+      }
+      ring = ring.map((_, i) => end + i);
+    }
   }
 
   // Baked head coordinates are in tenths of a millimetre relative to

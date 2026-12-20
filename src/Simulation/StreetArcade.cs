@@ -1,17 +1,31 @@
 namespace LockNine;
 
-public sealed record StreetWalker(int Id, double X, double Z, double Dx, double Dz, double Run, double Pace, double Delay, double Phase)
+public sealed record StreetWalker(int Id, double X, double Z, double Dx, double Dz, double Run, double Pace, double Delay,
+    double Phase, double TurnRadius = 0)
 {
     internal bool Valid => Id > 0 && double.IsFinite(X) && double.IsFinite(Z) && Math.Abs(Dx) <= 1 && Math.Abs(Dz) <= 1 &&
-        Run is >= 0 and <= 1000 && Pace is > 0 and <= 10 && Delay is > 0 and <= 60 && Phase is >= 0 and <= 2;
+        Run is >= 0 and <= 1000 && Pace is > 0 and <= 10 && Delay is > 0 and <= 60 && Phase is >= 0 and <= 2 &&
+        TurnRadius is >= 0 and <= 1 && (TurnRadius == 0 || Run > 0);
 
     // Match the stopping time and return leg of Footpaths.collect.
     internal (double X, double Z) At(double seconds)
     {
-        var leg = Run / Pace + Delay;
+        var duration = Run / Pace;
+        var leg = duration + Delay;
         var phase = (seconds + Phase * leg) % (2 * leg);
-        var advance = phase < leg ? Math.Min(Run, phase * Pace) : Math.Max(0, Run - (phase - leg) * Pace);
-        return (X + Dx * advance, Z + Dz * advance);
+        var back = phase >= leg;
+        var clock = back ? phase - leg : phase;
+        var advance = back ? Math.Max(0, Run - clock * Pace) : Math.Min(Run, clock * Pace);
+        var across = 0d;
+        if (TurnRadius > 0)
+        {
+            var t = Math.Clamp((clock - duration) / Delay, 0, 1);
+            var (sin, cos) = Math.SinCos(Math.PI * t);
+            var r = back ? -TurnRadius : TurnRadius;
+            advance += r * sin;
+            across = r * cos;
+        }
+        return (X + Dx * advance - Dz * across, Z + Dz * advance + Dx * across);
     }
 }
 

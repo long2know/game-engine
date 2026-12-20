@@ -35,6 +35,8 @@ export async function loadCommonSurfaces(high: boolean) {
     tile(eagle, true), tile(colonnade, true), tile(palace, true), tile(borgo, true), tile(skin), loadCrowd(tile, high),
   ]);
   for (const map of [plaster, marble, crystal, paving, depth]) map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  crowd.atlas.anisotropy = crowd.relief.anisotropy = high ? 8 : 6;
+  paving.anisotropy = depth.anisotropy = high ? 12 : 10;
   clouds.wrapS = THREE.RepeatWrapping;
   return { clouds, plaster, marble, crystal, paving, depth, bronze, saints, windows, street, portraits, crowd };
 }

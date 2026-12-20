@@ -91,6 +91,13 @@ function strawHat(b: Pattern) {
   }, false);
 }
 
+export function sunHat(detail: number) {
+  const b = new Pattern(detail);
+  b.bind(head);
+  strawHat(b);
+  return b.geometry();
+}
+
 export function portrait(cut: Cut, detail: number) {
   const b = new Pattern(detail);
   b.bind(head);

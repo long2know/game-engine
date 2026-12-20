@@ -1,11 +1,30 @@
-import { Vector3 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from 'three';
 import { Pattern, type Point, sides, turn } from './figures-mesh';
+import grip from './wheel-hand.json';
 
 const { abs, cos, exp, max, sin } = Math;
 type Section = [x: number, y: number, z: number, radius: number];
 const relief = (distance: number, width: number) => exp(-((distance / width) ** 2));
 export const phoneAngle = -.72;
 export const phoneCentre: Point = [-.0276, -.1279, -.0195];
+export const shutterButton = { y: .059, z: -.039, half: .012 };
+export const guideEdge = .147;
+export const caseRail = { width: .037, height: .03, radius: .012 };
+export const ticketSize = { width: .158, height: .069 };
+export const wheelWrist = grip.wrist.map(mm => mm * .001);
+// Express the palm in the resting forearm's frame when computing normals.
+// Undo this rotation only on the hand joint when turning the wheel.
+export const wheelFrame = sides.map(({ s }) => new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(
+  new Vector3(.754, .021 * s, -.657 * s), new Vector3(-.383 * s, -.799, -.464),
+  new Vector3(-.534 * s, .601, -.594))).normalize().invert());
+export const knuckles = sides.map(({ hand, s }, i) => {
+  const joint = (p: number[]) => new Vector3().fromArray(p).multiply(new Vector3(s, 1, 1)).multiplyScalar(.001)
+    .applyQuaternion(wheelFrame[i].clone().invert()).add(hand.at);
+  const phalanx = (x: number, y: number, z: number) =>
+    joint([x - grip.wrist[0], y - grip.wrist[1], z - grip.wrist[2]]);
+  return { index: joint(grip.knuckle), thumb: joint(grip.thumb),
+    indexTip: phalanx(194, 27, -2), thumbTip: phalanx(144, 25, 15) };
+});
 
 // Cross sections normal to the phalanges, in mm. The transverse axis keeps
 // the dorsal surface (and nail) on the outside all the way round a grip.
@@ -122,34 +141,147 @@ export function hand(b: Pattern, { s, hand, fingers, elbow }: typeof sides[numbe
     [-24 * s, -95, -43, 6.3], [-24.5 * s, -98, -41, .7]], [-1, 0, 0]);
 }
 
-// Counter the hand's roll about X, not about the wrist. In this frame the
-// finger pads rest on the rear plane and the thumb catches the near edge.
-export function phone(detail: number) {
-  const b = new Pattern(detail), right = sides[1];
-  b.bind(right.hand);
-  const [cx, cy, cz] = phoneCentre, c = cos(phoneAngle), s = sin(phoneAngle);
-  const at = (x: number, y: number, z: number): Point => [cx + x, cy + c * y - s * z, cz + s * y + c * z];
-  const shape = (x: number, w: number, h: number, i: number, inset: number): Point => {
-    const corner = Math.floor(i / 4), angle = (corner + i % 4 / 3) * Math.PI / 2;
-    return at(x, inset * ((corner === 0 || corner === 3 ? 1 : -1) * (w - .009)
-      + .009 * cos(angle)), inset * ((corner < 2 ? 1 : -1) * (h - .009) + .009 * sin(angle)));
-  };
-  b.grid(0x39414a, 16, 5, (u, _, j) => {
-    const p = shape([.005, .005, .004, -.004, -.005, -.005][j], .036, .074,
-      Math.round(u * 16), [0, .96, 1, 1, .96, 0][j]);
-    return [...p, [1, 1, 1.58, 1.29, .66, .58][j]];
-  });
-  b.grid(0x8eaebe, 16, 1, (u, v) => shape(-.0054, .033, .07, Math.round(16 * u), v));
-  b.oval(0x111216, at(.006, .022, -.061), .0014, .008, .008);
-  if (detail === 2) {
-    b.oval(0x92928d, at(.007, .022, -.046), .001, .0033, .0033);
-    for (let j = 0; j < 6; j++) {
-      const z = -.047 + .014 * j;
-      b.grid(j % 2 ? 0x46585f : 0xe3e5d4, 1, 1, (u, v) =>
-        at(-.0057, -.025 + u * (j % 3 ? .05 : .034), z + v * .005), false);
+export function drivingHand(b: Pattern, side: typeof sides[number]) {
+  const { s, hand } = side;
+  b.bind(hand);
+  b.grip(side, grip, wheelFrame[s < 0 ? 0 : 1].clone().invert());
+  if (s < 0) {
+    const ring = b.n(32, 18, 10), steel = 0xaaa697;
+    const band = (a: number, y: number, h: number): Point =>
+      [(.026 + h) * sin(a), .005 - y, (.031 + h) * cos(a)];
+    b.grid(0x402d24, ring, 4, (u, _, j) => [
+      ...band(turn * u, [-.019, -.018, -.016, .001, .002][j], [0, .002, .0024, .002, 0][j]), [.51, 1.42, .91, 1.14, .5][j],
+    ]);
+    for (const y of [-.016, -.001]) for (let i = 0; i < 29; i++) {
+      b.line(0xc2a27b, .00036, [band(turn * i / 29, y, .00255), band(turn * (i + .68) / 29, y, .00255)]);
     }
+    const face = (r: number, a: number, depth: number): Point =>
+      [.001 * r * sin(a), .012 + .001 * r * cos(a), -.035 - .001 * depth];
+    b.grid(steel, ring, 4, (u, _, j) =>
+      [...face([17, 18, 18, 16, 15.3][j], turn * u, [-7, -5, 1, 2, 1][j]), [.46, .75, 1.45, 1.8, .69][j]]);
+    b.grid(0x172e39, ring, 1, (u, v) => face(15.5 * v, turn * u, 1));
+    for (let k = 0; k < 60; k++) if (k % 5)
+      b.line(0xb1b2a9, .00019, [face(13.2, k * turn / 60, 1.5), face(14.4, k * turn / 60, 1.5)]);
+    for (let k = 0; k < 12; k++)
+      b.line(0xe7d8b3, .00065, [face(11.7, k * turn / 12, 1.6), face(14.3, k * turn / 12, 1.6)]);
+    b.line(0xfdf2d7, .001, [face(10, .98, 1.87), face(0, 0, 2), face(12, -1.63, 1.87)]);
+    b.line(0xcc6232, .00037, [face(3, .46, 2.3), face(13, .46 + Math.PI, 2.3)]);
+    b.oval(steel, face(0, 0, 2.4), .00147, .00147, .00062);
+    b.oval(steel, [.019, .012, -.034], .002, .0026, .0028);
+  }
+}
+
+// Both reading props share the same two-hand frame. The paper folds
+// toward its reader, with a flat margin under each thumb.
+function readingPoint(x: number, y: number, z: number): Point {
+  const [cx, cy, cz] = phoneCentre, c = cos(phoneAngle), s = sin(phoneAngle);
+  return [cx + x, cy + c * y - s * z, cz + s * y + c * z];
+}
+
+export function foldout(detail: number) {
+  const b = new Pattern(detail);
+  b.bind(sides[1].hand);
+  const page = (u: number, v: number, relief: number): Point => {
+    const width = 2 * u - 1;
+    const curl = .021 * (1 - Math.min(1, abs(width) * 1.55)) + .005 * sin(6.28 * u) * (1 - v);
+    return readingPoint(curl + relief, guideEdge * width, .204 * (v - .51) + width * .008);
+  };
+  const print = (ink: number, u: number, v: number, w: number, h: number, depth: number) =>
+    b.grid(ink, Math.max(1, Math.ceil(16 * w)), 1, (a, t) => page(u + w * a, v + h * t, depth), false);
+  for (const s of [-1, 1]) {
+    print(0xeee4cd, 0, 0, 1, 1, .0009 * s);
+    print(0xbc4c32, .011, .021, .978, .134, .0016 * s);
+    for (const start of [.033, .534]) {
+      print(0x375668, start, .19, .43, .216, .0016 * s);
+      for (let k = 0; k < 9; k++)
+        print(0xe7d8b7, start + k * .047, .229, .024, .162, .0024 * s);
+      for (let i = 0; i < (detail === 2 ? 12 : 7); i++) for (const offset of [0, .221])
+        print(0x645b4e, start + offset, .46 + .039 * i, .139 + .057 * cos(i * 9 + offset * 31), .012, .0017 * s);
+      for (let i = 0; i < 4; i++) print(0xffebce, start + .108 * i, .066, .084, .04, .0025 * s);
+    }
+    print(0xa69373, .495, 0, .01, 1, .0027 * s);
   }
   return b.geometry();
+}
+
+export function ticket(detail: number) {
+  const b = new Pattern(detail);
+  b.bind(sides[0].hand);
+  const { width, height } = ticketSize;
+  const print = (ink: number, x: number, y: number, w: number, h: number, relief: number) =>
+    b.grid(ink, Math.max(1, Math.ceil(16 * w)), Math.ceil(5 * h), (u, v) => {
+      const s = x + w * u, t = y + h * v;
+      return [(s - .5) * width, (t - .5) * height, relief + .011 * (1 - s) ** 2 * (t + .28)];
+    }, false);
+  print(0xf6edda, 0, 0, 1, 1, 0);
+  for (const s of [-1, 1]) {
+    const h = s * .00027;
+    print(0x246f68, 0, .78, 1, .22, h);
+    print(0xba492d, .219, 0, .026, 1, h);
+    print(0x27303c, .31, .54, .319, .093, h);
+    for (let j = 0; j < 3; j++) print(0x675c57, .31, .12 + j * .107, .21 + .078 * j, .029, h);
+    for (let j = 0; j < 11; j++) print(0x283031, .031 + j * .015, .18, j % 3 ? .005 : .011, .42, h);
+  }
+  return b.geometry();
+}
+
+export function phone(detail: number, landscape = false) {
+  const b = new Pattern(detail), at = readingPoint;
+  b.bind(sides[1].hand);
+  const edge = detail === 2 ? 19 : 13;
+  const shape = (x: number, w: number, h: number, i: number, inset: number): Point => {
+    const corner = Math.floor(i / edge), step = i % edge;
+    const angle = (corner + Math.min(1, step / 3)) * Math.PI / 2;
+    const along = 1 - 2 * Math.max(0, step - 3) / (edge - 3);
+    const y = (corner === 0 || corner === 3 ? 1 : -1) * (corner % 2 ? 1 : along);
+    const z = (corner < 2 ? 1 : -1) * (corner % 2 ? along : 1);
+    return at(x, inset * (y * (w - .009) + .009 * cos(angle)), inset * (z * (h - .009) + .009 * sin(angle)));
+  };
+  // Subdivide the satin back under the finger pads. The bevel and
+  // viewfinder stay on the same outline and lens axis.
+  const columns = 4 * edge, rings = detail === 2 ? 10 : 7;
+  b.grid(0x515861, columns, rings + 6, (u, _, j) => {
+    const k = Math.max(0, j - rings), t = Math.min(1, j / rings);
+    const p = shape([.005, .005, .004, -.003, -.004, -.005, -.005][k], .038, .077,
+      Math.round(u * columns), [.925 * t, .964, 1, 1, .993, .959, 0][k]);
+    return [...p, [1.23 - .24 * t, .66, 1.54, 1.18, .67, .46, .38][k]];
+  });
+  b.grid(0x233342, columns, rings, (u, v) => shape(-.0054, .035, .073, Math.round(columns * u), v));
+  for (const [z, r] of [[-.031, .011], [-.011, .006], [.004, .006]])
+    b.line(0x929799, .0013, [at(.0007, -.038, z - r), at(.0007, -.038, z + r)], 6);
+  if (landscape) {
+    const { y, z, half } = shutterButton;
+    b.line(0x96989a, .0018, [at(.001, -z, y - half), at(.001, -z, y + half)], 8);
+  }
+  for (const z of [-.063, -.045]) {
+    b.grid(0x858d92, 16, 3, (u, _, j) => {
+      const r = [.0089, .0089, .0083, .0073][j];
+      return [...at([.0049, .0074, .0086, .0086][j], .023 + r * cos(turn * u), z + r * sin(turn * u)),
+        [.41, .71, 1.63, .83][j]];
+    });
+    b.oval(0x10141b, at(.0067, .023, z), .0021, .0078, .0078, 12);
+    b.oval(0x354e6c, at(.0086, .023, z), .0006, .0047, .0047, 12);
+    b.oval(0x131722, at(.009, .023, z), .0004, .0029, .0029, 10);
+    b.oval(0xdfede8, at(.0095, .0245, z - .002), .0005, .0011, .001);
+  }
+  b.oval(0xe0d9bc, at(.0056, .01, -.054), .001, .0033, .0033);
+  for (let j = 0; j < 7; j++) {
+    const z = -.061 + .017 * j, start = j % 2 ? -.03 : -.015;
+    b.grid(j % 2 ? 0x8cb0b7 : 0x5988ad, 1, 1, (u, v) =>
+      at(-.0056, start + u * .044, z + v * .014), false);
+    for (const t of [0, .005]) b.grid(0xefece2, 1, 1, (u, v) =>
+      at(-.0058, start + .003 + u * (t ? .026 : .037), z + .003 + t + v * .002), false);
+  }
+  const g = b.geometry();
+  if (landscape) {
+    const pivot = handPoint();
+    g.translate(-pivot.x, -pivot.y, -pivot.z).rotateX(-Math.PI / 2).translate(pivot.x, pivot.y, pivot.z);
+  }
+  return g;
+}
+
+export function handPoint() {
+  return sides[1].hand.at.clone().add(new Vector3(...phoneCentre));
 }
 
 function ridingSleeve(b: Pattern, s: number) {

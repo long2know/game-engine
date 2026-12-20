@@ -52,14 +52,28 @@ const paint = /* glsl */`
   float floorTile = step(.25, vMapUv.x) * step(vMapUv.x, .5) * step(.159, vMapUv.y) * step(vMapUv.y, .489);
   float lane = 1. - smoothstep(.18, .64, abs(vCabin.x) + .28 * (scuffs.b - .5));
   float tread = lane * floorTile;
+  float ceiling = smoothstep(2.18, 2.203, vCabin.y) * (1. - smoothstep(2.21, 2.23, vCabin.y));
+  vec4 traffic = texture2D(strata, vCabin.xz * vec2(.49, .167));
+  vec4 grit = texture2D(strata, vCabin.xz * vec2(2.78, 2.23));
+  float shoe = smoothstep(.57, .79, .52 * traffic.g + .41 * grit.b + .13 * grit.a);
+  float marks = smoothstep(.59, .78, .51 * traffic.b + .34 * scuffs.g + .15 * drips.r);
+  float polish = smoothstep(.25, .73, .52 * traffic.r + .48 * scuffs.r) * tread;
+  float panel = abs(fract(vCabin.z * .61 + .25) - .5);
+  float joint = 1. - smoothstep(.002, .009 + .31 * fwidth(panel), panel);
   float dust = smoothstep(.71, .89, .75 * scuffs.r + .25 * drips.a);
-  diffuseColor.rgb *= 1. + .067 * (scuffs.a - .5) - .17 * tread - .48 * dirt;
+  diffuseColor.rgb *= 1. + .109 * (scuffs.a - .5) - .13 * tread - .48 * dirt
+    + floorTile * (.54 * (traffic.g - .5) - .33 * marks + .32 * dust + .38 * (grit.a - .5) - .24 * shoe)
+    - ceiling * (.42 * joint + .13 * marks + .27 * smoothstep(.62, 1.38, abs(vCabin.x)));
   diffuseColor.rgb += vec3(.094, .067, .043) * dirt * (.47 + 1.64 * dust);
   float bright = min(vColor.r, min(vColor.g, vColor.b));
+  float enamel = smoothstep(.37, .74, vColor.r - vColor.b) * smoothstep(.15, .32, vColor.g);
   float steel = smoothstep(.19, .36, bright) * (1. - smoothstep(.46, .68, bright));
-  metalnessFactor = (.075 + .45 * steel) * (1. - floorTile - cloth);
-  roughnessFactor = clamp(.433 - .147 * outside + .45 * cloth + .31 * floorTile - .144 * tread
-    + .56 * dirt + .083 * (scuffs.g - .5), .21, .94);
+  metalnessFactor = (.075 + .45 * steel + .13 * enamel) * (1. - floorTile - cloth);
+  roughnessFactor = clamp(.433 - .147 * outside + .45 * cloth + (.27 + .11 * grit.b - .17 * shoe) * floorTile - .19 * tread - .21 * polish
+    + .56 * dirt + .112 * (scuffs.g - .5) - .14 * enamel - .09 * steel, .21, .94);
+  float use = smoothstep(.76, 1.13, vCabin.y) * (1. - smoothstep(1.57, 1.88, vCabin.y));
+  diffuseColor.rgb *= 1. - (.06 + .26 * use * drips.b) * enamel - .14 * cloth * scuffs.a;
+  diffuseColor.rgb += enamel * vec3(.16, .14, .11) * use * smoothstep(.66, .84, scuffs.a);
 `;
 
 const illumination = /* glsl */`
@@ -67,11 +81,47 @@ const illumination = /* glsl */`
   // over the aisle provide local light even between stations.
   float cabin = (1. - outside) * smoothstep(-.036, .0, vCabin.y) * (1. - smoothstep(2.24, 2.34, vCabin.y));
   vec2 offset = vec2(abs(vCabin.x) - .503, 2.166 - vCabin.y);
-  float lamp = cabin / (1. + .58 * dot(offset, offset));
+  vec3 bounce = reflect(-geometryViewDir, normal);
+  vec3 local = vec3(dot(normal, vRight), dot(normal, vUp), dot(normal, cross(vRight, vUp)));
+  float direction = max(.0, dot(vec2(-sign(vCabin.x) * local.x, local.y), offset) / max(.14, length(offset)));
+  float lamp = cabin * (.36 + 1.23 * direction) / (1. + .82 * dot(offset, offset));
   float seat = 1. - smoothstep(.0, .34, vCabin.y);
-  float sheltering = 1. - .53 * seat * (1. - lane) - .28 * base * outside;
-  irradiance = irradiance * sheltering + lamp * vec3(1.04, .94, .814);
-  radiance *= sheltering;
+  float sheltering = 1. - .65 * seat * (1. - lane) - .28 * base * outside;
+  float window = smoothstep(.24, 1.25, vCabin.y) * (1. - smoothstep(1.87, 2.3, vCabin.y));
+  float daylight = carriage.z == 1. ? .18 : dusk ? .29 : carriage.z == 2. ? .68 : 1.;
+  float frame = smoothstep(.01, .23, abs(fract(vCabin.z / 1.67 + .31) - .5));
+  float portal = cabin * daylight * (.23 + .77 * frame) * window;
+  float side = dot(local, normalize(vec3(sign(vCabin.x), .47, -.2)));
+  float skyBand = cabin * daylight * frame * smoothstep(.69, 1.24, vCabin.y) * saturate(side + .17);
+  float divider = .68 + .32 * smoothstep(.0, .31, abs(fract(vCabin.z / 1.84) - .5));
+  float seatBack = smoothstep(.23, .38, abs(vCabin.x)) * (1. - smoothstep(1.16, 1.32, abs(vCabin.x)));
+  float well = seatBack * (1. - smoothstep(.37, .91, vCabin.y));
+  float uplight = .62 + .38 * local.y;
+  float cove = smoothstep(1.89, 2.21, vCabin.y) * smoothstep(.67, 1.28, abs(vCabin.x));
+  irradiance *= sheltering * (1. - .56 * cabin);
+  irradiance += lamp * vec3(1.57, 1.44, 1.24) * divider + portal * vec3(.42, .61, .87) * abs(local.x);
+  irradiance += vec3(.374, .54, .772) * skyBand;
+  irradiance += cabin * (.21 + .41 * uplight) * vec3(.17, .204, .247);
+  float opening = abs(fract(vCabin.z * .531 + .19 * vCabin.x) - .5);
+  float rail = 1. - smoothstep(.012, .081, abs(abs(vCabin.x) - .46 + .11 * vCabin.z));
+  float streak = smoothstep(.12, .23, opening) * (1. - .58 * rail);
+  irradiance += floorTile * (.47 + .82 * frame) * (1. - .38 * lane)
+    * (vec3(.36, .454, .61) + vec3(1.34, 1.09, .72) * streak * daylight);
+  irradiance *= 1. - cabin * (.57 * well + .33 * cove);
+  radiance *= sheltering * (1. - .79 * cabin);
+  // Carry reflected windows around the curved rails rather than lighting
+  // every painted tube with one constant stripe.
+  float b = dot(bounce, vUp), a = dot(bounce, vRight);
+  float strip = abs(abs(vCabin.x + offset.y * a / max(.08, b)) - .503);
+  float blur = roughnessFactor * roughnessFactor;
+  float stripLight = (1. - smoothstep(.027, .127 + 1.51 * blur, strip)) * smoothstep(.0, .12, b);
+  float gap = abs(fract((vCabin.z + offset.y * dot(bounce, cross(vRight, vUp)) / max(.08, b)) / 1.86) - .5);
+  stripLight *= mix(.67 + .33 * frame, 1. - smoothstep(.427, .5, gap), 1. - smoothstep(.27, .65, roughnessFactor));
+  float glass = smoothstep(.51, .82, abs(a)) * (1. - smoothstep(.18, .47, abs(b))) * (.21 + .79 * frame);
+  radiance += cabin * (vec3(3.71, 3.36, 2.92) * stripLight + vec3(.98, 1.18, 1.32) * glass * daylight)
+    * (1. - .77 * roughnessFactor);
+  reflectedLight.directDiffuse *= 1. - cabin * (.79 - .48 * portal);
+  reflectedLight.directSpecular *= 1. - cabin * (.72 - .4 * portal);
   if (outside > .0) {
     vec3 reflected = inGlass(inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix), tourPoint, 1.67);
     radiance = mix(radiance, reflected, outside * .82 * (1. - dirt));
@@ -96,8 +146,8 @@ const glass = /* glsl */`
     float height = (2.166 - vCabin.y) / max(.045, dot(bounce, vUp));
     float strip = 1. - smoothstep(.09, .22, abs(abs(vCabin.x + dot(bounce, vRight) * height) - .503));
     strip *= smoothstep(.0, .18, dot(bounce, vUp));
-    diffuseColor.a = .052 + .065 * rim + .08 * edge;
-    outgoingLight = vec3(.051, .062, .079) + strip * vec3(.55, .47, .42);
+    diffuseColor.a = .123 + .106 * rim + .16 * edge + .115 * strip;
+    outgoingLight = vec3(.035, .062, .074) + strip * vec3(.63, .51, .42);
   }
   outgoingLight = mix(outgoingLight, vec3(.084, .078, .071), film);
 `;
@@ -124,7 +174,13 @@ export function response(material: THREE.MeshStandardMaterial, { w, floor, kind 
     } else {
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${paint}`)
-        .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${illumination}`);
+        .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${illumination}`)
+        .replace('#include <opaque_fragment>', /* glsl */`
+          #include <opaque_fragment>
+          // Negative alpha in the HDR surface marks the moving aisle.
+          // The contact pass cannot infer its height from the station.
+          if (floorTile > .5 && abs(vCabin.y) < .01) gl_FragColor.a = -1. + .56 * roughnessFactor;
+        `);
     }
   };
 }

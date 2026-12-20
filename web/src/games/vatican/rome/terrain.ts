@@ -110,6 +110,15 @@ export async function buildTerrain(s: Studio, { terrain }: Town, art: CommonSurf
         vec3 grain = texture2D(strata, vMapUv * .46).rgb;
         float speckle = texture2D(mineral, vMapUv * 2.71).r;
         vec3 lawn = texture2D(turf, vMapUv * .266).rgb * (.51 + .41 * grain.b + .167 * grain.r);
+        // Variation in canopy cover and dry grass must survive the last
+        // mip of the grass scan on the far side of a large piazza.
+        vec3 grove = texture2D(strata, via * vec2(.0047, .0083)).rgb;
+        vec3 meadow = texture2D(strata, via * .037 + .121 * grove.rg).rgb;
+        float lush = smoothstep(.31, .74, dot(grove, vec3(.37, .19, .08)) + .21 * meadow.r + .15 * meadow.b);
+        float loam = smoothstep(.54, .75, .56 * meadow.g + .44 * grove.b);
+        lawn *= mix(vec3(.95, .837, .87), vec3(.264, .46, .423), lush);
+        lawn *= .68 + .42 * (meadow.b - .5) + .26 * (grove.r - .5);
+        lawn = mix(lawn, vec3(.106, .079, .049) * (.62 + .51 * grain.r), loam * .69);
         vec3 road = vec3(.094, .087, .083) * (.51 + .51*speckle + .36*grain.r);
         vec3 stone = diffuseColor.rgb * vec3(1.25, 1.15, 1.07);
         diffuseColor.rgb = mix(mix(stone, road, cover.b), lawn, smoothstep(.02, .85, cover.g)) * cover.r;

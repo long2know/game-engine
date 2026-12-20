@@ -1,4 +1,4 @@
-import { detailOffset, expressionOffset, eyes, gazeOffset, head, pigments } from './figures-mesh';
+import { detailOffset, expressionOffset, eyes, gazeOffset, head, pigments, sides } from './figures-mesh';
 
 // Shared by the moving surface, the teeth and the roots of the whiskers.
 // Keep the attached parts on their own pigments after moving them.
@@ -7,6 +7,11 @@ export const faceVertex = /* glsl */`
   bool eyelashOrEye = binding.x == ${eyes.index}.0;
   bool complexion = binding.w == ${pigments.indexOf('face')}.0;
   vec3 cornealNormal = vec3(.0);
+  bool thumbTip = binding.y == ${sides[0].thumbTip.index}. || binding.y == ${sides[1].thumbTip.index}.;
+  if (thumbTip || binding.y == ${sides[0].thumb.index}. || binding.y == ${sides[1].thumb.index}.) {
+    vPortrait.xy = uv;
+    vPortrait.w = thumbTip ? 1. : binding.z / 255.;
+  }
   if (vAsh > .0 && binding.x == ${head.index}.0 && binding.w == ${pigments.indexOf('white')}.0 && uv.y == -1.) {
     // The coarse lid has no globe. Keep a sliver of coverage and use the
     // same iris-relative coordinates as the near reflection, not a billboard.
@@ -148,6 +153,28 @@ export const skinSurface = /* glsl */`
   float fleck = smoothstep(.31, .47, grain.r) * smoothstep(.09, .3, grain.g);
   diffuseColor.rgb *= 1. + .116 * grain.r - .19 * fleck;
   roughnessFactor += .134 * grain.r;
+  if (!face) {
+    vec4 skinGrain = texture2D(strata, vGarment.xy * vec2(.71, .41)) - .5;
+    float vein = exp(-291. * pow2(skinGrain.r + .153 * skinGrain.g)) * smoothstep(-.22, .09, skinGrain.b);
+    float pore = texture2D(strata, vGarment.xy * vec2(1.13, 1.84) + .019 * skinGrain.rg).b - .5;
+    float grainFade = 1. - smoothstep(.021, .059, pixel);
+    diffuseColor.rgb *= vec3(1.) + vec3(.186, -.112, -.138) * skinGrain.g
+      + .184 * skinGrain.a - vec3(.183, .038, .019) * vein + .179 * grainFade * pore;
+    relief = .00011 * grain.g + .000103 * skinGrain.a + .000271 * vein + .000134 * grainFade * pore;
+    roughnessFactor += .105 * skinGrain.a - .046;
+    if (vPortrait.w > .0) {
+      vec2 p = abs(vPortrait.xy) / vec2(.00546, .00813);
+      float dist = length(max(p - vec2(.47, .51), .0)) - .51;
+      float aa = clamp(.61 * fwidth(dist), .067, .42);
+      float nail = (1. - smoothstep(-aa, aa, dist)) * smoothstep(.61, .91, vPortrait.w);
+      float rim = exp(-23. * dist * dist) * smoothstep(.6, .94, vPortrait.w);
+      float tip = smoothstep(.0051, .0074, vPortrait.y);
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.13, .94, .98)
+        + vec3(.05, .037, .037) + vec3(.134, .149, .133) * tip, nail) * (1. - .21 * rim);
+      roughnessFactor = mix(roughnessFactor, .287, nail);
+      relief += .00048 * nail - .00026 * rim;
+    }
+  }
   if (face) {
     vec3 detail = texture2D(portraitAtlas, vPortrait.xy).rgb - .502;
     detail *= mix(vec3(4.72), vec3(1.95), step(vec3(.0), detail));
@@ -222,7 +249,7 @@ export const skinLighting = /* glsl */`
   reflectedLight.indirectDiffuse *= vec3(1.152, 1.076, 1.037) + .117 * sky + wrap;
   vec3 bounce = mix(vec3(.175, .122, .095), vec3(.107, .172, .245), sky);
   reflectedLight.indirectDiffuse += bounce * sqrt(max(vec3(.0), diffuseColor.rgb)) *
-    (.216 - .17 * smoothstep(.19, .91, irradiance.g));
+    (.216 - .17 * smoothstep(.19, .91, irradiance.g) + (face ? .0 : .19 * sky));
   float oil = 1. - smoothstep(.37, .61, roughnessFactor);
   reflectedLight.directSpecular *= .35 + .44 * oil;
   reflectedLight.indirectSpecular *= .37 + .51 * oil;

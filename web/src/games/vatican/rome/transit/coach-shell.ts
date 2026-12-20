@@ -91,14 +91,12 @@ function flank(c: Car, s: number) {
       body.box(iron, [s * (w - .056), floor + 1.035, jamb], [.118, 2.07, .064]);
       body.box(amber, [s * (w - .119), floor + .992, jamb], [.012, .54, .028]);
     }
-    body.box(steel, [s * (w - .083), floor - .036, z], [.169, .072, 2 * leaf]);
-    body.box(amber, [s * (w - .15), floor + .004, z], [.084, .008, 2 * leaf]);
-    if (high) {
-      for (let j = 0; j < 5; j++) body.box(iron, [s * (w - .016 - .018 * j), floor + .0006, z],
-        [.007, .002, 2 * leaf - .019]);
-      for (let j = -3; j <= 3; j++) body.add(tile.white, new THREE.CircleGeometry(.008, 6).rotateX(-half),
-        [s * (w - .049), floor + .002, z + .28 * leaf * j], silver);
-    }
+    body.box(steel, [s * (w - .132), floor - .034, z], [.265, .072, 2 * leaf]);
+    body.box(amber, [s * (w - .228), floor + .005, z], [.049, .007, 2 * leaf]);
+    for (let j = 0; j < 5; j++) body.box(iron, [s * (w - .016 - .041 * j), floor + .003, z],
+      [.009, .003, 2 * leaf - .019]);
+    if (high) for (let j = -3; j <= 3; j++) body.add(tile.white, new THREE.CircleGeometry(.008, 6).rotateX(-half),
+      [s * (w - .036), floor + .003, z + .28 * leaf * j], silver);
     lights.plate(tile.route, [s * (w - .124), top + .068, z], [1.351, .133], -s * half);
     lights.box(0xffb030, [x, top + .133, z], [.015, .045, .178]);
     from = z + leaf;

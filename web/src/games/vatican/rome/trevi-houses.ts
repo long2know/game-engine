@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import type { Vec2, Vec3 } from '../../../scene';
 import type { Studio } from '../art';
-import { strand } from '../basilica-masonry';
+import { sheet, strand } from '../basilica-masonry';
 import type { Rect } from '../museums-paint';
 import { point, sides } from '../piazza-stone';
 import type { CommonSurfaces } from '../surfaces';
 import { Pattern, strut } from './furnishings-mesh';
 import { trevi } from './sites';
 import { address, atlas, fanlight, housePaint, pane, shop, shopGlass, sign, slats, white } from './trevi-house-paint';
+import { buildWindowBoxes } from './window-boxes';
 
 type Style = 'sand' | 'arcate' | 'segatori' | 'stamperia' | 'rosa';
 interface Edge {
@@ -65,6 +66,7 @@ interface Parts {
   paint: ReturnType<typeof housePaint>;
   details: Pattern;
   blocks: { at: Vec3; size: Vec3; yaw: number; color: number }[];
+  sills: { at: Vec3; yaw: number; width: number }[];
 }
 
 function wall(parts: Parts, { a, b, roof }: Edge) {
@@ -80,7 +82,7 @@ function wall(parts: Parts, { a, b, roof }: Edge) {
     parts.blocks.push({ at: p(x, y, z), size: [w, h, d], yaw, color });
   const rod = (a: Vec3, b: Vec3, r: number, color = iron) => piece(white, strut(a, b, r, r, 6), 0, 0, 0, color);
   const wire = (points: Vec3[], r = .012) => piece(white, strand(points, r, 12, 4), 0, 0, 0, iron);
-  return { ...parts, width, roof, piece, panel, box, rod, wire };
+  return { ...parts, width, roof, piece, panel, box, rod, wire, p, yaw };
 }
 type Wall = ReturnType<typeof wall>;
 
@@ -104,6 +106,9 @@ function windowBay(f: Wall, style: Style, x: number, row: number, bay: number) {
     if (ornate) box(cream, x + side * (w / 2 + .153), y, .093, .045, h, .123);
   }
   box(cream, x, sill - .062, .147, w + .48, .125, .28);
+  if (row < 3 && k % 9 !== 2 && (k * 13 + bay) % 5 < 2) {
+    f.sills.push({ at: f.p(x, sill, .072), yaw: f.yaw, width: w });
+  }
   box(stone, x, top + .069, .08, w + .31, .14, .141);
   if (ornate && row < 3) {
     box(shadow, x, top + .186, .112, w + .426, .096, .22);
@@ -127,9 +132,39 @@ function windowBay(f: Wall, style: Style, x: number, row: number, bay: number) {
   }
 }
 
+function awning(f: Wall, x: number, width: number, top: number, shop: number) {
+  const colours = [0x97614a, 0x445147, 0x8b4841, 0x605448, 0x586577];
+  const strips = 2 * Math.floor(width / .4) + 1, w = width / strips;
+  const depth = shop % 2 ? .96 : 1.18;
+  const left = x - width / 2;
+  f.paint.shade(x, top, width, .078, .92);
+  f.box(iron, x, top, .125, width + .08, .083, .129);
+  f.rod([left, top - .38, depth], [left + width, top - .38, depth], .021);
+  for (const s of sides) {
+    const end = x + s * (width / 2 - .059);
+    f.rod([end, top - .55, .063], [end, top - .38, depth], .017, shadow);
+    f.rod([end, top, .113], [end, top - .38, depth], .019, cream);
+    f.box(iron, end, top - .55, .082, .074, .136, .061);
+  }
+  for (let i = 0; i < strips; i++) {
+    const tint = i % 2 ? 0xf2e5c9 : colours[shop];
+    const at = left + i * w;
+    f.piece(white, sheet(3, 4, (u, v) => {
+      const sag = .042 * Math.sin(Math.PI * v) + .012 * Math.sin(Math.PI * u);
+      return [w * u, -.38 * v - sag, .124 + (depth - .124) * v];
+    }), at, top, 0, tint);
+    f.piece(white, sheet(6, 2, (u, v) => {
+      const wave = Math.sin(Math.PI * u);
+      return [w * (1 - u), -.38 - v * (.092 + .067 * wave), depth + .012 + .027 * wave * v];
+    }), at, top, 0, tint);
+  }
+}
+
 function bottega(f: Wall, style: Style, x: number, bay: number, spacing: number) {
   const { paint, piece, panel, box } = f, shops = styles[style].shops;
-  const n = shops[style === 'rosa' ? (bay + Math.round(f.width / 4)) % shops.length : bay];
+  // The corner spans three separate survey edges. Continue the run of
+  // businesses instead of restarting the same display on each edge.
+  const n = style !== 'rosa' || f.width > 10 ? shops[bay] : f.width > 5 ? [5, 7][bay] : 6;
   const arch = style === 'arcate' || style === 'segatori' || n === 5;
   const w = Math.min(spacing - .76, n === 5 ? 1.94 : 2.69), top = arch ? 2.68 : 3.04;
   // Below head height stay inside the existing 62 mm wall-collider lip.
@@ -157,7 +192,21 @@ function bottega(f: Wall, style: Style, x: number, bay: number, spacing: number)
   else if (style === 'stamperia' && bay === 0) {
     panel(sign(1), x, 3.984, .08, 2.47, .38);
     panel(sign(2), x, 3.596, .08, 2.27, .38);
-  } else if (!arch) panel(sign(3 + n), x, top - .183, .083, w - .061, .338);
+  } else if (!arch) {
+    const fascia = top - .183;
+    box(0x36271f, x, fascia, .084, w, .359, .128);
+    panel(sign(n > 5 ? n + 2 : 3 + n), x, fascia, .15, w - .061, .338);
+    for (const end of sides) box(0xb19363, x + end * (w / 2 - .026), fascia, .151, .038, .358, .027);
+    for (const u of n === 3 || n % 2 === 0 ? [0] : [-.164, .164])
+      box(0x312b25, x + u * w, 1.4, .046, .059, 2.52, .027);
+    if (n === 3 || n === 6) for (const end of sides) {
+      const u = x + end * w * .31;
+      f.rod([u, top + .04, .17], [u, top + .091, .53], .019);
+      piece(white, new THREE.CylinderGeometry(.041, .11, .092, 10), u, top + .046, .53, iron);
+      piece(white, new THREE.CircleGeometry(.097, 10).rotateX(Math.PI / 2), u, top - .002, .53, 0xffdec0);
+    }
+  }
+  if (!arch && (n === 0 || n === 1 || n === 4)) awning(f, x, w + .16, top - .354, n);
 }
 
 function lantern({ rod, wire, piece, box }: Wall, x: number, y: number) {
@@ -253,7 +302,7 @@ function house(f: Wall, style: Style, start: number, w: number, bays: number) {
 
 export function treviHouses(s: Studio, art: CommonSurfaces, palace: THREE.Texture) {
   const paint = housePaint(s.high, art), details = new Pattern(atlas);
-  const parts: Parts = { paint, details, blocks: [], high: s.high };
+  const parts: Parts = { paint, details, blocks: [], sills: [], high: s.high };
   for (const edge of edges) {
     const f = wall(parts, edge);
     paint.begin(edge.tile, f.width, f.roof);
@@ -279,4 +328,5 @@ export function treviHouses(s: Studio, art: CommonSurfaces, palace: THREE.Textur
     trim.setColorAt(i, color.setHex(tint));
   }
   s.root.add(walls, trim);
+  buildWindowBoxes(s, parts.sills);
 }

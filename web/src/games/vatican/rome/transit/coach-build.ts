@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Vec2, Vec3 } from '../../../../scene';
 import { half, sheet } from '../../basilica-masonry';
 import type { Rect } from '../../museums-paint';
@@ -26,6 +28,12 @@ export class Batch extends Pattern {
 
   box(colour: number, at: Vec3, size: Vec3) {
     this.add(tile.white, new THREE.BoxGeometry(...size), at, colour);
+  }
+
+  rounded(colour: number, at: Vec3, size: Vec3, radius: number, yaw = 0) {
+    const shape = mergeVertices(new RoundedBoxGeometry(...size, 1, radius));
+    if (yaw) shape.rotateY(yaw);
+    this.add(tile.white, shape, at, colour);
   }
 
   rod(colour: number, from: Vec3, to: Vec3, r: number, n = 6) {

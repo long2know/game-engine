@@ -29,6 +29,10 @@ function furnishings(c: Brush) {
   }
   punched(c, 43, 66, 168, 126, 8);
   punched(c, 43, 298, 168, 88, 8);
+  for (const x of [32, 224]) {
+    wash(c, x - 6, 60, 9, 345, ['#1e212b00', '#1b1c2f4d', '#1b1c2f38', '#1b1c2f00']);
+    wash(c, x - 2, 60, 2, 345, ['#ffffff00', '#ffffff72', '#ffffff37', '#ffffff00']);
+  }
   wash(c, 256, 0, 192, 288, ['#d2d0cc', '#fffefd', '#eeeef2', '#d4d2cf', '#b5b2b4']);
   for (let i = 0; i < 245; i++) {
     const x = random() * 445, y = random() ** .5 * (x < 256 ? 496 : 274);
@@ -176,6 +180,6 @@ export function finishes(high: boolean, air: boolean) {
     furnishings(c);
     soffit(c);
     if (air) aircraft(c);
-  });
+  }, 1);
   return { size, map };
 }

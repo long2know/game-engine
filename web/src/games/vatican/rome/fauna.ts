@@ -32,6 +32,28 @@ function batches(s: Studio, edges: StreetEdges, count: number) {
   const coat = new THREE.MeshStandardMaterial({ name: 'Roma / penne e pelo', vertexColors: true, roughness: .83 });
   coat.userData.noShadow = true;
   coat.userData.movingShadow = true;
+  coat.onBeforeCompile = shader => {
+    const rest = 'varying vec3 vCoat;\n';
+    shader.vertexShader = rest + shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nvCoat = position;');
+    shader.fragmentShader = rest + shader.fragmentShader.replace('#include <roughnessmap_fragment>', /* glsl */`
+      #include <roughnessmap_fragment>
+      vec2 p = vec2(vCoat.z, vCoat.y + abs(vCoat.x) * .37);
+      vec4 grain = texture2D(strata, p * vec2(5.1, 13.4)) - .5;
+      float nap = .24 * grain.b + .36 * grain.a;
+      if (vColor.r > vColor.b && vColor.g > .056) {
+        vec4 tuft = texture2D(strata, p * vec2(2.31, 1.13));
+        float stripe = cos(111. * p.x + 27. * p.y + 2.8 * tuft.r + .87 * tuft.g);
+        float brindle = smoothstep(.47, .93, stripe + nap) * smoothstep(.047, .128, p.y);
+        nap += .22 * (tuft.r - .5) - .49 * brindle;
+      }
+      diffuseColor.rgb *= max(.14, 1. + nap);
+    `).replace('#include <aomap_fragment>', /* glsl */`
+      #include <aomap_fragment>
+      float rim = pow2(1. - saturate(dot(normal, geometryViewDir)));
+      reflectedLight.indirectDiffuse += .079 * rim * irradiance * sqrt(max(vec3(.0), diffuseColor.rgb));
+    `);
+  };
   const shade = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   function instances(name: string, g: THREE.BufferGeometry, material: THREE.Material, n: number) {
@@ -136,7 +158,7 @@ export function buildFauna(s: Studio, edges: StreetEdges) {
 
   const strays = [
     [path(apron, 18, 304.1, 18.3, 299.8), 0xc7d0da],
-    [path(navona, 45.2, 16.1, 49.5, 16.45), 0xffae6d],
+    [path(navona, 45.2, 16.1, 49.5, 16.45), 0xe6b88f],
     [path(pantheon, 60.4, -13.75, 56.2, -13.7), 0xffebc9],
     [path(colosseum, -7.9, -100.4, -3.7, -99.3), 0x98979e],
   ] as const;

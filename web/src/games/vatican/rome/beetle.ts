@@ -38,7 +38,15 @@ function deck(d: number, q: number, t: number, lift = 0): Vec3 {
 }
 
 function body(b: Press) {
-  const n = b.distant ? 6 : b.high ? 18 : 12;
+  const n = b.distant ? 6 : b.high ? 18 : 16;
+  function moulding(d: number, from: number, to: number) {
+    // A polished half-round on a flat backing. The old square wire
+    // alternated between a sky highlight and the dark panel beneath it.
+    b.sheet(chrome, 12, 6, (u, v) => {
+      const z = mix(from, to, u), a = PI * v;
+      return side(d, z, shoulder(z) - .058 + .012 * cos(a), .004 + .009 * sin(a));
+    }, undefined, true);
+  }
   for (const d of sides) {
     b.sheet(enamel, n, n / 2, (u, v) => deck(d, 2 * u - 1, v));
     b.sheet(enamel, n, 3, (u, v) => {
@@ -58,11 +66,13 @@ function body(b: Press) {
           b.trim(rubber, sample(5, t => deck(1, s * (.044 + .437 * t), .216 + .031 * i, .005)), .006);
       }
     }
-    const panel = (start: number, stop: number, base: number, top: (z: number) => number, count: number) =>
-      b.sheet(enamel, count, b.distant ? 3 : 7, (u, v) => {
+    const panel = (start: number, stop: number, base: number, top: (z: number) => number, count: number) => {
+      const indices = b.sheet(enamel, count, b.distant ? 3 : 7, (u, v) => {
         const z = mix(start, stop, u);
         return side(d, z, mix(base, top(z), v));
       });
+      b.panel(indices, hinge, pillar, threshold, d);
+    };
     panel(-end, front, sill, shoulder, n / 2);
     panel(front, hinge, sill, shoulder, 4);
     panel(pillar, back, sill, shoulder, n);
@@ -71,10 +81,8 @@ function body(b: Press) {
     if (!b.distant) {
       for (const z of [hinge, pillar]) b.sheet(rubber, 2, 6, (u, v) => side(d, z, mix(threshold, belt(z), v), -.096 * u));
       b.sheet(steel, 6, 1, (u, v) => side(d, mix(hinge, pillar, u), threshold, -.105 * v));
-      for (const [from, to] of [[-.959, hinge], [pillar, back]]) b.trim(chrome, sample(8, u => {
-        const z = mix(from, to, u);
-        return side(d, z, shoulder(z) - .058, .003);
-      }), .009);
+      moulding(d, -.959, hinge);
+      moulding(d, pillar, back);
     }
     if (d < 0) b.bind(fitting.door, pivot);
     panel(hinge, pillar, threshold, shoulder, 6);
@@ -84,7 +92,6 @@ function body(b: Press) {
         return side(d, z, mix(threshold, belt(z), v), -.064 - inset);
       };
       for (const z of [hinge, pillar]) {
-        b.trim(rubber, sample(7, v => side(d, z, mix(threshold, belt(z), v), .004)), .005);
         b.sheet(enamel, 2, 7, (u, v) => side(d, z, mix(threshold, belt(z), v), -.064 * u));
       }
       for (const edge of [0, 1]) b.sheet(enamel, 6, 1, (u, v) => {
@@ -95,10 +102,7 @@ function body(b: Press) {
       b.sheet({ ...skins.upholstery, colour: 0x9b6041 }, 6, 4, (u, v) => inner(u, .134 + .696 * v, .009));
       b.trim(rubber, [inner(.38, .59), inner(.43, .5, .05), inner(.68, .5, .05), inner(.72, .57)], .019);
       b.trim(chrome, [inner(.25, .668, .02), inner(.31, .719, .035)], .009);
-      b.trim(chrome, sample(10, u => {
-        const z = mix(hinge, pillar, u);
-        return side(d, z, belt(z) - .058, .003);
-      }), .009);
+      moulding(d, hinge, pillar);
       b.oval({ colour: 0x73716e, finish: 1 }, side(d, .169, .801, .002), [.006, .024, .066]);
       b.trim(chrome, sample(6, u => side(d, .098 + .14 * u, .81, .01 + .022 * sin(PI * u))), .012, 6);
       if (b.high) b.oval(steel, side(d, .113, .811, .022), [.005, .01, .01], 6);
@@ -119,7 +123,7 @@ function body(b: Press) {
 
 function cabin(b: Press) {
   const { rows, last, pane } = windowFrames(b, true);
-  const n = b.distant ? 6 : b.high ? 16 : 10;
+  const n = b.distant ? 6 : b.high ? 16 : 14;
   const start = (t: number) => mix(front, brow, t) - .035 * sin(PI * t);
   const stop = (t: number) => mix(back, rear, t) + .043 * sin(PI * t);
   function flank(d: number, z: number, t: number, h = 0): Vec3 {
@@ -135,7 +139,13 @@ function cabin(b: Press) {
     return [w * q, y + .12 * crown(q) + h, z + .048 * (2 * v - 1) * crown(q)];
   }
   b.sheet(enamel, n, n, (u, v) => roof(2 * u - 1, v));
-  if (!b.distant) b.sheet({ colour: 0x98846a }, n, 6, (u, v) => roof(2 * u - 1, v, -.021));
+  if (!b.distant) {
+    const cloth = { ...skins.upholstery, colour: 0xb4a792 };
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 6; j++)
+      b.sheet(cloth, 4, 2, (u, v) => roof(.5 * (i + u) - 1, (j + v) / 6, -.021));
+    for (const v of [.094, .36, .66, .89])
+      b.trim({ colour: 0x7d725f }, sample(n, u => roof(2 * u - 1, v, -.023)), .004);
+  }
   for (const d of sides) {
     const inset = d < 0 ? .046 : .116;
     pane(d < 0 ? skins.front : skins.rear, n, (u, t, h) => screen(d, d * (2 * u - 1), t, h),
@@ -153,7 +163,17 @@ function cabin(b: Press) {
       b.trim(chrome, sample(n, u => roof(d, u, .002)), .012, 6);
       const blade = (u: number) => screen(-1, .395 * d + .664 * (u - .5), .137 + .053 * u, .009);
       b.trim(black, sample(6, blade), .007);
-      b.trim(chrome, [screen(-1, .395 * d - .27, .043, .007), blade(.56)], .006);
+      b.trim(chrome, [screen(-1, .395 * d - .27, .043, .007), blade(.56)], .006, 10);
+      // Follow the real bowed aperture on the inside too. A straight
+      // dash leaves the underside of the curved bonnet visible at the ends.
+      if (d < 0) {
+        b.sheet(rubber, n, 5, (u, v) => {
+          const q = 2 * u - 1;
+          const [x, y, z] = screen(-1, q, .054, -.014);
+          return [mix(x, q * .583, v), mix(y, .926 - .047 * q ** 4, v) + .007 * sin(v * PI), mix(z, -.714, v)];
+        });
+        b.trim(black, sample(24, u => screen(-1, 2 * u - 1, .066, -.018)), .009);
+      }
     }
     if (d < 0) b.bind(fitting.door, pivot);
     pane(skins.side, n / 2, (u, v, h) => flank(d, mix(lead(v), pillar, u), v, h), .046, .032, .067, .926, d > 0);
@@ -167,8 +187,8 @@ function cabin(b: Press) {
         b.trim(black, rows.map(t => flank(d, edge(t), t, .003)), .004);
       }
       b.trim(chrome, [flank(d, -.602, .108), [d * .73, .978, -.649], [d * .826, 1.044, -.629]], .012, 6);
-      b.oval(chrome, [d * .828, 1.047, -.629], [.07, .051, .023]);
-      b.oval(skins.mirror, [d * .828, 1.047, -.611], [.064, .045, .009]);
+      b.oval(chrome, [d * .828, 1.047, -.629], [.07, .051, .023], 24);
+      b.oval(skins.mirror, [d * .828, 1.047, -.611], [.064, .045, .009], 24);
     }
     b.bind();
   }
@@ -179,7 +199,7 @@ function cabin(b: Press) {
 // A separate rolled wing bridges each open wheel well. Its teardrop section
 // rises from the running board and closes beyond the axle under the lamp.
 function wings(b: Press, d: number) {
-  const steps = b.distant ? 8 : b.high ? 20 : 12;
+  const steps = b.distant ? 8 : b.high ? 20 : 16;
   const sections = [
     [.594, .193, .721, .244], [.687, .191, .758, .44], [.782, .194, .77, .596], [.824, .223, .777, .659],
   ];

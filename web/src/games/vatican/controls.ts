@@ -6,6 +6,7 @@ import type { Perspective } from './perspective';
 import { bikes, outbreakOnFoot, scooter, streetKeys, type Bike, type Ride } from './ride';
 import { city, directions, inRome, level as floor, northWalk, place, positionLabel, routeOrder, stops, street, views, type Stop } from './route';
 import { cityMap } from './rome/map';
+import type { Country } from './rome/country';
 import { gps, type Destination, type PilotBridge } from './rome/gps';
 import type { createNavigation } from './rome/navigation';
 import { ignitionDelay } from './rome/damage';
@@ -45,7 +46,9 @@ function zombieHint(actors: NonNullable<Ride['arcade']>['actors'], x: number, z:
 
 export function controls(view: HTMLCanvasElement, visit: (id: string) => void, pause: (value: boolean) => void,
   photos: ReturnType<typeof photographViewer>, bringScooter: () => boolean, selectBike: (kind: Bike) => boolean,
-  perspective: Perspective, bridge: PilotBridge, lot?: Backlot) {
+  perspective: Perspective, bridge: PilotBridge, lot?: Backlot, country?: Country) {
+  const excursion = !!lot || !!country;
+  const touch = matchMedia('(pointer: coarse)').matches;
   const menu = byId<HTMLDialogElement>('menu');
   const hud = byId('hud'), guide = byId('guide'), resume = byId('resume'), loading = byId('loading');
   const title = byId('location'), hint = byId('directions'), note = byId('note');
@@ -137,6 +140,17 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     for (const button of menu.querySelectorAll<HTMLButtonElement>('#set-guide button'))
       button.onclick = () => { takeStart = button.value; go(takeStart); };
     resume.textContent = 'Resume take';
+  } else if (country) {
+    document.documentElement.dataset.country = '';
+    view.setAttribute('aria-label', 'Explore the Campagna Romana on horseback or on foot');
+    hud.querySelector('header use')!.setAttribute('href', '#horseshoe');
+    district.textContent = 'Campagna Romana';
+    byId('guide-title').textContent = 'Horseback riding';
+    byId('walk-credit').textContent = 'Fictional riding trails. Shared artwork:';
+    byId('country-guide').hidden = false;
+    byId('stable-reset').onclick = () => go('horse');
+    brake.textContent = 'Stop';
+    resume.textContent = 'Return to the trail';
   }
 
   function clear() {
@@ -210,7 +224,8 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     clear();
     pause(true);
     hud.hidden = true;
-    if (!lot) region(inRome(zNow));
+    if (!excursion) region(inRome(zNow));
+    if (country) country.drawMap(byId<HTMLCanvasElement>('trail-map'), xNow, zNow, heading);
     menu.showModal();
     resume.focus({ preventScroll: true });
     menu.scrollTop = 0;
@@ -321,7 +336,8 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     noticeUntil = bringScooter() ? 0 : performance.now() + 4000;
   }
   function toggleRide() {
-    if (!bike || bike.car?.driving || bike.car?.busy || !(bike.canMount || bike.canDismount)) return;
+    const mount = country?.horse ?? bike;
+    if (!mount || bike?.car?.driving || bike?.car?.busy || !(mount.canMount || mount.canDismount)) return;
     toggle = true;
     view.focus({ preventScroll: true });
   }
@@ -366,6 +382,24 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     braking = jump = true;
   };
   brake.onlostpointercapture = () => { braking = false; };
+  function updateHorse(trail: Country) {
+    const horse = trail.horse;
+    const action = horse.riding ? 'Dismount' : 'Mount';
+    if (rideLabel.textContent !== action) rideLabel.textContent = action;
+    ride.hidden = !(horse.canMount || horse.canDismount);
+    vehicle.hidden = !horse.riding && ride.hidden;
+    hud.toggleAttribute('data-riding', horse.riding);
+    speedometer.hidden = brake.hidden = !horse.riding;
+    const speed = `${horse.gait} · ${Math.round(3.6 * Math.abs(horse.speed))} km/h`;
+    if (speedometer.textContent !== speed) speedometer.textContent = speed;
+    speedometer.toggleAttribute('data-braking', horse.braking);
+    drift.hidden = !horse.riding || horse.mud < .15;
+    const grip = Math.abs(horse.slip) > .65 ? 'Sliding' : 'Mud';
+    if (drift.textContent !== grip) drift.textContent = grip;
+    const label = trail.locationName(xNow, zNow), text = trail.ridingHint(horse, xNow, zNow, heading, touch);
+    if (title.textContent !== label) title.textContent = label;
+    if (hint.textContent !== text) hint.textContent = text;
+  }
   function updateRide(next?: Ride) {
     const changeCamera = outbreakOnFoot(next) !== outbreakOnFoot(bike);
     bike = next;
@@ -532,7 +566,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
       return startRoute(true);
     }
     if (event.target instanceof HTMLInputElement || (event.target instanceof HTMLSelectElement && code !== 'Escape')) return;
-    if (!lot && code === 'KeyP' && !event.repeat) {
+    if (!excursion && code === 'KeyP' && !event.repeat) {
       event.preventDefault();
       showPhotos();
       return;
@@ -545,7 +579,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
       else showGuide();
       return;
     }
-    if (!lot && !event.repeat && /^Digit[1-9]$/.test(code)) {
+    if (!excursion && !event.repeat && /^Digit[1-9]$/.test(code)) {
       go((event.shiftKey ? city.stops : stops)[Number(code.at(-1)) - 1].id);
       return;
     }
@@ -554,14 +588,15 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     if (menu.open || event.target instanceof HTMLButtonElement) return;
     if (code === 'KeyK' && !event.repeat && guidance.canDrive) return togglePilot();
     const connection = ['KeyT', 'KeyY', 'KeyU'].indexOf(code);
-    if (!lot && !event.repeat && connection >= 0) connect(connection);
+    if (!excursion && !event.repeat && connection >= 0) connect(connection);
     if (!event.repeat && (code === 'KeyF' || code === 'KeyE')) {
-      if (bike?.riding || bike?.canMount && !bike.car?.driving && (code === 'KeyE' || !bike.car)) toggleRide();
+      if (country && code === 'KeyE') toggleRide();
+      else if (bike?.riding || bike?.canMount && !bike.car?.driving && (code === 'KeyE' || !bike.car)) toggleRide();
       else handleCar();
     }
-    if (!lot && !event.repeat && code === 'KeyG') gameMode(streetKeys.brawl);
-    if (!lot && !event.repeat && code === 'KeyN') gameMode(streetKeys.zombies);
-    if (!lot && !event.repeat && code === 'KeyV') bringHere();
+    if (!excursion && !event.repeat && code === 'KeyG') gameMode(streetKeys.brawl);
+    if (!excursion && !event.repeat && code === 'KeyN') gameMode(streetKeys.zombies);
+    if (!excursion && !event.repeat && code === 'KeyV') bringHere();
     if (!event.repeat && code === 'KeyB') cycleCamera();
     if (movement.has(code)) {
       event.preventDefault();
@@ -569,7 +604,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
       if (!event.repeat && code === 'KeyQ' && bike?.arcade) streetAction |= streetKeys.attack;
       keys.add(code);
     } else if (!event.repeat) {
-      if (code === 'KeyR') go(lot ? takeStart : inRome(zNow) ? 'via' : 'square');
+      if (code === 'KeyR') go(country ? 'horse' : lot ? takeStart : inRome(zNow) ? 'via' : 'square');
       if (code === 'KeyM') motion.toggleReduced();
       if (code === 'KeyH') hud.hidden = hide = !hide;
     }
@@ -598,7 +633,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     input(dt: number) {
       const speed = zoomActive() ? .42 : 1;
       const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || gestures.sprint;
-      const mounted = bike?.riding || bike?.car?.driving;
+      const mounted = country?.horse.riding || bike?.riding || bike?.car?.driving;
       const stop = jump || mounted && (braking || keys.has('Space'));
       const strafe = gestures.strafe ?? axis('KeyD', 'KeyA'), forward = gestures.forward ?? axis('KeyW', 'KeyS');
       // Let a diagonal thumb drag reach full lock and throttle together.
@@ -622,6 +657,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
       xNow = x; zNow = z;
       heading = ride?.car?.driving ? ride.car.yaw : ride?.riding ? ride.yaw : yaw;
       hud.toggleAttribute('data-external', perspective.avatarVisible);
+      if (country) return updateHorse(country);
       timetable(transit);
       updateRide(trip?.aboard || railArea(x) ? undefined : ride);
       if (lot) {

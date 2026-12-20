@@ -3,8 +3,26 @@ import type { Scenery } from './districts';
 import type { Ride } from './ride';
 
 export type PerspectiveMode = 'first' | 'chase' | 'overhead';
+type Follow = Pick<Ride, 'riding' | 'speed' | 'slip' | 'x' | 'z'> & {
+  kind: Ride['kind'] | 'horse'; car?: Ride['car'];
+};
 /** Return clear metres from `from` (Infinity if clear), without modifying the supplied vectors. */
 export type PerspectiveClip = (from: THREE.Vector3, to: THREE.Vector3, radius: number) => number;
+
+// Partly level a wide walking lens, as with a shift lens. Preserve the
+// sightline and the near edge when looking down at a vehicle or a step.
+export function riseLens(camera: THREE.PerspectiveCamera) {
+  const pitch = camera.rotation.x, magnitude = Math.abs(pitch);
+  if (magnitude === 0 || magnitude >= .92) return;
+  const angle = (pitch > 0 ? .73 : .64) * pitch * (1 - THREE.MathUtils.smoothstep(magnitude, .25, .92));
+  const scale = Math.cos(angle), m = camera.projectionMatrix.elements;
+  const margin = 1 + Math.min(0, Math.tan(angle)) / m[5];
+  camera.rotateX(-angle);
+  m[0] *= scale * margin;
+  m[5] *= scale * scale * margin;
+  m[9] = Math.tan(angle) * m[5];
+  camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+}
 
 // Dynamic cars and breakaway surfaces cannot use the cached triangle index.
 // The box origin is the centre of its footprint, with Three's Y rotation.
@@ -32,7 +50,7 @@ export interface Perspective {
   reset(): void;
   /** Supply the interpolated first-person camera (including FOV) each frame. Returns effective avatar visibility. */
   update(camera: THREE.PerspectiveCamera, current: Pick<Scenery, 'root'>, dt: number,
-    ride?: Ride, reduced?: boolean, magnified?: boolean, clip?: PerspectiveClip): boolean;
+    ride?: Follow, reduced?: boolean, magnified?: boolean, clip?: PerspectiveClip): boolean;
 }
 
 interface Span {
@@ -205,6 +223,7 @@ export function createPerspective(piazza?: THREE.Object3D): Perspective {
       }
       const vehicle = car?.driving ? car : ride?.riding ? ride : undefined;
       const riding = !!vehicle, overhead = mode === 'overhead';
+      const horseback = ride?.kind === 'horse' && ride.riding;
       if (district !== current.root || mounted !== riding || pivot.distanceToSquared(camera.position) > 25) reset();
       const initial = !district, snap = reduced || initial;
       district = current.root;
@@ -228,7 +247,8 @@ export function createPerspective(piazza?: THREE.Object3D): Perspective {
         ? .75 * Math.asin(clamp(vehicle.slip / vehicle.speed, -1, 1)) : 0;
       const look = car?.busy ? -car.yaw - .91 : camera.rotation.y - slide, turn = look - yaw;
       const pitch = car?.busy ? -.23 : camera.rotation.x;
-      const angle = overhead ? clamp(1.34 - pitch * .21, 1.07, 1.54) : clamp(.32 - pitch * .78, -.22, 1.14);
+      const angle = overhead ? clamp(1.34 - pitch * .21, 1.07, 1.54) :
+        clamp((horseback ? .141 : .32) - pitch * .78, -.22, 1.14);
       yaw = snap ? look : damp(yaw, yaw + Math.atan2(Math.sin(turn), Math.cos(turn)), 18, step);
       elevation = snap ? angle : damp(elevation, angle, 15, step);
       height = snap ? pivot.y : clamp(damp(height, pivot.y, 16, step), pivot.y - .18, pivot.y + .18);
@@ -242,7 +262,7 @@ export function createPerspective(piazza?: THREE.Object3D): Perspective {
       const limit = geometry.clearLength(pivot, target, radius, clip), full = pivot.distanceTo(target);
       // Retract immediately against masonry; ease back out after a doorway.
       distance = Math.min(limit, snap ? full : damp(distance, full, 8, step));
-      const minimum = (car?.driving ? 3.15 : riding ? 2.2 : 1.8) + (initial || avatarVisible ? 0 : .18);
+      const minimum = (car?.driving ? 3.15 : horseback ? 2.67 : riding ? 2.2 : 1.8) + (initial || avatarVisible ? 0 : .18);
       if (distance < minimum) return avatarVisible = false;
       target.lerpVectors(pivot, target, distance / full);
       // A quick turn or a long frame on the scooter can cross a pier even

@@ -81,9 +81,27 @@ function crown() {
     corner(1, 1);
     g.quad(first, 2);
   }
+  // Sample the dense interior of the cutout for the core. At distance
+  // even the last few subpixel sprays need something behind them.
+  const top = g.vertex([.01, .29, 0], [.1, 1, 0], .51, .713, .91);
+  const bottom = g.vertex([0, -.24, .093], [0, -.71, .27], .54, .419, .41);
+  for (let i = 0; i < 6; i++) {
+    const a = turn * i / 6, x = Math.sin(a), z = Math.cos(a);
+    const k = g.vertex([.437 * x, .073 * Math.cos(3 * a), .396 * z],
+      [x, .31, z], .5 + .26 * x, .563 + .17 * z, .63 + .14 * z);
+    const next = i === 5 ? top + 2 : k + 1;
+    g.indices.push(top, k, next, bottom, next, k);
+  }
   // These crossing sprays cover the branch tip even from directly below.
-  for (let i = 0; i < 3; i++) spray(i * 2.12, .067, .046, 1, .63, .24 + .26 * i, .14 * Math.cos(4 * i));
+  for (let i = 0; i < 3; i++) spray(i * 2.12, .067, .046, 1, .66, .24 + .26 * i, .14 * Math.cos(4 * i));
   spray(.52, .038, -.11, .85, .75, 1.28, -.16);
+  // The main sprays shrink into a smooth blob after mip filtering.
+  // Keep sparse outlying shoots and gaps even on the other bank.
+  for (let i = 0; i < 5; i++) {
+    const a = .23 + i * 2.4;
+    spray(a, .69 + .113 * Math.sin(7.1 * a), .037 + .24 * Math.sin(a * 4.6),
+      .34 + .087 * Math.sin(3. * a), .229 + .074 * Math.sin(a), .29 + .46 * Math.cos(2. * a), .37 * Math.cos(a));
+  }
   const far = g.indices.length;
   for (let i = 0; i < 3; i++) {
     const a = i * 2.4;
@@ -125,7 +143,14 @@ export function nursery(high: boolean, wood: THREE.Material, leaves: THREE.Mater
     trunks.count = branches.count = crowns.count = 0;
     function plant(x: number, y: number, z: number, h: number, split: number, r: number, pine: boolean) {
       const random = seed(streetSeed(x, z)), yaw = turn * random(), age = random();
-      const n = random() < .36 ? 6 : 7, spread = (pine ? .184 : .149) + .056 * random();
+      // A broken leader, a broad parasol or an upright juvenile. Preserve
+      // trunk placement and fork heights used by the walking surface.
+      const shrub = split < .285 * h;
+      const habit = random(), upright = !shrub && habit < .21, wind = Math.sin(yaw + z * .019);
+      const n = upright || habit > .83 ? 5 : habit > .58 ? 6 : 7;
+      const spread = upright ? .086 : (pine ? .161 : shrub ? .32 : .209) + .102 * random();
+      const lean = h * (.029 + .032 * wind) * (upright ? .38 : 1);
+      const depth = upright ? 1.73 : .87 + .69 * random();
       bark.setRGB(.87 + .21 * age, .92 + .1 * age, 1.06 - .22 * age).multiplyScalar(.86 + .28 * random());
       size.set(r, split / fork[1], r * (.9 + .18 * random()));
       matrix.compose(start.set(x, y, z), q.setFromAxisAngle(axis, yaw), size);
@@ -139,10 +164,12 @@ export function nursery(high: boolean, wood: THREE.Material, leaves: THREE.Mater
       for (let i = 0; i < n; i++) {
         const t = i ? .89 * (i - 1 + random()) / (n - 1) : .94;
         const a = yaw + i * 2.4 + .5 * (random() - .5);
-        const reach = h * (i ? spread * (.91 + .34 * random() - .16 * t) : .036);
-        const rise = i ? (pine ? .721 : .54) + (pine ? .113 : .246) * t + .078 * random() : pine ? .886 : .851;
+        const reach = h * (i ? spread * (.776 + .56 * random() - .11 * t) : .026);
+        const base = split / h;
+        const rise = i ? base + (1 - base) * (.087 + .371 * t + .25 * random()) :
+          upright ? .935 : .83 + .081 * age;
         start.lerpVectors(lower, upper, t);
-        tip.set(upper.x + reach * Math.sin(a), y + h * rise, upper.z + reach * Math.cos(a));
+        tip.set(upper.x + reach * Math.sin(a) + lean * t, y + h * rise, upper.z + reach * Math.cos(a) + .49 * lean);
         direction.subVectors(tip, start);
         const radius = r * (i ? .317 + .143 * random() : .562);
         size.set(radius, direction.length() / 20, radius);
@@ -151,12 +178,12 @@ export function nursery(high: boolean, wood: THREE.Material, leaves: THREE.Mater
         branches.setColorAt(branches.count, bark);
         branches.setMatrixAt(branches.count++, matrix.compose(start, q, size));
 
-        const width = h * (i ? .132 + .082 * random() : .208);
-        const height = h * (pine ? .084 + .049 * random() : .164 + .097 * random());
+        const width = h * (i ? .127 + .133 * random() : .21 + .048 * age) * (upright ? .58 : shrub ? 2 : pine ? 1 : 1.26);
+        const height = h * depth * (pine ? .148 + .09 * random() : .246 + .09 * random()) * (shrub ? 1.28 : 1);
         size.set(width, height, width * (.82 + .29 * random()));
         q.setFromEuler(angle.set(.38 * (random() - .5), turn * random(), .35 * (random() - .5), 'YXZ'));
-        tint.setRGB(.74 + .52 * age, .94 + .162 * age, 1.06 - .41 * age)
-          .multiplyScalar((.77 + .47 * random()) * (.64 + .42 * t));
+        tint.setRGB(.74 + .58 * age, .88 + .29 * age, 1.16 - .563 * age)
+          .multiplyScalar((.78 + .54 * random()) * (.61 + .45 * t));
         crowns.setColorAt(crowns.count, tint);
         crowns.setMatrixAt(crowns.count++, matrix.compose(tip, q, size));
       }

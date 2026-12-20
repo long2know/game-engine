@@ -1,8 +1,8 @@
 import { Vector3 } from 'three';
-import { hand, wrist } from './figures-clothing-hands';
+import { drivingHand, hand, wrist } from './figures-clothing-hands';
 import { collar, neck } from './figures-clothing-neck';
 import { shoe } from './figures-clothing-shoes';
-import { chest, type Joint, Pattern, pelvis, type Point, type Ring, sides, turn } from './figures-mesh';
+import { chest, type Joint, Pattern, pelvis, type Point, type Ring, sides, strapBuckle, turn } from './figures-mesh';
 
 export { ridingArms } from './figures-clothing-hands';
 export const outfits = ['rucksack', 'linen', 'market', 'blazer', 'breton', 'commuter'] as const;
@@ -174,7 +174,7 @@ function trousers(b: Pattern, style: Outfit) {
   }
 }
 
-function sleeves(b: Pattern, style: Outfit, armhole: Armhole) {
+function sleeves(b: Pattern, style: Outfit, armhole: Armhole, driving: boolean) {
   const linen = style === 'linen', knit = style === 'breton', rolled = linen || knit;
   const cuff = linen ? -.218 : knit ? -.391 : style === 'blazer' ? -.524 : -.536;
   const field = style === 'rucksack', w = linen ? .051 : knit ? .047 : field ? .036 : .039;
@@ -244,7 +244,8 @@ function sleeves(b: Pattern, style: Outfit, armhole: Armhole) {
         if (b.detail === 2) b.line(cream, .00057, [[-.034, -.517, .004], [-.034, -.525, 0], [-.034, -.529, .01]]);
       }
     }
-    hand(b, side, rolled);
+    if (driving) drivingHand(b, side);
+    else hand(b, side, rolled);
   }
 }
 
@@ -257,7 +258,7 @@ const torso: Ring[] = [
   [.519, .105, .074, -.006, 0, .91], [.531, .07, .066, -.011, 0, .75],
 ];
 
-function panels(b: Pattern, style: Outfit) {
+function panels(b: Pattern, style: Outfit, driving: boolean) {
   const blazer = style === 'blazer', linen = style === 'linen', market = style === 'market';
   const open = !linen && style !== 'breton';
   const stripes = style === 'breton' && b.detail ? bands(torso, .176, 6) : undefined;
@@ -331,7 +332,7 @@ function panels(b: Pattern, style: Outfit) {
     const [x, y, z] = at(s * (PI / 2 - .566 * front - .021), j, .001);
     const shoulder = sides[Number(s > 0)].shoulder.at;
     return [x - shoulder.x - s * .032 * max(0, -side) ** 2, y - shoulder.y, z];
-  });
+  }, driving);
   // Each skirt lifts with the corresponding thigh, fading to a common
   // pelvis weight at centre back so a seated pose cannot split the seam.
   b.bind(pelvis, (x, y, z) => y < .016 ? [sides[Number(x > 0)].hip, .016,
@@ -473,36 +474,48 @@ function panels(b: Pattern, style: Outfit) {
   }
 }
 
-function jacket(b: Pattern, style: Outfit) {
+function jacket(b: Pattern, style: Outfit, driving: boolean) {
   neck(b);
-  panels(b, style);
+  panels(b, style, driving);
   if (style !== 'market' && style !== 'rucksack') return;
+  scarf(b, style === 'market');
+}
+
+function scarf(b: Pattern, wrap: boolean, overcoat = false) {
   b.bind(pelvis, [chest, .016, .224]);
-  const wrap = style === 'market';
-  b.grid('trim', b.n(24, 14, 8), 7, (u, v, j) => {
+  b.grid('trim', overcoat ? b.n(36, 24, 8) : b.n(24, 14, 8), 7, (u, v, j) => {
     const a = turn * (u - .5), c = cos(a), s = sin(a);
     const crease = sin(4 * a + 5 * v) + .58 * cos(3 * a - 7 * v);
     const r = [.076, .103, .107, .098, .094, .086, .074, .047][j]
-      + (wrap ? .009 : -.004) * (1 - v) + .003 * crease;
+      + (wrap ? .009 : -.004) * (1 - v) + .003 * crease + (overcoat ? .028 * (1 - v) + .009 : 0);
     const drop = (wrap ? .069 : .036) * (1 - v) * max(0, c);
     const bias = (wrap ? .016 : -.009) * s * (1 - .4 * v) + .005 * sin(2 * a + 3 * v);
-    return [s * r, .51 + (wrap ? .061 : .047) * v - drop + bias,
-      -.014 - .936 * c * r, [.53, .92, 1.06, .7, 1.01, .76, 1.06, .68][j] + .065 * crease, [u * .58, v * .088]];
+    return [s * r, (overcoat ? .526 : .51) + (wrap ? .061 : .047) * v - drop + bias,
+      (overcoat ? .003 : -.014) - .936 * c * r,
+      [.53, .92, 1.06, .7, 1.01, .76, 1.06, .68][j] + .065 * crease, [u * .58, v * .088]];
   });
   if (b.detail) b.grid('trim', 9, 9, (u, v) => {
     const x = (u - .5) * (wrap ? .082 : .062), f = .004 * sin(13 * u + 4 * v) + .002 * sin(23 * u - 4 * v);
     const y = (wrap ? .237 + v * .263 : .35 + v * .151) + (wrap ? .28 : -.49) * x * (1 - v);
-    const z = -.14 + .036 * ((y - .352) / .18) ** 2 - f + .024 * v ** 7;
+    const z = overcoat ? -.174 + .053 * v ** 2 + .008 * cos(4.2 * v) - f :
+      -.14 + .036 * ((y - .352) / .18) ** 2 - f + .024 * v ** 7;
     return [x + (wrap ? .021 - .054 * v : .043 - .046 * v), y, z,
       (.92 + f * 32) * (u === 0 || u === 1 || !v ? .73 : 1)];
   }, false);
 }
 
-function luggage(b: Pattern, style: Outfit) {
+function luggage(b: Pattern, style: Outfit, overcoat = false) {
   // Roll the webbing round the ribcage and over the shoulder. A flat
   // ribbon in X would cut into the shoulder and go edge-on at the bag.
   function strap(path: Point[], width: number, adjuster: number) {
-    const points = path.map(([x, y, z]) => new Vector3(x, y - .021 * slope(x, y), z));
+    const points = path.map(([x, y, z]) => {
+      // The packed jackets sit above the old control shoulders. Keep
+      // the centre of the buckle fixed where the hand grips it.
+      const rise = overcoat ? ramp((y - .41) / .112) : 0;
+      const side = overcoat ? Math.sign(z) * ramp(abs(z) / .073) : 0;
+      const padding = style === 'breton' ? .019 : .014 * ramp((y - .34) / .064);
+      return new Vector3(x, y - .021 * slope(x, y) + .029 * rise, z + padding * side);
+    });
     const frames = points.map(({ x, y, z }, i) => {
       const normal = new Vector3(.54 * x, 1.52 * max(0, y - .447), z).normalize();
       const along = new Vector3().subVectors(points[min(i + 1, path.length - 1)], points[max(i - 1, 0)]);
@@ -538,7 +551,7 @@ function luggage(b: Pattern, style: Outfit) {
     for (const s of [-1, 1]) {
       strap([[s * .137, .129, .162], [s * .169, .139, .084], [s * .182, .154, .003],
         [s * .172, .173, -.049], [s * .158, .207, -.074], [s * .152, .255, -.091],
-        [s * .148, .337, -.124], [s * .145, .38, -.126], [s * .142, .407, -.118], [s * .135, .452, -.102],
+        [s * strapBuckle[0], strapBuckle[1], strapBuckle[2]], [s * .145, .38, -.126], [s * .142, .407, -.118], [s * .135, .452, -.102],
         [s * .126, .484, -.081], [s * .115, .507, -.061], [s * .111, .52, -.032],
         [s * .11, .526, .008], [s * .111, .516, .046], [s * .109, .493, .086],
         [s * .102, .462, .137]], .034, 6);
@@ -647,17 +660,27 @@ function luggage(b: Pattern, style: Outfit) {
   }
 }
 
-export function carry(style: 'rucksack' | 'breton', detail: number) {
+export function carry(style: 'rucksack' | 'breton' | 'scarf', detail: number) {
   const b = new Pattern(detail);
   b.bind(pelvis, [chest, .096, .425]);
+  if (style === 'scarf') scarf(b, true, true);
+  else luggage(b, style, true);
+  return b.geometry();
+}
+
+export function clothes(style: Outfit, detail: number, driving = false) {
+  const b = new Pattern(detail);
+  trousers(b, style);
+  jacket(b, style, driving);
   luggage(b, style);
   return b.geometry();
 }
 
-export function clothes(style: Outfit, detail: number) {
+// The moving collar and neck cross the near plane at a gallop. Keep the
+// visible sleeves, hands, trousers and boots on the same joints as in chase.
+export function saddleView(detail: number) {
   const b = new Pattern(detail);
-  trousers(b, style);
-  jacket(b, style);
-  luggage(b, style);
+  trousers(b, 'rucksack');
+  panels(b, 'rucksack', false);
   return b.geometry();
 }

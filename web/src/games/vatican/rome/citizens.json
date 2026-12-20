@@ -53,11 +53,16 @@
     "Bip01_R_Finger41",
     "Bip01_R_Finger42"
   ],
-  "frames": 1992,
+  "frames": 2634,
   "rigs": [
     {
       "arms": [
         {
+          "clavicle": [
+            0.076505,
+            1.402803,
+            -0.056196
+          ],
           "shoulder": [
             0.172125,
             1.380049,
@@ -138,6 +143,11 @@
           ]
         },
         {
+          "clavicle": [
+            -0.076505,
+            1.402803,
+            -0.056195
+          ],
           "shoulder": [
             -0.172125,
             1.380048,
@@ -218,6 +228,47 @@
           ]
         }
       ],
+      "legs": [
+        {
+          "hip": [
+            0.088368,
+            0.923291,
+            0
+          ],
+          "knee": [
+            0.10393,
+            0.498721,
+            -0.032024
+          ],
+          "ankle": [
+            0.118435,
+            0.099695,
+            -0.062542
+          ]
+        },
+        {
+          "hip": [
+            -0.088368,
+            0.923291,
+            0
+          ],
+          "knee": [
+            -0.10393,
+            0.498721,
+            -0.032023
+          ],
+          "ankle": [
+            -0.118436,
+            0.099695,
+            -0.062541
+          ]
+        }
+      ],
+      "spine": [
+        0,
+        1.167604,
+        -0.004407
+      ],
       "eye": [
         0.03,
         1.612077,
@@ -259,22 +310,45 @@
         "duration": 27.33333396911621,
         "stride": 0
       },
-      "sit_chair_idle": {
+      "listen": {
         "start": 514,
+        "count": 171,
+        "duration": 21.433332443237305,
+        "stride": 0
+      },
+      "sit_chair_idle": {
+        "start": 686,
         "count": 266,
         "duration": 33.233333587646484,
         "stride": 0
       },
       "sit_table_idle": {
-        "start": 781,
+        "start": 953,
         "count": 131,
         "duration": 26.233333587646484,
+        "stride": 0
+      },
+      "idle_breathe": {
+        "start": 1085,
+        "count": 27,
+        "duration": 2.6666667461395264,
+        "stride": 0
+      },
+      "wave": {
+        "start": 1113,
+        "count": 100,
+        "duration": 5.5333333015441895,
         "stride": 0
       }
     },
     {
       "arms": [
         {
+          "clavicle": [
+            0.072822,
+            1.459427,
+            -0.023613
+          ],
           "shoulder": [
             0.210371,
             1.428114,
@@ -355,6 +429,11 @@
           ]
         },
         {
+          "clavicle": [
+            -0.072822,
+            1.459427,
+            -0.023613
+          ],
           "shoulder": [
             -0.210371,
             1.428113,
@@ -435,6 +514,47 @@
           ]
         }
       ],
+      "legs": [
+        {
+          "hip": [
+            0.088368,
+            0.895185,
+            0
+          ],
+          "knee": [
+            0.109482,
+            0.497042,
+            0.016298
+          ],
+          "ankle": [
+            0.116968,
+            0.101624,
+            -0.014534
+          ]
+        },
+        {
+          "hip": [
+            -0.088368,
+            0.895185,
+            0
+          ],
+          "knee": [
+            -0.109482,
+            0.497042,
+            0.016298
+          ],
+          "ankle": [
+            -0.116968,
+            0.101624,
+            -0.014534
+          ]
+        }
+      ],
+      "spine": [
+        0,
+        1.168456,
+        -0.008567
+      ],
       "eye": [
         0.031885,
         1.686034,
@@ -447,45 +567,63 @@
       ],
       "chairLift": 0.007,
       "idle": {
-        "start": 913,
+        "start": 1214,
         "count": 105,
         "duration": 11.666666984558105,
         "stride": 0
       },
       "idle_look_around": {
-        "start": 1019,
+        "start": 1320,
         "count": 46,
         "duration": 4.633333206176758,
         "stride": 0
       },
       "walk": {
-        "start": 1066,
+        "start": 1367,
         "count": 36,
         "duration": 1.2000000476837158,
         "stride": 1.2138671875
       },
       "stroll": {
-        "start": 1103,
+        "start": 1404,
         "count": 47,
         "duration": 1.5666667222976685,
         "stride": 1.0859375
       },
       "talk": {
-        "start": 1151,
+        "start": 1452,
         "count": 320,
         "duration": 35.56666564941406,
         "stride": 0
       },
+      "listen": {
+        "start": 1773,
+        "count": 260,
+        "duration": 32.53333282470703,
+        "stride": 0
+      },
       "sit_chair_idle": {
-        "start": 1472,
+        "start": 2034,
         "count": 289,
         "duration": 36.099998474121094,
         "stride": 0
       },
       "sit_table_idle": {
-        "start": 1762,
+        "start": 2324,
         "count": 229,
         "duration": 45.70000076293945,
+        "stride": 0
+      },
+      "idle_breathe": {
+        "start": 2554,
+        "count": 27,
+        "duration": 2.7333333492279053,
+        "stride": 0
+      },
+      "wave": {
+        "start": 2582,
+        "count": 51,
+        "duration": 2.8333332538604736,
         "stride": 0
       }
     }
@@ -494,86 +632,111 @@
     {
       "name": "Female_Adult_04",
       "rig": 0,
-      "vertices": 6053,
-      "near": 27852,
-      "far": 6681
+      "vertices": 15156,
+      "near": 64116,
+      "far": 6681,
+      "ear": 0.078,
+      "lapel": 0.111
     },
     {
       "name": "Male_Adult_03",
       "rig": 1,
-      "vertices": 4483,
-      "near": 21600,
-      "far": 5184
+      "vertices": 10602,
+      "near": 49836,
+      "far": 5181,
+      "ear": 0.091,
+      "lapel": 0.131
     },
     {
       "name": "Female_Adult_14",
       "rig": 0,
-      "vertices": 5725,
-      "near": 26172,
-      "far": 6279
+      "vertices": 17438,
+      "near": 68100,
+      "far": 6279,
+      "ear": 0.094,
+      "lapel": 0.148
     },
     {
       "name": "Male_Adult_04",
       "rig": 1,
-      "vertices": 5669,
-      "near": 26052,
-      "far": 6252
+      "vertices": 14940,
+      "near": 64056,
+      "far": 6252,
+      "ear": 0.111,
+      "lapel": 0.123
     },
     {
       "name": "Female_Adult_08",
       "rig": 0,
-      "vertices": 5387,
-      "near": 24828,
-      "far": 5958
+      "vertices": 16725,
+      "near": 65472,
+      "far": 5958,
+      "ear": 0.104,
+      "lapel": 0.104
     },
     {
       "name": "Male_Adult_07",
       "rig": 1,
-      "vertices": 4668,
-      "near": 22764,
-      "far": 5460
+      "vertices": 10731,
+      "near": 50688,
+      "far": 5463,
+      "ear": 0.091,
+      "lapel": 0.117
     },
     {
       "name": "Business_Female_01",
       "rig": 0,
-      "vertices": 6119,
-      "near": 26898,
-      "far": 6453
+      "vertices": 17838,
+      "near": 68388,
+      "far": 6453,
+      "ear": 0.096,
+      "lapel": 0.109
     },
     {
       "name": "Male_Adult_05",
       "rig": 1,
-      "vertices": 4982,
-      "near": 23508,
-      "far": 5640
+      "vertices": 11399,
+      "near": 53607,
+      "far": 5637,
+      "ear": 0.092,
+      "lapel": 0.14
     },
     {
       "name": "Female_Adult_05",
       "rig": 0,
-      "vertices": 5566,
-      "near": 24864,
-      "far": 5964
+      "vertices": 14402,
+      "near": 59076,
+      "far": 5967,
+      "ear": 0.098,
+      "lapel": 0.109
     },
     {
       "name": "Male_Adult_12",
       "rig": 1,
-      "vertices": 4043,
-      "near": 20166,
-      "far": 4839
+      "vertices": 8349,
+      "near": 45174,
+      "far": 4839,
+      "ear": 0.083,
+      "lapel": 0.139
     },
     {
       "name": "Female_Adult_07",
       "rig": 0,
-      "vertices": 5441,
-      "near": 24924,
-      "far": 5976
+      "vertices": 21257,
+      "near": 79614,
+      "far": 5979,
+      "ear": 0.081,
+      "lapel": 0.107
     },
     {
       "name": "Male_Adult_08",
       "rig": 1,
-      "vertices": 4584,
-      "near": 22092,
-      "far": 5298
+      "vertices": 13765,
+      "near": 57858,
+      "far": 5298,
+      "ear": 0.088,
+      "lapel": 0.121
     }
-  ]
+  ],
+  "supportStride": 5
 }

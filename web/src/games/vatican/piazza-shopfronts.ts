@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Vec3 } from '../../scene';
 import { inset, sheet } from './basilica-masonry';
 import type { Rect } from './museums-paint';
 import { canvas, civic, fascia, leaf, room, shopPaint, tricolore } from './piazza-shop-paint';
@@ -48,6 +49,7 @@ export function shopfronts({ s, b, m }: Yard, street: THREE.Texture) {
   const fronts = new THREE.MeshStandardMaterial({ name: 'Borgo / Via della Conciliazione', map: street, roughness: .77 });
   fronts.userData.exposedWall = true;
   const ink = shopPaint(s.high, street.image as CanvasImageSource);
+  const sills: { at: Vec3; yaw: number; width: number }[] = [];
   // The room, glazing and rails are at different depths. Use a very faint
   // second image of the street, not another camera or a new reflection pass.
   const glass = new THREE.MeshStandardMaterial({ name: 'Conciliazione / cristallo', map: street,
@@ -89,6 +91,7 @@ export function shopfronts({ s, b, m }: Yard, street: THREE.Texture) {
         for (const side of sides) box(course, x + side * (w / 2 + .046), y + h / 2, -.065, .103, h, .346);
         box(m.pale, x, y - .056, .04, w + .452, .117, .53);
         box(course, x, y + h + .055, -.021, w + .277, .123, .413);
+        if ((id * 7 + style) % 11 < 4) sills.push({ at: p(x, y + .004, .069), yaw, width: w });
         if (id % 4 === 1 || id % 7 === 2) {
           const drop = h * (.23 + .148 * (id % 5));
           card(leaf(style === 2 ? 1 : 2), x, y + h - drop / 2, -.023, w, drop);
@@ -175,7 +178,17 @@ export function shopfronts({ s, b, m }: Yard, street: THREE.Texture) {
       const sign = business % 3 === 0 ? w * .83 : w + .166;
       box(frame, x, 3.753, .036, sign + .082, .516, .061);
       card(fascia(business), x, 3.753, .071, sign, .458);
-      if (id % 3 === 1 || business === 0 || business === 3) canopy(x, w + .451, id);
+      if (id % 3 === 1 || business === 0 || business === 3 || business === 8) canopy(x, w + .451, id);
+      if (id % 3 === 0 || business === 8) {
+        const post = x - w / 2 - .271;
+        box(m.iron, post, 3.981, .893, .064, .083, 1.778);
+        box(frame, post, 3.653, 1.019, .083, .427, 1.549);
+        for (const side of sides) {
+          const tile = inset(new THREE.PlaneGeometry(1.479, .343), ...fascia(business), [2048, 2048]);
+          b.add(ink, tile.rotateY(yaw + side * Math.PI / 2), p(post + side * .044, 3.653, 1.019));
+          box(m.bronze, post, 3.921, 1.019 + side * .538, .041, .149, .041);
+        }
+      }
     }
 
     const bays = style === 1 ? 2 : 4;
@@ -183,6 +196,12 @@ export function shopfronts({ s, b, m }: Yard, street: THREE.Texture) {
       const u = span * (j - (n - 1) / 2);
       upper(u, j);
       box(course, u - span / 2, height / 2 + 2.12, -.218, .35, height - 4.24, .887);
+      const pipe = u - span / 2 + .046;
+      stem(b, m.iron, p(pipe, 4.4, .306), p(pipe, height, .306), .063);
+      if (s.high) for (let h = 4.91; h < height; h += 2.45) {
+        box(m.bronze, pipe, h, .261, .053, .056, .162);
+        stem(b, m.iron, p(pipe, h, .306), p(pipe, h + .082, .306), .08);
+      }
       for (let k = 0; k < bays; k++) bay(u + (k - (bays - 1) / 2) * span / bays, span / bays, j * bays + k);
     }
     box(course, span * n / 2 - .125, height / 2 + 2.12, -.288, .25, height - 4.24, .813);
@@ -197,5 +216,5 @@ export function shopfronts({ s, b, m }: Yard, street: THREE.Texture) {
       b.add(ink, inset(flag, ...tricolore, [2048, 2048]).rotateY(yaw), p(x, 6.211));
     }
   }
-  return { fronts, building };
+  return { fronts, building, sills };
 }

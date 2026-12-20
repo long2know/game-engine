@@ -43,6 +43,30 @@ function tiers({ b, s }: Yard) {
   const stone = s.finish('plaster', '#d2c5af').clone();
   stone.name = 'Trevi / worn travertine steps and seats';
   stone.vertexColors = true;
+  stone.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', /* glsl */`
+      #include <normal_fragment_maps>
+      vec3 p = tourPoint;
+      vec3 n = inverseTransformDirection(normal, viewMatrix);
+      vec2 course = vec2(p.x - .41 * p.z, p.z + .41 * p.x);
+      vec2 face = abs(n.x) > abs(n.z) ? p.zy : p.xy;
+      vec2 q = abs(n.y) > .6 ? course : face * vec2(1., 2.46);
+      vec4 grit = texture2D(strata, q * vec2(.63, 1.11));
+      vec4 vein = texture2D(strata, q * vec2(.103, .27));
+      float stone = texture2D(mineral, q * vec2(.66, 1.64) + .008 * grit.rg).r - .5;
+      float pit = smoothstep(.744, .99, grit.b + .21 * grit.r - .61 * stone);
+      float damp = smoothstep(.49, .94, .52 * vein.b + .34 * vein.r + .3 * grit.g);
+      float scuff = smoothstep(.28, .75, n.y) * smoothstep(.22, .67, vein.r);
+      diffuseColor.rgb *= 1. + .67 * stone + .09 * (grit.a - .5) - .165 * pit;
+      diffuseColor.rgb *= mix(vec3(1.), vec3(.79, .742, .66), damp);
+      roughnessFactor = .742 - .18 * scuff + .088 * pit + .067 * (grit.g - .5);
+      float relief = .0015 * stone - .00117 * pit;
+      vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition);
+      vec3 nx = cross(dy, normal), ny = cross(normal, dx);
+      float area = dot(dx, nx);
+      normal = normalize(max(.000000001, abs(area)) * normal - sign(area) * (dFdx(relief) * nx + dFdy(relief) * ny));
+    `);
+  };
   const { radius, tread, steps, rise } = court;
   function course(start: number, end: number, r: number, base: number, width: number, h: number) {
     const tones: number[] = [];

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { brush } from './art';
 import { arms, fountains, obeliskZ, plaque, sides, type Yard } from './piazza-stone';
 import { portico, squareScale } from './route';
+import { drainage, installSetts } from './rome/pavement-setts';
 import { cityEdge } from './rome/sites';
 import type { CommonSurfaces } from './surfaces';
 
@@ -41,17 +42,16 @@ function occlusion() {
 // Cut the travertine ribbons and compass directly into the lit cobbles.
 // This keeps even the long sightline level and free of coplanar decals.
 const stonework = /* glsl */`
-  varying vec2 vSquare;
+  ${drainage}
   float fillet(float d, float halfWidth) {
     float edge = clamp(fwidth(d) * .59, .002, .29);
     return 1. - smoothstep(halfWidth - edge, halfWidth + edge, abs(d));
   }
-  vec3 piazzaStone(vec3 basalt) {
-    vec2 p = vSquare;
+  void piazzaStone(inout Sett sett, vec2 p) {
     vec2 v = p - vec2(0., ${obeliskZ.toFixed(5)});
     float r = length(v);
     float mottling = texture2D(strata, p * .136).g;
-    vec3 cream = vec3(.53,.486,.41) * (.82 + .31 * mottling + .14 * basalt.r);
+    vec3 cream = vec3(.53,.486,.41) * (.82 + .31 * mottling + .14 * sett.color.r);
     float border = length(vec2(max(.0, abs(v.x) - ${arms.focus.toFixed(5)}), v.y));
     float spoke = abs(dot(abs(v), vec2(.63, -.776)));
     float lanes = max(fillet(abs(v.x) - 4.12, .151), fillet(abs(v.y) - 3.22, .152));
@@ -64,8 +64,16 @@ const stonework = /* glsl */`
     bands = max(bands, max(fillet(r - 6.61,.23), fillet(r - 6.03,.065)));
     // Meridian and shadow marks on the north arm of the transverse axis.
     bands = max(bands, fillet(v.y,.043) * step(7.1,v.x) * step(v.x,32.0));
-    vec3 pavers = basalt * (.58 + .37 * mottling + .16 * texture2D(strata, p * .053).b);
-    return mix(pavers, cream, bands);
+    vec4 lot = texture2D(strata, p * .053);
+    vec4 grit = texture2D(strata, p * .51);
+    float polish = smoothstep(.29, .71, .48 * lot.r + .27 * lot.b + .25 * mottling);
+    float wash = smoothstep(.57, .89, .42 * lot.g + .38 * grit.r + .2 * grit.g);
+    vec3 pavers = sett.color * (.79 + .31 * mottling + .14 * lot.b - .32 * wash);
+    pavers *= mix(vec3(.72, .79, .87), vec3(1.23, 1.13, .98), polish);
+    float joint = fillet(fract(1.37 * (abs(v.x) + abs(v.y))) - .5, .009);
+    sett.color = mix(pavers, cream * (1. - .46 * joint), bands);
+    sett.height = mix(sett.height, .0011 * (grit.r - .5) - .004 * joint, bands);
+    sett.rough = mix(sett.rough, .56, bands);
   }
 `;
 
@@ -132,12 +140,16 @@ export function paving(w: Yard, { paving: map, depth: relief }: CommonSurfaces) 
     aoMap: occlusion(),
   });
   stone.userData.noShadow = true;
-  stone.onBeforeCompile = shader => {
-    shader.vertexShader = 'varying vec2 vSquare;\n' + shader.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\n vSquare = position.xz;');
-    shader.fragmentShader = shader.fragmentShader.replace('void main() {', `${stonework}\nvoid main() {`)
-      .replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb = piazzaStone(diffuseColor.rgb);');
-  };
+  installSetts(stone, 2.4, /* glsl */`
+    piazzaStone(sett, square / ${squareScale});
+    float along = mod(square.y + 2.1 * sign(square.x), 16.52) - 8.26;
+    drain(sett, vec2(along, abs(square.x) - 11.74), grit, pixel);
+  `, /* glsl */`
+    vec2 square = vec2(via.x - ${(width * squareScale / 2).toFixed(6)}, ${(depth * squareScale).toFixed(6)} - via.y);
+    // Follow the long axis of the square into the narrow approach.
+    settUV = square.yx / 2.4;
+    courseShift = 1.41;
+  `, stonework);
   w.b.add(stone, new THREE.PlaneGeometry(width, depth).rotateX(-Math.PI / 2), [0, 0, depth / 2]);
   markers(w);
 }

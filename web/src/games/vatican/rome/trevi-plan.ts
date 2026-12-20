@@ -9,7 +9,9 @@ export const court: SteppedCourt = {
   radius: 9.02, tread: .36, rise: .15, steps: 10,
 };
 export const drop = court.steps * court.rise;
+export const poolLevel = .484;
 export const copingRadius = 6.73;
+export const copingWidth = .67;
 export const streetRadius = court.radius + (court.steps - 1) * court.tread;
 export const sections = 72;
 export const ledges = [1, 4, 7] as const;

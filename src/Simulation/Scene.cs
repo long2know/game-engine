@@ -8,7 +8,7 @@ public sealed record Scene(int Version, string Zone, string Entrance, string Uni
     SceneBounds? Bounds = null, ActivityPlan? Activity = null, Hydraulics? Hydraulics = null, SlidingDoor[]? Doors = null,
     string Rules = "last-shift", HeightField? Terrain = null, ScooterSpawn? Scooter = null, TrafficLane[]? Traffic = null,
     ParkedCar[]? Parking = null, StreetWalker[]? Population = null, TransitPlan? Transit = null,
-    Breakable[]? Breakables = null)
+    Breakable[]? Breakables = null, HorseSpawn? Horse = null)
 {
     public static Scene Load(string json) => Validate(JsonSerializer.Deserialize(json, GameJson.Default.Scene));
 
@@ -44,6 +44,17 @@ public sealed record Scene(int Version, string Zone, string Entrance, string Uni
                 || o.Curb && (!o.Solid || !o.Step || o.DynamicSolid || scene.Rules != "exploration"))
                 throw new InvalidDataException("Invalid walk scene contract.");
         if (scene.Breakables is { Length: > 0 }) Breakage.Validate(scene);
+        if (scene.Horse is { } horse)
+        {
+            if (scene.Rules != "exploration" || scene.Terrain == null || scene.Scooter != null || scene.Transit != null ||
+                scene.Traffic is { Length: > 0 } || scene.Parking is { Length: > 0 } || scene.Population is { Length: > 0 } ||
+                scene.Doors is { Length: > 0 } || scene.Breakables is { Length: > 0 } || scene.Objects.Any(o => o.DynamicSolid))
+                throw new InvalidDataException("A horse requires standalone, static exploration terrain.");
+            if (!IsVector(horse.At) || !double.IsFinite(horse.Yaw))
+                throw new InvalidDataException("Invalid horse placement.");
+            if (horse.Mud == null || horse.Mud.Any(p => p is not { Valid: true }))
+                throw new InvalidDataException("Mud patches need finite coordinates and positive radii.");
+        }
         if (scene.Rules == "exploration")
         {
             if (scene.Relay != null || scene.Hydraulics != null || scene.Activity != null)
@@ -89,8 +100,8 @@ public sealed record Scene(int Version, string Zone, string Entrance, string Uni
 
     public Scene WithScenery(Scene extra)
     {
-        if (Rules != "exploration" || extra.Rules != Rules || extra.Zone != Zone || Doors is { Length: > 0 }
-            || extra.Doors is { Length: > 0 } || extra.Terrain != null || extra.Scooter != null || extra.Traffic != null
+        if (Rules != "exploration" || extra.Rules != Rules || extra.Zone != Zone || Horse != null || extra.Horse != null
+            || Doors is { Length: > 0 } || extra.Doors is { Length: > 0 } || extra.Terrain != null || extra.Scooter != null || extra.Traffic != null
             || extra.Parking != null || extra.Transit != null || extra.Objects.Any(o => o.DynamicSolid)
             || Breakables is { Length: > 0 } || extra.Breakables is { Length: > 0 })
             throw new InvalidDataException("Only static scenery can be added to a walk.");
@@ -128,7 +139,7 @@ public sealed record Replay(int Version, string Zone, string Start, double[][] I
         var replay = JsonSerializer.Deserialize(json, GameJson.Default.Replay)
             ?? throw new InvalidDataException("A replay is required.");
         var buttons = Buttons.Use | Buttons.Light | Buttons.Survey | Buttons.Jump | Buttons.Crouch | Buttons.Sprint;
-        if (scene.Scooter != null || scene.Rules == "exploration" && scene.Zone == "vatican") buttons |= Buttons.Ride;
+        if (scene.Scooter != null || scene.Horse != null || scene.Rules == "exploration" && scene.Zone == "vatican") buttons |= Buttons.Ride;
         if (scene.Rules == "exploration" && (scene.Traffic != null || scene.Parking != null || scene.Zone == "vatican"))
             buttons |= Buttons.Car | Buttons.Attack | Buttons.Brawl | Buttons.Outbreak | Buttons.Explore;
         if (scene.Rules == "exploration" && (scene.Transit != null || scene.Zone == "vatican"))

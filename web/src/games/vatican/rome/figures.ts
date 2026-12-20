@@ -1,13 +1,15 @@
 import * as THREE from 'three';
-import { streetShadowLayer } from '../daylight';
+import { fountainLayer, movingReceiver, streetShadowLayer } from '../daylight';
 import { createCrowd, type Crowd } from './crowd';
-import { carry, clothes, outfits, ridingArms } from './figures-clothes';
-import { phone } from './figures-clothing-hands';
-import { eyewear } from './figures-face';
-import { createGait } from './figures-gait';
+import { driverPose } from './crowd-pose';
+import { carry, clothes, outfits, ridingArms, saddleView } from './figures-clothes';
+import { foldout, phone, ticket } from './figures-clothing-hands';
+import { earrings, eyewear } from './figures-face';
+import { createGait, photoAim, speechBeat } from './figures-gait';
 import { hairSurface, hairVertex } from './figures-hair-locks';
-import { detailOffset, expressionOffset, gazeOffset, paletteOffset, Pattern, pigments, rowWidth, shadeCount, shadeOffset } from './figures-mesh';
-import { cuts, portrait } from './figures-portrait';
+import { detailOffset, expressionOffset, gazeOffset, paletteOffset, Pattern, pigments, rowWidth, shadeCount, shadeOffset, sides } from './figures-mesh';
+import type { cameraPhone } from './phone-view';
+import { cuts, portrait, sunHat } from './figures-portrait';
 import { eyeLighting, eyeSurface, faceVertex, skinLighting, skinSurface } from './figures-skin';
 
 /** Local metres from the root. Yaw 0 faces -Z, positive turns towards +X. */
@@ -23,6 +25,10 @@ export interface FigurePose {
   /** Accumulated metres on foot, and speed in metres/second (zero when idle). */
   distance?: number;
   speed?: number;
+  /** Cruising pace, unchanged while accelerating or turning. */
+  pace?: number;
+  /** Signed path curvature in inverse metres; positive turns left. */
+  curvature?: number;
   /** Blend from standing (0) to the low walking pose (1). */
   crouch?: number;
   player?: boolean;
@@ -36,10 +42,20 @@ export interface FigurePose {
   pull?: number;
   /** Recipient's matching progress, from crouched to standing. Omit when not being helped. */
   pulled?: number;
+  /** Keep the same driver on the transfer and street action rigs. */
+  formerDriver?: boolean;
   /** Y at the soles; sit and drive seats at Y + .45. Riders use the motorino's road origin and angles. */
   pose?: 'stand' | 'sit' | 'ride' | 'drive';
-  gesture?: 'chat' | 'point' | 'read' | 'photo' | 'table';
-  suitcase?: { side: number; x: number; y: number; z: number };
+  /** Tack contacts in the mount's moving frame, left then right. */
+  saddle?: {
+    seat: THREE.Vector3;
+    grips: readonly [THREE.Vector3, THREE.Vector3];
+    stirrups: readonly [THREE.Vector3, THREE.Vector3];
+  };
+  gesture?: 'chat' | 'point' | 'read' | 'guide' | 'photo' | 'call' | 'ticket' | 'table' | 'listen' | 'fold' | 'lean' | 'rest' | 'wave';
+  companion?: { x: number; z: number; map?: Pick<FigurePose, 'x' | 'y' | 'z' | 'yaw'>; photographer?: number };
+  portrait?: { leg: number; hold: number; phase: number };
+  suitcase?: { side: number; x: number; y: number; z: number; turn?: number };
   /** Omit the driver's head or draw just the rider's arms inside the cockpit. */
   firstPerson?: boolean;
   /** For drive, the steering input in radians, positive to the right. */
@@ -51,9 +67,17 @@ export interface FigurePose {
 
 export interface Figures {
   begin(seconds: number, eye: { x: number; y: number; z: number }): void;
-  place(pose: FigurePose): void;
+  place(pose: FigurePose, photo?: ReturnType<typeof cameraPhone>['offer']): void;
   end(): void;
   dispose(): void;
+}
+
+export function pair(a?: FigurePose, b?: FigurePose) {
+  if (!a || !b) return;
+  const target = (p: FigurePose) => ({ x: p.x, z: p.z,
+    photographer: p.gesture === 'photo' ? figureSeed(p.id) : undefined });
+  a.companion = target(b);
+  b.companion = target(a);
 }
 
 // A single tile for pores, mottling, strands and twill. Mipmaps filter the
@@ -114,6 +138,32 @@ function shadowMaterial(rows: THREE.DataTexture) {
     `,
     fragmentShader: 'void main() { gl_FragColor = vec4(.0); }',
   });
+}
+
+function lenses(rows: THREE.DataTexture) {
+  // Alpha carries the skin's direct-light fraction to the shadow pass.
+  // Blending the lens opacity into it turns clear glasses into sunglasses.
+  const glass = new THREE.MeshStandardMaterial({ name: 'Roma / lenti', transparent: true, color: 0x344d63,
+    blending: THREE.CustomBlending, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+    opacity: .08, roughness: .12, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
+  glass.userData.finish = 'cloth';
+  glass.userData.noShadow = true;
+  glass.onBeforeCompile = shader => {
+    shader.uniforms.figurePoses = { value: rows };
+    shader.vertexShader = joints + shader.vertexShader.replace('#include <beginnormal_vertex>', /* glsl */`
+      mat4 pose = skinning();
+      vec3 objectNormal = mat3(pose) * normal;
+    `).replace('#include <begin_vertex>', 'vec3 transformed = (pose * vec4(position, 1.)).xyz;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', /* glsl */`
+      float incidence = 1. - saturate(dot(normal, geometryViewDir));
+      float pane = smoothstep(.12, .32, ray.y) * (1. - smoothstep(.51, .64, ray.y));
+      float sky = smoothstep(-.03, .61, ray.y);
+      diffuseColor.a = .036 + .076 * pane + .083 * sky + .55 * pow4(incidence);
+      outgoingLight = outgoingLight * .49 + .42 * radiance * (.28 + .52 * pane + .43 * sky);
+      #include <opaque_fragment>
+    `);
+  };
+  return glass;
 }
 
 // One row per person: skeleton, swatches, gaze and facial controls.
@@ -291,6 +341,10 @@ function fabric(rows: THREE.DataTexture) {
           reflectedLight.indirectDiffuse += .081 * fuzz * irradiance * sqrt(max(vec3(.0), diffuseColor.rgb));
           reflectedLight.indirectSpecular *= .32;
         }
+      `).replace('#include <opaque_fragment>', /* glsl */`
+        #include <opaque_fragment>
+        bool diffuseSkin = skin;
+        ${movingReceiver}
       `);
   };
   return m;
@@ -340,6 +394,10 @@ function hash(id: number) {
   return (n ^ n >>> 16) >>> 0;
 }
 
+export function figureSeed(id: number) {
+  return (hash(id + 173) & 65535) / 65536;
+}
+
 // Transit carriages and station crowds have independent instance lists and
 // disposal lifetimes, but only one set of rest shapes per level of detail.
 const patterns = new Map<string, THREE.InstancedBufferGeometry>();
@@ -359,14 +417,15 @@ function pattern(name: string, detail: number, make: () => THREE.InstancedBuffer
 
 /** Submit the visible people between begin and end on each frame.
  * Includes shoe and body contact shadows. Riders and drivers share the vehicle's shadow. */
-export function createFigures(root: THREE.Object3D, high: boolean, capacity: number, art?: Crowd): Figures {
+export function createFigures(root: THREE.Object3D, high: boolean, capacity: number, art?: Crowd,
+  setting: 'street' | 'station' | 'trail' | { deck: number } = 'street'): Figures {
   const data = new Float32Array(capacity * rowWidth * 4);
   const swatches = new Float64Array(capacity).fill(NaN);
   const texture = new THREE.DataTexture(data, rowWidth, capacity, THREE.RGBAFormat, THREE.FloatType);
   const material = fabric(texture), color = new THREE.Color();
   const shadows = contactShadows(capacity), animate = createGait(data, shadows);
   const group = new THREE.Group();
-  const observer = new THREE.Vector3();
+  const observer = new THREE.Vector3(), hand = new THREE.Matrix4();
   group.name = 'Roma / passanti';
   group.add(shadows);
   root.add(group);
@@ -384,26 +443,40 @@ export function createFigures(root: THREE.Object3D, high: boolean, capacity: num
     geometry.instanceCount = 0;
     const mesh = new THREE.Mesh(geometry, finish);
     if (finish instanceof THREE.ShaderMaterial) mesh.layers.set(streetShadowLayer);
+    else if (setting === 'street' && art) mesh.layers.enable(fountainLayer);
     mesh.name = `Roma / ${name}`;
     group.add(mesh);
     batches.push({ mesh, ids });
     return (index: number) => ids.setX(geometry.instanceCount++, index);
   }
   const arms = batch('manubrio', high ? 2 : 1, () => ridingArms(high ? 2 : 1));
+  const reins = setting === 'trail' && batch('redini', high ? 2 : 1, () => saddleView(high ? 2 : 1));
+  const steering = batch('volante', high ? 2 : 1, () => clothes(outfits[0], high ? 2 : 1, true));
   const handset = batch('telefono', high ? 2 : 1, () => phone(high ? 2 : 1));
+  const camera = batch('fotocamera', high ? 2 : 1, () => phone(high ? 2 : 1, true));
+  const paper = batch('itinerario', high ? 2 : 1, () => foldout(high ? 2 : 1));
+  const stub = batch('biglietto', high ? 2 : 1, () => ticket(high ? 2 : 1));
   const commuter = outfits.indexOf('commuter'), loose = cuts.indexOf('loose');
   const levels = [0, high ? 2 : 1].map(detail => ({
     suits: outfits.map(style => batch(style, detail, () => clothes(style, detail))),
     heads: cuts.map(style => batch(style, detail, () => portrait(style, detail))),
   }));
-  const depth = high ? shadowMaterial(texture) : undefined;
-  const cast = depth && batch('ombra', 0, Pattern.silhouette, depth);
+  const depth = shadowMaterial(texture);
+  const cast = batch('ombra', 0, Pattern.silhouette, depth);
   const detail = high ? 2 : 1;
+  const glass = art && lenses(texture);
   const crowd = art && {
-    ...createCrowd(art, high, capacity, shadows, batch),
-    glasses: batch('occhiali', detail, () => eyewear(detail)),
+    ...createCrowd(art, high, capacity, shadows, batch, typeof setting === 'object' ? setting.deck : 0),
+    glasses: [false, true].map(square => ({
+      frame: batch(`occhiali-${square}`, detail, () => eyewear(detail, square, false)),
+      lenses: batch(`lenti-${square}`, detail, () => eyewear(detail, square, true), glass),
+    })),
     backpack: batch('zaino', detail, () => carry('rucksack', detail)),
     satchel: batch('tracolla', detail, () => carry('breton', detail)),
+    scarf: batch('sciarpa', detail, () => carry('scarf', detail)),
+    hat: batch('cappello', detail, () => sunHat(detail)),
+    hoops: batch('cerchi', detail, () => earrings(detail, true)),
+    studs: batch('perle', detail, () => earrings(detail, false)),
   };
   for (const mesh of group.children) {
     mesh.frustumCulled = false;
@@ -411,7 +484,7 @@ export function createFigures(root: THREE.Object3D, high: boolean, capacity: num
     mesh.raycast = () => {};
   }
   let count = 0, seconds = 0, posed = false, animated = false;
-  function place(p: FigurePose) {
+  function place(p: FigurePose, photo?: ReturnType<typeof cameraPhone>['offer']) {
     if (count === capacity) return;
     const a = hash(p.id + 173), b = hash(a + 8131), c = hash(b + 1021);
     const seed = p.player ? .02 : (a & 65535) / 65536;
@@ -421,33 +494,64 @@ export function createFigures(root: THREE.Object3D, high: boolean, capacity: num
     const cut = c % loose;
     const style = p.pose === 'ride' ? cuts.indexOf('helmet') : p.player ? 0 :
       cuts[cut] === 'bun' && !(a & 1) ? loose : cut;
-    const reading = p.pose === 'sit' && !p.player && !p.zombie && (p.gesture === 'read' || (b >> 16 & 3) === 3);
+    const reading = !p.player && !p.zombie && (p.gesture === 'read' || p.gesture === 'guide' ||
+      (p.pose === 'sit' && !p.gesture && (b >> 16 & 3) === 3));
     const d2 = (p.x - observer.x) ** 2 + (p.y + .9 - observer.y) ** 2 + (p.z - observer.z) ** 2;
     const level = levels[Number(p.player || d2 < (high ? 81 : 49))];
-    const civilian = crowd && !p.player && !p.firstPerson && p.pose !== 'drive' && p.pose !== 'ride' &&
-      !p.zombie && !p.crouch && p.pull === undefined && p.pulled === undefined && p.punch === undefined && p.stun === undefined;
-    const holding = !p.firstPerson && ((reading && level !== levels[0]) || (p.gesture === 'photo' && d2 < 400));
+    const driver = driverPose(p);
+    const civilian = crowd && !p.player && !p.firstPerson && p.pose !== 'ride' && !p.zombie &&
+      (driver || (!p.crouch && p.pull === undefined && p.punch === undefined && p.stun === undefined));
+    const holding = !p.firstPerson && (reading || p.gesture === 'photo' || civilian && (p.gesture === 'call' || p.gesture === 'ticket')) &&
+      d2 < (high ? 46 : 32) ** 2;
+    let strap = 0;
     if (civilian) {
       animated = true;
-      if (d2 >= 400 && !p.suitcase && !p.gesture && !reading) {
+      if (d2 >= 400 && !driver && !p.suitcase && !p.gesture && !reading) {
         crowd.place(p, count++, seconds, seed, d2);
         return;
       }
       if (d2 < 81 && ((reading && (c & 1)) || (c >> 5 & 15) === 2)) {
-        crowd.glasses(count);
+        const shape = crowd.glasses[(c >> 14) & 1];
+        shape.frame(count);
+        shape.lenses(count);
         posed = true;
       }
-      if (!p.suitcase && p.pose !== 'sit' && d2 < 400 && (b & 7) < 3) {
-        ((b & 7) === 2 ? crowd.satchel : crowd.backpack)(count);
+      if (d2 < 36 && (p.likeness === 6 || p.likeness === 10)) {
+        (p.likeness === 10 ? crowd.hoops : crowd.studs)(count);
         posed = true;
+      }
+      if (!driver && !p.suitcase && p.pose !== 'sit' && d2 < 400 && (b & 7) < 3) {
+        const backpack = (b & 7) < 2;
+        (backpack ? crowd.backpack : crowd.satchel)(count);
+        if (backpack && p.gesture === 'call') strap = -1;
+        else if (backpack && (!p.gesture || p.gesture === 'listen')) strap = (b & 1) ? -1 : 1;
+        posed = true;
+      }
+      if (d2 < 400 && p.likeness !== undefined && setting === 'street') {
+        const look = p.likeness;
+        if ([1, 5, 7, 9, 11].includes(look) && (c >> 2 & 3) === 0) {
+          crowd.hat(count);
+          posed = true;
+        }
+        if ((a >> 17 & 7) === 1 || (look === 7 && p.gesture === 'listen')) {
+          crowd.scarf(count);
+          posed = true;
+        }
       }
     } else {
-      if (cast && d2 < 30 ** 2 && p.pose !== 'drive') cast(count);
-      if (p.firstPerson && p.pose === 'ride') arms(count);
+      if (d2 < (high ? 30 : 17) ** 2 && p.pose !== 'drive') cast(count);
+      if (p.firstPerson && p.saddle && reins) reins(count);
+      else if (p.firstPerson && p.pose === 'ride') arms(count);
+      else if (p.player && p.pose === 'drive') steering(count);
       else level.suits[suit](count);
       if (!p.firstPerson) level.heads[style](count);
     }
-    if (holding) handset(count);
+    if (holding) {
+      if (p.gesture === 'guide') paper(count);
+      else if (p.gesture === 'photo') camera(count);
+      else if (p.gesture === 'ticket') stub(count);
+      else handset(count);
+    }
     if (holding || !civilian) posed = true;
     const key = p.player ? -Infinity : p.id;
     const start = 4 * (rowWidth * count + paletteOffset);
@@ -488,22 +592,27 @@ export function createFigures(root: THREE.Object3D, high: boolean, capacity: num
       const expression = (count * rowWidth + expressionOffset) * 4;
       const t = seconds + seed * 37;
       const interest = Math.max(0, Math.sin(t * .81 + 13 * seed));
-      const speak = p.gesture === 'chat' ? Math.max(0, Math.sin(1.9 * t)) : 0;
+      const speak = p.gesture === 'chat' || p.gesture === 'call' ? Math.max(0, speechBeat(seconds, seed)) : 0;
       // Acknowledgement lifts a brow first and then draws the cheek up.
       // Talking, listening and posing for a photo aren't the same expression.
       const warmth = .5 + .5 * Math.cos(34 * seed);
       const lift = Math.max(0, Math.sin(t * .81 + 13 * seed + .31));
-      const social = p.gesture === 'photo' ? .26 : .29 * speak;
-      const smile = .089 + .256 * Math.sin(seed * 47) + .33 * interest ** 3 + social;
-      data[expression] = Math.min(1.04, smile + attention * (.36 + .56 * warmth));
+      const social = p.gesture === 'photo' ? .19 + .48 * photoAim(seconds, seed, p.portrait) :
+        p.companion ? .21 + .36 * speak : .29 * speak;
+      const smile = .072 + .214 * Math.sin(seed * 47) + .33 * interest ** 3 + social + .38 * data[expression];
+      const response = .5 + .5 * Math.sin(3.61 * t + .31 * Math.cos(7 * t));
+      data[expression] = Math.min(1.04, smile + attention * (.4 + .28 * warmth + .224 * response));
       data[expression + 1] = ((b & 255) / 255 - .5) * .93 + .17 * Math.sin(t * 1.34);
       data[expression + 2] = .273 * Math.cos(83 * seed) + .397 * lift ** 6 + attention * (.49 - .19 * warmth) + .23 * speak;
       data[expression + 3] = (c >> 8 & 255) / 127.5 - 1;
       data[controls] = Math.min(.61, .14 * interest ** 4 + .082 * attention + speak * (.33 + .26 * Math.sin(18.4 * t)));
     }
+
     if (civilian) {
-      crowd.place(p, count, seconds, seed, d2, data, reading, attention);
-      data[controls + 3] = -(1 + seed);
+      crowd.place(p, count, seconds, seed, d2, data, reading, attention, observer, strap);
+      if (!holding) data[controls + 3] = -(1 + seed);
+      if (holding && p.gesture === 'photo')
+        photo?.(p.id, hand.fromArray(data, count * rowWidth * 4 + sides[1].hand.index * 16), observer);
     }
     count++;
   }
@@ -532,8 +641,9 @@ export function createFigures(root: THREE.Object3D, high: boolean, capacity: num
       shadows.geometry.dispose();
       shadows.material.dispose();
       shadows.dispose();
-      depth?.dispose();
-      crowd?.depth?.dispose();
+      depth.dispose();
+      glass?.dispose();
+      crowd?.depth.dispose();
       crowd?.material.dispose();
       material.dispose();
     },

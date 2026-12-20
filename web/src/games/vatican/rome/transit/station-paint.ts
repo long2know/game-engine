@@ -11,8 +11,8 @@ export const stops = {
 };
 export type StationId = keyof typeof stops;
 
-export function paint(name: string, high: boolean, w: number, h: number, draw: (c: Brush) => void) {
-  const canvas = document.createElement('canvas'), scale = high ? 1 : .5;
+export function paint(name: string, high: boolean, w: number, h: number, draw: (c: Brush) => void, lowScale = .5) {
+  const canvas = document.createElement('canvas'), scale = high ? 1 : lowScale;
   canvas.width = w * scale;
   canvas.height = h * scale;
   const c = brush(canvas);
@@ -285,5 +285,5 @@ export function stationPrint(id: StationId, high: boolean) {
       wash(c, 20, 426, 216, 17, ['#8e9ba0', '#4b585e', '#242c31']);
     });
     grain(c, ...sheetSize, 12);
-  });
+  }, 1);
 }

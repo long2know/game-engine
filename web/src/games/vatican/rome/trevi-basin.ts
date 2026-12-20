@@ -4,12 +4,11 @@ import { sheet } from '../basilica-masonry';
 import { seed } from '../museums-paint';
 import { sides, up, type Yard } from '../piazza-stone';
 import { skin, turn } from './navona-carving';
-import { contour, copingRadius, court, sections, station } from './trevi-plan';
+import { contour, copingRadius, copingWidth, court, poolLevel as level, sections, station } from './trevi-plan';
 import { flowingWater } from './water';
 
 const { sin, cos, PI } = Math;
 const { smoothstep } = THREE.MathUtils;
-const level = .484;
 const falls = [
   { x: -.12, y: 3.65, z: 5.11, rx: 1.31, rz: 1.16, run: .23, landing: 3.04 },
   { x: .17, y: 3.04, z: 7.29, rx: 2.42, rz: 1.47, run: .28, landing: 2.46 },
@@ -237,7 +236,7 @@ export function basin(yard: Yard, hdr: boolean, plate: THREE.Texture) {
   for (let i = 0; i < sections; i++) {
     const [x, z] = station(copingRadius, i), [u, v] = station(copingRadius, i + 1);
     s.solid(`Trevi rim ${i}`, [(x + u) / 2, .375, (z + v) / 2],
-      [Math.hypot(u - x, v - z) + .05, .75, .67], Math.atan2(z - v, u - x));
+      [Math.hypot(u - x, v - z) + .05, .75, copingWidth], Math.atan2(z - v, u - x));
   }
 
   function contact(x: number, z: number, w: number, d: number, yaw: number, strength: number) {

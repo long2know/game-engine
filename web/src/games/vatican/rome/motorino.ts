@@ -28,7 +28,7 @@ function scuff(root: THREE.Group) {
 export async function motorino(s: Studio, ground: (x: number, z: number) => number, hdr: boolean,
   atlas: THREE.Texture, pause?: () => Promise<void>) {
   const vespa = buildScooter(s, atlas);
-  const mirrors = rearViews(vespa, s.high, hdr);
+  const mirrors = rearViews(s.root, vespa, s.high, hdr);
   await pause?.();
   const sport = buildMotorbike(s, atlas);
   const wear = [scuff(vespa.root), scuff(sport.root)];

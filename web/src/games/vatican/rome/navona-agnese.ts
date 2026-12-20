@@ -50,6 +50,31 @@ function front(x: number) {
   return -32.84 + 4.4 * t * t * (2 - t);
 }
 
+// Continue the principal courses around the exposed sides of the towers.
+// The close stonework stays within the corner of the existing plinth.
+function returns(w: Yard, sign: number) {
+  const c = new Chisel(w).local(sign * 26, 0, -48.22, sign * PI / 2);
+  const { m } = w;
+  for (const [y, h, d] of [[.68, 1.36, .087], [1.42, .126, .119], [7.62, .21, .31],
+    [13.92, .331, .81], [14.34, .513, 1.18], [15.18, 1.17, .82], [15.91, .37, 1.41],
+    [16.23, .27, 1.61], [20.44, .39, .58], [20.71, .164, .73]])
+    block(c, y < 1 ? m.sand : m.pale, [0, y, d * .5], [39.56, h, d]);
+  for (let i = -3; i <= 3; i++) {
+    const bay = c.local(5.52 * i, 0, .01);
+    block(bay, m.limestone, [-2.57, 7.54, .059], [.64, 12.76, .15]);
+    for (const y of [3.47, 8.21, 17.27]) {
+      const h = y > 17 ? 1.89 : y > 8 ? 3.32 : 2.47;
+      const panel = bay.local(0, y, 0);
+      surround(panel, 2.11, h, i % 3 || y < 8 ? m.shade : m.recess, .154);
+      block(panel, m.iron, [0, h / 2, .054], [.088, h, .077]);
+      block(panel, m.iron, [0, h * .58, .058], [2.11, .07, .08]);
+      if (y < 8) for (const u of [-.78, -.51, -.26, .26, .51, .78])
+        block(panel, m.iron, [u, h / 2, .097], [.042, h, .039]);
+      if (y > 8 && y < 17) gable(panel.local(0, h + .29, 0), 2.96, .49, .44);
+    }
+  }
+}
+
 function masonry(w: Yard) {
   const { b, m, s } = w;
   const wing = [6.4, 7.31, 8.23, 9.15, 10.07, 10.99, 11.91, 12.83, 13.75, 14.67, 15.58, 26];
@@ -60,6 +85,7 @@ function masonry(w: Yard) {
   b.add(s.finish('plaster', '#d9c9b1'), wall.rotateX(-PI / 2));
   s.solid('Navona / Sant’Agnese', [0, 10.3, -50.42], [52, 20.6, 35.16]);
   for (const sign of sides) {
+    returns(w, sign);
     s.solid(`Navona / campanile ${sign}`, [sign * 20.79, 10.36, -30.39], [10.42, 20.72, 4.94]);
     for (let i = 0; i < 5; i++) {
       const u = wing[i * 2], v = wing[i * 2 + 2], d = front(v) - front(u);

@@ -178,7 +178,7 @@ function synth(ctx: AudioContext, clip: Clip) {
   return buffer;
 }
 
-export function createRomeSound(ctx: AudioContext) {
+export function createRomeSound(ctx: AudioContext, voices: ReadonlyArray<typeof romeVoices[number]> = romeVoices) {
   const buffers = new Map<Clip, AudioBuffer>();
   const motor = ctx.createOscillator(), tyre = ctx.createBufferSource(), engine = ctx.createGain();
   const pass = ctx.createStereoPanner(), volume = ctx.createGain();
@@ -275,7 +275,7 @@ export function createRomeSound(ctx: AudioContext) {
 
   // Several points can describe a riverbank or square. Blend bearings, not volumes.
   const groups = (Object.keys(reach) as Kind[]).map(kind => ({
-    kind, sites: romeVoices.filter(v => v.kind === kind), active: undefined as ReturnType<typeof layer> | undefined,
+    kind, sites: voices.filter(v => v.kind === kind), active: undefined as ReturnType<typeof layer> | undefined,
   }));
   let wind: ReturnType<typeof layer> | undefined, rain: ReturnType<typeof layer> | undefined;
   let last = -Infinity, lastRain = -Infinity, px = 0, pz = 0;

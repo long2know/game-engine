@@ -10,8 +10,9 @@ export const atlas: Vec2 = [2048, 2048];
 export const white: Rect = [1640, 1232, 80, 80], slats: Rect = [1840, 0, 208, 640];
 export const address: Rect = [992, 976, 640, 256], fanlight: Rect = [1632, 976, 416, 232];
 export const pane = (n: number): Rect => [992 + n * 176, 640, 176, 336];
-export const shop = (n: number): Rect => [n * 340, 1344, 340, 512];
-export const sign = (n: number): Rect => [n % 4 * 512, 1856 + Math.floor(n / 4) * 96, 512, 96];
+export const shop = (n: number): Rect => [n * 256, 1344, 256, 512];
+export const sign = (n: number): Rect => n < 8 ? [n % 4 * 512, 1856 + Math.floor(n / 4) * 96, 512, 96]
+  : [992 + (n - 8) * 320, 1236, 320, 96];
 
 function ink(g: Brush) {
   return (color: string, x: number, y: number, w: number, h: number) => {
@@ -82,11 +83,68 @@ function joinery(g: Brush) {
   g.restore();
 }
 
-function botteghe(g: Brush) {
+function stock(g: Brush, i: number, art: CommonSurfaces) {
+  const rect = ink(g);
+  if (i === 6) {
+    // Framed prints reuse the three licensed street elevations. Keep
+    // the mats and cast shadows in the window, not on the glass.
+    for (const [j, [x, y, w, h]] of [[26, 132, 129, 149], [181, 106, 128, 117], [204, 253, 91, 127],
+      [42, 307, 94, 109], [142, 341, 56, 76]].entries()) {
+      rect('#1e140dd1', x + 5, y + 6, w, h);
+      rect(j % 2 ? '#875833' : '#c49d62', x, y, w, h);
+      rect('#382318', x + 3, y + 3, w - 6, h - 6);
+      rect('#eadcbe', x + 6, y + 6, w - 12, h - 12);
+      g.drawImage(art.street.image, 512 * (j % 3) + 41, 47, 406, 362, x + 13, y + 13, w - 26, h - 28);
+    }
+  } else if (i === 7) {
+    for (const [j, [x, y, w, h]] of [[36, 191, 83, 53], [138, 178, 67, 68], [225, 202, 75, 43],
+      [41, 301, 112, 87], [192, 314, 104, 74]].entries()) {
+      const leather = ['#944a2d', '#292423', '#bd813b', '#863432', '#916139'][j];
+      g.lineWidth = 7;
+      g.strokeStyle = leather;
+      g.beginPath();
+      g.ellipse(x + w * .5, y, w * .31, h * .59, 0, Math.PI, 2 * Math.PI);
+      g.stroke();
+      oval(g, x + w * .5, y + h, w * .65, 5, '#241812a6');
+      wash(g, x, y, w, h, [leather, '#341814', leather, '#281c17']);
+      rect(leather, x + 2, y + 3, w - 4, h * .38);
+      rect('#e6b565', x + w / 2 - 6, y + h * .37, 12, 6);
+    }
+    for (const y of [246, 392]) wash(g, 18, y, 305, 12, ['#dbc99d', '#65472e', '#1b1817']);
+  } else if (i === 3) {
+    // A necklace on velvet, above low trays rather than another row of bottles.
+    for (const [x, y, scale] of [[84, 159, 1.18], [252, 196, .91]]) {
+      g.save();
+      g.translate(x, y); g.scale(scale, scale);
+      rect('#17171d', -39, 132, 78, 10);
+      oval(g, 0, 58, 43, 83, '#28252b');
+      oval(g, -4, -19, 28, 6, '#493a37');
+      for (let j = -18; j <= 18; j++)
+        oval(g, 1.94 * j, 84 - .227 * j * j, 2.5, 3, j % 2 ? '#e7be68' : '#fff1b4');
+      oval(g, 0, 91, 6, 9, '#b75c42');
+      g.restore();
+    }
+  } else if (i === 1) {
+    wash(g, 34, 286, 267, 135, ['#725843', '#211d1e', '#111316']);
+    wash(g, 38, 173, 204, 104, ['#c1c4b6', '#72685a', '#303535', '#796a55']);
+    rect('#31201c', 44, 212, 190, 49);
+    for (const x of [83, 126, 167, 204]) {
+      rect('#a6967a', x, 215, 7, 28);
+      oval(g, x + 3, 259, 17, 4, '#ece0be');
+      rect('#efe1ba', x - 7, 244, 19, 14);
+    }
+    rect('#ecc18b', 39, 281, 248, 5);
+    rect('#35281e', 252, 132, 48, 151);
+    oval(g, 277, 134, 27, 21, '#967354');
+  }
+}
+
+function botteghe(g: Brush, art: CommonSurfaces) {
   const random = seed(1732), rect = ink(g);
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 8; i++) {
     g.save();
     g.translate(shop(i)[0], shop(i)[1]);
+    g.scale(shop(i)[2] / 340, 1);
     rect('#211c1a', 0, 0, 340, 512);
     if (i === 5) {
       for (const x of [12, 172]) {
@@ -100,7 +158,7 @@ function botteghe(g: Brush) {
         oval(g, x === 12 ? 145 : 189, 241, 4, 4, '#ffe2a2');
       }
     } else {
-      const lining = ['#637577', '#845231', '#513f33', '#622b23', '#395047'][i];
+      const lining = ['#637577', '#845231', '#513f33', '#622b23', '#395047', '', '#6e6755', '#a08054'][i];
       wash(g, 14, 15, 312, 475, ['#121215', '#39312a', lining, '#1e1e20']);
       for (const x of [38, 168, 299]) {
         const glow = g.createRadialGradient(x, 90, 4, x, 93, 67);
@@ -110,8 +168,9 @@ function botteghe(g: Brush) {
         g.fillRect(14, 18, 312, 164);
         oval(g, x, 88, 9, 3, '#fff2c5');
       }
-      const shelves = [[301, 361, 414], [187, 251, 372], [158, 213, 263, 317, 369, 421],
-        [224, 322, 414], [173, 232, 303, 363, 415]][i];
+      stock(g, i, art);
+      const shelves = [[301, 361, 414], [], [158, 213, 263, 317, 369, 421],
+        [365, 414], [173, 232, 303, 363, 415], [], [], []][i];
       for (const y of shelves) {
         for (let x = 23; x < 308; x += 14 + 15 * random()) {
           const color = ['#c35738', '#ecc96f', '#d2d5c9', '#9aab98', '#d59f6e', '#434653'][Math.floor(random() * 6)];
@@ -138,7 +197,7 @@ function botteghe(g: Brush) {
       beginMask(g, .47);
       g.fillRect(14, 15, 312, 416);
       g.restore();
-      for (const x of i % 2 ? [111, 220] : [165]) {
+      for (const x of i === 1 || i === 7 ? [111, 220] : [165]) {
         rect('#241f1e', x, 12, 11, 480);
         rect('#a68858', x, 12, 2, 480);
         rect('#e4bf76', x - 8, 258, 4, 64);
@@ -165,15 +224,21 @@ function botteghe(g: Brush) {
   g.font = 'bold 81px Georgia, serif';
   g.fillText('DI TREVI', 320, 167);
   g.restore();
-  const names = ['SEGATORI', 'RELIGIOUS', 'ARTICLES', 'GELATERIA', 'C A F F È', 'CARTOLERIA', 'OREFICERIA', 'SOUVENIR'];
+  const names = ['SEGATORI', 'RELIGIOUS', 'ARTICLES', 'GELATERIA', 'C A F F È', 'CARTOLERIA', 'OREFICERIA', 'SOUVENIR',
+    'S T A M P E', 'PELLETTERIA'];
   for (const [i, name] of names.entries()) {
-    const [x, y] = sign(i);
-    if (i > 2) rect(['#453227', '#30473d', '#614434'][i % 3], x, y, 512, 96);
-    g.font = i === 0 ? '900 84px sans-serif' : 'bold 67px Georgia, serif';
+    const [x, y, w] = sign(i);
+    if (i > 2) {
+      rect(['#753928', '#30473d', '#39414c', '#734825'][i % 4], x, y, w, 96);
+      rect('#d9ae728f', x + 4, y + 5, w - 8, 2);
+      rect('#eacb86a1', x + 4, y + 88, w - 8, 2);
+    }
+    g.font = i === 0 ? '900 84px sans-serif' : i === 6 || i === 8 ? '61px Georgia, serif' :
+      i === 3 || i === 7 ? 'italic bold 68px Georgia, serif' : 'bold 67px Georgia, serif';
     g.fillStyle = '#2117129e';
-    g.fillText(name, x + 254, y + 54, 491);
+    g.fillText(name, x + w / 2 - 2, y + 54, w - 22);
     g.fillStyle = i > 2 ? '#eed7a2' : '#523829';
-    g.fillText(name, x + 256, y + 48, 490);
+    g.fillText(name, x + w / 2, y + 48, w - 22);
   }
 }
 
@@ -223,7 +288,7 @@ export function shopGlass(material: THREE.MeshStandardMaterial, palace: THREE.Te
 // Project the weathering in metres, in the same frame as each run of masonry.
 // The accumulated shade under ledges is finer than the district shadow atlas.
 export function housePaint(high: boolean, art: CommonSurfaces) {
-  const canvas = document.createElement('canvas'), scale = high ? 1 : .5;
+  const canvas = document.createElement('canvas'), scale = high ? 1 : .75;
   canvas.width = atlas[0] * scale;
   canvas.height = atlas[1] * scale;
   const g = brush(canvas), random = seed(1762), rect = ink(g);
@@ -231,10 +296,10 @@ export function housePaint(high: boolean, art: CommonSurfaces) {
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   joinery(g);
-  botteghe(g);
+  botteghe(g, art);
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = high ? 8 : 2;
+  map.anisotropy = high ? 8 : 4;
   const begin = ([x, y, w, h]: Rect, width: number, roof: number) => {
     g.save();
     g.beginPath();

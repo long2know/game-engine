@@ -90,6 +90,25 @@ async function grove(s: Studio, town: Town, trees: Vec2[], pause?: () => Promise
     }
     s.root.add(trunks, branches, crowns);
   }
+  // Shorter stands grow in the open strips between the hillside roads.
+  // Keep their placement stream separate from the mapped tree trunks.
+  for (const [x, z, width, depth] of [
+    [-1590, 3118, 34, 48], [-1501, 3149, 27, 32], [-1521, 3059, 22, 14],
+    [-1495, 3098, 18, 25], [-1495, 3185, 12, 7], [-1568, 3036, 21, 9],
+    [-1214, 3209, 14, 39], [-1162, 3263, 26, 9], [-1149, 3091, 7, 9],
+  ]) {
+    const count = Math.round(width * depth / 27);
+    const { trunks, branches, crowns, plant } = batch(count);
+    for (let i = 0; i < count; i++) {
+      const a = i * 2.39996 + .42 * park(), r = Math.sqrt((i + .3) / count);
+      const u = x + width * r * Math.cos(a), v = z + depth * r * Math.sin(a);
+      const h = 2.63 + 5.58 * park() ** 2 + 1.63 * Math.sin(a + .38) ** 2;
+      const y = grade(town.terrain, u, v), radius = .033 * h;
+      s.solid(`Roma / tree ${++serial}`, [u, y + .15 * h, v], [radius * 1.66, .3 * h, radius * 1.66]);
+      plant(u, y - .113, v, h, .275 * h, radius, false);
+    }
+    s.root.add(trunks, branches, crowns);
+  }
   return map;
 }
 

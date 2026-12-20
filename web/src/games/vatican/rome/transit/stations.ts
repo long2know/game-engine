@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { half, sheet, strand } from '../../basilica-masonry';
-import type { Crowd } from '../crowd';
-import { createFigures, type FigurePose } from '../figures';
+import { castPassengers, type Crowd } from '../crowd';
+import { createFigures, pair, type FigurePose } from '../figures';
+import { caseRail } from '../figures-clothing-hands';
+import { walked } from '../figures-gait';
 import { dark, edge, end, length, mid, start, Station, steel, wall } from './station-kit';
 import { underground } from './station-metro';
 import { stops, type StationId } from './station-paint';
@@ -65,19 +67,32 @@ function seat(detail: boolean) {
     [.256, .366, .045], [.217, .376, .027], [.201, .414, .02], [.221, .441, .012],
     [.267, .453, .003], [.416, .45, .002], [.557, .45, .004], [.631, .473, .012],
     [.671, .552, .016], [.688, .677, .012], [.727, .808, .005], [.753, .937, .01],
-    [.768, .974, .035], [.799, .98, .056], [.821, .947, .062],
+    [.768, .974, .035], [.799, .98, .056], [.814, .964, .069],
   ];
-  const rows = detail ? profile : profile.filter((_, i) => i % 2 === 0);
-  return sheet(detail ? 10 : 5, rows.length - 1, (u, v) => {
-    const [x, y, taper] = rows[Math.round(v * (rows.length - 1))], t = Math.sin((u - .5) * Math.PI);
+  const curve = new THREE.CatmullRomCurve3(profile.map(([x, y, taper]) => new THREE.Vector3(x, y, taper)));
+  const rows = detail ? curve.getPoints(42) : curve.getPoints(12);
+  const width = detail ? 18 : 7;
+  const panel = sheet(width, rows.length - 1, (u, v) => {
+    const { x, y, z: taper } = rows[Math.round(v * (rows.length - 1))], t = Math.sin((u - .5) * Math.PI);
     const up = THREE.MathUtils.smoothstep(y, .45, .62);
-    const lip = .032 * t ** 4 - (Math.abs(t) === 1 ? .038 : 0);
-    return [x - up * lip, y + (1 - up) * lip, (.291 - taper) * t];
+    const lip = .022 * t ** 4 - .016 * t ** 16;
+    const roll = .027 * t ** 8 * THREE.MathUtils.smoothstep(y, .861, .97);
+    return [x - up * lip, y + (1 - up) * lip - roll, (.291 - taper) * t];
   });
+  // The curve samples are concentrated round the rolled lips. Distribute
+  // the perforations by actual distance over the pressed sheet instead.
+  const along = [0];
+  for (let j = 1; j < rows.length; j++) along.push(along[j - 1] + rows[j].distanceTo(rows[j - 1]));
+  const uv = panel.attributes.uv;
+  for (let k = 0; k < uv.count; k++) {
+    const j = Math.floor(k / (width + 1));
+    uv.setXY(k, .5 + .5 * Math.sin((uv.getX(k) - .5) * Math.PI), along[j] / along[rows.length - 1]);
+  }
+  return panel;
 }
 
 function bench(s: Station, z: number) {
-  const y = s.deck, detail = s.high && Math.abs(z) < 20;
+  const y = s.deck, detail = Math.abs(z) < (s.high ? 20 : 9);
   s.shadow(7.5, z, 1.78, 3.62);
   s.box(dark, [7.5, y + .3, z], [.22, .13, 2.54]);
   for (const dz of [-.91, .91]) {
@@ -89,15 +104,22 @@ function bench(s: Station, z: number) {
     }
   }
   for (const dz of [-.96, -.32, .32, .96]) {
-    s.piece(s.stop.accent, seat(detail), [7, y, z + dz], 'seat');
-    s.box(dark, [7.49, y + .4, z + dz], [.39, .1, .119]);
+    const wear = .96 + .083 * Math.sin(z * 2.5 + dz * 4.33);
+    const enamel = new THREE.Color(s.stop.accent).multiplyScalar(wear);
+    s.piece(enamel.getHex(), seat(detail), [7, y, z + dz], 'seat');
+    s.box(dark, [7.49, y + .389, z + dz], [.39, .1, .119]);
+    if (detail) for (const end of [-1, 1]) {
+      const u = z + dz + end * .229;
+      s.pipe(steel, [7.663, y + .613, u], [7.685, y + .608, u], .009);
+      s.pipe(dark, [7.662, y + .613, u], [7.664, y + .613, u], .0035);
+    }
   }
   for (const dz of [-1.27, 0, 1.27]) {
     if (detail) {
       const bar = strand([[.45, .32, 0], [.329, .367, 0], [.31, .565, 0], [.338, .638, 0],
-        [.41, .655, 0], [.654, .655, 0], [.703, .623, 0], [.679, .45, 0], [.581, .335, 0]], .026, 14, 6);
+        [.41, .655, 0], [.654, .655, 0], [.703, .623, 0], [.679, .45, 0], [.581, .335, 0]], .026, 24, 12);
       s.piece(0xadb7ba, bar, [7, y, z + dz]);
-      s.box(dark, [7.5, y + .663, z + dz], [.265, .043, .06]);
+      s.piece(dark, new RoundedBoxGeometry(.275, .056, .069, 1, .013), [7.5, y + .672, z + dz]);
     } else {
       s.pipe(steel, [7.32, y + .34, z + dz], [7.32, y + .66, z + dz], .029);
       s.pipe(steel, [7.3, y + .66, z + dz], [7.74, y + .66, z + dz], .03);
@@ -150,16 +172,17 @@ function suitcase(s: Station, x: number, z: number, color: number, y = s.deck, g
     }
     s.pipe(steel, [x + .09, y + .627, z + dz], [x + .09, y + grip, z + dz], .013);
     s.box(dark, [x + .09, y + .647, z + dz], [.048, .025, .043]);
+    s.box(dark, [x + .09, y + grip - .009, z + dz], [.046, .052, .048]);
   }
-  s.piece(dark, new RoundedBoxGeometry(.054, .047, .31, 1, .019), [x + .09, y + grip, z]);
-  if (s.high) {
-    const ridges = sheet(30, 4, (u, v) => {
+  s.piece(dark, new RoundedBoxGeometry(caseRail.width, caseRail.height, .31, 1, caseRail.radius), [x + .09, y + grip, z]);
+  if (s.high || Math.abs(z) < 9) {
+    const ridges = sheet(s.high ? 30 : 20, 4, (u, v) => {
       const rib = .013 * Math.sin(5 * Math.PI * u) ** 2;
       return [v === 0 || v === 1 ? -.13 : -.135 - rib, [.114, .136, .347, .565, .587][v * 4], .316 * (u - .5)];
     });
     s.piece(color, ridges, [x, y, z], 'case');
     s.box(steel, [x, y + .518, z - .21], [.018, .065, .006]);
-    s.box(0xbac5cb, [x + .09, y + grip + .012, z], [.023, .022, .068]);
+    s.box(0xbac5cb, [x + .09, y + grip + .012, z], [.018, .008, .056]);
     if (Math.abs(z) < 17) s.piece(0xffffff, new THREE.PlaneGeometry(.061, .128).rotateZ(.16).rotateY(-half),
       [x + .064, y + grip - .071, z - .1], 'tag');
   }
@@ -189,24 +212,23 @@ function trolley(s: Station, z: number) {
 }
 
 function travellers(s: Station, nearBench: number, crowd: Crowd) {
-  const people = createFigures(s.root, s.high, 30, crowd), queue: FigurePose[] = [];
+  const queue: FigurePose[] = [];
   let id = (Object.keys(stops).indexOf(s.id) + 1) * 317;
   const wait = (x: number, z: number, yaw: number, y = s.deck) => {
     const person: FigurePose = { id: ++id, x, y, z, yaw };
     queue.push(person);
     return person;
   };
-  const sit = (z: number, visible = true) => {
-    const seat = ++id;
-    if (visible) queue.push({ id: seat, x: 7.47, y: s.deck, z, yaw: -half, pose: 'sit' });
+  const sit = (z: number, gesture?: FigurePose['gesture']) => {
+    queue.push({ id: ++id, x: 7.47, y: s.deck, z, yaw: -half, pose: 'sit', gesture });
   };
-  sit(nearBench - .32);
-  sit(-14.48);
+  sit(nearBench - .32, s.metro ? 'rest' : 'read');
+  sit(-14.48, 'lean');
   const first = wait(7.21, s.air ? -3.21 : -2.24, -1.29);
   const second = wait(7.19, s.air ? 3.19 : 6.47, -1.97);
-  sit(nearBench + .96, s.high);
+  sit(nearBench + .96, s.metro ? 'read' : 'lean');
   wait(3.42, -21.65, 2.58);
-  wait(4.16, 20.64, -1.36);
+  wait(4.16, 20.64, -1.36).gesture = 'call';
   wait(3.63, 38.8, -1.71);
   wait(8.97, s.air ? -10.53 : -8.64, half);
   if (!s.metro) {
@@ -220,31 +242,73 @@ function travellers(s: Station, nearBench: number, crowd: Crowd) {
     wait(9.38, 5.86, -.31);
     wait(13.39, 3.13, 1.28);
   }
-  if (s.high) {
-    sit(16.24);
-    sit(33.52);
-    sit(48.88);
-    wait(7.12, -10.71, -.54);
-    wait(s.air ? 9.13 : 7.21, 7.45, -1.03);
-    wait(7.04, 10.93, half);
-    wait(3.08, -22.71, 2.13);
-    wait(5.18, 19.91, -.95);
-    wait(3.96, 30.56, -2.1);
-    wait(4.79, 45.77, -1.4);
-    wait(3.31, 60.1, -1.85);
-    if (!s.metro) {
-      wait(-5.68, 10.77, .36);
-      suitcase(s, 5.42, 19.43, 0x69452c);
+  const extras = queue.length;
+  sit(16.24, 'fold');
+  sit(33.52, 'read');
+  sit(48.88);
+  wait(7.12, -10.71, -.54);
+  wait(s.air ? 9.32 : 7.21, 7.45, -1.03);
+  wait(7.04, 10.93, half);
+  wait(3.08, -22.71, 2.13);
+  wait(5.18, 19.91, -.95);
+  wait(3.96, 30.56, -2.1);
+  wait(4.79, 45.77, -1.4);
+  wait(3.31, 60.1, -1.85);
+  if (!s.metro) {
+    wait(-5.68, 10.77, .36);
+    suitcase(s, 5.42, 19.43, 0x69452c);
+  }
+  const endExtras = queue.length;
+  if (!s.metro) {
+    const z = s.air ? 2.61 : 3.19;
+    const a = wait(10.73, z, 2.29), b = wait(11.61, z + .72, -.87);
+    a.gesture = 'chat';
+    b.gesture = 'listen';
+    pair(a, b);
+    suitcase(s, 11.89, z + .31, 0x34526f);
+    if (!s.air) {
+      wait(9.27, 5.97, 1.36);
+      wait(12.63, -2.38, -1.68);
     }
   }
-  return (time: number, x: number, z: number) => {
-    people.begin(time, { x, y: s.deck + 1.61, z });
+  const aisles = s.metro ? [] : Array.from({ length: 3 }, (_, i) => {
+    const x = i === 0 ? 8.58 : s.air ? 10.79 + i * 1.89 : 13.53 + i * .91;
+    // Someone juggling a call and a backpack takes shorter, slower steps
+    // than the travellers overtaking them on the way to the gate.
+    const span = s.air ? 19 : i ? 28 : 21, speed = i ? 1.02 + .19 * i : .814;
+    const from = s.air ? -3.38 : i ? -13 : -5.34;
+    const person: FigurePose = { id: id + 4 + i, x, y: s.deck, z: from + span / 2, yaw: 0, pace: speed,
+      gesture: i === 0 ? 'call' : undefined };
+    return { person, from, span, speed, phase: 11.68 * i + (s.air ? 3.83 : 16.22) };
+  });
+  castPassengers([...queue, ...aisles.map(a => a.person)]);
+  if (!s.high) {
+    // Keep commuters on the visible stretch of platform. Trim distant
+    // silhouettes only, after allocating the same faces on both presets.
+    for (let i = endExtras - 1; i >= extras; i--) if (Math.abs(queue[i].z) > 24) queue.splice(i, 1);
+  }
+  const people = createFigures(s.root, s.high, queue.length + 3 + aisles.length, crowd, 'station');
+  return (time: number, eye: THREE.Vector3) => {
+    const { x, z } = eye;
+    people.begin(time, eye);
     for (const person of queue)
       if (Math.hypot(x - person.x, z - person.z) > .61) people.place(person);
     for (let i = 0; i < 3; i++) {
-      const t = (time * (1.21 + .085 * i) + 13 * i) % 76;
+      const speed = 1.21 + .085 * i, t = (time * speed + 13 * i) % 76;
       people.place({ id: id + 1 + i, x: 2.7 + i * 1.51, y: s.deck, z: 22 + Math.abs(38 - t),
-        yaw: t < 38 ? 0 : Math.PI, speed: 1.21, distance: t });
+        yaw: t < 38 ? 0 : Math.PI, speed, pace: speed, distance: time * speed });
+    }
+    // Turn before the airport belts and stay clear of the ticket gates.
+    for (const { person, from, span, speed, phase } of aisles) {
+      const leg = span / speed + 1.41, clock = time + phase / speed;
+      const t = clock % leg, back = Math.floor(clock / leg) % 2;
+      const d = Math.min(span, t * speed);
+      person.z = from + (back ? span - d : d);
+      if (Math.hypot(x - person.x, z - person.z) < .71) continue;
+      person.yaw = Math.PI * (1 - back - THREE.MathUtils.smoothstep(t, leg - 1.41, leg));
+      person.speed = speed * THREE.MathUtils.smoothstep(Math.min(t, leg - 1.41 - t), 0, .32);
+      person.distance = walked(clock, phase / speed, leg, span, speed);
+      people.place(person);
     }
     people.end();
   };

@@ -1,6 +1,6 @@
 import { MathUtils } from 'three';
 import { seed } from '../museums-paint';
-import { eyes, head, Pattern, type Point, turn } from './figures-mesh';
+import { chest, eyes, head, Pattern, type Point, turn } from './figures-mesh';
 import type { Cut } from './figures-portrait';
 import surface from './head-forms.json';
 
@@ -152,20 +152,31 @@ function features(b: Pattern, cut: Cut) {
   }
 }
 
-function spectacles(b: Pattern, s: number, sun: boolean) {
-  const frame = (u: number, v: number): Point => {
-    const x = s * (.034 + .028 * v * sin(turn * u));
-    return [x, .002 + .019 * v * cos(turn * u) + .047 * s * x, -.109 + 5.92 * x * x];
-  };
-  const n = b.n(22, 14, 0);
+function rim(s: number, u: number, v: number, square: boolean, fitted = false): Point {
+  const curve = (x: number) => square ? Math.sign(x) * Math.abs(x) ** .61 : x;
+  const x = s * (.034 + .028 * v * curve(sin(turn * u)));
+  const y = .002 + (square ? .017 : .019) * v * curve(cos(turn * u)) + .047 * s * x;
+  // Leave room for the cheek to rise. The nose pads stand proud of
+  // the bridge on the scanned heads, unlike the procedural head.
+  return [x, y, fitted ? -.116 + 5.22 * x * x : -.109 + 5.92 * x * x];
+}
+
+function spectacles(b: Pattern, s: number, sun: boolean, square: boolean, fitted: boolean) {
+  const frame = (u: number, v: number) => rim(s, u, v, square, fitted);
+  const n = fitted ? b.n(36, 26, 0) : b.n(22, 14, 0);
   if (sun) b.grid(0x373431, n, 3, (u, v) => {
     const [x, y, z] = frame(u, v);
     return [x, y, z - .002 * (1 - v), [.86 + 19 * y, .83 + 32 * y, .78 + 42 * y]];
   });
-  b.line(0x362820, sun ? .0022 : .00135, Array.from({ length: n + 1 }, (_, i) => frame(i / n, 1)), 6);
-  b.line(0x362820, .0018, [[.062 * s, .006, -.086], [.072 * s, .007, -.069],
+  b.line(square ? 0x614c42 : 0x362820, sun ? .0022 : .00135, Array.from({ length: n + 1 }, (_, i) => frame(i / n, 1)), 6);
+  const hinge = frame(.25, 1);
+  b.line(0x362820, .0018, [hinge, [.072 * s, .007, -.069],
     [.078 * s, .011, -.029], [.08 * s, .009, .006]]);
-  b.oval(0xc4a072, [.063 * s, .005, -.087], .0022, .0013, .0017);
+  b.oval(0xc4a072, hinge, .0022, .0013, .0017);
+  if (fitted) {
+    b.line(0xb39c7d, .00074, [frame(.718, 1), [.011 * s, -.003, -.108], [.012 * s, -.006, -.106]]);
+    b.oval(0xaa896b, [.012 * s, -.006, -.106], .0015, .0043, .0024);
+  }
 }
 
 export function face(b: Pattern, cut: Cut) {
@@ -174,14 +185,55 @@ export function face(b: Pattern, cut: Cut) {
   if (cut === 'bob' || cut === 'straw') frames(b, cut === 'straw');
 }
 
-function frames(b: Pattern, sun: boolean) {
-  for (const s of [-1, 1]) spectacles(b, s, sun);
-  b.line(0x403128, .0014, [[-.007, .006, -.108], [0, .009, -.111], [.007, .006, -.108]]);
+function frames(b: Pattern, sun: boolean, square = false, fitted = false) {
+  for (const s of [-1, 1]) spectacles(b, s, sun, square, fitted);
+  const z = fitted ? -.116 : -.108;
+  b.line(0x403128, .0014, [[-.007, .006, z], [0, .009, z - .003], [.007, .006, z]]);
 }
 
-export function eyewear(detail: number) {
+export function eyewear(detail: number, square: boolean, lenses: boolean) {
   const b = new Pattern(detail);
   b.bind(head);
-  frames(b, false);
+  if (lenses) {
+    for (const s of [-1, 1]) b.grid(0xffffff, b.n(36, 26, 0), 5, (u, v) => {
+      const [x, y, z] = rim(s, u, v, square, true);
+      return [x, y, z - .0016 * (1 - v * v)];
+    });
+  } else frames(b, false, square, true);
+  return b.geometry();
+}
+
+// The swept-back and cropped cuts expose the ear. The lobe coordinates
+// are measured from their respective eye planes in the rest meshes.
+export function earrings(detail: number, hoop: boolean) {
+  const b = new Pattern(detail);
+  b.bind(head);
+  for (const side of [-1, 1]) {
+    const x = side * (hoop ? .074 : .071);
+    const y = hoop ? -.036 : -.035;
+    const z = hoop ? -.009 : -.006;
+    b.oval(0xd8a35a, [x, y, z], .0029, .0036, .0036, 10);
+    if (hoop) {
+      const n = b.n(24, 16, 8);
+      b.line(0xe3b779, .0013, Array.from({ length: n + 1 }, (_, i): Point => {
+        const a = turn * i / n;
+        return [x + side * .0034 * sin(a), y + .0134 * (cos(a) - 1), z + .0094 * sin(a)];
+      }), 6);
+    } else b.oval(0xffecd6, [x + .0026 * side, y, z], .0023, .0028, .0028, 9);
+  }
+  if (hoop) {
+    // The open lapels meet the neck on the chest joint. Fit a chain
+    // to that profile so the pendant doesn't follow a turn of the head.
+    b.bind(chest);
+    for (const side of [-1, 1]) {
+      const points: Point[] = [[.069, .418, -.006], [.067, .406, -.033], [.056, .393, -.048], [.044, .377, -.06],
+        [.032, .363, -.067], [.021, .353, -.074], [.008, .343, -.082], [0, .34, -.084]];
+      b.line(0xe0b270, .00114, points.map(([x, y, z]) => [side * x, y, z]), 5);
+    }
+    b.oval(0xf4c477, [0, .338, -.086], .0021, .0039, .0025);
+    b.oval(0xd9ac60, [0, .331, -.091], .0069, .0085, .003, 12);
+    b.oval(0x345d5b, [0, .331, -.093], .0053, .0069, .0027, 10);
+    b.oval(0xffedbc, [.0016, .334, -.095], .0011, .0013, .0007);
+  }
   return b.geometry();
 }

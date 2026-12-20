@@ -1,4 +1,8 @@
       <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <symbol id="horseshoe" viewBox="0 0 60 60" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+          <path d="M8 49C1 29 6 5 30 5s29 24 22 44l1 4-12 2-1-5c9-25 2-35-10-35S11 25 20 50l-1 5-12-2z"/>
+          <path d="M12 42C6 20 16 10 30 10s24 10 18 32M8 49l11-2m22 0 11 2" stroke-dasharray="3 4"/>
+        </symbol>
         <symbol id="dome" viewBox="0 0 60 60" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round">
           <path d="M30 1v6M27.5 3.5h5M27 13V9l3-3 3 3v4M26 13h8M15 31q0-11 12-18m6 0q12 7 12 18M13 31h34M11 34h38M15 43v-9m30 9v-9M13 43h34M4 47h13l13-4 13 4h13M6 50h48M5 56h50M2 59h56"/>
           <path d="M19 31q1-11 9-18M25 31q0-12 4-18M41 31q-1-11-9-18M35 31q0-12-4-18M20 36v5m5-5v5m5-5v5m5-5v5m5-5v5M9 50v6m5-6v6m5-6v6m5-6v6m5-6v6m5-6v6m5-6v6m5-6v6m5-6v6"/>
@@ -59,11 +63,12 @@
         <div id="controls">
           <span id="look">Click to look</span><span class="on-foot"><kbd>WASD</kbd> Walk</span><span class="on-foot"><kbd>Shift</kbd> Run</span>
           <span class="on-bike"><kbd>W</kbd> Accelerate &middot; <kbd>A D</kbd> Steer &middot; <kbd>S</kbd> Brake / reverse &middot; <kbd>Space</kbd> Handbrake</span>
+          <span class="on-horse"><kbd>W</kbd> Trot &middot; <kbd>C</kbd> Walk &middot; <kbd>Shift</kbd> Gallop &middot; <kbd>A D</kbd> Steer &middot; <kbd>S</kbd> Back &middot; <kbd>Space</kbd> Stop</span>
           <span><kbd>Z</kbd> Magnify</span><span class="photo-key"><kbd>P</kbd> Real views</span><span><kbd>H</kbd> Hide</span>
           <span class="transport-key"><kbd>T</kbd> Transit</span>
           <span class="passenger-key"><kbd>Shift</kbd> Speed up</span>
         </div>
-        <div id="touch"><span class="on-foot">Drag left to walk</span><span class="on-bike">Drag left to drive</span><span class="passenger-key">Push left stick up to speed up</span> &middot; Drag right to look</div>
+        <div id="touch"><span class="on-foot">Drag left to walk</span><span class="on-bike">Drag left to drive</span><span class="on-horse">Drag up to ride, farther to gallop</span><span class="passenger-key">Push left stick up to speed up</span> &middot; Drag right to look</div>
       </div>
       <dialog id="menu" aria-labelledby="guide-title">
         <div class="panel">
@@ -81,6 +86,17 @@
             <div class="options">
               <button type="button" value="backlot">Reset at car</button>
               <button type="button" value="bike">Reset at bike</button>
+              <a href="./">Return to Rome</a>
+            </div>
+          </section>
+          <section id="country-guide" hidden>
+            <h1>Campagna Romana</h1>
+            <p>Follow the two bridleways or ride across the meadows. The darker patches are mud. Slow down before turning or you may slide.</p>
+            <canvas id="trail-map" width="640" height="640" role="img" aria-label="Bridleways, stables, farmhouse, mud and current position"></canvas>
+            <p class="trail-keys">Use E to mount or dismount at a stop. Hold W to trot, add C to walk or Shift to gallop. A/D steer, S backs up and Space stops. B cycles the camera. R returns to the stables.</p>
+            <p class="mobile">Tap Mount and drag on the left to steer and ride. Push farther to gallop. Look with the right thumb. Hold Stop before tapping Dismount.</p>
+            <div class="options">
+              <button id="stable-reset" type="button" aria-keyshortcuts="R">Back to stables</button>
               <a href="./">Return to Rome</a>
             </div>
           </section>
@@ -138,6 +154,7 @@
             <div class="map-key"><span>Suggested walk</span><span>Via Sacra</span><span>Bus 40</span><span>Metro B</span></div>
             <button type="button" id="zoom-map">Nearby streets</button>
             <button type="button" id="rain" aria-pressed="false">Rain at dusk</button>
+            <a id="horse-link" href="../rome/?demo=horse">Horseback riding &middot; Campagna Romana</a>
             <div id="inside" role="group" aria-label="Landmark viewpoints">
               <button type="button" value="coronari">Via dei Coronari</button>
               <button type="button" value="avenue">Dome vista</button>
@@ -202,7 +219,7 @@
           <p class="keys mobile">Drag on the left to walk, farther to run. Drag on the right to look. Tap the camera for third person, overhead or first person. Tap the lens for details.</p>
           <p class="keys" id="ride-help" hidden>E rides or parks a bike. V brings it to a clear street. F opens the driver’s door of a car or exits at a stop. W accelerates, A/D steer, S brakes then reverses. At 30+ km/h hold W and steer hard, tap Space and countersteer to recover. Release W and hold Space to stop. J opens GPS, K toggles self-drive on a route. Hard crashes can wreck vehicles; R restarts. Q or click while looking to punch or send a cure pulse. Continue into the Vatican on foot.</p>
           <p class="keys mobile" id="ride-touch" hidden>Tap Ride or approach the driver’s door and tap Enter car. Drag left to drive, right to look. At speed, keep accelerating and tap Brake while turning hard to drift. Countersteer to recover. Release the stick and hold Brake to park. Tap GPS for directions or self-drive. Choose a stop to reset wrecked vehicles. In street games, tap Punch or Pulse. Continue into the Vatican on foot.</p>
-          <p class="credit">Selected streets and interiors. Not live visitor directions.
+          <p class="credit"><span id="walk-credit">Selected streets and interiors. Not live visitor directions.</span>
             <a id="credits" target="_blank" rel="noopener">Art &amp; photos</a> &middot;
             <a id="basilica-credits" target="_blank" rel="noopener">Basilica</a> &middot;
             <a id="map-credits" target="_blank" rel="noopener">Museums</a>

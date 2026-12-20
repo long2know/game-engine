@@ -1,6 +1,7 @@
 import { createFootfalls } from '../../body-motion';
 import type { Fracture } from '../../engine/breakables';
 import { isOutbreak, type Ride } from './ride';
+import type { Country } from './rome/country';
 import { createScooterAudio } from './rome/scooter-audio';
 import { ignitionDelay } from './rome/damage';
 import { createRomeSound } from './rome/sound';
@@ -14,7 +15,9 @@ type ScenerySound = (ctx: AudioContext) => {
   reset(): void;
 };
 
-function mix(ctx: AudioContext, ambience?: ScenerySound) {
+type Sites = Parameters<typeof createRomeSound>[1];
+
+function mix(ctx: AudioContext, ambience?: ScenerySound, sites?: Sites) {
   const noise = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate);
   const samples = noise.getChannelData(0);
   for (let i = 0; i < samples.length; i++) samples[i] = 2 * Math.random() - 1;
@@ -50,7 +53,7 @@ function mix(ctx: AudioContext, ambience?: ScenerySound) {
   const thump = voice(103), crunch = voice(760), glass = voice(4100), flames = voice(261);
   source.start();
   const feet = createFootfalls();
-  const rome = ambience ? undefined : createRomeSound(ctx);
+  const rome = ambience ? undefined : createRomeSound(ctx, sites);
   const scenery = ambience?.(ctx);
   const engine = createScooterAudio(ctx);
   function strike(v: typeof heel, strength: number, decay: number) {
@@ -60,13 +63,13 @@ function mix(ctx: AudioContext, ambience?: ScenerySound) {
     v.level.linearRampToValueAtTime(strength, t + .007);
     v.level.setTargetAtTime(0, t + .007, decay);
   }
-  let lastTick = -1, lastSpatial = -4, lastEffect = -1, opening = false, boarding = false;
+  let lastTick = -1, lastSpatial = -4, lastEffect = -1, lastBeat = -1, opening = false, boarding = false;
   return {
     ctx,
     reset() {
       lastTick = -1;
       lastSpatial = -4;
-      lastEffect = -1;
+      lastEffect = lastBeat = -1;
       opening = boarding = false;
       feet.reset();
       rome?.reset();
@@ -78,7 +81,8 @@ function mix(ctx: AudioContext, ambience?: ScenerySound) {
       }
     },
     update(tick: number, x: number, y: number, z: number, yaw: number, grounded: boolean, crouched: boolean, running: boolean,
-      ride?: Ride, cars?: readonly number[], movingCount = 0, trip?: Journey, hits?: ReadonlyMap<string, Fracture>, rain = false) {
+      ride?: Ride, cars?: readonly number[], movingCount = 0, trip?: Journey, hits?: ReadonlyMap<string, Fracture>, rain = false,
+      country?: Country) {
       if (tick === lastTick) return;
       const previous = lastTick;
       lastTick = tick;
@@ -120,7 +124,22 @@ function mix(ctx: AudioContext, ambience?: ScenerySound) {
       const raining = rain && !outbreak;
       const covered = raining && (trip?.aboard || car?.driving || car?.busy || sheltered(x, y - level.street, z));
       rome?.update(tick, x, y, z, yaw, cars, movingCount, ride?.taken, outbreak, !raining ? 0 : covered ? .2 : 1);
-      const step = feet.track(tick / 60, x, z, yaw, grounded && !trip?.aboard && !ride?.riding && !car?.driving && !car?.busy, crouched, running);
+      if (country && lastBeat !== country.marks.beats) {
+        // The same hoof contact that stamps a print drives the low thud
+        // and the short, wetter surface sound. Never replay one after pause.
+        if (lastBeat >= 0 && country.horse.riding) {
+          const { mud, speed } = country.horse;
+          const strength = .54 + .051 * Math.abs(speed);
+          thump.hz.value = 112 + 21 * Math.random();
+          thump.pan.value = stone.pan.value = lastBeat % 2 ? .14 : -.14;
+          strike(thump, .74 * strength, .049);
+          stone.hz.value = 710 + 1130 * mud + 80 * Math.random();
+          strike(stone, (.165 - .086 * mud) * strength, .021 + .071 * mud);
+        }
+        lastBeat = country.marks.beats;
+      }
+      const step = feet.track(tick / 60, x, z, yaw,
+        grounded && !country?.horse.riding && !trip?.aboard && !ride?.riding && !car?.driving && !car?.busy, crouched, running);
       if (step) {
         const weight = (crouched ? .4 : running ? 1.24 : 1) * (.9 + .18 * Math.random());
         heel.hz.value = 166 + Math.random() * 30;
@@ -173,7 +192,7 @@ function mix(ctx: AudioContext, ambience?: ScenerySound) {
   };
 }
 
-export function tourSound(button: HTMLButtonElement, ambience?: ScenerySound) {
+export function tourSound(button: HTMLButtonElement, ambience?: ScenerySound, sites?: Sites) {
   let voices: ReturnType<typeof mix> | undefined, enabled = false;
   function playback(playing: boolean) {
     if (!voices) return;
@@ -189,7 +208,7 @@ export function tourSound(button: HTMLButtonElement, ambience?: ScenerySound) {
     try {
       if (!voices) {
         audio = new AudioContext();
-        voices = mix(audio, ambience);
+        voices = mix(audio, ambience, sites);
       }
     } catch (error) {
       void audio?.close();

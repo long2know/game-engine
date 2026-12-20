@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 import { beams, headlights } from './headlights';
-import { rainRipple, settFeatures, settNormal, settScan, wetFinish } from './pavement-setts';
+import { rainRipple, roadMarkings, settFeatures, settNormal, settScan, wetFinish } from './pavement-setts';
 import { pantheon } from './sites';
 
 const features = /* glsl */`
@@ -42,11 +42,13 @@ const courses = /* glsl */`
   if (apron > .0) {
     // Stagger along the arcs, not across them. Two straight courses around
     // the perimeter close the cut ends.
-    settUV = (piazza + vec2(border > .244 ? fanRise(piazza.y) : .0, .0)).yx / 2.44;
+    settUV = (piazza + vec2(border > .244 ? .28 * fanRise(piazza.y) : .0, .0)).yx / 2.44;
   } else if (fans > .0) {
     // The fanned apron at Piazza Pio XII runs out under the straight
     // road. Keep the tyre wear, drains and parking lines in road space.
-    settUV.y += .23 * fans * fanRise(axisX);
+    // Follow the broad camber of the approach, not a repeating wave
+    // across every wheel track. Patch edges stay in straight road space.
+    settUV.y += fans * (.0061 * abs(axisX) + .019 * fanRise(axisX * .47));
   }
   float courseShift = mix(2.96, .82, max(apron, .72 * fans));
   ${settScan}
@@ -56,7 +58,7 @@ function wear(high: boolean) {
   return /* glsl */`
   float viaPaved = 1. - smoothstep(.02, .62, cover.g);
   float viaHeight = .0, viaRough = roughness;
-  float chip = ${high ? 'texture2D(mineral, via.yx * 1.61).r' : 'speckle'} - .5;
+  float chip = texture2D(mineral, via.yx * 1.61).r - .5;
   float damp = viaPaved * smoothstep(.41, .7, district.b + .12 * grain.b);
   float waterline = -vSettlement + .013 * (grain.r - .5) + .005 * (grit.g - .5);
   float film = damp * smoothstep(.012, .019, waterline);
@@ -164,6 +166,27 @@ function wear(high: boolean) {
         float pigment = smoothstep(.33, .59, scuff) * (.29 + .71 * mix(sett.crown, .84, asphalt)) * (1. - fissure);
         vec3 paint = mix(vec3(.62, .54, .383), vec3(.752, .429, .061), step(.55, district.r));
         worn = mix(worn, paint, stripe * pigment * bay * closeUp);
+        ${roadMarkings}
+        // Utility lids and their darker rings of replacement setts.
+        float lidZ = z - 299.4;
+        float part = floor((lidZ + 17.) / 34.);
+        vec2 radial = vec2(axisX - mix(3.16, -3.63, mod(part, 2.)), mod(lidZ + 17., 34.) - 17.);
+        float radius = length(radial);
+        if (radius < .537 && part >= .0) {
+          vec2 diamond = abs(fract(mat2(.82, -.57, .57, .82) * radial * 31.) - .5);
+          float knurl = smoothstep(.21, .41, diamond.x + diamond.y) * (1. - smoothstep(.013, .039, pixel));
+          float seat = 1. - smoothstep(.311 - aa, .311 + aa, radius);
+          float gap = 1. - smoothstep(.003, .014 + aa, abs(radius - .283));
+          float band = 1. - smoothstep(.014, .037 + aa, abs(radius - .251));
+          vec3 iron = mix(vec3(.139, .092, .065), vec3(.041, .046, .049), grain.g);
+          iron *= .67 + .59 * knurl + .33 * grit.a + .43 * band - .62 * gap;
+          worn *= .43 + .57 * smoothstep(.32, .53, radius + .076 * (grit.g - .5));
+          worn = mix(worn, iron, seat);
+          oil = max(oil, seat * .83);
+          float lid = seat * (.0021 * knurl - .006 * gap - .006);
+          stoneHeight = mix(stoneHeight, lid, seat);
+          tarHeight = mix(tarHeight, lid, seat);
+        }
       }
     }
     // Bus 40 bends at its Termini stop. Match the inbound and outbound
@@ -194,7 +217,7 @@ function wear(high: boolean) {
       float tread = abs(groove - .051) + .017 * (grit.g - .5);
       float rubber = contact * closeUp * (1. - smoothstep(.012, .061 + .21 * pixel, tread))
         * smoothstep(.41, .71, .53 * district.a + .31 * grain.r + .16 * grit.r);
-      worn *= (1. - .31 * polish - .38 * rubber) * (1. - .55 * oil);
+      worn *= (1. - .41 * polish - .38 * rubber) * (1. - .55 * oil);
       tyreWear = max(oil, polish);
     }
     if (dusk) {
@@ -218,6 +241,10 @@ function wear(high: boolean) {
       film = max(film, .25 + .75 * smoothstep(.465, .64, puddle));
       worn *= 1. - .52 * film;
     }
+    // Keep the narrow stone and tyre grooves legible in the lower
+    // resolution buffer without sharpening silhouettes in the lens.
+    ${high ? '' : `worn *= 1. + closeUp * (.29 * chip + .064 * (grit.g - .5))
+      - .083 * fissure - .051 * (1. - sett.face) * closeUp * (1. - asphalt);`}
     // Apply a ratio so terrain's contact shading and dip tint survive.
     diffuseColor.rgb *= mix(vec3(1.), worn / max(mix(stone, road, cover.b), vec3(.01)), viaPaved);
     viaHeight = viaPaved * (mix(stoneHeight, tarHeight, asphalt) - .0041 * fissure);

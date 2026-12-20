@@ -83,11 +83,12 @@ public sealed class WalkMode(World world, Relay? relay)
         var street = !passenger && transit?.OnPlatform != true;
         var byCar = street && traffic?.Control(world, tick, dt, input, population) == true;
         var byScooter = street && !byCar && world.Scooter?.Step(tick, dt, input) == true;
+        var riding = byCar || byScooter || passenger || world.Horse?.Step(dt, input) == true;
         world.Look(input.Yaw, input.Pitch);
-        if (byCar || byScooter || passenger) Sprinting = false;
+        if (riding) Sprinting = false;
         else Walk(dt, input);
         transit?.Finish(world);
-        traffic?.Step(tick, dt, byScooter || byCar || passenger ? world.Player : before, world.Player, world.Scooter);
+        traffic?.Step(tick, dt, riding ? world.Player : before, world.Player, world.Scooter);
         if (street) traffic?.Play(world, tick, input);
 
         if ((input.Buttons & Buttons.Light) != 0) Flashlight = !Flashlight;
@@ -159,7 +160,7 @@ public sealed class GameSession
     private void CheckNeighbour(Scene next)
     {
         static bool StaticWalk(Scene scene) => scene is
-            { Rules: "exploration", Doors: null or [], Breakables: null or [], Relay: null, Activity: null, Hydraulics: null }
+            { Rules: "exploration", Doors: null or [], Breakables: null or [], Relay: null, Activity: null, Hydraulics: null, Horse: null }
             && !scene.Objects.Any(o => o.DynamicSolid);
 
         if (Scene.Zone != next.Zone || !StaticWalk(Scene) || !StaticWalk(next))

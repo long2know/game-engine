@@ -3,6 +3,7 @@ import type { Vec3 } from '../../scene';
 import { inset } from './basilica-masonry';
 import { shopfronts, shopRows } from './piazza-shopfronts';
 import { arms, plaque, point, sides, stem, up, type Yard } from './piazza-stone';
+import { buildWindowBoxes } from './rome/window-boxes';
 import { centre, focus, northWalk, squareScale, street } from './route';
 
 export function shutters() {
@@ -129,7 +130,7 @@ function palazzi({ b, m, s }: Yard) {
 }
 
 function conciliazione(w: Yard, street: THREE.Texture) {
-  const { b, m, s } = w, { fronts, building } = shopfronts(w, street);
+  const { b, m, s } = w, { fronts, building, sills } = shopfronts(w, street);
   const tablet = plaque('Roma / toponomastica', 768, 288, g => {
     g.fillStyle = '#cbb593'; g.fillRect(0, 0, 768, 288);
     g.fillStyle = '#e3d4ba'; g.fillRect(13, 13, 742, 262);
@@ -151,7 +152,8 @@ function conciliazione(w: Yard, street: THREE.Texture) {
       b.add(fronts, pane.rotateY(Math.PI), at);
       b.box(pale, front(-side * i * 16, 10.13, .014), [.652, 20.27, .79]);
     }
-    b.box(m.sand, front(-side * 24, 10.23, -8.1), [48, 20.46, 16]);
+    // Leave the adjoining street's recessed windows clear at the corner.
+    b.box(m.sand, front(-side * 24.34, 10.23, -8.1), [47.32, 20.46, 16]);
     s.solid(`Piazza Pio XII ${side}`, front(-side * 24, 10.23, -8.1), [48, 20.46, 16.3]);
     b.box(pale, front(-side * 24, .48, 0), [48, .96, .67]);
     b.box(m.white, front(-side * 24, 18.224, .082), [48.5, .464, .96]);
@@ -174,13 +176,10 @@ function conciliazione(w: Yard, street: THREE.Texture) {
       box(pale, 0, 4.223, .162, width, .254, .641);
     }
   }
+  buildWindowBoxes(s, sills);
 }
 
-function planting({ b, s }: Yard) {
-  const bark = s.finish('wood', '#714f38');
-  const greens = ['#405335', '#53643b', '#66743f', '#314632'].map(c => s.finish('paint', c));
-  let state = 1675;
-  const rand = () => ((state = (Math.imul(1664525, state) + 1013904223) >>> 0) / 4294967296);
+export function pineSprays(rand: () => number) {
   const tips = plaque('Pini di Roma / leaf clusters', 256, 256, c => {
     for (let k = 0; k < 55; k++) {
       const x = 29 + rand() * 194, y = 18 + rand() * 177 + 23 * Math.cos(x * .047);
@@ -200,6 +199,16 @@ function planting({ b, s }: Yard) {
     }
   });
   tips.side = THREE.DoubleSide;
+  tips.alphaToCoverage = true;
+  return tips;
+}
+
+function planting({ b, s }: Yard) {
+  const bark = s.finish('wood', '#714f38');
+  const greens = ['#405335', '#53643b', '#66743f', '#314632'].map(c => s.finish('paint', c));
+  let state = 1675;
+  const rand = () => ((state = (Math.imul(1664525, state) + 1013904223) >>> 0) / 4294967296);
+  const tips = pineSprays(rand);
   const pine = (x: number, z: number, h: number) => {
     const base: Vec3 = [x, 0, z], lean = .83 * (rand() - .5);
     const split: Vec3 = [x + lean, h * .489, z + .19];
