@@ -12,10 +12,10 @@ declare global {
   }
 }
 
-sideline<BasketballBridge>(({ scene, eye, canvas, low, clean }, bridge) => {
-  const arena = createArena(scene, low), direct = courtside(eye);
+sideline<BasketballBridge>(({ scene, eye, canvas, low, clean, reduced }, bridge) => {
+  const arena = createArena(scene, low, reduced), direct = courtside(eye);
   const match = basketballMatch(bridge), controls = basketballControls(match, canvas);
-  const court = courtView(scene, low, arena.ball, clean);
+  const court = courtView(scene, low, arena.ball, clean, eye.position);
   let shown = match.state, view = controls.view, wasReplay = false;
   return {
     controls,
@@ -28,8 +28,11 @@ sideline<BasketballBridge>(({ scene, eye, canvas, low, clean }, bridge) => {
       wasReplay = match.replaying;
       view = controls.view;
       direct(after, view, dt, cut);
+      const live = match.state;
+      const threat = live.phase === 'live' && live.ball === 'shot';
+      arena.react(seconds, live, threat ? (live.homePossession ? .44 : -.44) : 0);
       court(before, after, alpha, seconds);
-      arena.update(seconds, after.homeScore, after.awayScore, Math.ceil(after.clock / after.hz), Math.ceil(after.shotClock / after.hz));
+      arena.update(before, after, alpha);
       controls.update(after, eye);
     },
     review() {

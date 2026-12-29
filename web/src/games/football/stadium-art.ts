@@ -189,8 +189,24 @@ function endZone(ctx: CanvasRenderingContext2D, side: number) {
   ctx.restore();
 }
 
-function markings(ctx: CanvasRenderingContext2D, college: boolean) {
-  const white = '#f6f9eaf7', dash = college ? white : '#ffd64a', line = 1 / 9;
+// Leave occasional blades showing through the stencil without moving its edges.
+function fieldPaint(ctx: CanvasRenderingContext2D) {
+  const tile = canvas(128, 128), random = randomStream(2107);
+  const coat = tile.createImageData(128, 128);
+  for (let i = 0; i < coat.data.length; i += 4) {
+    coat.data[i] = 246;
+    coat.data[i + 1] = 248;
+    coat.data[i + 2] = 232;
+    coat.data[i + 3] = 245 - 184 * random() ** 9;
+  }
+  tile.putImageData(coat, 0, 0);
+  const paint = ctx.createPattern(tile.canvas, 'repeat')!;
+  paint.setTransform({ a: 1 / 18, d: 1 / 18 });
+  return paint;
+}
+
+function markings(ctx: CanvasRenderingContext2D, college: boolean, white: CanvasPattern) {
+  const dash = college ? white : '#ffd64a', line = 1 / 9;
   const hash = college ? 20 / 3 : post;
   for (const s of [-1, 1]) {
     endZone(ctx, s);
@@ -232,34 +248,65 @@ function markings(ctx: CanvasRenderingContext2D, college: boolean) {
   }
 }
 
-// Smooth, yard-scale colour changes keep the grass legible beyond the fine fibre mip levels.
 function grass(ctx: CanvasRenderingContext2D) {
   const random = randomStream(4218);
   ctx.fillStyle = '#366e45';
   ctx.fillRect(-24, -42, 148, 84);
   for (let x = -10; x < 110; x += 5) {
-    ctx.fillStyle = x % 10 ? '#458841' : '#3d7f3e';
+    ctx.fillStyle = x % 10 ? '#508544' : '#407942';
     ctx.fillRect(x, -halfWidth, 5, 2 * halfWidth);
+    // Four overlapping mower passes per band, with a darker wheel track.
     for (let i = 0; i < 4; i++) {
-      ctx.fillStyle = `rgba(179,207,108,${.035 * random()})`;
-      ctx.fillRect(x + i * 1.25, -halfWidth, 1.25, 2 * halfWidth);
+      const edge = x + i * 1.25;
+      ctx.fillStyle = `rgba(184,202,102,${.055 * random()})`;
+      ctx.fillRect(edge, -halfWidth, 1.31, 2 * halfWidth);
+      ctx.fillStyle = '#17472c10';
+      ctx.fillRect(edge + .08, -halfWidth, .086, 2 * halfWidth);
     }
   }
-  for (let z = -26; z < 26; z += 6) {
-    ctx.fillStyle = '#bad98109';
-    ctx.fillRect(0, z, 100, 3);
-  }
-  const worn = ctx.createLinearGradient(0, -13, 0, 13);
+  const worn = ctx.createLinearGradient(0, -15, 0, 15);
   worn.addColorStop(0, '#c5964900');
-  worn.addColorStop(.5, '#c5964916');
+  worn.addColorStop(.37, '#c596491c');
+  worn.addColorStop(.63, '#c596491c');
   worn.addColorStop(1, '#c5964900');
   ctx.fillStyle = worn;
-  ctx.fillRect(0, -13, 100, 26);
-  grassGrain(ctx, random);
-  for (let i = 0; i < 9000; i++) {
-    const x = 100 * random(), z = (random() - .5) * (i % 3 ? 52 : 16);
-    ctx.fillStyle = i % 2 ? '#edea921b' : '#0c452625';
-    ctx.fillRect(x, z, .04 + .17 * random(), .05);
+  ctx.fillRect(0, -15, 100, 30);
+}
+
+// Scrimmage chews up the middle; the other concentrations of foot traffic
+// are the two team boxes. Keep the bruised nap visible even in distant mips.
+function footTraffic(ctx: CanvasRenderingContext2D) {
+  const random = randomStream(5317);
+  function patch(color: string) {
+    const wash = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+    wash.addColorStop(0, color + '50');
+    wash.addColorStop(1, color + '00');
+    return wash;
+  }
+  const thin = patch('#c6a15d'), pressed = patch('#17492b');
+  for (let i = 0; i < 208; i++) {
+    const bench = i >= 180, dry = random() < .64;
+    const x = bench ? 25 + 50 * random() : -3 + 106 * random();
+    const z = bench ? (i % 2 ? 1 : -1) * (28 + 8 * random())
+      : i < 112 ? (random() + random() - 1) * 13 : (random() - .5) * 53;
+    const spread = .58 + 1.42 * random();
+    ctx.save();
+    ctx.translate(x, z);
+    ctx.rotate((random() - .5) * 1.9);
+    ctx.save();
+    ctx.scale(1.85 * spread, spread);
+    ctx.fillStyle = dry ? thin : pressed;
+    ctx.fillRect(-1, -1, 2, 2);
+    ctx.restore();
+    for (let j = 0; j < 18; j++) {
+      const u = (random() + random() - 1) * 2 * spread, v = (random() + random() - 1) * spread;
+      const length = .07 + .39 * random() ** 2;
+      ctx.fillStyle = dry ? '#67462058' : '#0d372849';
+      ctx.fillRect(u, v, length, .042 + .049 * random());
+      ctx.fillStyle = dry ? '#e8c57662' : '#c1cd7240';
+      ctx.fillRect(u + .04, v - .034, length * .72, .046);
+    }
+    ctx.restore();
   }
 }
 
@@ -330,12 +377,15 @@ export function grassSurface(scene: THREE.Scene, low: boolean, center = 50, dept
 
 export function turf(scene: THREE.Scene, low: boolean, shade: (ctx: CanvasRenderingContext2D) => void) {
   const { ctx, map } = grassSurface(scene, low);
+  const white = fieldPaint(ctx);
   let layout: boolean | undefined;
   function setLayout(college: boolean) {
     if (layout === college) return;
     layout = college;
     grass(ctx);
-    markings(ctx, college);
+    markings(ctx, college, white);
+    footTraffic(ctx);
+    grassGrain(ctx, randomStream(5811));
     shade(ctx);
     map.needsUpdate = true;
   }

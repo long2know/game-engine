@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { athleteBatch } from './athlete-batch';
 import { courtAnimation } from './athlete-court';
+import { footwork, plant, sightline, type BallPosition } from './athlete-motion';
 import { accessory, crown, head, joints, limbs, pelvis, torso } from './athlete-model';
 import type { Position } from './match';
 
@@ -12,6 +13,8 @@ export interface PlayerPose {
   number: number;
   x: number;
   z: number;
+  vx: number;
+  vz: number;
   yaw: number;
   speed: number;
   stride: number;
@@ -118,7 +121,7 @@ export function createPlayers(scene: THREE.Scene, low: boolean, mode: AthleteMod
       .addScaledVector(pole, Math.sqrt(Math.max(0, upper * upper - reach * reach)));
   }
 
-  function pose(id: number, p: PlayerPose) {
+  function pose(id: number, p: PlayerPose, focus?: BallPosition) {
     const kit = batch.begin(id, p);
     const { seed, line, strong, height, width, depth, muscle, keeper, headScale, faceWidth } = kit;
     const slot = id % 11, qb = p.role === 'QB';
@@ -152,7 +155,11 @@ export function createPlayers(scene: THREE.Scene, low: boolean, mode: AthleteMod
     const effort = drive * (.65 + .35 * smoothstep(p.speed, 2, 8));
     const phase = p.stride / ((3.68 - .32 * strong) * height * kit.cadence) + id * .38197 + .23;
     const beat = phase * tau, swing = sin(beat), bounce = sin(beat * 2);
-    const cut = bank(id, p) + .53 * feint + lead * (.26 * slide - .23 * kick - .19 * challenge);
+    const guard = p.pose === 'guard', braced = block || guard || keeper;
+    const steps = !ready && (block || guard || p.pose === 'move')
+      ? footwork(p, height, kit.cadence, id * .38197, braced) : undefined;
+    const shuffle = steps?.amount ?? 0;
+    const cut = bank(id, p) * (1 - shuffle) + .53 * feint + lead * (.26 * slide - .23 * kick - .19 * challenge);
     const motion = court?.begin(p, kit, root, t, lead, drive, beat, cut);
     const jump = motion?.jump ?? .127 * reach * reach + .56 * leap + .32 * hop;
     let lean = .082 + (unpadded ? .206 : .293) * effort + .045 * bounce * drive + .04 * strong;
@@ -235,6 +242,19 @@ export function createPlayers(scene: THREE.Scene, low: boolean, mode: AthleteMod
       twist = lerp(twist * .59, -.32, cradle);
       y -= .052 * cradle;
     }
+    if (steps) {
+      const weight = steps.weight * shuffle, shiftBeat = sin(steps.phase * tau);
+      if (!block && !guard) {
+        y = lerp(y, keeper ? .844 : .935, weight);
+        lean = lerp(lean, keeper ? .406 : .135, weight);
+        twist = lerp(twist, keeper ? 0 : -.28, weight);
+      }
+      y -= .033 * weight * shiftBeat ** 2;
+      shift += weight * (.68 * shiftBeat + .48 * steps.across);
+    }
+    const tracking = focus && !p.carrier && (p.pose === 'move' || guard || catchBall || p.pose === 'jump' ||
+      p.pose === 'contest' || p.pose === 'rebound' || (unpadded && ready)) ? sightline(p, focus, height) : undefined;
+    if (tracking) twist += .23 * tracking.yaw;
     const rise = 1 + .013 * breath;
     hips.set(x + .041 * shift * lead, y + jump, drive * .024 * cos(beat) + .066 * cut + .058 * shift + .086 * feint);
     const roll = Math.max(stretch, fall);
@@ -246,8 +266,8 @@ export function createPlayers(scene: THREE.Scene, low: boolean, mode: AthleteMod
     const nod = motion?.nod ?? .044 + .046 * drive + .505 * fall - .26 * reach - .023 * breath + .07 * Math.abs(glance)
       + (soccer ? .065 + .21 * kick + .42 * leap * smoothstep(t, .42, .62) : 0)
       - .31 * leap - .27 * cheer - .21 * (load - fire) + .023 * drive * cos(2 * beat + .23);
-    const look = twist * .23 - cut * .65 + glance + fall * (fallen ? .43 : -.32 * lead);
-    q.setFromEuler(angles.set(cut * .46, look, -nod, 'XZY'));
+    const look = twist * .23 - cut * .65 + glance + fall * (fallen ? .43 : -.32 * lead) + .8 * (tracking?.yaw ?? 0);
+    q.setFromEuler(angles.set(cut * .46, look, -nod + .72 * (tracking?.pitch ?? 0), 'XZY'));
     point.set(.023, .676 * rise, 0).applyQuaternion(chest).add(hips);
     direction.set(.027 + .093 * lean, .16 - .018 * lean, 0).applyQuaternion(q);
     bind(head, point.add(direction), q, headScale, headScale, faceWidth);
@@ -331,6 +351,14 @@ export function createPlayers(scene: THREE.Scene, low: boolean, mode: AthleteMod
         lift = lerp(lift, .056 + .054 * s * lead, fall);
         pitch = lerp(pitch, -1.111, fall);
       }
+      if (steps) {
+        const step = plant(steps, s);
+        const stance = block ? .29 : guard || keeper ? .4 : .245;
+        stride = lerp(stride, step.advance - lead * s * (block ? .194 : .092), shuffle);
+        wide = lerp(wide, Math.max(.105, stance + s * step.lateral / width), shuffle);
+        lift = lerp(lift, step.lift * (braced ? .091 : .155), shuffle);
+        pitch = lerp(pitch, -.34 * step.lift, shuffle);
+      }
       // Roll about the cleat tips until the toe of the shoe takes the load.
       const sole = .001 + Math.max((low || basketball ? .103 : .11) * cos(pitch) + (pitch < 0 ? -.195 : .065) * sin(pitch),
         .09 * cos(pitch) + (pitch < 0 ? -.226 : .092) * sin(pitch));
@@ -402,7 +430,7 @@ export function createPlayers(scene: THREE.Scene, low: boolean, mode: AthleteMod
           pole.set(-.87, -.57, -.52);
           fingers.set(.736, .515, .419);
         }
-      } else if (ready) {
+      } else if (ready || (keeper && steps)) {
         if (soccer) {
           wrist.copy(shoulder).add(point.set(keeper ? .318 : .061 - .073 * s * lead,
             (keeper ? -.33 : -.574) + .025 * breath, (keeper ? .211 : .059) * s));

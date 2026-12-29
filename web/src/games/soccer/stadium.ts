@@ -187,19 +187,18 @@ function flags(scene: THREE.Scene, low: boolean, shade: Shade, tips: Point[], cl
   };
 }
 
-export function createSoccerStadium(scene: THREE.Scene, low: boolean): { update(seconds: number): void; ball: THREE.Object3D } {
+export function createSoccerStadium(scene: THREE.Scene, low: boolean) {
   const clock = { value: 0 }, shade = occlusion(low);
   daylight(scene, low, clock, center);
-  const tips = grandstands(scene, low, {
+  const { flags: tips, react } = grandstands(scene, low, {
     center, halfLength: 45, halfWidth: 24, cutaway, screen: screen(),
     club: 'H A R B O R   A T H L E T I C', venue: 'S I D E L I N E   S O C C E R',
   });
   flags(scene, low, shade, tips, clock);
   perimeter(scene, low, shade);
-  goals(scene, low, shade);
+  const net = goals(scene, low, shade);
   touchline(scene, low, shade);
   pitch(scene, low, shade);
-  const ball = matchBall(low);
-  scene.add(ball);
-  return { ball, update(seconds) { clock.value = seconds; } };
+  const ball = matchBall(scene, low, net);
+  return { ball, react, update(seconds: number) { clock.value = seconds; } };
 }

@@ -5,30 +5,51 @@ type Ink = CanvasRenderingContext2D;
 const navy = '#082842', aqua = '#3ce3c8', gold = '#ffbe43', chalk = '#fffcef';
 const pi = Math.PI;
 
-function maple(ctx: Ink) {
-  const random = randomStream(1707), plank = 15 / 114;
-  const stains = ['#ebc68b', '#f0cc94', '#f2d099', '#e4ba7c', '#ebc187', '#e6bc86', '#efc991'];
-  ctx.fillStyle = '#bf8953';
+function maple(ctx: Ink, finish: Ink) {
+  const random = randomStream(1707), grain = randomStream(5721), plank = .1;
+  const stains = ['#ebc487', '#f0cd98', '#f4d4a5', '#dfb479', '#ebbe84', '#e5bc87', '#efd09c'];
+  ctx.fillStyle = '#a96e3b';
   ctx.fillRect(0, -7.5, 28, 15);
-  for (let row = 0; row < 114; row++) {
+  // A small linear map shares the board cuts, even under the painted lanes.
+  // Red controls gloss; green and blue are slight changes in the reflected ray.
+  finish.fillStyle = '#a88080';
+  finish.fillRect(-4, -11, 36, 22);
+  for (let row = 0; row < 150; row++) {
     const z = -7.5 + row * plank;
     for (let x = 0; x < 28;) {
-      const w = Math.min(28 - x, .85 + 2.76 * random());
+      const w = Math.min(28 - x, (x ? .77 : .15) + 2.1 * random());
+      finish.fillStyle = `rgb(${132 + 123 * random()} ${38 + 180 * random()} ${38 + 180 * random()})`;
+      finish.fillRect(x, z, w, plank);
       ctx.fillStyle = stains[Math.floor(random() * stains.length)];
-      ctx.fillRect(x + .003, z, w - .006, plank - .005);
-      ctx.fillStyle = '#fff7d944';
+      ctx.fillRect(x + .003, z, w - .006, plank - .004);
+      ctx.fillStyle = '#fff7d95a';
       ctx.fillRect(x, z, w, .007);
-      ctx.lineWidth = .004;
-      const knot = random(), lift = (random() - .5) * .067;
-      for (let i = 0; i < 6; i++) {
-        const y = z + plank * (.2 + .61 * random());
-        ctx.strokeStyle = i % 2 ? '#9c562023' : '#fff9ce4d';
+      const knot = .16 + .56 * grain(), lift = (grain() - .5) * .078;
+      for (let i = 0; i < 5; i++) {
+        const y = z + plank * (.14 + .16 * i);
+        ctx.lineWidth = i === 2 ? .019 : .003 + .005 * grain();
+        ctx.strokeStyle = i === 2 ? '#ffecbe42' : i % 2 ? '#8e49142b' : '#fff9ce5c';
         ctx.beginPath();
         ctx.moveTo(x, y);
-        ctx.bezierCurveTo(x + knot * w, y + lift, x + w * (knot + .15), y - lift, x + w, y);
+        ctx.bezierCurveTo(x + knot * w, y + lift, x + w * (knot + .17), y - lift * grain(), x + w, y);
         ctx.stroke();
       }
       x += w;
+    }
+  }
+}
+
+function shoeMarks(ctx: Ink, finish: Ink) {
+  const random = randomStream(8213);
+  for (let i = 0; i < 155; i++) {
+    const x = 1.1 + 9 * random(), z = (random() - .5) * 11, a = random() * 2 * pi;
+    const size = .07 + .19 * random(), turn = .28 + .94 * random();
+    for (const layer of [ctx, finish]) {
+      layer.strokeStyle = layer === ctx ? '#41200d1b' : '#207f7f94';
+      layer.lineWidth = layer === ctx ? .018 : .044;
+      layer.beginPath();
+      layer.arc(i % 2 ? x : 28 - x, z, size, a, a + turn);
+      layer.stroke();
     }
   }
 }
@@ -129,15 +150,16 @@ function halfCourt(ctx: Ink, end: number) {
   ctx.restore();
 }
 
-function floor(ctx: Ink, low: boolean) {
+function floor(ctx: Ink, finish: Ink, low: boolean) {
   ctx.fillStyle = '#081423';
   ctx.fillRect(-4, -11, 36, 22);
   for (const [inset, ink] of [[0, '#007782'], [.18, gold], [.23, navy]] as const) {
     ctx.fillStyle = ink;
     ctx.fillRect(-2.5 + inset, -9.05 + inset, 33 - 2 * inset, 18.1 - 2 * inset);
   }
-  maple(ctx);
+  maple(ctx, finish);
   for (const end of [0, 28]) halfCourt(ctx, end);
+  shoeMarks(ctx, finish);
   ctx.fillStyle = navy;
   ctx.fillRect(13.97, -7.5, .06, 15);
   ctx.lineWidth = .063;
@@ -181,23 +203,38 @@ function floor(ctx: Ink, low: boolean) {
 
 export function hardwood(scene: THREE.Scene, low: boolean) {
   const scale = low ? 56 : 108, ctx = canvas(36 * scale, 22 * scale);
+  const resolution = low ? 20 : 30, finish = canvas(36 * resolution, 22 * resolution);
   ctx.setTransform(scale, 0, 0, scale, 4 * scale, 11 * scale);
-  floor(ctx, low);
+  finish.setTransform(resolution, 0, 0, resolution, 4 * resolution, 11 * resolution);
+  floor(ctx, finish, low);
   const material = new THREE.MeshPhongMaterial({
     map: print(ctx, low ? 4 : 8), color: 0xe4e4e4, specular: 0x191f24, shininess: 68, toneMapped: false,
+    specularMap: new THREE.CanvasTexture(finish.canvas),
   });
-  // Project a soft image of the lamp banks into the varnish without a mirror pass.
+  // Intersect the reflected view ray with the lamps and the upper ribbon.
   material.onBeforeCompile = shader => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+    shader.fragmentShader = shader.fragmentShader.replace('#include <specularmap_fragment>', /* glsl */`
+      vec3 finish = texture2D(specularMap, vSpecularMapUv).rgb;
+      float specularStrength = finish.r;
+    `).replace('#include <opaque_fragment>', /* glsl */`
       vec2 floorPoint = (vMapUv - .5) * vec2(36., -22.);
       vec2 sight = (floorPoint - cameraPosition.xz + vec2(14., 0.)) / max(cameraPosition.y, 1.);
-      vec2 reflection = floorPoint + 9. * sight;
-      vec2 bank = abs(mod(reflection, vec2(7., 8.)) - vec2(3.5, 4.));
-      vec2 edge = 1. - smoothstep(vec2(.57, .04), vec2(2., .72), bank);
-      float glint = .115 * edge.x * edge.y + .09 * (1. - smoothstep(0., 3.3, length(bank)));
-      glint *= 1. - smoothstep(.92, 1., max(abs(floorPoint.x) / 16.5, abs(floorPoint.y) / 9.05));
-      outgoingLight += vec3(.89, .95, 1.) * glint * (.38 + diffuseColor.r)
-        * (1. - smoothstep(15., 24., length(reflection)));
+      float edge = max(abs(floorPoint.x) / 16.5, abs(floorPoint.y) / 9.05);
+      float grazing = 1. - inversesqrt(1. + dot(sight, sight));
+      float polish = finish.r * (.75 + grazing * grazing) * (1. - smoothstep(.92, 1., edge));
+      vec2 tilt = (finish.gb - .5) * vec2(.30, .57);
+      vec2 lamps = floorPoint + 8.6 * sight + tilt;
+      vec2 bank = abs(mod(lamps, vec2(6.6, 8.2)) - vec2(3.3, 4.1));
+      vec2 strip = 1. - smoothstep(vec2(.93, .06), vec2(1.95, .81), bank);
+      float panel = 1. - .5 * smoothstep(.1, .49, abs(fract(bank.x + .5) - .5));
+      float glow = 1. - smoothstep(.1, 3.4, length(bank * vec2(.83, 1.12)));
+      vec2 ends = 1. - smoothstep(vec2(11., 12.8), vec2(14., 15.8), abs(lamps));
+      float glint = ends.x * ends.y * (.38 * panel * strip.x * strip.y + .15 * glow);
+      vec2 wall = abs(floorPoint + 7. * sight + tilt) - vec2(13.5, 6.5);
+      float ribbon = 1. - smoothstep(.15, 2.7, abs(length(max(wall, 0.)) - 13.34));
+      outgoingLight *= 1. - .19 * smoothstep(.38, .98, edge);
+      outgoingLight += polish * (.32 + diffuseColor.r) *
+        (vec3(.88, .95, 1.) * glint + vec3(.016, .071, .08) * ribbon);
       #include <opaque_fragment>
     `);
   };

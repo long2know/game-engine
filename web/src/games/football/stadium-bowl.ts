@@ -1,9 +1,10 @@
 import * as THREE from 'three';
+import { animateCrowd } from '../sideline/crowd';
 import { breaker, canvas, print, randomStream, varsity } from './stadium-art';
 import { clearSightline, Fixtures, Panels, type Point } from './stadium-geometry';
 
 export function spectators(low: boolean) {
-  const random = randomStream(3831);
+  let random = randomStream(3831);
   const ctx = canvas(low ? 1024 : 2048, low ? 1024 : 2048);
   if (low) ctx.scale(.5, .5);
   const home = ['#083849', '#155464', '#08283b', '#10536a', '#20a89e', '#cedbd2', '#174359',
@@ -12,8 +13,13 @@ export function spectators(low: boolean) {
   const complexions = ['#8b5338', '#ab714e', '#d29a71', '#d9a586', '#653e2c', '#e4b898'];
   const pick = (palette: string[]) => palette[Math.floor(random() * palette.length)];
   ctx.lineCap = 'round';
+  ctx.textAlign = 'center';
+  ctx.font = '900 11px sans-serif';
   for (let row = 0; row < 16; row++) {
-    const shirts = row >= 13 ? away : home;
+    // The second half redraws the same people raising their arms. Keep
+    // random sampling independent of the pose so the clothes never change.
+    if (row === 8) random = randomStream(3831);
+    const shirts = row % 8 >= 6 ? away : home;
     for (let i = 0; i < 64; i++) {
       ctx.save();
       ctx.translate(16 + 32 * i, row * 128 + 122);
@@ -27,26 +33,28 @@ export function spectators(low: boolean) {
       ctx.fillRect(-13, -42, 26, 27);
       if (random() > .08) {
         const shirt = pick(shirts), skin = pick(complexions), standing = random() < .16;
-        const tall = (standing ? 90 : 65) + random() * 10;
-        ctx.translate(random() * 4 - 2, -tall);
+        const tall = (standing ? 79 : 62) + random() * 10;
+        ctx.translate(random() * 3 - 1.5, -tall);
         ctx.fillStyle = random() < .6 ? '#20334a' : '#444957';
         ctx.fillRect(-10, tall - 42, 20, 42);
+        ctx.fillStyle = '#040b1d66';
+        ctx.fillRect(-2, 46, 4, tall - 46);
         const width = 9 + random() * 3;
-        const raised = random() < (standing ? .55 : .07);
+        const raised = random() < (row >= 8 ? .94 : standing ? .55 : .07);
         for (const s of [-1, 1]) {
-          const lift = raised && random() > .22;
+          const lift = random() > .22 && raised;
           ctx.lineWidth = 5;
           ctx.strokeStyle = skin;
           ctx.beginPath();
           ctx.moveTo(s * (width - 1), 23);
-          ctx.lineTo(s * 15, lift ? 12 : 37);
-          ctx.lineTo(s * (lift ? 17 : 7), lift ? -4 : 40);
+          ctx.lineTo(s * 13, lift ? 12 : 37);
+          ctx.lineTo(s * (lift ? 12 : 7), lift ? -9 : 40);
           ctx.stroke();
           ctx.strokeStyle = shirt;
           ctx.lineWidth = 8;
           ctx.beginPath();
           ctx.moveTo(s * (width - 3), 22);
-          ctx.lineTo(s * 13, lift ? 16 : 31);
+          ctx.lineTo(s * 11, lift ? 16 : 31);
           ctx.stroke();
         }
         const hem = standing ? 56 : 48;
@@ -54,25 +62,45 @@ export function spectators(low: boolean) {
         ctx.beginPath();
         ctx.roundRect(-width, 16, 2 * width, hem - 16, 5);
         ctx.fill();
-        ctx.fillStyle = '#071c3055';
-        ctx.fillRect(-width, 22, width * .41, hem - 22);
-        ctx.fillRect(-width, hem - 7, width * 2, 7);
-        if (random() < .4) {
-          ctx.fillStyle = '#f6efe286';
-          ctx.fillRect(-5, 26, 4, 10);
-          ctx.fillRect(1, 26, 4, 10);
+        const shade = ctx.createLinearGradient(-width, 0, width, 0);
+        shade.addColorStop(0, '#08142b99');
+        shade.addColorStop(.64, '#ffffff12');
+        shade.addColorStop(1, '#0b152657');
+        ctx.fillStyle = shade;
+        ctx.fill();
+        const style = random();
+        ctx.fillStyle = shirt === '#f0e7d4' || shirt === '#e7ebe0' ? '#143247' : '#f6efe2c9';
+        if (style < .31) ctx.fillText(`${Math.floor(1 + random() * 95)}`, 0, 36);
+        else if (style < .5) {
+          ctx.fillRect(-width, 29, width * 2, 5);
+          ctx.fillRect(-width, 36, width * 2, 1.6);
+        } else if (style < .65) {
+          ctx.fillStyle = pick(shirts);
+          ctx.fillRect(-9, 17, 18, 5);
+          ctx.fillRect(-8, 19, 5, 21);
+          ctx.fillRect(3, 18, 5, 17);
         }
+        ctx.fillStyle = '#09152554';
+        ctx.fillRect(-width, hem - 6, width * 2, 6);
+        ctx.rotate((random() - .5) * .26);
         ctx.fillStyle = skin;
         ctx.fillRect(-4, 11, 8, 9);
         ctx.beginPath();
         ctx.ellipse(0, 9, 6, 8, 0, 0, Math.PI * 2);
         ctx.fill();
+        ctx.fillStyle = '#3e1b1b50';
+        ctx.fillRect(-5, 6, 4, 9);
+        ctx.fillStyle = '#291820bc';
+        ctx.fillRect(-3.5, 9, 2, 1.5);
+        ctx.fillRect(1.5, 9, 2, 1.5);
+        ctx.fillRect(-1.5, 13, 3, 1);
         const hat = random() < .53;
         ctx.fillStyle = hat ? pick(shirts) : pick(['#30201b', '#271b15', '#644635', '#ad8c5c']);
         ctx.beginPath();
         ctx.arc(0, 7, 6.7, Math.PI, Math.PI * 2);
         ctx.fill();
-        if (hat) ctx.fillRect(-7, 6, 15, 2.5);
+        if (hat) ctx.fillRect(-7, 5, 15, 2.5);
+        else if (random() < .33) ctx.fillRect(-6.5, 5, 3.5, 18);
         ctx.fillStyle = '#1b111539';
         ctx.fillRect(-6, 7, 11, 4);
       }
@@ -227,7 +255,7 @@ export function grandstands(scene: THREE.Scene, low: boolean, bowl?: Bowl) {
         const aisle = .65 / width;
         const n = Math.round((width - 1.3) / .56);
         const u = Math.floor(random() * (64 - n));
-        const row = visitor && random() < .8 ? 13 + Math.floor(random() * 3) : Math.floor(random() * 13);
+        const row = visitor && random() < .8 ? 6 + Math.floor(random() * 2) : Math.floor(random() * 6);
         const cover = upper ? (i < 8 && j > 9 ? .6 : 1) : (j > 18 ? .54 : 1);
         // Inclined cutouts at each tread retain parallax, silhouettes and gaps over real seats.
         const top = d + (bowl && side < 0 && i < 8 ? -.29 : .65);
@@ -296,9 +324,10 @@ export function grandstands(scene: THREE.Scene, low: boolean, bowl?: Bowl) {
   }
   const cutaway = bowl?.cutaway ?? clearSightline;
   cutaway(structures.add(scene, null, 0, true).material);
-  cutaway(crowd.add(scene, spectators(low), .35, !!bowl).material);
+  const fans = crowd.add(scene, spectators(low), .35, !!bowl).material;
+  cutaway(fans);
   cutaway(strips.add(scene, ribbons(bowl?.club, bowl?.venue)).material);
   cutaway(screens.add(scene, bowl?.screen ?? videoBoard()).material);
   cutaway(iron.add(scene, low, false));
-  return flags;
+  return { flags, react: animateCrowd(fans) };
 }

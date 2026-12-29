@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import { canvas, print } from '../football/stadium-art';
+import { ink } from '../sideline/field';
+import type { Frame } from './match';
+import type { goalNet } from './net';
 
 function leather() {
   const ctx = canvas(1024, 512);
@@ -50,7 +53,7 @@ function leather() {
 
 // Truncate each edge a third of the way along. Each original vertex gives a
 // pentagon, each triangle a hexagon. Recess the last two rings at the joins.
-export function matchBall(low: boolean) {
+function ballMesh(low: boolean) {
   const vertices: THREE.Vector3[] = [], phi = (1 + Math.sqrt(5)) / 2;
   for (const s of [-1, 1]) for (const t of [-phi, phi]) {
     vertices.push(new THREE.Vector3(0, s, t), new THREE.Vector3(s, t, 0), new THREE.Vector3(t, 0, s));
@@ -103,4 +106,34 @@ export function matchBall(low: boolean) {
   const ball = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ map: leather(), roughness: .52 }));
   ball.castShadow = ball.receiveShadow = !low;
   return ball;
+}
+
+export function matchBall(scene: THREE.Scene, low: boolean, net: ReturnType<typeof goalNet>) {
+  const ball = ballMesh(low), axis = new THREE.Vector3(), position = new THREE.Vector3();
+  const ctx = canvas(64, 64), shade = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  shade.addColorStop(0, '#fff');
+  shade.addColorStop(.35, '#ffffffdf');
+  shade.addColorStop(.68, '#ffffff44');
+  shade.addColorStop(1, '#ffffff00');
+  ctx.fillStyle = shade;
+  ctx.fillRect(0, 0, 64, 64);
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(.55, .5).rotateX(-Math.PI / 2), ink(0x071a17, .86));
+  shadow.material.map = print(ctx);
+  scene.add(ball, shadow);
+  let tick = 0;
+  return (a: Frame, b: Frame, alpha: number, seconds: number) => {
+    const blend = a.phase === 'live' && b.phase === 'live' ? alpha : 1;
+    const { lerp } = THREE.MathUtils;
+    position.set(lerp(a.ballX, b.ballX, blend), lerp(a.ballY, b.ballY, blend), lerp(a.ballZ, b.ballZ, blend));
+    net(a, b, alpha, seconds, position);
+    const { x, y, z } = position;
+    const dx = x - ball.position.x, dz = z - ball.position.z, roll = Math.hypot(dx, dz);
+    if (b.tick < tick || b.phase === 'ready') ball.quaternion.identity();
+    else if (roll > .0001 && roll < 6) ball.rotateOnWorldAxis(axis.set(dz, 0, -dx).normalize(), roll / Math.max(.11, y));
+    tick = b.tick;
+    ball.position.copy(position);
+    shadow.position.set(x, .026, z);
+    shadow.material.opacity = .86 / (1 + .9 * y);
+    shadow.scale.setScalar(1 + .28 * y);
+  };
 }

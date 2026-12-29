@@ -37,7 +37,9 @@ function readFrame(data: number[]) {
 export type Frame = ReturnType<typeof readFrame>;
 
 export function basketballMatch(bridge: BasketballBridge) {
-  const time = timeline(readFrame(bridge.StartBasketball()), 7);
+  // The score registers at the rim; keep the recorded drop through the net too.
+  const time = timeline(readFrame(bridge.StartBasketball()), 7,
+    frame => frame.phase === 'basket' && frame.phaseTick <= .7 * frame.hz);
   let edges = 0, held = false;
   function clear() {
     edges = time.state.homePossession && time.state.charge ? buttons.cancel : 0;

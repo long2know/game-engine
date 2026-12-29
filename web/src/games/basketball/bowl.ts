@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { breaker, canvas, print, randomStream } from '../football/stadium-art';
 import { spectators } from '../football/stadium-bowl';
 import { Fixtures, Panels, type Point, Uniforms } from '../football/stadium-geometry';
+import { animateCrowd } from '../sideline/crowd';
 
 const white = 0xffffff, steel = 0x76879b, dark = 0x142536;
 
@@ -73,19 +74,28 @@ function benches(scene: THREE.Scene, low: boolean, displays: Panels) {
   const seats = new Fixtures(), shirts = new Uniforms(low), random = randomStream(1003);
   function sitter(x: number, z: number, kit: number, stripe: number, official = false) {
     const skin = [0xa35c37, 0x774329, 0xc78b61, 0x542e20, 0xe3ab79][Math.floor(random() * 5)];
-    const hip = .53, lift = random() * .12, lean = .06 + .13 * random();
-    const head: Point = [x, 1.28 + lift, z + lean];
+    const hip = .53, lean = .06 + .23 * random(), lift = random() * .12 - .33 * lean;
+    const turn = -.56 * Math.sign(x - 14) + .35 * (random() - .5);
+    const head: Point = [x + .06 * Math.sin(turn), 1.28 + lift, z + lean];
+    const hair = [0x241b18, 0x392b22, 0x151314, 0x654237][Math.floor(random() * 4)];
+    const cut = random(), folded = !official && random() < .34;
     seats.oval(dark, [x, hip, z], .207, .121, .153);
-    shirts.fit(kit, [x, hip, z], [x, 1.15 + lift, z + lean], 0,
+    shirts.fit(kit, [x, hip, z], [head[0], 1.15 + lift, z + lean], turn * .4,
       [[0, .2, .15], [.5, .197, .16], [.8, .221, .152], [1, .102, .082]]);
     seats.rod(skin, [x, 1.04 + lift, z + lean], head, .068);
     seats.oval(skin, head, .108, .139, .119);
-    seats.oval(0x261e1b, [x, head[1] + .074, head[2] - .016], .117, .094, .121);
+    if (cut > .12) seats.oval(hair, [head[0], head[1] + .074, head[2] - .016], .117, .06 + cut * .061, .121);
+    if (cut > .79) seats.oval(stripe, [head[0], head[1] + .04, head[2]], .12, .023, .129);
+    if (!low) for (const s of [-1, 1]) {
+      seats.oval(0x251910, [head[0] + s * .036 + .105 * Math.sin(turn), head[1] + .006,
+        head[2] + .109 * Math.cos(turn) - s * .036 * Math.sin(turn)], .022, .01, .012, turn);
+    }
     seats.box(stripe, [x + .086, .96 + lift, z + lean + .123], .064, .056, .022);
     for (const s of [-1, 1]) {
       const cuff: Point = [x + s * .241, .807 + lift, z + .192 + .25 * lean];
       const elbow: Point = [x + s * .27, .71 + lift, z + .26];
-      const hand: Point = [x + s * .115, official ? .95 : .626, z + .478];
+      const hand: Point = folded ? [x - s * .134, .86 + lift + s * .051, z + lean + .204] :
+        [x + s * .115, official ? .95 : .626, z + .478];
       seats.rod(kit, [x + s * .158, 1.045 + lift, z + lean], cuff, .095);
       seats.rod(stripe, cuff, elbow, .086);
       seats.rod(skin, elbow, hand, .06);
@@ -130,7 +140,7 @@ function benches(scene: THREE.Scene, low: boolean, displays: Panels) {
   shirts.add(scene, null, low);
 }
 
-export function bowl(scene: THREE.Scene, low: boolean, displays: Panels, time: { value: number }) {
+export function bowl(scene: THREE.Scene, low: boolean, displays: Panels) {
   const decks = new Panels(), crowd = new Panels(), signs = new Panels(), rails = new Fixtures();
   const random = randomStream(7294);
   benches(scene, low, displays);
@@ -151,7 +161,7 @@ export function bowl(scene: THREE.Scene, low: boolean, displays: Panels, time: {
         face(d + .82, y, rise, 0x213145);
         const a = at(0, d, y), b = at(1, d, y), w = Math.hypot(b[0] - a[0], b[2] - a[2]);
         const n = Math.round((w - .95) / .54), gap = .475 / w;
-        const row = visitors && random() < .85 ? 13 + Math.floor(3 * random()) : Math.floor(13 * random());
+        const row = visitors && random() < .85 ? 6 + Math.floor(2 * random()) : Math.floor(6 * random());
         const u = Math.floor((64 - n) * random()), brightness = base < 3 ? .84 - j * .035 : .44 - j * .018;
         crowd.quad(at(gap, d + .31, y), at(1 - gap, d + .31, y), at(1 - gap, d + .49, y + 2.18),
           at(gap, d + .49, y + 2.18), white, .44, [u / 64, 1 - (row + .95) / 16,
@@ -191,13 +201,5 @@ export function bowl(scene: THREE.Scene, low: boolean, displays: Panels, time: {
   sightline(signs.add(scene, ribbons()).material);
   const fans = crowd.add(scene, spectators(low), .32).material;
   sightline(fans);
-  const cut = fans.onBeforeCompile;
-  fans.onBeforeCompile = (shader, renderer) => {
-    cut(shader, renderer);
-    shader.uniforms.time = time;
-    shader.vertexShader = 'uniform float time;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
-      #include <begin_vertex>
-      transformed.y += .036 * fract(uv.y * 16.) * sin(time * 3. + position.x * 1.3 + position.z * 1.6);
-    `);
-  };
+  return animateCrowd(fans);
 }

@@ -4,6 +4,8 @@ import { Fixtures, Panels, type Point } from '../football/stadium-geometry';
 import { basketball } from './ball';
 import { bowl, meteor, sightline } from './bowl';
 import { hardwood } from './court';
+import type { Frame } from './match';
+import { basketNet, rimRadius } from './net';
 
 function lights(scene: THREE.Scene, low: boolean) {
   const key = new THREE.DirectionalLight(0xfff6e9, 2.3);
@@ -103,11 +105,11 @@ function backboard() {
 function nylon() {
   const ctx = canvas(128, 128);
   ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 10;
+  ctx.lineWidth = 12;
   ctx.stroke(new Path2D('M-6 -6L134 134M-6 134L134 -6'));
   ctx.fillStyle = '#ffffff';
   ctx.beginPath();
-  ctx.arc(64, 64, 8.5, 0, Math.PI * 2);
+  ctx.arc(64, 64, 10, 0, Math.PI * 2);
   ctx.fill();
   const map = print(ctx);
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
@@ -115,15 +117,13 @@ function nylon() {
   return map;
 }
 
-function baskets(scene: THREE.Scene, low: boolean, displays: Panels) {
-  const frame = new Fixtures(), glass = new Panels(), nets: THREE.Mesh[] = [];
-  const ring = new THREE.TorusGeometry(.237, .014, 8, 48).rotateX(-Math.PI / 2);
+function baskets(scene: THREE.Scene, low: boolean, displays: Panels, reduced: boolean) {
+  const frame = new Fixtures(), glass = new Panels();
+  const nets: { hinge: THREE.Group; net: ReturnType<typeof basketNet> }[] = [];
+  const ring = new THREE.TorusGeometry(rimRadius, .015, 8, 48).rotateX(-Math.PI / 2);
   const orange = new THREE.MeshStandardMaterial({
     color: 0xff4707, emissive: 0x7b1501, roughness: .43, toneMapped: false,
   });
-  const net = new THREE.LatheGeometry([
-    [.13, -.463], [.123, -.36], [.14, -.27], [.179, -.163], [.213, -.07], [.235, -.005],
-  ].map(([r, y]) => new THREE.Vector2(r, y)), 24);
   const cord = new THREE.MeshBasicMaterial({
     map: nylon(), side: THREE.DoubleSide, transparent: true, depthWrite: false, toneMapped: false,
   });
@@ -131,13 +131,16 @@ function baskets(scene: THREE.Scene, low: boolean, displays: Panels) {
   const steel = 0x8495a3, navy = 0x092947, black = 0x141e2e, teal = 0x00b8a5, white = 0xffffff;
   for (const s of [1, -1]) {
     const at = (x: number, y: number, z = 0): Point => [s > 0 ? x : 28 - x, y, s * z];
-    const rim = new THREE.Mesh(ring, orange), mesh = new THREE.Mesh(net, cord);
-    rim.position.set(...at(1.575, 3.05));
+    const net = basketNet(at(1.575, 3.05), reduced), hinge = new THREE.Group();
+    const rim = new THREE.Mesh(ring, orange), mesh = new THREE.Mesh(net.geometry, cord);
+    hinge.position.set(...at(1.575 - rimRadius, 3.05));
+    rim.position.x = s * rimRadius;
     rim.castShadow = !low;
     mesh.position.copy(rim.position);
     mesh.renderOrder = 1;
-    nets.push(mesh);
-    scene.add(rim, mesh);
+    nets.push({ hinge, net });
+    hinge.add(rim, mesh);
+    scene.add(hinge);
 
     frame.box(black, at(-2.74, .23), 2.03, .33, 1.27);
     frame.box(navy, at(-2.69, .53), 2.04, .5, 1.19);
@@ -168,11 +171,6 @@ function baskets(scene: THREE.Scene, low: boolean, displays: Panels) {
     frame.box(steel, at(1.16, 3.943), .072, .038, 1.8);
     frame.box(0xeb450a, at(1.272, 3.018), .158, .068, .127);
     frame.box(0xdc3904, at(1.223, 3.032), .042, .13, .177);
-    for (let i = 0; i < 12; i++) {
-      const a = i * Math.PI / 6;
-      frame.rod(white, at(1.575 + .236 * Math.cos(a), 3.05, .236 * Math.sin(a)),
-        at(1.575 + .224 * Math.cos(a), 3.014, .224 * Math.sin(a)), .006);
-    }
     frame.box(black, at(1.016, 4.005), .154, .224, .132);
     frame.box(black, at(1.016, 4.38), .502, .622, .621);
     for (const d of [-1, 1]) {
@@ -187,30 +185,25 @@ function baskets(scene: THREE.Scene, low: boolean, displays: Panels) {
   pane.depthWrite = false;
   // Looking through the near support should never hide the basket being defended.
   for (const material of [frame.add(scene, low, true), pane]) sightline(material);
-  return (ball: THREE.Vector3) => {
-    for (const mesh of nets) {
-      const d = Math.hypot(ball.x - mesh.position.x, ball.z, ball.y - 2.7);
-      mesh.scale.y = 1 + .23 * (1 - THREE.MathUtils.smoothstep(d, .06, .4));
-    }
+  return (ball: THREE.Vector3, state: Frame, seconds: number) => {
+    for (const { hinge, net } of nets) hinge.rotation.z = net.update(ball, state, seconds);
   };
 }
 
-export function createArena(scene: THREE.Scene, low: boolean): {
-  ball: THREE.Object3D;
-  update(seconds: number, homeScore: number, awayScore: number, gameSeconds: number, shotSeconds: number): void;
-} {
-  const time = { value: 0 }, displays = new Panels(), ball = basketball(low);
+export function createArena(scene: THREE.Scene, low: boolean, reduced: boolean) {
+  const displays = new Panels(), ball = basketball(low);
   lights(scene, low);
   hardwood(scene, low);
-  bowl(scene, low, displays, time);
-  const swish = baskets(scene, low, displays), scores = scoreboard(scene, displays);
+  const react = bowl(scene, low, displays);
+  const swish = baskets(scene, low, displays, reduced), scores = scoreboard(scene, displays);
   scene.add(ball);
   return {
-    ball,
-    update(seconds, homeScore, awayScore, gameSeconds, shotSeconds) {
-      time.value = seconds;
-      scores(homeScore, awayScore, gameSeconds, shotSeconds);
-      swish(ball.position);
+    ball, react,
+    update(before: Frame, after: Frame, alpha: number) {
+      scores(after.homeScore, after.awayScore, after.clock / after.hz, after.shotClock / after.hz);
+      const tick = before.phase === after.phase
+        ? THREE.MathUtils.lerp(before.phaseTick, after.phaseTick, alpha) : after.phaseTick;
+      swish(ball.position, after, tick / after.hz);
     },
   };
 }

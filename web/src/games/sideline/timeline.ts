@@ -1,5 +1,5 @@
 // The Sideline games record the last passage of play, not camera angles or rendered frames.
-export function timeline<T extends { phase: string; hz: number }>(initial: T, seconds: number) {
+export function timeline<T extends { phase: string; hz: number }>(initial: T, seconds: number, followThrough?: (frame: T) => boolean) {
   let current = initial, previous = initial, accumulator = 0, cursor = -1;
   const film: T[] = [];
   function clear() {
@@ -37,7 +37,7 @@ export function timeline<T extends { phase: string; hz: number }>(initial: T, se
         previous = current;
         current = step(previous);
         if (previous.phase !== 'live' && current.phase === 'live') film.length = 0;
-        if (current.phase === 'live' || previous.phase === 'live') {
+        if (current.phase === 'live' || previous.phase === 'live' || followThrough?.(current)) {
           film.push(current);
           if (film.length > seconds * current.hz) film.shift();
         }

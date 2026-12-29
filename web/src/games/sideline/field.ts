@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 
-type Track = { x: number; z: number; stride: number; yaw: number };
+type Track = { x: number; z: number; vx: number; vz: number; stride: number; yaw: number };
 
 export function between(prev: Track, p: Track, blend: number) {
   const turn = p.yaw - prev.yaw, { lerp } = THREE.MathUtils;
   return {
     x: lerp(prev.x, p.x, blend), z: lerp(prev.z, p.z, blend), stride: lerp(prev.stride, p.stride, blend),
+    vx: lerp(prev.vx, p.vx, blend), vz: lerp(prev.vz, p.vz, blend),
     yaw: prev.yaw + blend * Math.atan2(Math.sin(turn), Math.cos(turn)),
   };
 }

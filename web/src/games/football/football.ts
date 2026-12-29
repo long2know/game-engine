@@ -2,7 +2,7 @@ import { sideline } from '../sideline/presentation';
 import { broadcast, type View } from './broadcast';
 import { footballControls } from './controls';
 import { fieldView } from './field';
-import { createMatch, type FootballBridge, type Frame } from './match';
+import { createMatch, kicks, type FootballBridge, type Frame } from './match';
 import { createStadium } from './stadium';
 import './football.css';
 
@@ -30,6 +30,9 @@ sideline<FootballBridge>(({ scene, eye, canvas, params, clean, low, reduced }, b
       wasReplay = match.replaying;
       direct(after, view, dt, cut);
       stadium.update(after.college, seconds);
+      const live = match.state;
+      const threat = live.phase === 'live' && (live.returning || live.play < kicks.punt && live.carrier < 0);
+      stadium.react(seconds, live, threat ? (live.homeBall ? .39 : -.39) : 0);
       athletes(before, after, alpha, dt, seconds);
       controls.update(after, eye);
     },

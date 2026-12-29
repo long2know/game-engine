@@ -36,6 +36,8 @@ The gallery and baths reuse the local mineral, glaze, and paint swatches above. 
 
 The Harbor Tide, Mesa Comets, Harbor Athletic, Mesa United, Harbor Breakers and Mesa Meteors are fictional teams. The three titles share an articulated rig, procedural faces, fabric folds, personalized uniforms and spectator artwork. `web/src/games/football/` supplies the shared athletes and American football equipment. `web/src/games/soccer/` adds the pitch, netted goals, dugouts and stitched match ball. `web/src/games/basketball/` adds an indoor arena, maple court, hoops, shot clocks and a pebbled basketball. The icons use each loading screen's ball emblem. Stadium sounds use locally synthesized noise and oscillators. There are no imported sports game assets, league insignia, player likenesses or broadcast recordings.
 
+Turf scuffs, leather grain, College ball stripes, varnish and shoe marks are generated locally. The crowd texture pairs each fan's resting and cheering poses. The basketball court projects soft player and ball reflections onto the floor rather than rendering a second arena. Both sports nets deform their own mesh from the recorded ball and scoring state.
+
 ## Vatican City and Rome
 
 The walk combines modeled architecture with details taken from open photographs, surface scans and public-domain reproductions. All assets are local to `web/src/games/vatican/` and served under the title's mount. No Getty, YouTube, official Vatican site or visitor imagery is fetched at runtime. The linked credit sheets ship in the game under **Guide**; they identify the individual sources, authors, modifications and applicable licenses. Adaptations of share-alike photographs retain the license indicated for that image or atlas.

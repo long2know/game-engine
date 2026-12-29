@@ -28,6 +28,9 @@ sideline<SoccerBridge>(({ scene, eye, canvas, low, clean }, bridge) => {
       view = controls.view;
       wasReplay = match.replaying;
       direct(after, view, dt, cut);
+      const live = match.state;
+      const threat = live.phase === 'live' && live.shot;
+      stadium.react(seconds, live, threat ? (live.homePossession ? .63 : -.63) : 0);
       stadium.update(seconds);
       pitch(before, after, alpha, seconds);
       controls.update(after);

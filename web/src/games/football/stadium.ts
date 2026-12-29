@@ -378,16 +378,17 @@ function sidelines(scene: THREE.Scene, low: boolean, shade: Shade) {
   labels.add(scene, print(ctx), .4);
 }
 
-export function createStadium(scene: THREE.Scene, low: boolean): { update(college: boolean, timeSeconds: number): void } {
+export function createStadium(scene: THREE.Scene, low: boolean) {
   const clock = { value: 0 }, shade = occlusion(low);
   daylight(scene, low, clock);
-  const flags = grandstands(scene, low);
+  const { flags, react } = grandstands(scene, low);
   const { tips, pylons } = goalPosts(scene, low, shade);
   pennants(scene, clock, flags, tips);
   sidelines(scene, low, shade);
   const layout = turf(scene, low, shade.paint);
   return {
-    update(college, timeSeconds) {
+    react,
+    update(college: boolean, timeSeconds: number) {
       layout(college);
       pylons.count = college ? 12 : 8;
       clock.value = timeSeconds;
