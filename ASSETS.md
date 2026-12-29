@@ -28,6 +28,15 @@ The gallery and baths reuse the local mineral, glaze, and paint swatches above. 
 | Outdoor water | Five arcs above a shallow tiled bowl in `heritage-fountain.ts`. The canal uses a planar reflection of the actual bridge, trees and banks disturbed by flowing multiscale ripples in `heritage-vista-materials.ts`. |
 | Room and garden sounds | Filtered deterministic noise and an oscillator mixed in Web Audio for the pump, door and gate rollers, fountain, falls, spray and foot contacts. No recorded samples. |
 
+## Outdoor browser artifact
+
+The single ES module includes the procedural scene and Rome street visuals,
+the fitted CC0 `head-forms.json`, the MIT-licensed Rocketbox steering-hand
+adaptation `wheel-hand.json` and Three.js under its MIT license. The exact
+credits and license notices are shipped in `CREDITS.txt` alongside the
+module and revision metadata. The Rome maps, photographed surfaces, sky
+scan, portrait texture, crowd meshes, motion data and audio are not included.
+
 ## Link previews
 
 `web/src/hosting/share/` contains six original 180 px PNG icons and 1200 x 630 JPEG crops of HUD-free game renders: Cypress Baths (`baths-entry`), St. Peter's Square (`approach`), the Colosseum (`colosseum`), a pick return (`football`), a breakaway (`soccer`) and a three-point attempt (`basketball`). The renders use the same credited materials and city data as the games below. The images were reframed and color-adjusted for small previews. They contain no private photographs or location metadata.

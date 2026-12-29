@@ -61,14 +61,14 @@ function shadow() {
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
 }
 
-interface Source {
+export interface LitterSource {
   x: number; z: number; seed: number; extent: number;
 }
 
-export function buildLitter(s: Studio, town: Town, edges: StreetEdges) {
-  const { ground, blocked, open } = edges;
+export function buildStreetLitter(s: Studio, { ground, blocked, open }: Pick<StreetEdges, 'ground' | 'blocked' | 'open'>,
+  points: readonly LitterSource[], reach = s.high ? 22 : 16) {
   const wind = createStreetWind(ground, blocked);
-  const budget = s.high ? 216 : 112, reach = s.high ? 22 : 16;
+  const budget = s.high ? 216 : 112;
   const matrix = new THREE.Matrix4(), q = new THREE.Quaternion(), slope = new THREE.Quaternion(), angles = new THREE.Euler();
   const scale = new THREE.Vector3(), at = new THREE.Vector3(), normal = new THREE.Vector3();
   const up = new THREE.Vector3(0, 1, 0), tint = new THREE.Color();
@@ -92,36 +92,14 @@ export function buildLitter(s: Studio, town: Town, edges: StreetEdges) {
   gravel.userData.noShadow = true;
   const chips = instances(new THREE.DodecahedronGeometry(1), gravel, budget * 3);
   const batches = [...Object.values(litter), shades];
-  const sources = new Map<number, Source[]>();
+  const sources = new Map<string, LitterSource[]>();
   const cell = 12;
-  function source(x: number, z: number, extent: number) {
-    const k = Math.floor(x / cell) + 2048 * Math.floor(z / cell);
+  for (const point of points) {
+    const k = `${Math.floor(point.x / cell)},${Math.floor(point.z / cell)}`;
     let cluster = sources.get(k);
     if (!cluster) sources.set(k, cluster = []);
-    cluster.push({ x, z, extent, seed: streetSeed(x, z) });
+    cluster.push(point);
   }
-  for (const { x, z, nx, nz } of edges.anchors) {
-    const scatter = .31 + .28 * seed(streetSeed(x, z))();
-    source(x + nx * scatter, z + nz * scatter, .34);
-  }
-  for (const [x, z] of town.trees) source(x, z, 1.85);
-  for (const [name, ...points] of town.roads) {
-    const random = seed(streetSeed(points[0], points[1]));
-    const alley = name === 'Via dei Coronari';
-    let next = random() * (alley ? 2 : 6);
-    for (let i = 2; i < points.length; i += 2) {
-      const x = points[i - 2], z = points[i - 1], dx = points[i] - x, dz = points[i + 1] - z;
-      const length = Math.hypot(dx, dz);
-      while (next < length) {
-        source(x + next * dx / length, z + next * dz / length, 1.39);
-        next += alley ? 1.3 + random() * 1.45 : 4 + random() * 7;
-      }
-      next -= length;
-    }
-  }
-  // The pedestrian apron before the first mapped road also catches the wind.
-  const random = seed(1903);
-  for (let i = 0; i < 50; i++) source((random() - .5) * 32, 295 + 43 * random(), 1.57);
 
   const leaves = [0xa37533, 0x9b5e37, 0x776232, 0x866122, 0x665938, 0xc99748, 0x71672c, 0x9e733d];
   const stones = [0x554d44, 0x857b68, 0x514f50, 0x796753, 0xb0977b];
@@ -131,10 +109,10 @@ export function buildLitter(s: Studio, town: Town, edges: StreetEdges) {
   function scatter(x: number, z: number) {
     lastX = x; lastZ = z;
     chips.count = 0;
-    const around: Source[] = [];
+    const around: LitterSource[] = [];
     for (let j = Math.floor((z - reach) / cell); j <= Math.floor((z + reach) / cell); j++)
       for (let i = Math.floor((x - reach) / cell); i <= Math.floor((x + reach) / cell); i++) {
-        const sourcesHere = sources.get(i + j * 2048);
+        const sourcesHere = sources.get(`${i},${j}`);
         if (sourcesHere) for (const point of sourcesHere)
           if ((point.x - x) ** 2 + (point.z - z) ** 2 < reach * reach) around.push(point);
       }
@@ -176,11 +154,15 @@ export function buildLitter(s: Studio, town: Town, edges: StreetEdges) {
   }
 
   const player = { x: 0, y: 0, z: 0 };
-  return (x: number, y: number, z: number, time: number) => {
+  function reset() {
+    active.clear();
+    wind.reset();
+    lastX = Infinity;
+    lastTime = -1;
+  }
+  function update(x: number, y: number, z: number, time: number) {
     if (time < lastTime || Math.abs(x - lastX) + Math.abs(z - lastZ) > 50) {
-      active.clear();
-      wind.reset();
-      lastX = Infinity;
+      reset();
     }
     if (Math.abs(x - lastX) + Math.abs(z - lastZ) > 3) scatter(x, z);
     else if (time === lastTime) return;
@@ -213,5 +195,45 @@ export function buildLitter(s: Studio, town: Town, edges: StreetEdges) {
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
-  };
+  }
+  function dispose() {
+    for (const mesh of [...batches, chips]) {
+      mesh.removeFromParent();
+      mesh.geometry.dispose();
+      (mesh.material as THREE.MeshStandardMaterial).map?.dispose();
+      mesh.material.dispose();
+      mesh.dispose();
+    }
+  }
+  return Object.assign(update, { reset, dispose });
+}
+
+export function buildLitter(s: Studio, town: Town, edges: StreetEdges) {
+  const sources: LitterSource[] = [];
+  function source(x: number, z: number, extent: number) {
+    sources.push({ x, z, extent, seed: streetSeed(x, z) });
+  }
+  for (const { x, z, nx, nz } of edges.anchors) {
+    const scatter = .31 + .28 * seed(streetSeed(x, z))();
+    source(x + nx * scatter, z + nz * scatter, .34);
+  }
+  for (const [x, z] of town.trees) source(x, z, 1.85);
+  for (const [name, ...points] of town.roads) {
+    const random = seed(streetSeed(points[0], points[1]));
+    const alley = name === 'Via dei Coronari';
+    let next = random() * (alley ? 2 : 6);
+    for (let i = 2; i < points.length; i += 2) {
+      const x = points[i - 2], z = points[i - 1], dx = points[i] - x, dz = points[i + 1] - z;
+      const length = Math.hypot(dx, dz);
+      while (next < length) {
+        source(x + next * dx / length, z + next * dz / length, 1.39);
+        next += alley ? 1.3 + random() * 1.45 : 4 + random() * 7;
+      }
+      next -= length;
+    }
+  }
+  // The pedestrian apron before the first mapped road also catches the wind.
+  const random = seed(1903);
+  for (let i = 0; i < 50; i++) source((random() - .5) * 32, 295 + 43 * random(), 1.57);
+  return buildStreetLitter(s, edges, sources);
 }

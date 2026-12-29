@@ -40,6 +40,8 @@ export interface AutomobileState {
   damage?: VehicleDamage;
   /** Simulation clock for loose fittings. */
   seconds?: number;
+  /** Optional positive XYZ scale to fit the host's collision dimensions. */
+  scale?: readonly [number, number, number];
 }
 
 const colours = {
@@ -803,10 +805,10 @@ export function parkedVista(b: DressingBatch) {
 
 // Submit a fresh visible set each frame. Yaw follows motorino (+ towards +X); positive
 // pitch raises the nose. Omit distance for parking, otherwise pass signed travel in metres.
-export async function buildAutomobiles(s: Studio, art: CommonSurfaces, pause?: () => Promise<void>) {
+export async function buildAutomobiles(s: Studio, art?: Pick<CommonSurfaces, 'crowd' | 'street'>, pause?: () => Promise<void>) {
   const capacity = 64;
   const probe = streetReflection(s.high);
-  const finish = carFinish(s.high, art.street.image, probe), glass = glazing(finish.map!, probe);
+  const finish = carFinish(s.high, art?.street.image, probe), glass = glazing(finish.map!, probe);
   finish.addEventListener('dispose', probe.dispose);
   const batches: THREE.InstancedMesh[] = [];
   function instances(name: string, g: THREE.BufferGeometry, m: THREE.Material | THREE.Material[], count: number) {
@@ -842,13 +844,14 @@ export async function buildAutomobiles(s: Studio, art: CommonSurfaces, pause?: (
     classic: await fleet('classic'), hatch: await fleet('hatch'), estate: await fleet('estate'), van: await fleet('van'),
     beetle: await fleet('beetle'), microbus: await fleet('microbus'),
   };
+  const shade = contactShade();
   const shades = instances('sottoscocca', new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, .008, 0),
-    contactShade(), capacity * 4);
+    shade, capacity * 4);
   await pause?.();
-  const drivers = createFigures(s.root, s.high, capacity, art.crowd), seat = new THREE.Vector3();
+  const drivers = createFigures(s.root, s.high, capacity, art?.crowd), seat = new THREE.Vector3();
   const frusta: THREE.Frustum[] = [], bounds = new THREE.Sphere(), eye = new THREE.Vector3();
   const matrix = new THREE.Matrix4(), angles = new THREE.Euler(0, 0, 0, 'YXZ');
-  const colour = new THREE.Color(), detail = (s.high ? 44 : 30) ** 2;
+  const scale = new THREE.Vector3(), colour = new THREE.Color(), detail = (s.high ? 44 : 30) ** 2;
   let reach = 0, viewCount = 0;
 
   function addView(camera: THREE.Camera) {
@@ -872,8 +875,11 @@ export async function buildAutomobiles(s: Studio, art: CommonSurfaces, pause?: (
     pitch = 0, roll = 0, distance?: number, braking = false, state?: AutomobileState) {
     const group = cars[kind], { width, height, length } = automobileSize[kind];
     const open = THREE.MathUtils.clamp(state?.door ?? 0, 0, 1);
-    bounds.center.set(x, y + height / 2, z);
-    bounds.radius = group.radius + open * .59;
+    const [sx, sy, sz] = state?.scale ?? [1, 1, 1];
+    if (!(sx > 0 && sy > 0 && sz > 0) || !Number.isFinite(sx + sy + sz)) return;
+    matrix.makeRotationFromEuler(angles.set(pitch, -yaw, roll)).setPosition(x, y, z);
+    bounds.center.set(0, height * sy / 2, 0).applyMatrix4(matrix);
+    bounds.radius = (group.radius + open * .59) * Math.max(sx, sy, sz);
     const d2 = eye.distanceToSquared(bounds.center);
     if (d2 > reach || group.near.mesh.count + group.far.mesh.count >= capacity) return;
     let view = 0;
@@ -892,17 +898,17 @@ export async function buildAutomobiles(s: Studio, art: CommonSurfaces, pause?: (
     setDamage(i, state?.damage, state?.seconds, state?.speed);
     const paint = paintCar(colour, kind, serial);
     mesh.setColorAt(i, colour);
-    matrix.makeRotationFromEuler(angles.set(pitch, -yaw, roll)).setPosition(x, y, z);
+    if (!view && open === 0 && (art ? distance === undefined : s.high))
+      probe.offer(seed, d2, eye, matrix, width * sx, height * sy, length * sz);
+    matrix.scale(scale.set(sx, sy, sz));
     mesh.setMatrixAt(i, matrix);
-    if (!view && distance === undefined && open === 0)
-      probe.offer(seed, d2, eye, matrix, width, height, length);
     if (near && driver !== 'none') {
       const p = group.seat;
       seat.set(p.x, p.y - 1.24, p.z + .11).applyMatrix4(matrix);
       drivers.place({ id: state?.driverId ?? seed, x: seat.x, y: seat.y, z: seat.z, yaw, pitch, lean: roll,
         pose: 'drive', steer, player: driver === 'player', zombie: state?.zombie, firstPerson: state?.firstPerson });
     }
-    shades.setMatrixAt(shades.count++, matrix.scale(group.shadow));
+    if (shades.count < shades.instanceMatrix.count) shades.setMatrixAt(shades.count++, matrix.scale(group.shadow));
     return paint;
   }
   function flush() {
@@ -920,5 +926,26 @@ export async function buildAutomobiles(s: Studio, art: CommonSurfaces, pause?: (
       }
     }
   }
-  return { begin, place, finish: flush, probe, atlas: finish.map!, rearView: (kind: AutomobileKind) => cars[kind].near.rearView };
+  let disposed = false;
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    drivers.dispose();
+    for (const mesh of batches) {
+      mesh.removeFromParent();
+      mesh.geometry.dispose();
+      mesh.dispose();
+    }
+    finish.map!.dispose();
+    finish.dispose();
+    glass.dispose();
+    shade.map!.dispose();
+    shade.dispose();
+  }
+  return { begin, place, finish: flush, probe, dispose, atlas: finish.map!, rearView: (kind: AutomobileKind) => cars[kind].near.rearView };
+}
+
+/** The same Rome fleet with procedural finishes and drivers, not the city surface or motion packs. */
+export function buildOutdoorAutomobiles(studio: Studio, pause?: () => Promise<void>) {
+  return buildAutomobiles(studio, undefined, pause);
 }

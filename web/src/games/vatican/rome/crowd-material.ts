@@ -67,7 +67,7 @@ function shadow(rows: THREE.DataTexture) {
   });
 }
 
-export function crowdMaterials(art: Crowd, rows: THREE.DataTexture, high: boolean, deck: number) {
+export function crowdMaterials(art: Pick<Crowd, 'atlas' | 'relief'>, rows: THREE.DataTexture, high: boolean, deck: number) {
   const material = new THREE.MeshStandardMaterial({ name: 'Roma / passanti', map: art.atlas,
     alphaTest: high ? .239 : .252, alphaToCoverage: true, side: THREE.DoubleSide,
     normalMap: art.relief, normalScale: new THREE.Vector2(.8, .8) });

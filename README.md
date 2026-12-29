@@ -223,6 +223,59 @@ The offline baker measures diffuse sky visibility through the actual openings, t
 
 The atmosphere uses procedural cloud layers, exterior distance haze, and opening-masked sun shafts. The gallery, teaching pool, wash court, and west passage have separate directional probe grids computed by the same three-bounce solver. A shared sunburst pattern colors the glass, beams, and direct sunlight; a static shadow map adds the architectural details. The bath water has a planar mirror, refracted tile and mosaic, and a wave field shared by player wakes and the floating toys. These are visual effects, not a full fluid simulation. Inspection-basin proof poses still lock the water to its full level; normal play uses the changing surface height for reflection, refraction, and caustics.
 
+### Outdoor browser module
+
+For another browser game, build `web/src/engine/outdoor.ts` from a clean
+committed checkout on Linux with the Node/npm versions in `package.json`,
+GNU tar, and `npm ci`:
+
+```sh
+npm run build:outdoor
+npm run test:outdoor
+# Set OUTDOOR_BROWSER=1 after installing the pinned Chromium headless shell
+# to also compile and draw the module in WebGL2.
+```
+
+The build prints a revision, archive SHA-256, module SHA-256, and exact Three.js
+version. Output is `artifacts/outdoor/<revision>/outdoor-<revision>.tar.gz`:
+`outdoor.js`, `outdoor.json`, and `CREDITS.txt`. Its one ES module embeds exactly
+one Three.js and the procedural figure data. It imports no renderer packages
+or assets at runtime and does not start any game. Serve all three files
+together, same-origin at any mount. The exported `engineRevision` is the full
+checkout SHA. [Asset scope and credits](ASSETS.md#outdoor-browser-artifact).
+
+- `createWebGL`, `warmViewports` (optional sixth `AbortSignal`), `createStudio`,
+  and `DressingBatch` use the same host and geometry as the games.
+- `createOutdoorLighting(scene, renderer, { high, shadowRadius? })` lends
+  `update(camera, target, fogDistance?, seconds?, weather?)`, `bind(root)`,
+  `setQuality(high)` and `dispose()`. Supply a world-space focus and call
+  `bind` once on newly loaded objects. Mark `renderer.shadowMap.needsUpdate`
+  when moving shadow casters need to refresh. The sky and shadow neighborhood
+  follow the host; they do not require Rome's bounds or scanned textures.
+  `applyOutdoorResponse(material, response, weather?, strength?)` applies
+  the shared packed RGB normals and alpha roughness to caller-supplied UVs.
+- `buildOutdoorAutomobiles(studio, pause?)` and
+  `createFigures(root, high, capacity)` use the real Rome procedural actors.
+  Add the studio to the scene, build actors, then bind the studio's root to the
+  outdoor lighting. With a current camera and studio matrix, cars use
+  `begin(camera, range, seconds)`, `place(kind, seed, x, y, z, yaw, pitch, roll,
+  distance, braking, state)`, and `finish()`. Omit distance for parked cars;
+  `automobileSize` lists native bounds and `state.scale` overrides size by
+  positive XYZ factors. Figures use `begin(seconds, eye)`, `place(pose)`,
+  and `end()`. Engine coordinates are metres, +Y up; actor yaw zero faces
+  -Z, positive yaw turns toward +X. These batches are visual only.
+- `skids` takes a host ground height and fractional 60 Hz ticks.
+  `buildStreetLitter` takes ground, blocking/open callbacks and seeded
+  points; `buildStreetWeeds` takes curb anchors and an optional exclusion
+  callback. Both update at the host's simulation time in seconds. The host
+  supplies placements, not a second map or collision world.
+
+The Outdoor workflow checks each change and archives a build from `main`.
+For distribution, promote that exact tarball to a public GitHub release tag
+`outdoor-<revision>` pointing at the built commit. Do not alias `latest` or
+regenerate consumer pins from the release URL. Consumers lock the full build
+revision and both digests. The workflow does not create releases.
+
 ### Frozen W1 evidence
 
 Review targets **High**, Chrome **158** on a **GeForce RTX 3070**, 1280×720, DPR 1 and native scale. Frame intervals come from a separate 30-second foreground replay without video recording, with a median ceiling of 16.7 ms and p95 below 25 ms.

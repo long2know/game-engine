@@ -11,6 +11,43 @@ const reliefBands = {
 
 export type Response = keyof typeof reliefBands;
 
+export const packedResponse = /* glsl */`
+  vec3 responseNormal(vec4 sampleValue) {
+    return (255.0 * sampleValue.rgb - 128.0) / 127.0;
+  }
+  float responseRoughness(vec4 sampleValue, vec3 slope, float strength) {
+    float variance = max(0.0, 1.0 - dot(slope, slope));
+    return .20 * (sampleValue.a - .5) + .30 * variance * strength * strength;
+  }
+`;
+
+/** Apply a packed dressing response using the geometry's UVs; textures remain caller-owned. */
+export function applyOutdoorResponse(material: THREE.MeshStandardMaterial, response: THREE.Texture,
+  weather?: THREE.Texture, strength = 1) {
+  const compile = material.onBeforeCompile, key = material.customProgramCacheKey();
+  material.normalMap = response;
+  material.normalScale.setScalar(strength);
+  material.customProgramCacheKey = () => `${key}/outdoor-response/${weather ? 'weather' : 'clean'}`;
+  material.onBeforeCompile = function (shader, renderer) {
+    compile.call(this, shader, renderer);
+    if (weather) shader.uniforms.outdoorWeather = { value: weather };
+    shader.fragmentShader = `${packedResponse}
+      ${weather ? 'uniform sampler2D outdoorWeather;' : ''}
+      ${shader.fragmentShader}`.replace('#include <roughnessmap_fragment>', /* glsl */`
+        #include <roughnessmap_fragment>
+        vec4 outdoorPacked = texture2D(normalMap, vNormalMapUv);
+        vec3 outdoorNormal = responseNormal(outdoorPacked);
+        ${weather ? /* glsl */`
+          vec2 outdoorWear = texture2D(outdoorWeather, vNormalMapUv * .131).rg - .5;
+          roughnessFactor += .095 * outdoorWear.g;
+          diffuseColor.rgb *= 1. + .15 * outdoorWear.r;
+        ` : ''}
+        roughnessFactor = clamp(roughnessFactor + responseRoughness(outdoorPacked, outdoorNormal, normalScale.x), .14, 1.);
+      `);
+  };
+  material.needsUpdate = true;
+}
+
 function periodicNoise(seed: number) {
   return (cols: number, rows: number) => {
     const values = Float32Array.from({ length: cols * rows }, () => {

@@ -1,11 +1,10 @@
 import * as THREE from 'three';
-import { fountainLayer, movingReceiver, streetShadowLayer } from '../daylight';
-import { createCrowd, type Crowd } from './crowd';
-import { driverPose } from './crowd-pose';
+import { fountainLayer, movingReceiver, streetShadowLayer } from '../../../engine/outdoor-light';
+import type { Crowd } from './crowd';
 import { carry, clothes, outfits, ridingArms, saddleView } from './figures-clothes';
 import { foldout, phone, ticket } from './figures-clothing-hands';
 import { earrings, eyewear } from './figures-face';
-import { createGait, photoAim, speechBeat } from './figures-gait';
+import { createGait, driverPose, photoAim, speechBeat } from './figures-gait';
 import { hairSurface, hairVertex } from './figures-hair-locks';
 import { detailOffset, expressionOffset, gazeOffset, paletteOffset, Pattern, pigments, rowWidth, shadeCount, shadeOffset, sides } from './figures-mesh';
 import type { cameraPhone } from './phone-view';
@@ -466,7 +465,7 @@ export function createFigures(root: THREE.Object3D, high: boolean, capacity: num
   const detail = high ? 2 : 1;
   const glass = art && lenses(texture);
   const crowd = art && {
-    ...createCrowd(art, high, capacity, shadows, batch, typeof setting === 'object' ? setting.deck : 0),
+    ...art.createBatch(high, capacity, shadows, batch, typeof setting === 'object' ? setting.deck : 0),
     glasses: [false, true].map(square => ({
       frame: batch(`occhiali-${square}`, detail, () => eyewear(detail, square, false)),
       lenses: batch(`lenti-${square}`, detail, () => eyewear(detail, square, true), glass),

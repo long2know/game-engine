@@ -1,73 +1,12 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
-import { ashHorizon } from './ash';
-import { fountainLayer, skinTag, skyPlate, streetShadowLayer, type Weather } from './daylight';
-import { duskClouds, duskHorizon, wetNormal } from './dusk';
+import { skinTag, streetShadowLayer, type Weather } from './daylight';
+import { wetNormal } from './dusk';
 import { lens, lowLens } from './lens';
 import { underground } from './rome/transit/layout';
 import { chapel, portico, wing } from './route';
 
-export function addSky(scene: THREE.Scene, weather: Weather) {
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(320, 48, 24), new THREE.ShaderMaterial({
-    name: 'Rome / sky', side: THREE.BackSide, depthWrite: false,
-    uniforms: weather,
-    vertexShader: /* glsl */`
-      varying vec3 bearing;
-      void main() {
-        bearing = position;
-        gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0);
-        gl_Position.z = gl_Position.w;
-      }
-    `,
-    fragmentShader: /* glsl */`
-      uniform float weatherTime;
-      uniform bool outbreak, dusk;
-      uniform vec3 lightDirection;
-      uniform sampler2D clouds, strata;
-      varying vec3 bearing;
-      ${skyPlate}
-      ${ashHorizon}
-      ${duskHorizon}
-      void main() {
-        vec3 ray = normalize(bearing);
-        float mu = max(0.0, dot(ray, lightDirection));
-        vec2 uv = cloudUv(ray, lightDirection, weatherTime, mu);
-        // A raw derivative across the longitude seam selects the coarsest mip.
-        vec2 du = vec2(dFdx(uv.x), dFdy(uv.x));
-        du -= round(du);
-        vec3 scan = textureGrad(clouds, uv, vec2(du.x, dFdx(uv.y)), vec2(du.y, dFdy(uv.y))).rgb;
-        vec3 sky = daylightSky(scan, uv.y);
-        sky += vec3(1.0, .88, .69) * (.21 * pow(mu, 11.0) + 1.19 * pow(mu, 214.0)
-          + 4.0 * pow(mu, 945.0) + 11.0 * smoothstep(.999936, .99997, mu));
-        if (dusk) {
-          ${duskClouds}
-        } else if (outbreak) {
-          vec2 drift = vec2(-.0017, .00053) * weatherTime;
-          vec2 deck = ray.xz * (.175 / (.16 + max(.0, ray.y)));
-          vec4 low = texture2D(strata, deck + drift);
-          vec4 high = texture2D(strata, deck * 1.71 + .083 * low.rg + .54 * drift);
-          float layer = dot(low, vec4(.38, .21, .09, .04)) + dot(high, vec4(.15, .08, .04, .01));
-          float gap = smoothstep(.24, .81, layer - .23 * scan.g);
-          vec3 ceiling = mix(vec3(.003, .007, .013), vec3(.051, .082, .129), gap);
-          float glare = .22 * pow(mu, 9.) + .71 * pow(mu, 155.) + 1.09 * pow(mu, 735.);
-          ceiling += vec3(.61, .79, 1.) * glare * (.036 + .79 * gap);
-          sky = mix(ashLight(ray), ceiling, smoothstep(.0, .29, ray.y));
-          vec4 maria = texture2D(strata, ray.xy * 3.7);
-          float lunar = dot(maria, vec4(.46, .26, .18, .1));
-          sky += vec3(1.09, 1.47, 1.93) * smoothstep(.99943, .99957, mu) * (.19 + .91 * gap) * (.47 + lunar);
-        }
-        gl_FragColor = vec4(sky, 1.0);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }
-    `,
-  }));
-  sky.name = 'Sky over the colonnade';
-  sky.frustumCulled = false;
-  sky.renderOrder = 12;
-  sky.layers.enable(fountainLayer);
-  scene.add(sky);
-}
+export { addSky } from '../../engine/outdoor-light';
 
 const finish = /* glsl */`
   uniform sampler2D image, depth, strata, streetMirror;

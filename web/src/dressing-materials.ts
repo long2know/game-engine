@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { makeResponse, makeWeather, type Response } from './dressing-response';
+import { makeResponse, makeWeather, packedResponse, type Response } from './dressing-response';
 import type { RenderContext, SceneMesh, Vec3 } from './scene';
 
 type Swatch = 'concrete' | 'paint' | 'tile';
@@ -343,15 +343,14 @@ export async function loadDressingMaterials(ctx: RenderContext) {
           w1Normal = mat3(modelMatrix) * objectNormal;
           w1Local = transformed;
         `);
-      shader.fragmentShader = `${surface}\n${shader.fragmentShader}`
+      shader.fragmentShader = `${surface}\n${packedResponse}\n${shader.fragmentShader}`
         .replace('#include <map_fragment>', color)
         .replace('#include <roughnessmap_fragment>', `
           // A is independent roughness; the filtered RGB vector also supplies unresolved normal variance.
           vec4 responseW1 = texture2D(normalMap, vNormalMapUv);
-          vec3 reliefW1 = (255.0 * responseW1.rgb - 128.0) / 127.0;
-          float varianceW1 = max(0.0, 1.0 - dot(reliefW1, reliefW1));
-          float roughnessFactor = clamp(roughness + .20 * (responseW1.a - .5) + roughW1
-            - .34 * wetW1 + .30 * varianceW1 * normalScale.x * normalScale.x, .14, 1.0);
+          vec3 reliefW1 = responseNormal(responseW1);
+          float roughnessFactor = clamp(roughness + responseRoughness(responseW1, reliefW1, normalScale.x)
+            + roughW1 - .34 * wetW1, .14, 1.0);
         `)
         .replace('#include <metalnessmap_fragment>', `
           #include <metalnessmap_fragment>

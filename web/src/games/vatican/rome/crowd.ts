@@ -7,9 +7,9 @@ import smallDetail from '../surfaces/citizens-detail-low.webp';
 import packed from './citizens.bin?url';
 import cast from './citizens.json';
 import { crowdMaterials } from './crowd-material';
-import { crowdPose, driverPose } from './crowd-pose';
+import { crowdPose } from './crowd-pose';
 import type { FigurePose } from './figures';
-import { checkCall, lookPhase, photoPhase } from './figures-gait';
+import { checkCall, driverPose, lookPhase, photoPhase } from './figures-gait';
 import { detailOffset, expressionOffset, gazeOffset, rowWidth } from './figures-mesh';
 
 const joints = cast.joints.length * 8;
@@ -67,18 +67,22 @@ async function loadMotion() {
   return unpackCrowd(await new Response(stream).arrayBuffer());
 }
 
-export async function loadCrowd(tile: TileLoader, high: boolean) {
+export async function loadCrowd(tile: TileLoader, high: boolean): Promise<Crowd> {
   const [atlas, relief, motion] = await Promise.all([
     tile(high ? colour : smallColour, true), tile(high ? detail : smallDetail), loadMotion(),
   ]);
   atlas.flipY = relief.flipY = false;
-  return { ...motion, atlas, relief };
+  const art = { ...motion, atlas, relief };
+  return { ...art, createBatch: (high, capacity, shadows, batch, deck) => createCrowd(art, high, capacity, shadows, batch, deck) };
 }
 
-export type Crowd = Awaited<ReturnType<typeof loadCrowd>>;
-type Clip = (typeof cast.rigs)[number]['idle'];
+type CrowdArt = ReturnType<typeof unpackCrowd> & { atlas: THREE.Texture; relief: THREE.Texture };
 type Batch = (name: string, level: number, source: () => THREE.InstancedBufferGeometry,
   material: THREE.Material) => (index: number) => void;
+export interface Crowd extends CrowdArt {
+  createBatch(high: boolean, capacity: number, shadows: THREE.InstancedMesh, batch: Batch, deck?: number): ReturnType<typeof createCrowd>;
+}
+type Clip = (typeof cast.rigs)[number]['idle'];
 
 function sample(clip: Clip, cycles: number) {
   return clip.start + (cycles - Math.floor(cycles)) * clip.count;
@@ -121,7 +125,7 @@ export function castPassengers(people: FigurePose[], boarding: readonly number[]
   }
 }
 
-export function createCrowd(art: Crowd, high: boolean, capacity: number, shadows: THREE.InstancedMesh, batch: Batch, deck = 0) {
+function createCrowd(art: CrowdArt, high: boolean, capacity: number, shadows: THREE.InstancedMesh, batch: Batch, deck = 0) {
   const data = new Float32Array(capacity * rowSize), { frames } = art;
   const { settle, direct, coverHands } = crowdPose(data);
   const rows = new THREE.DataTexture(data, rowSize / 4, capacity, THREE.RGBAFormat, THREE.FloatType);

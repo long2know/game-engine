@@ -115,9 +115,10 @@ export function skids(s: Studio, ground: (x: number, z: number) => number) {
       const wheel = wheels[j], { point, width } = wheel, side = (j - .5) * track;
       const u = x - sn * axle + c * side, v = z + c * axle + sn * side;
       const left = ground(u - dx, v - dz), right = ground(u + dx, v + dz);
-      const h = (left + right) / 2;
+      const h = (left + right) / 2, middle = ground((x + u) / 2, (z + v) / 2);
       // Test the midpoint against a linear grade so a curb doesn't become a sloping decal.
-      if (Math.abs(left - right) > .061 || Math.abs(centre + h - 2 * ground((x + u) / 2, (z + v) / 2)) > .067) {
+      if (!Number.isFinite(centre + left + right + middle) || Math.abs(left - right) > .061 ||
+          Math.abs(centre + h - 2 * middle) > .067) {
         wheel.linked = false;
         continue;
       }

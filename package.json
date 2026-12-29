@@ -10,6 +10,8 @@
     "dev:wait": "node scripts/local.mjs wait",
     "dev": "node scripts/local.mjs dev",
     "build": "node scripts/local.mjs build",
+    "build:outdoor": "node scripts/build-outdoor.mjs",
+    "test:outdoor": "node --test tests/Review/outdoor.test.mjs",
     "check": "tsc --noEmit -p web/tsconfig.json",
     "test": "dotnet run --project src/Replay -- --self-test",
     "bake": "node scripts/bake.mjs",
