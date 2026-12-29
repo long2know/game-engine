@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import test from 'node:test';
+import { checkMirrors, checkSurfaces } from './views.mjs';
 
 const revision = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
 const bundle = new URL(`../../artifacts/outdoor/${revision}/`, import.meta.url);
@@ -27,12 +28,28 @@ test('Outdoor publishes a self-contained module identified by its committed sour
   assert.match(credits, /Lock Nine.*concrete\.webp/);
   assert.match(credits, /Copyright \(c\) 2020 Microsoft/);
   assert.match(credits, /Copyright © 2010-2026 three\.js authors/);
+  const grip = await readFile(new URL('../../web/src/games/vatican/rome/wheel-hand.json', import.meta.url), 'utf8');
+  assert.deepEqual(engine.wheelHand, JSON.parse(grip), 'the cockpit shares the Rome driver grip');
   for (const key of ['createWebGL', 'warmViewports', 'createOutdoorLighting', 'applyOutdoorResponse', 'createStudio',
-    'loadOutdoorAssets', 'applyOutdoorGround', 'nursery', 'CanvasTexture', 'Texture', 'CylinderGeometry',
+    'loadOutdoorAssets', 'applyOutdoorGround', 'createOutdoorMirrors', 'nursery', 'sward',
+    'CanvasTexture', 'Texture', 'CylinderGeometry',
     'TorusGeometry', 'CircleGeometry', 'LatheGeometry', 'Vector2', 'Quaternion', 'Euler', 'Matrix3',
     'DressingBatch', 'makeResponse', 'makeWeather', 'skids', 'createDebris', 'createStreetWind', 'sampleStreetWind',
     'buildOutdoorAutomobiles', 'createFigures', 'buildStreetLitter', 'buildStreetWeeds', 'streetReflection'])
     assert.equal(typeof engine[key], 'function', `${key} browser export`);
+});
+
+test('Campagna swatches pair UV-mapped fans with cutout mipmaps', async () => {
+  const { sward } = await import(module);
+  for (const high of [true, false]) for (const wheat of [false, true]) {
+    const { geometry, map } = sward(high, wheat);
+    assert.equal(geometry.attributes.uv.count, geometry.attributes.position.count);
+    const pixels = map.image.data;
+    assert.ok(geometry.index.count && map.generateMipmaps &&
+      pixels.some((value, i) => i % 4 === 3 && value > 240) && pixels.some((value, i) => i % 4 === 3 && !value));
+    geometry.dispose();
+    map.dispose();
+  }
 });
 
 test('Outdoor embeds only the credited WebPs, byte-identical to the game surfaces', async () => {
@@ -53,7 +70,7 @@ test('Outdoor embeds only the credited WebPs, byte-identical to the game surface
 
 test('a mounted outdoor scene compiles and draws actual Rome actors, dressing and effects without asset requests', {
   skip: process.env.OUTDOOR_BROWSER !== '1', timeout: 45000,
-}, async () => {
+}, async t => {
   const { chromium } = await import('playwright');
   const requests = [];
   const code = await readFile(module);
@@ -174,6 +191,13 @@ test('a mounted outdoor scene compiles and draws actual Rome actors, dressing an
         litter: studio.root.getObjectByName('Roma / leaf')?.count,
         weeds: studio.root.getObjectByName('Roma / erbe spontanee / tuft')?.count,
       };
+      const mirrors = E.createOutdoorMirrors(true), front = new E.PerspectiveCamera();
+      const behind = () => fleet.place('hatch', 91, 0, 0, 14, 0, 0, 0);
+      fleet.begin(front);
+      output.frontOnly = behind();
+      fleet.begin(front, 45, 1.2, [mirrors.view(new E.Matrix4())]);
+      output.rearTraffic = behind();
+      mirrors.dispose();
       renderer.setRenderTarget(null);
       target.dispose();
       fleet.dispose();
@@ -200,9 +224,13 @@ test('a mounted outdoor scene compiles and draws actual Rome actors, dressing an
     assert.ok(result.mapped && result.detailed && result.sky && result.pine && result.released, JSON.stringify(result));
     assert.equal(result.targetRestored, true, 'the single street probe must restore the caller target');
     assert.equal(result.car, true, 'a visible Rome car is accepted');
+    assert.equal(result.frontOnly, undefined, 'the rear car should be culled by the front camera alone');
+    assert.ok(Number.isFinite(result.rearTraffic), 'the mirror camera must retain rear traffic in the Rome batch');
     assert.equal(result.skids, true, 'slides submit linked tyre marks');
     assert.ok(result.litter > 0 && result.weeds > 0, JSON.stringify(result));
     assert.ok(result.drawCalls > 10 && result.tones > 16, JSON.stringify(result));
+    await t.test('one rear pass feeds three oriented panes and restores the host on abort', () => checkMirrors(page, modulePath));
+    await t.test('road grains do not form bands; the paint film reflects independently', () => checkSurfaces(page, modulePath));
     assert.deepEqual(external, []);
     assert.deepEqual(requests.filter(path => path !== '/favicon.ico'), [mount, modulePath]);
   } finally {

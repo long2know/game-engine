@@ -7,12 +7,15 @@ export { applyOutdoorResponse, makeResponse, makeWeather, type Response } from '
 export { createStudio, type Studio } from '../games/vatican/art';
 export { automobileSize, buildAutomobiles, buildOutdoorAutomobiles, type AutomobileKind,
   type AutomobileState } from '../games/vatican/rome/automobiles';
+export { sward } from '../games/vatican/rome/country/meadow-plants';
 export { createFigures, type FigurePose, type Figures } from '../games/vatican/rome/figures';
 export { buildStreetLitter, type LitterSource } from '../games/vatican/rome/litter';
+export { createOutdoorMirrors } from '../games/vatican/rome/rear-views';
 export { skids } from '../games/vatican/rome/skids';
 export { streetReflection } from '../games/vatican/rome/street-reflection';
 export { nursery } from '../games/vatican/rome/tree-mesh';
 export { buildStreetWeeds, buildStreetWeeds as buildOutdoorWeeds, type WeedAnchor } from '../games/vatican/rome/weeds';
+export { default as wheelHand } from '../games/vatican/rome/wheel-hand.json';
 export { createDebris, createStreetWind, sampleStreetWind, type StreetDebris } from '../games/vatican/rome/wind';
 export { BackSide, BoxGeometry, BufferGeometry, CanvasTexture, CircleGeometry, Color, CylinderGeometry,
   DirectionalLight, DoubleSide, DynamicDrawUsage, EquirectangularReflectionMapping, Euler, Float32BufferAttribute,

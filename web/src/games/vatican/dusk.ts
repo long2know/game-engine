@@ -42,15 +42,18 @@ export const duskClouds = /* glsl */`
   sky += vec3(1., .562, .249) * (.61 * pow(mu, 32.) + 2.6 * pow(mu, 490.)) * (1. - .87 * cover);
 `;
 
-// Match the surface seen by a screen-space ray to the one reflecting the
-// sky and nearby bulbs. The falling rings disappear before they go subpixel.
-export const wetNormal = /* glsl */`
+export const viaSeed = /* glsl */`
   vec3 viaSeed(vec2 cell) {
     vec3 h = fract(cell.xyx * vec3(.1031, .1137, .0973));
     h += dot(h, h.yzx + 19.19);
     return fract((h.xxy + h.yzz) * h.zyx);
   }
+`;
 
+// Match the surface seen by a screen-space ray to the one reflecting the
+// sky and nearby bulbs. The falling rings disappear before they go subpixel.
+export const wetNormal = /* glsl */`
+  ${viaSeed}
   vec3 waterNormal(vec3 surface, vec2 at, float film, float pixel) {
     float pool = smoothstep(.31, .95, film);
     vec2 tilt = textureLod(strata, at * .53, max(.0, log2(max(1., pixel * 136.)))).ba - .5;
