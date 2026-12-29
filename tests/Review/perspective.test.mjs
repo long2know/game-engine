@@ -233,6 +233,21 @@ test('the chase camera sees a rotated cracked panel until its own section gives 
   assert.throws(() => readFractures(parts, gone), /Incomplete/);
 });
 
+function mirrorRendererState() {
+  return {
+    shadowMap: { enabled: true, autoUpdate: true, needsUpdate: true }, xr: { enabled: true },
+    target: null, face: 0, level: 0,
+    getRenderTarget() { return this.target; },
+    getActiveCubeFace() { return this.face; },
+    getActiveMipmapLevel() { return this.level; },
+    setRenderTarget(target, face = 0, level = 0) {
+      this.target = target;
+      this.face = face;
+      this.level = level;
+    },
+  };
+}
+
 function scooterMirrors(high) {
   const root = new THREE.Group(), bars = new THREE.Group(), silver = new THREE.MeshBasicMaterial();
   root.position.set(4, -3.15, 325);
@@ -248,22 +263,28 @@ function scooterMirrors(high) {
   const eye = new THREE.PerspectiveCamera(68, 16 / 9, .085, 790);
   eye.position.copy(root.localToWorld(new THREE.Vector3(0, 1.46, .32)));
   eye.rotation.y = root.rotation.y;
-  const rig = rearViews(new THREE.Group(), { root, mirrors }, high, high);
-  const draws = [], screen = new THREE.WebGLRenderTarget();
+  const street = new THREE.Group(), scene = new THREE.Scene().add(street, root);
+  const rig = rearViews(street, { root, mirrors }, high, high);
+  const draws = [], screen = new THREE.WebGLCubeRenderTarget(16, { generateMipmaps: true });
   const renderer = {
-    shadowMap: { needsUpdate: true }, target: screen,
-    getRenderTarget() { return this.target; },
-    setRenderTarget(t) { this.target = t; },
+    ...mirrorRendererState(),
     render() {
       assert.ok(!root.visible && !this.shadowMap.needsUpdate);
+      assert.ok(!this.shadowMap.autoUpdate && !this.xr.enabled);
+      assert.equal(this.getActiveCubeFace(), 0);
+      assert.equal(this.getActiveMipmapLevel(), 0);
       draws.push(this.target);
     },
   };
+  renderer.setRenderTarget(screen, 3, 1);
   function frame(tick, frozen = false) {
     draws.length = 0;
     const cameras = rig.prepare(eye, tick, frozen);
-    rig.render(renderer);
+    rig.render(renderer, scene);
     assert.ok(root.visible && renderer.shadowMap.needsUpdate && renderer.target === screen);
+    assert.ok(renderer.shadowMap.autoUpdate && renderer.xr.enabled);
+    assert.equal(renderer.getActiveCubeFace(), 3);
+    assert.equal(renderer.getActiveMipmapLevel(), 1);
     return cameras;
   }
   return { eye, root, bars, mirrors, rig, frame, draws, silver };
@@ -314,17 +335,17 @@ test('rear passes alternate under load, synchronize on pause and stop when out o
 
 test('the car mirror turns with the chassis and cannot reflect its own render target', t => {
   const street = new THREE.Group(), scooter = new THREE.Group();
+  const scene = new THREE.Scene().add(street, scooter);
   street.position.y = -3.15;
   const rig = rearViews(street, { root: scooter, mirrors: [] }, false, false);
   t.after(() => rig.dispose());
   const eye = new THREE.PerspectiveCamera(63, 16 / 9, .085, 790);
   const mount = new THREE.Matrix4(), pane = street.children[0];
   const renderer = {
-    shadowMap: { needsUpdate: true }, target: null, draws: 0,
-    getRenderTarget() { return this.target; },
-    setRenderTarget(target) { this.target = target; },
+    ...mirrorRendererState(), draws: 0,
     render() {
       assert.ok(!pane.visible && this.target.texture === pane.material.map);
+      assert.ok(!this.shadowMap.autoUpdate && !this.shadowMap.needsUpdate && !this.xr.enabled);
       this.draws++;
     },
   };
@@ -336,11 +357,12 @@ test('the car mirror turns with the chassis and cannot reflect its own render ta
     const [rear] = rig.prepare(eye, yaw * 60, false, mount);
     const behind = new THREE.Vector3(0, -.71, 16).applyMatrix4(mount).add(street.position).project(rear);
     assert.ok(Math.abs(behind.x) < .01 && Math.abs(behind.y) < .17 && Math.abs(behind.z) < 1);
-    rig.render(renderer);
+    rig.render(renderer, scene);
     assert.ok(pane.visible && renderer.target === null && renderer.shadowMap.needsUpdate);
+    assert.ok(renderer.shadowMap.autoUpdate && renderer.xr.enabled);
   }
   assert.equal(rig.prepare(eye, 117, false).length, 0);
-  rig.render(renderer);
+  rig.render(renderer, scene);
   assert.ok(!pane.visible && renderer.draws === 2);
 });
 
