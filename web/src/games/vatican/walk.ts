@@ -368,6 +368,7 @@ async function start() {
   const mix = THREE.MathUtils.lerp;
   function render(now: number) {
     if (failed) return;
+    if (!changing) input?.poll();
     if (changing || photos?.open) {
       requestAnimationFrame(render);
       return;

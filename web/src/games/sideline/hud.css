@@ -36,7 +36,7 @@ button {
   font-size: 14px; min-height: 42px; font-weight: 700; background: var(--surface);
   box-shadow: var(--lift);
 }
-button:focus-visible { outline: 3px solid white; outline-offset: 3px; }
+button:focus-visible, [data-gamepad] dialog :focus { outline: 3px solid white; outline-offset: 3px; }
 @media (hover: hover) {
   button:hover { filter: brightness(1.18); border-color: #ffffff80; }
 }
@@ -165,7 +165,7 @@ button:disabled { cursor: default; filter: saturate(.4); opacity: .68; }
   header { display: flex; justify-content: space-between; }
   header .brand { display: none; }
 }
-@media (pointer: coarse), (max-width: 810px), (max-height: 520px) {
+@media (any-pointer: coarse), (max-width: 810px), (max-height: 520px) {
   :root { --edge: 10px; }
   #score { height: 42px; }
   .team { padding: 0 10px; gap: 4px; font-size: 14px; }
@@ -182,12 +182,10 @@ button:disabled { cursor: default; filter: saturate(.4); opacity: .68; }
   #action { min-width: 100px; font-size: 14px; gap: 6px; }
   #hint { margin-top: 5px; font-size: 11px; }
 }
-@media (pointer: coarse) {
-  kbd { display: none; }
-  #targets button { width: 33px; height: 33px; font-size: 16px; }
-  #hud.live .tray { justify-content: flex-end; padding-right: max(24px, env(safe-area-inset-right)); }
-  #hud.live #hint { max-width: calc(100vw - 220px); }
-}
+body:not([data-gamepad]) .touch kbd { display: none; }
+.touch #targets button { width: 33px; height: 33px; font-size: 16px; }
+#hud.live:where(.touch) .tray { justify-content: flex-end; padding-right: max(24px, env(safe-area-inset-right)); }
+#hud.live:where(.touch) #hint { max-width: calc(100vw - 220px); }
 @media (max-width: 620px) {
   .team { padding: 0 7px; font-size: 12px; }
   .team svg, .team canvas, #calls svg { display: none; }

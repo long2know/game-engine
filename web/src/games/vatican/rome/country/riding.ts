@@ -15,8 +15,9 @@ export function readHorse(frame: readonly number[]) {
 
 export type HorseFrame = ReturnType<typeof readHorse>;
 
-export function ridingHint(horse: HorseFrame, x: number, z: number, yaw: number, touch: boolean) {
+export function ridingHint(horse: HorseFrame, x: number, z: number, yaw: number, touch: boolean, gamepad = false) {
   if (!horse.riding) {
+    if (horse.canMount && gamepad) return 'Press X to mount and follow the bridleway.';
     if (horse.canMount) return touch ? 'Tap Mount. Drag up on the left to ride.' : 'Press E to mount and follow the bridleway.';
     const dx = horse.x - x, dz = horse.z - z, angle = Math.atan2(dx, -dz) - yaw;
     const bearing = Math.atan2(Math.sin(angle), Math.cos(angle));
@@ -26,8 +27,10 @@ export function ridingHint(horse: HorseFrame, x: number, z: number, yaw: number,
   if (!horse.speed && !horse.turn && !horse.canDismount) return 'Move clear of the obstacle to dismount.';
   if (horse.mud > .25) return 'Soft going. Ease off and steer gently through the mud.';
   if (Math.max(Math.abs(x), Math.abs(z - centre)) > fence - 9) return 'Pasture fence. Turn along the boundary or back away.';
-  if (horse.distance < 9 && !horse.speed)
+  if (horse.distance < 9 && !horse.speed) {
+    if (gamepad) return 'Push up to trot, RT to gallop. Hold A to stop, then X to dismount.';
     return touch ? 'Drag farther to gallop. Hold Stop, then tap Dismount.' : 'W to trot, Shift to gallop. Stop before dismounting.';
+  }
   return '';
 }
 

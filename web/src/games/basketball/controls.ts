@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bindPress } from '../../engine/press';
 import { fieldAxes } from '../football/broadcast';
 import { byId, sidelineControls, text } from '../sideline/controls';
 import type { CameraMode } from './camera';
@@ -43,11 +44,10 @@ export function basketballControls(match: Match, canvas: HTMLCanvasElement) {
       if (code === 'KeyQ') match.press(buttons.cross);
       if (code === 'KeyC') match.press(buttons.screen);
     },
-    release(code) { if (code === 'KeyE') match.release(); },
   });
-  action.onclick = () => match.press(buttons.pass);
-  cross.onclick = () => match.press(buttons.cross);
-  screen.onclick = () => match.press(buttons.screen);
+  bindPress(action, () => match.press(buttons.pass));
+  bindPress(cross, () => match.press(buttons.cross));
+  bindPress(screen, () => match.press(buttons.screen));
   shoot.onpointerdown = event => {
     if (pointer !== undefined || event.button !== 0) return;
     pointer = event.pointerId;
@@ -57,7 +57,6 @@ export function basketballControls(match: Match, canvas: HTMLCanvasElement) {
   shoot.onpointerup = event => {
     if (event.pointerId !== pointer) return;
     pointer = undefined;
-    match.release();
   };
   shoot.onlostpointercapture = event => {
     if (pointer !== event.pointerId) return;
@@ -82,10 +81,12 @@ export function basketballControls(match: Match, canvas: HTMLCanvasElement) {
     needle.style.left = `${100 * s.charge / s.hz}%`;
   }
   return {
+    poll: ui.poll,
     get paused() { return ui.paused; },
     get view() { return view(); },
     input() {
-      const { right, forward, sprint } = ui.input();
+      const { right, forward, sprint, shooting } = ui.input();
+      if (pointer === undefined && !shooting) match.release();
       return { ...fieldAxes(view() === 'Baseline' ? 'Line' : 'Sideline', true, right, forward), sprint };
     },
     update(s: Frame, eye: THREE.PerspectiveCamera) {
@@ -123,7 +124,9 @@ export function basketballControls(match: Match, canvas: HTMLCanvasElement) {
       let help = s.phase === 'ready' ? `You're Harbor in teal  /  Attack ${direction}` : '';
       if (film) help = 'Instant replay / Slow motion';
       else if (live && attack) help = s.screen > 0 ? s.screen > 72 ? 'Screen coming' : 'The screener is cutting to the basket' :
+        ui.gamepad ? 'Left stick move  /  RT sprint  /  Hold X, release on green' :
         ui.touch ? 'Hold Shoot, release on green' : 'WASD move  /  Shift sprint  /  Hold E, release on green';
+      else if (live && defend && ui.gamepad) help = 'Left stick move  /  RT sprint  /  R3 camera';
       else if (live && defend && !ui.touch) help = 'WASD move  /  Shift sprint  /  B camera';
       text(hint, help);
       hint.hidden = !help;

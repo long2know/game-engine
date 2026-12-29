@@ -30,6 +30,10 @@
         </button>
         <div id="sight" aria-hidden="true"></div>
         <div id="stick" hidden><span></span></div>
+        <div id="foot-actions">
+          <button id="touch-crouch" type="button" aria-pressed="false"><span class="on-foot">Crouch</span><span class="on-horse">Walk</span></button>
+          <button id="touch-jump" type="button" class="on-foot">Jump</button>
+        </div>
         <div id="vehicle" hidden>
           <span id="speed" hidden></span>
           <span id="condition" hidden></span>
@@ -69,6 +73,13 @@
           <span class="passenger-key"><kbd>Shift</kbd> Speed up</span>
         </div>
         <div id="touch"><span class="on-foot">Drag left to walk</span><span class="on-bike">Drag left to drive</span><span class="on-horse">Drag up to ride, farther to gallop</span><span class="passenger-key">Push left stick up to speed up</span> &middot; Drag right to look</div>
+        <div id="pad-hint">
+          <span class="on-foot">Left stick move &middot; RT run &middot; A jump &middot; B crouch &middot; LT magnify</span>
+          <span class="on-bike">Left stick drive &middot; A brake &middot; LB GPS</span>
+          <span class="on-horse">Left stick ride &middot; RT gallop &middot; B walk &middot; A stop</span>
+          <span class="passenger-key">D-pad left / up / right transit &middot; RT speed up</span>
+          &middot; Right stick look &middot; R3 camera &middot; Start guide
+        </div>
       </div>
       <dialog id="menu" aria-labelledby="guide-title">
         <div class="panel">
@@ -94,7 +105,7 @@
             <p>Follow the two bridleways or ride across the meadows. The darker patches are mud. Slow down before turning or you may slide.</p>
             <canvas id="trail-map" width="640" height="640" role="img" aria-label="Bridleways, stables, farmhouse, mud and current position"></canvas>
             <p class="trail-keys">Use E to mount or dismount at a stop. Hold W to trot, add C to walk or Shift to gallop. A/D steer, S backs up and Space stops. B cycles the camera. R returns to the stables.</p>
-            <p class="mobile">Tap Mount and drag on the left to steer and ride. Push farther to gallop. Look with the right thumb. Hold Stop before tapping Dismount.</p>
+            <p class="mobile">Tap Mount and drag on the left to steer and ride. Push farther to gallop. Tap Walk to slow down or tap it again to trot. Look with the right thumb. Hold Stop before tapping Dismount.</p>
             <div class="options">
               <button id="stable-reset" type="button" aria-keyshortcuts="R">Back to stables</button>
               <a href="./">Return to Rome</a>
@@ -220,9 +231,10 @@
             <button type="button" id="motion" aria-pressed="false">Reduced motion</button>
           </div>
           <p class="keys">Mouse or arrows to look. WASD to walk. Shift to run. B changes camera: first person, third person or overhead. Z to magnify. 1&ndash;9 Vatican &middot; Shift+1&ndash;9 Rome. P for photos. H hides the guide. R restarts.</p>
-          <p class="keys mobile">Drag on the left to walk, farther to run. Drag on the right to look. Tap the camera for third person, overhead or first person. Tap the lens for details.</p>
+          <p class="keys mobile">Drag on the left to walk, farther to run. Drag on the right to look. Tap Jump or Crouch while moving; tap Crouch again to stand. Tap the camera to change view or the lens for details.</p>
           <p class="keys" id="ride-help" hidden>E rides or parks a bike. V brings it to a clear street. F opens the driver’s door of a car or exits at a stop. W accelerates, A/D steer, S brakes then reverses. At 30+ km/h hold W and steer hard, tap Space and countersteer to recover. Release W and hold Space to stop. J opens GPS, K toggles self-drive on a route. Hard crashes can wreck vehicles; R restarts. Q or click while looking to punch or send a cure pulse. Continue into the Vatican on foot.</p>
           <p class="keys mobile" id="ride-touch" hidden>Tap Ride or approach the driver’s door and tap Enter car. Drag left to drive, right to look. At speed, keep accelerating and tap Brake while turning hard to drift. Countersteer to recover. Release the stick and hold Brake to park. Tap GPS for directions or self-drive. Choose a stop to reset wrecked vehicles. In street games, tap Punch or Pulse. Continue into the Vatican on foot.</p>
+          <p class="pad-help">Controller: left stick moves or steers, right looks, R3 changes camera. RT runs or gallops, A jumps or brakes, B crouches or slows the horse, LT magnifies. X rides or parks, Y enters or exits a car, RB punches or pulses. LB opens GPS, D-pad down toggles self-drive. D-pad left/up/right choose transit actions. View opens photos. Start opens the Guide; use the D-pad to navigate, A to select and B to go back.</p>
           <p class="credit"><span id="walk-credit">Selected streets and interiors. Not live visitor directions.</span>
             <a id="credits" target="_blank" rel="noopener">Art &amp; photos</a> &middot;
             <a id="basilica-credits" target="_blank" rel="noopener">Basilica</a> &middot;

@@ -3,7 +3,7 @@ import { paintFace } from './athlete-head';
 import { dyes, inks, outfit, type Outfit } from './athlete-kit';
 import { athleteGeometry, head, joints, limbs, pelvis } from './athlete-model';
 import type { AthleteMode, PlayerPose } from './players';
-import { breaker, canvas, print, sunDirection } from './stadium-art';
+import { breaker, canvas, print } from './stadium-art';
 
 const count = 22, tile = 128, columns = 8, rows = 6, portraits = count + 2;
 const clubs = ['Harbor Athletic', 'Mesa United'];
@@ -101,7 +101,9 @@ function uniform(roster: THREE.DataTexture, atlas: THREE.Texture, low: boolean) 
     shader.vertexShader = rig + varying + 'attribute vec4 fabric;\n' + shader.vertexShader
       .replace('#include <beginnormal_vertex>', /* glsl */`
         mat4 frame = uniformPose();
-        vec3 objectNormal = mat3(frame) * normal;
+        // Cofactors keep the normal perpendicular through nonuniform builds and bent seams.
+        mat3 axes = mat3(frame);
+        vec3 objectNormal = mat3(cross(axes[1], axes[2]), cross(axes[2], axes[0]), cross(axes[0], axes[1])) * normal;
         vFabric = lookupKit(${colors} + int(fabric.x));
         vFabric.rgb *= fabric.y;
         vPrint = vec3(0.0);
@@ -128,16 +130,28 @@ function uniform(roster: THREE.DataTexture, atlas: THREE.Texture, low: boolean) 
       .replace('#include <specularmap_fragment>', 'float specularStrength = 0.014 + pow(1.0 - vFabric.a, 4.0);')
       .replace('#include <emissivemap_fragment>', /* glsl */`
         float rim = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
-        totalEmissiveRadiance += vec3(0.12, 0.22, 0.3) * rim * rim * (1.0 - smoothstep(0.3, 0.55, vFabric.a));
+        float grazing = rim * rim;
+        diffuseColor.rgb += vec3(0.038, 0.055, 0.069) * grazing * smoothstep(0.66, 0.79, vFabric.a);
+        totalEmissiveRadiance += vec3(0.12, 0.22, 0.3) * grazing * (1.0 - smoothstep(0.3, 0.55, vFabric.a));
       `);
   };
   material.addEventListener('dispose', () => { atlas.dispose(); roster.dispose(); });
   return material;
 }
 
-// Cleat and hip occlusion stay attached to the turf even between steps.
-// Without a live sun map, project the articulated silhouette onto the turf too.
-function contacts(scene: THREE.Scene, cast: boolean) {
+// Sample the sole at both ends so pressure moves from heel to toe as the foot rolls.
+// On Low, project the silhouette along the venue's key light in the same batch.
+function contacts(scene: THREE.Scene, low: boolean) {
+  const key = low ? scene.children.find(light => light instanceof THREE.DirectionalLight) : undefined;
+  const ray = key?.position.clone().sub(key.target.position);
+  const cast = .34 * (key?.shadow.intensity ?? 1);
+  const probes = joints.map((): [x: number, y: number, radius: number][] => []);
+  for (const { foot, hand, shin } of limbs) {
+    probes[foot].push([-.04, -.102, .185], [.16, -.099, .205]);
+    probes[hand].push([0, -.107, .164]);
+    probes[shin].push([0, 0, .224]);
+  }
+  const capacity = count * (1 + probes.flat().length + (ray ? 10 : 0));
   const ctx = canvas(64, 64), falloff = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
   falloff.addColorStop(0, '#ffffff');
   falloff.addColorStop(.54, '#ffffffc0');
@@ -145,33 +159,42 @@ function contacts(scene: THREE.Scene, cast: boolean) {
   ctx.fillStyle = falloff;
   ctx.fillRect(0, 0, 64, 64);
   const material = new THREE.MeshBasicMaterial({ map: print(ctx, 1), transparent: true, depthWrite: false,
-    color: 0x091a20, opacity: .34, toneMapped: false });
-  const marks = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), material, count * (cast ? 15 : 3));
+    color: 0x091a20, vertexColors: true, toneMapped: false });
+  const tint = new THREE.InstancedBufferAttribute(new Uint8Array(capacity * 4).fill(255), 4, true);
+  const plane = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
+  plane.setAttribute('color', tint.setUsage(THREE.DynamicDrawUsage));
+  const marks = new THREE.InstancedMesh(plane, material, capacity);
   marks.frustumCulled = false;
   marks.renderOrder = -1;
   marks.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   scene.add(marks);
-  const m = new THREE.Matrix4(), points = joints.map(() => new THREE.Vector3());
+  const m = new THREE.Matrix4(), point = new THREE.Vector3(), points = joints.map(() => new THREE.Vector3());
   let length = 0;
-  function spot(x: number, z: number, a: number, b: number, dx = 1, dz = 0) {
+  function spot(x: number, z: number, a: number, b: number, opacity: number, dx = 1, dz = 0) {
     m.set(dx * a, 0, -dz * b, x, 0, 1, 0, .012, dz * a, 0, dx * b, z, 0, 0, 0, 1);
+    tint.setW(length, opacity);
     marks.setMatrixAt(length++, m);
   }
-  function line(first: number, last: number, radius: number) {
+  function joint(bone: number, frame: THREE.Matrix4) {
+    points[bone].setFromMatrixPosition(frame);
+    for (const [x, y, r] of probes[bone]) {
+      point.set(x, y, 0).applyMatrix4(frame);
+      const fade = THREE.MathUtils.smoothstep(point.y, .022, .31);
+      const radius = r + .11 * fade;
+      if (fade < 1) spot(point.x, point.z, radius, radius, .46 * (1 - fade));
+    }
+  }
+  function line(first: number, last: number, radius: number, opacity = cast) {
     const a = points[first], b = points[last], dx = b.x - a.x, dz = b.z - a.z;
-    const d = Math.max(.0001, Math.hypot(dx, dz));
-    spot(a.x + dx * .5, a.z + dz * .5, radius + d * .5, radius, dx / d, dz / d);
+    const d = Math.hypot(dx, dz);
+    spot(a.x + dx * .5, a.z + dz * .5, radius + d * .5, radius, opacity, d ? dx / d : 1, d ? dz / d : 0);
   }
   function player(width: number) {
-    const center = points[pelvis];
-    const weight = 1 - .57 * THREE.MathUtils.smoothstep(center.y, 1.06, 1.61);
-    spot(center.x, center.z, .73 * weight, .54 * width * weight);
-    for (const { foot } of limbs) {
-      const p = points[foot], w = 1 - THREE.MathUtils.smoothstep(p.y, .11, .46);
-      if (w > 0) spot(p.x, p.z, .27 * w, .23 * w);
-    }
-    if (!cast) return;
-    for (const point of points) point.addScaledVector(sunDirection, -point.y / sunDirection.y);
+    const y = points[pelvis].y, lift = THREE.MathUtils.smoothstep(y, 1.04, 1.89);
+    const prone = 1 - THREE.MathUtils.smoothstep(y, .29, .82);
+    line(pelvis, head, .36 + .21 * width + .17 * lift, .28 + .13 * prone - .16 * lift);
+    if (!ray || ray.y <= 0) return;
+    for (const point of points) point.addScaledVector(ray, -point.y / ray.y);
     line(pelvis, head, .36 * width);
     line(limbs[0].arm, limbs[1].arm, .24 * width);
     for (const { thigh, shin, foot, arm, forearm, hand } of limbs) {
@@ -184,9 +207,10 @@ function contacts(scene: THREE.Scene, cast: boolean) {
   function finish() {
     marks.count = length;
     marks.instanceMatrix.needsUpdate = true;
+    tint.needsUpdate = true;
     length = 0;
   }
-  return { points, player, finish };
+  return { joint, player, finish };
 }
 
 export function athleteBatch(scene: THREE.Scene, low: boolean, mode: AthleteMode) {
@@ -210,7 +234,7 @@ export function athleteBatch(scene: THREE.Scene, low: boolean, mode: AthleteMode
     mesh.material.addEventListener('dispose', () => depth.dispose());
   }
   scene.add(mesh);
-  const shadows = contacts(scene, low && mode !== 'basketball');
+  const shadows = contacts(scene, low);
   let next = 0, offset = 0, changed = false;
   function begin(id: number, p: PlayerPose) {
     const slot = next++, last = looks[slot];
@@ -232,7 +256,7 @@ export function athleteBatch(scene: THREE.Scene, low: boolean, mode: AthleteMode
   function bind(bone: number, at: THREE.Vector3, q: THREE.Quaternion, x = 1, y = 1, z = x) {
     frame.compose(at, q, scale.set(x, y, z)).premultiply(root);
     const origin = joints[bone], e = frame.elements;
-    shadows.points[bone].setFromMatrixPosition(frame);
+    shadows.joint(bone, frame);
     for (let i = 0; i < 3; i++) {
       const p = offset + bone * 12 + i * 4;
       data[p] = e[i];

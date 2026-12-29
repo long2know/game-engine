@@ -20,6 +20,23 @@ npm ci
 npm run dev
 ```
 
+### Touch and controllers
+
+All six games support keyboard, touch and one standard gamepad. On a phone, use the left side to move and the right side to look in the walks. In the Sideline games, drag the stick to move and aim. Push farther to sprint. Touch controls also work on a touchscreen with a mouse attached.
+
+Pair a controller with your device, open the game over **HTTPS or localhost**, then press a button in the game tab. The browser needs to expose the controller with the Gamepad API's `standard` mapping. Labels below use Xbox positions: **A** bottom, **B** right, **X** left, **Y** top. **R3** means click the right stick. Use **Start/Menu** to pause or open the Guide, **D-pad** to navigate, **A** to select, **B** to go back. In a selector, use left/right to change the value. Disconnecting a controller in use pauses play.
+
+| Game | Gamepad controls |
+|---|---|
+| All walks | Left stick moves, right stick looks. **RT** runs, **A** jumps, **B** crouches. |
+| Lock Nine | **X** doors, bridge gate or relay, **Y** flashlight, **RB** cast. |
+| Vatican City and Rome | **R3** camera, **LT** magnify, **View** photos. **X** bike or horse, **Y** car, left stick steers and accelerates or reverses, **A** brakes. On horseback **B** walks and **RT** gallops. **RB** punches or pulses in arcade mode. |
+| Rome navigation | **LB** GPS, **D-pad down** self-drive or take over, **left/up/right** first/second/third transit action, **RT** speed up as a passenger. |
+| All Sideline games | Left stick moves or aims, **RT** sprints, **R3** changes camera and **View** replays. **A** starts, continues or exits replay. |
+| Football | **X/Y/B/RB** choose plays 1–4 and pass to the matching receiver. **A** snaps, jukes or switches. On defense **X** dives and **Y** jumps. **LB** punt, **LT** field goal or extra point. Aim with the stick and press **A** twice for power and kick. |
+| Soccer | **A** pass or switch, **X** shoot or tackle, **Y** through ball or slide, **B** cross. |
+| Basketball | **A** pass or switch, **Y** crossover or steal, **B** screen. Hold **X** and release on green to shoot, or tap **X** to block or rebound. |
+
 ### Sideline Football
 
 Open **http://127.0.0.1:5173/football/**. You're Harbor in teal. Press **Space** or tap **Receive** to start the opening kickoff. Your returner fields it automatically. The gold ring marks your player, blue is the line of scrimmage and yellow is the line to gain. Get ten yards in four downs or Mesa takes over. This is a three-minute exhibition with fictional teams and simplified rules, not a licensed league simulation.
@@ -67,7 +84,7 @@ Open **http://127.0.0.1:5173/vatican/**. Walk past the obelisk between the two f
 
 Cross the glass-roofed court and turn right at the **Four Gates**. Beyond the sculptures, climb to the second floor and walk south through **Candelabra → Tapestries → Maps**. Take the red **Percorso breve** signs down to the first floor. Enter the Sistine Chapel, pass the marble screen and look up for the *Creation of Adam*. Back in the antechamber, follow **Biblioteca · Uscita** under the upper galleries. The bronze spiral stair leads down to the old arch on Viale Vaticano.
 
-Use **WASD** and the mouse or arrow keys. Hold **Shift** to run or **Z** to magnify and identify artwork. **H** hides the interface and **R** returns to the current district’s start: the square or the avenue. On touchscreens, drag on the left to move, farther forward to run and on the right to look. Tap the lens to magnify. Touch-first devices start on Low; use `?preset=High` for more detail or `?preset=Low` for lighter rendering on desktop.
+Use **WASD** and the mouse or arrow keys. Hold **Shift** to run or **Z** to magnify and identify artwork. **Space** jumps and **C** crouches. **H** hides the interface and **R** returns to the current district’s start: the square or the avenue. On touchscreens, drag on the left to move, farther forward to run and on the right to look. Tap **Jump** or **Crouch** while moving; tap **Crouch** again to stand. Tap the lens to magnify. Touch-first devices start on Low; use `?preset=High` for more detail or `?preset=Low` for lighter rendering on desktop.
 
 **Software rendering.** If the browser uses the CPU instead of a GPU, choose `?preset=Low`. On recognized software renderers, Low uses a smaller drawing buffer and a single color pass instead of the floating-point effects. Hardware-accelerated Low and High keep their normal rendering settings.
 

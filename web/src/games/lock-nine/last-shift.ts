@@ -8,6 +8,8 @@ import { poseFields, readActivity } from '../../world-snapshot';
 import { bindMotionSettings, createBodyMotion, createFootfalls } from '../../body-motion';
 import { createPumpAmbience } from '../../pump-ambience';
 import { createWebGL, fitViewport, startManaged, warmViewports, webGLContextLost } from '../../engine/browser-host';
+import { bindGamepad, gamepadMenu, pad } from '../../engine/gamepad';
+import { bindPress } from '../../engine/press';
 import { bindWalkGestures } from '../../engine/walk-gestures';
 import { titleAssetBase } from '../../hosting/title-entry';
 import type { HeritageLight } from './heritage';
@@ -270,6 +272,7 @@ async function start() {
     await warmViewports(renderer, world, camera, galleryViews);
   }
   const keys = new Set<string>();
+  const controller = review ? null : bindGamepad();
   const hud = byId('hud');
   const pauseMenu = byId('pause');
   const resumeButton = byId<HTMLButtonElement>('resume');
@@ -289,6 +292,8 @@ async function start() {
   const bounceButton = byId('bounce');
   const controls = byId('controls');
   const controlKeys = `WASD walk · Left Shift sprint · Space jump · C crouch · E doors / gate / relay · ${activity ? 'Q cast · ' : ''}F light · Esc settings`;
+  const padKeys = `Left stick walk · Right stick look · RT sprint · A jump · B crouch · X use · ${activity ? 'RB cast · ' : ''}Y light · Start settings`;
+  let showingPad = false;
   controls.textContent = `Click to look · ${controlKeys}`;
   let inspectionPose: Pose | null = null;
   let d: Diagnostics = { ...normalDiagnostics };
@@ -336,6 +341,7 @@ async function start() {
 
   function clearInput() {
     keys.clear();
+    controller?.clear();
     gestures.clear();
     touchCrouch = false;
     crouchButton.setAttribute('aria-pressed', 'false');
@@ -403,29 +409,22 @@ async function start() {
   }
   bounceButton.addEventListener('click', toggleBounce);
 
-  function bindPress(button: HTMLElement, press: () => void) {
-    function activate() {
+  function bindAction(button: HTMLElement, press: () => void) {
+    bindPress(button, () => {
       if (!liveInput()) return;
       canvas.focus({ preventScroll: true });
       press();
-    }
-    // A second finger can press while the first holds the stick. Do not rely on a synthesized click.
-    button.addEventListener('pointerdown', event => {
-      if (event.button !== 0) return;
-      event.preventDefault();
-      activate();
     });
-    button.addEventListener('click', event => { if (event.detail === 0) activate(); });
   }
-  bindPress(action, () => { queued |= buttons.use; });
-  bindPress(lightButton, () => { queued |= buttons.light; });
-  bindPress(byId('touch-jump'), () => { queued |= buttons.jump; });
-  bindPress(crouchButton, () => {
+  bindAction(action, () => { queued |= buttons.use; });
+  bindAction(lightButton, () => { queued |= buttons.light; });
+  bindAction(byId('touch-jump'), () => { queued |= buttons.jump; });
+  bindAction(crouchButton, () => {
     touchCrouch = !touchCrouch;
     crouchButton.setAttribute('aria-pressed', String(touchCrouch));
   });
-  bindPress(castButton, launchProbe);
-  bindPress(byId('touch-pause'), () => pause(true));
+  bindAction(castButton, launchProbe);
+  bindAction(byId('touch-pause'), () => pause(true));
 
   const shortcuts = new Set(['Escape', 'KeyR', 'KeyM', 'KeyG']);
   const handled = new Set([...shortcuts, 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyF', 'KeyQ', 'KeyC', 'Space',
@@ -477,7 +476,7 @@ async function start() {
     if (locked) launchProbe();
     else requestLook();
   });
-  resumeButton.addEventListener('click', () => { pause(false); requestLook(); });
+  resumeButton.addEventListener('click', () => { pause(false); if (!controller?.active) requestLook(); });
   byId('reset').addEventListener('click', reset);
   sound.addEventListener('click', () => {
     if (!ambience) return;
@@ -515,16 +514,39 @@ async function start() {
     })),
   };
 
+  function pollController() {
+    if (!controller || !presented) return;
+    const { pressed, lost } = controller.poll();
+    if (showingPad !== controller.active) {
+      showingPad = controller.active;
+      controls.textContent = showingPad ? padKeys : `Click to look · ${controlKeys}`;
+      previousArea = null;
+    }
+    if (state[12]) return gamepadMenu(pauseMenu, pressed, () => pause(false));
+    if (lost || pressed & pad.start) {
+      if (document.pointerLockElement === canvas) document.exitPointerLock();
+      return pause(true);
+    }
+    if (pressed & pad.a) queued |= buttons.jump;
+    if (pressed & pad.x) queued |= buttons.use;
+    if (pressed & pad.y) queued |= buttons.light;
+    if (pressed & pad.rb) launchProbe();
+  }
   const front = new THREE.Vector3();
   function frame(now: number) {
+    pollController();
     const dt = lastTime === null ? 0 : (now - lastTime) * .001;
     lastTime = now;
     const axis = (plus: string, minus: string) => Number(keys.has(plus)) - Number(keys.has(minus));
-    const held = (touchCrouch || keys.has('KeyC') ? buttons.crouch : 0) |
-      (gestures.sprint || keys.has('ShiftLeft') ? buttons.sprint : 0);
+    const gamepad = controller?.state;
+    const held = (touchCrouch || keys.has('KeyC') || (gamepad && gamepad.held & pad.b) ? buttons.crouch : 0) |
+      (gestures.sprint || keys.has('ShiftLeft') || (gamepad && gamepad.held & pad.rt) ? buttons.sprint : 0);
+    const strafe = gestures.strafe ?? (axis('KeyD', 'KeyA') || gamepad?.right || 0);
+    const forward = gestures.forward ?? (axis('KeyW', 'KeyS') || gamepad?.forward || 0);
     state = liveInput()
-      ? bridge.Frame(dt, gestures.strafe ?? axis('KeyD', 'KeyA'), gestures.forward ?? axis('KeyW', 'KeyS'),
-        yawDelta + axis('ArrowRight', 'ArrowLeft') * dt * 1.25, pitchDelta + axis('ArrowUp', 'ArrowDown') * dt * 1.1, queued | held)
+      ? bridge.Frame(dt, strafe, forward,
+        yawDelta + axis('ArrowRight', 'ArrowLeft') * dt * 1.25 + (gamepad?.yaw ?? 0) * Math.min(dt, .2) * 2.45,
+        pitchDelta + axis('ArrowUp', 'ArrowDown') * dt * 1.1 + (gamepad?.pitch ?? 0) * Math.min(dt, .2) * 1.65, queued | held)
       : bridge.Frame(dt, 0, 0, 0, 0, 0);
     yawDelta = pitchDelta = queued = 0;
     const alpha = state[11];
@@ -592,7 +614,7 @@ async function start() {
       objective.textContent = area !== 'works' ? areas[area].guide : !pumpOn ? 'Find the pump relay.' :
         !activity ? 'Relay restored. Check the inspection basin.' :
           contacts ? `Survey confirmed · ${contacts} ${contacts === 1 ? 'contact' : 'contacts'} recorded.` :
-            `Survey online. Aim at a calibration float and ${touch ? 'tap Cast' : 'press Q'}.`;
+            `Survey online. Aim at a calibration float and ${showingPad ? 'press RB' : touch ? 'tap Cast' : 'press Q'}.`;
       previousArea = area;
       previousPump = pumpOn;
       previousContacts = contacts;
@@ -604,7 +626,7 @@ async function start() {
     const door = actors.doors[actors.doorTarget];
     const target = walk.doors[actors.doorTarget]?.id === bridgeDoor.id ? 'bridge gate' : 'garden doors';
     const label = door ? `${door.open ? 'Close' : 'Open'} ${target}` : state[13] === 1 ? 'Restore relay' : '';
-    const prompt = label && !touch ? `E  /  ${label}` : label;
+    const prompt = label && (showingPad || !touch) ? `${showingPad ? 'X' : 'E'}  /  ${label}` : label;
     if (prompt !== previousAction) {
       action.hidden = !prompt;
       action.textContent = prompt;

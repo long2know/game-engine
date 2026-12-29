@@ -1,3 +1,5 @@
+import { bindGamepad, gamepadMenu, pad } from '../../engine/gamepad';
+import { bindPress } from '../../engine/press';
 import { breaker } from '../football/stadium-art';
 import { stadiumSound } from './sound';
 
@@ -36,22 +38,32 @@ function touchStick(stick: HTMLElement) {
     move(event);
   };
   stick.onpointermove = move;
-  stick.onlostpointercapture = event => { if (event.pointerId === id) reset(); };
+  stick.onpointercancel = stick.onpointerup = stick.onlostpointercapture = event => {
+    if (event.pointerId === id) reset();
+  };
+  window.addEventListener('resize', reset);
   return { reset, get right() { return right; }, get forward() { return forward; } };
 }
 
 export function sidelineControls(canvas: HTMLCanvasElement, commands: {
-  key(code: string): void; release?(code: string): void; clear(): void; closePanel?(): boolean;
+  key(code: string): void; playButtons?(pressed: number): void; clear(): void; closePanel?(): boolean;
 }) {
   const hud = byId('hud'), menu = byId<HTMLDialogElement>('menu'), score = byId('score');
   const home = byId('home'), away = byId('away'), time = byId('time'), rules = byId('rules');
-  const camera = byId('camera'), angle = byId('angle'), stick = byId('stick'), pad = touchStick(stick);
+  const camera = byId('camera'), angle = byId('angle'), stick = byId('stick'), thumb = touchStick(stick);
   const sound = stadiumSound(byId<HTMLButtonElement>('sound'));
-  const touch = matchMedia('(pointer: coarse)').matches, keys = new Set<string>();
+  const controller = bindGamepad(), keys = new Set<string>();
+  const caps = [...hud.querySelectorAll('kbd')].map(el => ({ el, label: el.textContent }));
+  const labels: Record<string, string> = { Space: 'A', E: 'X', Q: 'Y', C: 'B', R: 'View' };
+  let touch = matchMedia('(pointer: coarse)').matches, showingPad = false;
+  window.addEventListener('pointerdown', event => {
+    if (event.pointerType === 'touch') touch = true;
+  }, true);
   breaker(byId<HTMLCanvasElement>('tide').getContext('2d')!, 64, 64, 123);
   function clear() {
     keys.clear();
-    pad.reset();
+    thumb.reset();
+    controller.clear();
     commands.clear();
   }
   function pause(value: boolean) {
@@ -66,18 +78,34 @@ export function sidelineControls(canvas: HTMLCanvasElement, commands: {
       canvas.focus();
     }
   }
-  camera.onclick = () => commands.key('KeyB');
+  function back() { if (!commands.closePanel?.()) pause(false); }
+  function poll() {
+    if (hud.hidden || hud.style.visibility === 'hidden') return;
+    const { pressed, lost } = controller.poll();
+    if (lost) return pause(true);
+    if (!pressed) return;
+    if (menu.open) return gamepadMenu(menu, pressed, back);
+    if (pressed & pad.start) return pause(true);
+    if (pressed & pad.rs) commands.key('KeyB');
+    if (pressed & pad.view) commands.key('KeyR');
+    if (commands.playButtons) commands.playButtons(pressed);
+    else {
+      if (pressed & pad.x) commands.key('KeyE');
+      if (pressed & pad.y) commands.key('KeyQ');
+      if (pressed & pad.b) commands.key('KeyC');
+    }
+    if (pressed & pad.a) commands.key('Space');
+  }
+  bindPress(camera, () => commands.key('KeyB'));
   byId('pause').onclick = () => pause(true);
   byId('resume').onclick = () => pause(false);
-  menu.oncancel = event => { event.preventDefault(); if (!commands.closePanel?.()) pause(false); };
+  menu.oncancel = event => { event.preventDefault(); back(); };
   hud.addEventListener('click', event => {
     if (!menu.open && !(event.target instanceof HTMLInputElement)) canvas.focus();
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); });
   window.addEventListener('blur', clear);
-  window.addEventListener('keyup', event => {
-    if (keys.delete(event.code)) commands.release?.(event.code);
-  });
+  window.addEventListener('keyup', event => keys.delete(event.code));
   window.addEventListener('keydown', event => {
     if (event.ctrlKey || event.metaKey || event.altKey || hud.hidden) return;
     if (event.code === 'Escape') {
@@ -95,12 +123,16 @@ export function sidelineControls(canvas: HTMLCanvasElement, commands: {
   });
   const held = (a: string, b: string) => Number(keys.has(a) || keys.has(b));
   return {
-    pause, sound, touch,
+    poll, pause, sound,
+    get touch() { return touch; },
+    get gamepad() { return controller.active; },
     get paused() { return menu.open; },
     input() {
-      const right = pad.right + held('KeyD', 'ArrowRight') - held('KeyA', 'ArrowLeft');
-      const forward = pad.forward + held('KeyW', 'ArrowUp') - held('KeyS', 'ArrowDown');
-      return { right, forward, sprint: !!held('ShiftLeft', 'ShiftRight') || Math.hypot(pad.right, pad.forward) > .88 };
+      const gamepad = controller.state;
+      const right = thumb.right || held('KeyD', 'ArrowRight') - held('KeyA', 'ArrowLeft') || gamepad.right;
+      const forward = thumb.forward || held('KeyW', 'ArrowUp') - held('KeyS', 'ArrowDown') || gamepad.forward;
+      const sprint = !!held('ShiftLeft', 'ShiftRight') || Math.hypot(thumb.right, thumb.forward) > .88 || !!(gamepad.held & pad.rt);
+      return { right, forward, sprint, shooting: keys.has('KeyE') || !!(gamepad.held & pad.x) };
     },
     display(s: { homeScore: number; awayScore: number; clock: number; hz: number }, possession: boolean,
       label: string, view: string, moving: boolean, auto = false) {
@@ -110,11 +142,16 @@ export function sidelineControls(canvas: HTMLCanvasElement, commands: {
       text(away, `${s.awayScore}`);
       text(rules, label);
       text(angle, auto ? 'Auto' : view);
-      camera.title = `${view} view / Change camera (B)`;
+      if (showingPad !== controller.active) {
+        showingPad = controller.active;
+        for (const { el, label } of caps) text(el, showingPad ? labels[label] : label);
+      }
+      camera.title = `${view} view / Change camera (${showingPad ? 'R3' : 'B'})`;
       score.dataset.possession = possession ? 'home' : 'away';
       hud.classList.toggle('live', moving);
+      hud.classList.toggle('touch', touch);
       stick.hidden = !moving || !touch;
-      if (!moving) pad.reset();
+      if (!moving) thumb.reset();
     },
   };
 }

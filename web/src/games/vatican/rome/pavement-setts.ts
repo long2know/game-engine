@@ -36,7 +36,7 @@ export const settFeatures = /* glsl */`
     // changes in street metres, so they outlast the individual stones' mips.
     float lot = smoothstep(.32, .68, .42 * district.g + .36 * district.b + .22 * grain.r);
     float runoff = smoothstep(.52, .79, .49 * district.a + .34 * grain.g + .17 * grit.r);
-    vec3 tone = mix(vec3(.60, .676, .776), vec3(1.21, 1.117, .985), lot);
+    vec3 tone = mix(vec3(.69, .74, .803), vec3(1.12, 1.06, .96), lot);
     tone *= mix(vec3(.69, .74, .819), vec3(1.286, 1.22, 1.146), mix(.5, s.key.x, s.face));
     // Worn paths bleach in coherent patches, not stone by stone. Break
     // the uniform highlight on the cut faces with the surviving pits.
@@ -49,11 +49,16 @@ export const settFeatures = /* glsl */`
     float sand = smoothstep(.29, .73, .38 * grain.b + .32 * district.a + .3 * grit.g + .27 * chip);
     vec3 bed = mix(vec3(.028, .024, .022), vec3(.185, .156, .122), sand);
     s.color = mix(s.color, bed * (.69 + .62 * grit.a + .43 * chip), .55 * seam);
+    // The filtered scan keeps the lower shoulders in shade even when the
+    // cut edges disappear. Only exposed, unpitted stone takes a polish.
+    float recess = (1. - smoothstep(.04, .42, relief)) * (1. - .55 * sand);
+    float polish = s.crown * s.face * (1. - pit) * (.45 + .55 * path);
+    s.color *= 1. + .13 * polish - .55 * recess;
     float cant = dot(s.key.xy - .5, s.off) * .009;
     s.height = .32 * bumpScale * (relief - .38) + (.0024 * (s.key.z - .5) + .43 * cant) * s.face
-      - .0021 * seam * (1. - sand) + .00059 * chip - .0015 * pit;
+      - .0021 * seam * (1. - sand) + .00059 * chip - .0015 * pit - .0023 * recess;
     s.rough = clamp(.82 - (.16 + .26 * path) * s.crown + .1 * seam + .08 * runoff
-      + .12 * (grit.a - .5) + .135 * pit, .42, .96);
+      + .12 * (grit.a - .5) + .135 * pit - .086 * polish, .42, .96);
     return s;
   }
 `;

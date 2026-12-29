@@ -15,7 +15,7 @@ interface Venue {
 }
 
 interface Game {
-  readonly paused: boolean;
+  controls: { poll(): void; readonly paused: boolean };
   prepare(dt: number, seconds: number): void;
   review(): void;
 }
@@ -58,7 +58,8 @@ async function start<Bridge>(setup: (venue: Venue, bridge: Bridge) => Game) {
   function render(now: number) {
     if (failed) return;
     try {
-      if (game.paused) last = undefined;
+      game.controls.poll();
+      if (game.controls.paused) last = undefined;
       else {
         const dt = last === undefined ? 0 : Math.min(.2, (now - last) / 1000);
         last = now;

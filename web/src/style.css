@@ -64,6 +64,8 @@ main, #view { width: 100%; height: 100dvh; }
   background: #202a27; color: inherit; padding: .72rem 1rem; text-align: left; font: inherit; cursor: pointer;
 }
 #pause button:hover, #pause button:focus-visible, #pause button[aria-pressed="true"] { border-color: #e8be80; }
+[data-gamepad] #pause button:focus { outline: 2px solid #e8be80; outline-offset: 3px; }
+#pad-help { grid-column: 1 / -1; width: min(25rem, 80vw); margin: 0; font-size: .82rem; line-height: 1.5; }
 body[data-review] #hud, body[data-review] #pause { display: none !important; }
 
 #touch, #touch-help, #bounce { display: none; }

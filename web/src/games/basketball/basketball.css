@@ -28,7 +28,7 @@
 #notice { font-size: clamp(16px, 1.7vw, 24px); }
 #instructions { margin-top: 14px; }
 #new-match { width: 100%; }
-@media (pointer: coarse), (max-width: 810px), (max-height: 520px) {
+@media (any-pointer: coarse), (max-width: 810px), (max-height: 520px) {
   .tray { gap: 5px; }
   .tray button { min-width: 68px; font-size: 13px; padding: 0 10px; }
   #action { min-width: 86px; }

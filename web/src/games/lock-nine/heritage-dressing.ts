@@ -317,14 +317,17 @@ function coping(batch: DressingBatch, m: HeritageMaterials) {
   batch.box(rim, [0, .015, pool.near - .087], [xspan, .046, .177], .016);
 }
 
-function rail(batch: DressingBatch, m: HeritageMaterials, x: number, near: number, far: number) {
+export const bathRail = { x: 3.38, near: 30.13, far: 31.94, radius: .029, foot: .087, bolt: .048 } as const;
+
+function rail(batch: DressingBatch, m: HeritageMaterials, x: number) {
+  const { near, far, radius, foot, bolt } = bathRail;
   const brass = m.make('baths', 'bronze'), iron = m.make('baths', 'enamel');
   const step = -pool.rise * Math.ceil((far - pool.near) / pool.tread);
-  batch.pipe(brass, [[x, .041, near], [x, .78, near], [x, .78, far], [x, step + .041, far]], .029, .167, 12);
+  batch.pipe(brass, [[x, .041, near], [x, .78, near], [x, .78, far], [x, step + .041, far]], radius, .167, 12);
   for (const [y, z] of [[0, near], [step, far]]) {
-    batch.turned(iron, [x, y, z], [0, 1, 0], [[.087, -.004], [.084, .022], [.057, .024],
+    batch.turned(iron, [x, y, z], [0, 1, 0], [[foot, -.004], [.084, .022], [.057, .024],
       [.041, .047], [.04, .076], [.027, .077]], 20);
-    for (const dx of [-.048, .048]) for (const dz of [-.048, .048])
+    for (const dx of [-bolt, bolt]) for (const dz of [-bolt, bolt])
       batch.cylinder(brass, [x + dx, y + .026, z + dz], .011, .012, [0, 1, 0], 6);
   }
 }
@@ -479,8 +482,7 @@ export function dressBaths(batch: DressingBatch, m: HeritageMaterials) {
   }
   floorBand(batch, m, 'baths', 0, 36.57, 8.53, 12.45);
   coping(batch, m);
-  rail(batch, m, -3.38, 30.13, 31.94);
-  rail(batch, m, 3.38, 30.13, 31.94);
+  for (const x of [-bathRail.x, bathRail.x]) rail(batch, m, x);
   bathBenches(batch, m);
   lifeRings(batch, m);
   plaque(batch, m, 'baths', [0, 4.12, 26.226], [2.46, .70], 0, 'The Water Gallery', 'PUMP WORKS   /   COLLECTIONS');

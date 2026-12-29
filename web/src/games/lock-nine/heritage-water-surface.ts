@@ -1,5 +1,6 @@
 import { surfaceGLSL } from '../../optics-caustics';
 import { directionalProbeGLSL } from '../../lighting-probes';
+import { bathRail } from './heritage-dressing';
 import { paneGLSL } from './heritage-glass';
 import { bathWindows } from './heritage-layout';
 import { ballRadius, ringRadius, ringScale, ringTube } from './heritage-water-toys';
@@ -111,6 +112,46 @@ export const bathFragment = /* glsl */`
   float distanceToRim(vec2 p) {
     vec2 d = min(p - pool.xy, pool.zw - p);
     return min(d.x, d.y);
+  }
+
+  float bedContact(vec3 p, vec3 n) {
+    float z = p.z - pool.y;
+    float tread = clamp(floor(z / stepSize.x + .0001), 0.0, 3.0);
+    float gap = n.y > .5 ? min(distanceToRim(p.xz), z - tread * stepSize.x)
+      : p.y + (tread + 1.0) * stepSize.y;
+    return mix(.68, 1.0, smoothstep(.0, .115, gap));
+  }
+
+  // The opaque water shades its own bed. Continue the brass posts along the same refracted ray.
+  float submergedRail(vec3 water, vec3 ray, float footprint, inout float travel, inout vec3 n, inout vec3 albedo) {
+    const vec2 post = vec2(${bathRail.x.toFixed(3)}, ${bathRail.far.toFixed(3)});
+    const float radius = ${bathRail.radius.toFixed(3)}, foot = ${bathRail.foot.toFixed(3)};
+    vec2 offset = water.xz - vec2(water.x < .0 ? -post.x : post.x, post.y);
+    float d2 = dot(offset, offset);
+    if (d2 > pow2(travel + .16)) return 0.0;
+
+    vec2 base = offset + travel * ray.xz;
+    float r = length(base), aa = clamp(.46 * footprint, .001, .015);
+    float bolt = 1.0 - smoothstep(.011 - aa, .011 + aa, length(abs(base) - vec2(${bathRail.bolt.toFixed(3)})));
+    vec3 brass = vec3(.25, .135, .049), iron = vec3(.033, .057, .048);
+    vec3 flange = mix(iron * (.66 + .72 * smoothstep(.04, foot, r)), brass, bolt);
+    albedo *= mix(.53, 1.0, smoothstep(foot, .16, r));
+    albedo = mix(flange, albedo, smoothstep(foot - aa, foot + aa, r));
+
+    float b = dot(offset, ray.xz), c = d2 - radius * radius;
+    float discriminant = b * b - dot(ray.xz, ray.xz) * c;
+    if (c <= .0 || (b < .0 && discriminant > .0)) {
+      float t = c <= .0 ? .0 : c / (sqrt(discriminant) - b);
+      if (t < travel) {
+        travel = t;
+        vec2 radial = offset + ray.xz * t;
+        n = normalize(vec3(radial.x, .00001, radial.y));
+        float height = water.y + t * ray.y + stepSize.y * ceil((post.y - pool.y) / stepSize.x);
+        float gleam = pow4(max(.0, reflect(ray, n).x));
+        albedo = mix(iron, brass * (.55 + .42 * max(.0, dot(n, -ray)) + .64 * gleam), smoothstep(.054, .077, height));
+      }
+    }
+    return 1.0 - smoothstep(radius, radius + .027, sqrt(d2));
   }
 
   vec3 glazedTiles(vec3 p, vec3 n) {
@@ -249,11 +290,14 @@ export const bathFragment = /* glsl */`
     vec3 hit = water + ray * travel;
     vec3 albedo = glazedTiles(hit, bedNormal);
     float footprint = length(fwidth(hit.xz));
+    float postContact = submergedRail(water, ray, footprint, travel, bedNormal, albedo);
+    hit = water + ray * travel;
+    float occlusion = bedContact(hit, bedNormal);
 
     vec3 cell = (vec3(hit.x, levels.x, hit.z) - w1ProbeMin) * w1ProbeInverseSpan;
     vec4 light = w1DirectionalSample(cell, bathUp);
     vec3 illumination = .10 + .75 * (skyTint * light.a + giOn * light.rgb);
-    illumination *= (.67 + .33 * bedNormal.y) * (1.0 - .15 * floatShade(hit.xz, vec2(0.0), .21));
+    illumination *= occlusion * (.67 + .33 * bedNormal.y) * (1.0 - .15 * floatShade(hit.xz, vec2(0.0), .21));
     vec3 sunRay = refract(-toSun, bathUp, airToWater);
     bool sunlit = sunOn > .5 && toSun.x > .01 && toSun.y > .01;
     if (sunlit) {
@@ -264,7 +308,7 @@ export const bathFragment = /* glsl */`
     vec3 radiance = albedo * illumination * through + vec3(.030, .15, .178) * (1.0 - through);
     radiance *= mix(.79, 1.0, smoothstep(0.0, .031, distanceToRim(vXZ)));
 
-    float contact = floatContact(water);
+    float contact = max(postContact, floatContact(water));
     if (reflectOn > .5) {
       vec3 mirrorNormal = normalize(mix(bathUp, n, .53 - .41 * contact));
       vec3 mirror = water + 3.0 * reflect(incoming, mirrorNormal);

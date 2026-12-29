@@ -1,3 +1,4 @@
+import { bindPress } from '../../engine/press';
 import { fieldAxes } from '../football/broadcast';
 import { byId, sidelineControls, text } from '../sideline/controls';
 import type { CameraMode } from './camera';
@@ -77,13 +78,14 @@ export function soccerControls(match: Match, canvas: HTMLCanvasElement) {
       if (code === 'KeyC') match.press(buttons.cross);
     },
   });
-  action.onclick = () => match.press(buttons.pass);
-  shoot.onclick = () => match.press(buttons.shoot);
-  through.onclick = () => match.press(buttons.through);
-  cross.onclick = () => match.press(buttons.cross);
+  bindPress(action, () => match.press(buttons.pass));
+  bindPress(shoot, () => match.press(buttons.shoot));
+  bindPress(through, () => match.press(buttons.through));
+  bindPress(cross, () => match.press(buttons.cross));
   replay.onclick = replayPlay;
   byId('new-match').onclick = () => { match.restart(); ui.pause(false); };
   return {
+    poll: ui.poll,
     get paused() { return ui.paused; },
     get view() { return view(); },
     input() {
@@ -112,8 +114,8 @@ export function soccerControls(match: Match, canvas: HTMLCanvasElement) {
         s.restart === 'Penalty' ? 'Shoot' : s.restart === 'Throw-in' ? 'Throw' : 'Pass';
       text(verb, film ? 'Exit replay' : ready ? restart : live ? attack ? 'Pass' : 'Switch' :
         s.phase === 'final' ? 'Rematch' : s.clock ? 'Continue' : 'Full time');
-      const move = ui.touch ? 'Drag to aim' : 'WASD move and aim  /  Shift sprint';
-      let help = live && !ui.touch ? `${move}  /  B camera` : '';
+      const move = ui.gamepad ? 'Left stick move and aim  /  RT sprint' : ui.touch ? 'Drag to aim' : 'WASD move and aim  /  Shift sprint';
+      let help = live && (ui.gamepad || !ui.touch) ? `${move}  /  ${ui.gamepad ? 'R3' : 'B'} camera` : '';
       if (film) help = 'Instant replay / Slow motion';
       else if (ready && !s.restartHome) help = 'Play to restart for Mesa';
       else if (ready && s.restart === 'Kickoff') help = `Harbor attacks ${view() === 'End' ? 'up' : 'right'}  /  ${move}`;

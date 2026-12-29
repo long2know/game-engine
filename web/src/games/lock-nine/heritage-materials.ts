@@ -171,6 +171,8 @@ const surface = /* glsl */`
   vec3 hSwatch = texture2D(hDetail, hSwatchUV + .023 * hMineral.rg).rgb * hGrainGain;
   float hStipple = clamp(dot(hSwatch, vec3(.2126, .7152, .0722)) - 1.0, -.65, .62);
   float hGround = (1.0 - smoothstep(.022, .18, abs(hPosition.y))) * hAxis.y;
+  vec2 hGap = max(hPoolBounds.xy - hPosition.xz, hPosition.xz - hPoolBounds.zw);
+  float hPoolEdge = max(hGap.x, hGap.y);
   float hWet = .0;
   diffuseColor.rgb *= 1.0 + hStipple * (hFinish == 1.0 ? .63 : .31);
   hBump += .00048 * hStipple;
@@ -191,17 +193,20 @@ const surface = /* glsl */`
       * mix(vec3(1.0), vec3(.68, .72, .60), wear + .51 * wash) * (.96 + .08 * hGrain);
     hBump -= .002 * wear;
   } else if (hFinish < 2.5) {
-    float joints = hJoint(hPlane + vec2(.382, .38), vec2(.77, .76), .0042);
+    vec2 p = hPlane + vec2(.382, .38), pitch = vec2(.77, .76);
+    float joints = hJoint(p, pitch, .0042);
+    float worn = hJoint(p, pitch, .010 + .008 * hMineral.b) - joints;
     float speckle = hAggregate(hPlane * 58.0) + .68 * hAggregate(mat2(112.0, -55.0, 55.0, 112.0) * hPlane);
-    float fragment = hHash(floor((hPlane + vec2(.382, .38)) / vec2(.77, .76)));
+    float fragment = hHash(floor(p / pitch));
     float traffic = 1.0 - smoothstep(.54, 2.12, abs(hPosition.x + .31 * (hMineral.r - .5)));
-    vec2 gap = max(hPoolBounds.xy - hPosition.xz, hPosition.xz - hPoolBounds.zw);
-    float lip = 1.0 - smoothstep(.19, 1.57, max(gap.x, gap.y) + .27 * (hStreak - .5));
+    float polish = traffic * smoothstep(.24, .76, .43 * hMineral.r + .57 * hMineral.b);
+    float lip = 1.0 - smoothstep(.19, 1.57, hPoolEdge + .27 * (hStreak - .5));
     float damp = .26 * hMineral.r + .32 * hMineral.g + .12 * hStreak + .17 * hMineral.b + .13 * hGrain;
     hWet = hGround * mix(.10 * traffic, .92, smoothstep(.65, .82, damp + .28 * lip));
-    diffuseColor.rgb *= (.77 + .22 * hMineral.g + .16 * fragment + .65 * speckle) * (1.0 - .36 * joints);
-    roughnessFactor += .27 * joints + .06 * speckle - .12 * traffic + .11 * (fragment - .5);
-    hBump = .63 * hBump - .0021 * joints;
+    diffuseColor.rgb *= (.77 + .22 * hMineral.g + .16 * fragment + .65 * speckle)
+      * (1.0 - .36 * joints + .15 * worn + .08 * polish);
+    roughnessFactor += .27 * joints - .11 * worn + .06 * speckle - .10 * (traffic + polish) + .11 * (fragment - .5);
+    hBump = (.63 - .17 * polish) * hBump - .0021 * joints - .0008 * worn;
   } else if (hFinish < 3.5) {
     vec2 stepSize = hAxis.y > .7 ? vec2(.147, .147) : vec2(.195, .116);
     vec2 p = hPlane + vec2(.041, .018);
@@ -232,6 +237,18 @@ const surface = /* glsl */`
   } else {
     hBump *= .16;
     roughnessFactor += .048 * hStipple;
+  }
+  if (hSouth > .0 && hFinish <= 3.0 && hPosition.y < .06 && abs(hPoolEdge) < .53) {
+    // Splash darkens the coping; evaporation leaves a broken mineral band just above the water.
+    float rim = 1.0 - smoothstep(.035, .53, abs(hPoolEdge));
+    float soak = .53 * hMineral.b + .27 * mix(hStreak, hMineral.a, hAxis.y) + .20 * hGrain - 1.7 * hPosition.y;
+    float splash = rim * smoothstep(.24, .73, soak);
+    float tide = hPosition.y - (${pool.water.toFixed(3)} + .034 + .032 * (hMineral.b - .5));
+    float salt = rim * (1.0 - smoothstep(.004, .019, abs(tide))) * (.29 + .71 * hStreak);
+    hWet = max(hWet, splash);
+    diffuseColor.rgb += vec3(.088, .085, .062) * salt;
+    roughnessFactor += .22 * salt - (hFinish < .5 ? .15 : .0) * splash;
+    hBump += .0009 * salt;
   }
   if (hGround > .8 && hPrintCount > 0) {
     float mark = hTracks(hPosition.xz, hStipple);

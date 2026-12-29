@@ -121,6 +121,7 @@ const color = /* glsl */`
   vec3 substrate = diffuseColor.rgb;
   float primer = 0.0;
   float wetW1 = 0.0;
+  float sheenW1 = 0.0;
   float roughW1 = 0.0;
   float heightW1 = 0.0;
   float metalW1 = 0.0;
@@ -193,14 +194,19 @@ const color = /* glsl */`
     }
   } else if (modeW1 == W1_FLOOR) {
     float joint = max(w1Joint(pW1.x + .14, 2.84, .005), w1Joint(pW1.z + 1.24, 2.26, .004));
-    float scrub = (1.0 - smoothstep(.33, 1.44, abs(pW1.x + .97 + .57 * (bands.r - .5)))) * bands.g;
-    float drip = fromBasin + .30 * (bands.b - .5) + .32 * (bands.g - .5);
-    wetW1 = (1.0 - smoothstep(.06, .68, drip)) * smoothstep(.25, .72, .64 * bands.g + .36 * bands.b);
+    float path = mix(.97, .04, smoothstep(-1.75, 3.40, pW1.z));
+    float scrub = (1.0 - smoothstep(.33, 1.44, abs(pW1.x + path + .57 * (bands.r - .5)))) * (.36 + .64 * bands.g);
+    // The slab darkens before a continuous film collects in the low spots. Open joints stay matte.
+    float splash = 1.0 - smoothstep(.24, 1.36, length(max(basin, vec2(0.0))));
+    float damp = splash * (.45 * bands.g + .34 * bands.b + .21 * bands.a + .12 * joint + .065 * (1.0 - swatch.g));
+    wetW1 = smoothstep(.16, .60, damp);
+    float polish = scrub * (.34 + .31 * bands.a);
+    sheenW1 = max(polish, smoothstep(.44, .61, damp)) * (1.0 - .82 * joint);
     float plinth = 1.0 - smoothstep(.91, 1.57, length((pW1.xz - vec2(.16, -3.97)) * vec2(.90, 1.24)));
     patina *= mix(vec3(.73, .81, .80), vec3(1.22, 1.16, 1.04), .62 * bands.r + .38 * bands.g);
     patina *= 1.0 + .20 * scrub - max(.29 * joint, .21 * plinth);
     heightW1 += .006 * (bands.b - .5) - .0022 * joint;
-    roughW1 += .12 * joint - .16 * scrub;
+    roughW1 += .12 * joint - .31 * scrub - .30 * sheenW1;
   } else if (enamel) {
     vec4 erosion = texture2D(w1Weather, .58 * qW1 + vec2(.61, .26));
     float chalk = smoothstep(.33, .77, .66 * bands.r + .34 * bands.b);
@@ -212,6 +218,8 @@ const color = /* glsl */`
       float corner = smoothstep(.68, .97, abs(lip.x)) * smoothstep(.66, .97, abs(lip.y));
       eroded += .22 * max(front, corner);
       wear = 1.0 - smoothstep(.006, .034 + .037 * erosion.g, edgeW1);
+    } else {
+      eroded += .17 * (erosion.a - .5) + .13 * (1.0 - swatch.g);
     }
     float loss = wear * smoothstep(.49, .74, eroded);
     float bare = smoothstep(.45, .78, loss);
@@ -222,7 +230,7 @@ const color = /* glsl */`
     } else {
       patina *= mix(vec3(.88, .94, .97), vec3(1.21, 1.16, 1.02), chalk);
       primer = min(1.0, 1.6 * loss);
-      substrate = mix(vec3(.23, .137, .076), vec3(.075, .069, .058), bare);
+      substrate = mix(vec3(.23, .137, .076), vec3(.075, .069, .058), bare) * (.69 + .62 * erosion.a);
       metalW1 += .28 * bare;
     }
     roughW1 += .17 * chalk + .28 * loss - .16 * bare;
@@ -244,6 +252,17 @@ const color = /* glsl */`
     patina *= mix(vec3(1.0), vec3(1.31, 1.29, 1.15), scale);
     roughW1 += .24 * grout + .14 * scale - .14 * liner;
     heightW1 += .0016 * scale - .0026 * grout;
+    if (rim) {
+      float run = w1Box.x < w1Box.z ? w1Local.z + w1Box.z : w1Local.x + w1Box.x;
+      float seam = w1Joint(run, .50, .004) * (1.0 - liner);
+      float lip = (1.0 - smoothstep(.003, .031, edgeW1)) * (.56 + .44 * bands.a) * (1.0 - liner);
+      float splash = (1.0 - upright) * smoothstep(.34, .72, .58 * bands.b + .42 * bands.a - .65 * fromBasin);
+      wetW1 = max(wetW1, splash);
+      sheenW1 = splash * splash * (1.0 - seam);
+      patina *= 1.0 + .29 * lip - .41 * seam;
+      roughW1 += .18 * seam - .20 * lip - .16 * sheenW1;
+      heightW1 -= .0024 * seam + .0016 * lip;
+    }
   } else if (modeW1 == W1_METAL || modeW1 == W1_RAIL) {
     float handling = smoothstep(.42, .80, .62 * bands.b + .38 * bands.g);
     float polish = handling * .55;
@@ -368,10 +387,11 @@ export async function loadDressingMaterials(ctx: RenderContext) {
           normal = normalize(max(abs(detW1), 1e-8) * grainNormalW1 - sign(detW1) * slopeW1);
         `)
         .replace('#include <lights_fragment_end>', `
-          if (enamel || modeW1 == W1_METAL || modeW1 == W1_RAIL) {
+          float glossW1 = enamel || modeW1 == W1_METAL || modeW1 == W1_RAIL ? 1.0 : .56 * sheenW1;
+          if (glossW1 > .005 && roughnessFactor < .76) {
             vec3 rayW1 = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
             float spreadW1 = .08 + 1.15 * roughnessFactor * material.roughness;
-            float glossW1 = 1.0 - smoothstep(.39, .76, roughnessFactor);
+            glossW1 *= 1.0 - smoothstep(.39, .76, roughnessFactor);
             float skyW1 = .50 * w1Aperture(w1NorthFrame, w1NorthHalf, rayW1, spreadW1)
                         + .36 * w1Aperture(w1LouverFrame, w1LouverHalf, rayW1, spreadW1);
             // Supplement the broad probe response before Three applies Fresnel and metal tint.

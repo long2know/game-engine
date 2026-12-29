@@ -18,7 +18,7 @@ sideline<SoccerBridge>(({ scene, eye, canvas, low, clean }, bridge) => {
   const pitch = soccerField(scene, stadium.ball, low, clean);
   let shown = match.state, view = controls.view, wasReplay = false;
   return {
-    get paused() { return controls.paused; },
+    controls,
     prepare(dt, seconds) {
       const { x, z, sprint } = controls.input();
       const { before, after, alpha } = match.advance(dt, x, z, sprint);

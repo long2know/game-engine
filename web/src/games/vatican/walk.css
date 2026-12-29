@@ -20,7 +20,7 @@ button {
   font: inherit;
   padding: 0;
 }
-button:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+button:focus-visible, [data-gamepad] dialog :focus { outline: 2px solid var(--gold); outline-offset: 3px; }
 button:disabled { cursor: auto; opacity: .52; }
 button:hover:not(:disabled) { color: var(--gold); }
 button:active:not(:disabled) { transform: translateY(1px); }
@@ -72,7 +72,7 @@ header .small { display: block; margin: 0 0 4px 2px; }
   width: 4px; height: 4px; background: #fffcf0bf; box-shadow: 0 0 2px #15130d; border-radius: 50%;
 }
 #directions { position: absolute; left: var(--edge); bottom: calc(var(--edge) + 34px); max-width: 88%; font: 18px Georgia, serif; }
-#controls, #touch {
+#controls, #touch, #pad-hint {
   position: absolute; bottom: var(--edge); left: var(--edge); font-size: 12px; letter-spacing: .03em;
 }
 #controls { display: flex; align-items: center; gap: 18px; }
@@ -80,7 +80,10 @@ kbd {
   display: inline-block; color: var(--gold); border: 1px solid #f8dfaf75; border-radius: 3px;
   padding: .13em .42em; font: inherit; font-size: 11px; font-weight: 600; letter-spacing: .05em;
 }
-#touch, #magnify, .mobile { display: none; }
+#touch, #magnify, .mobile, #foot-actions, #pad-hint { display: none; }
+[data-gamepad] #hud :is(#controls, #touch) { display: none; }
+[data-gamepad] #pad-hint { display: block; }
+[data-gamepad] #resume { position: sticky; bottom: 0; }
 #directions[data-detail] { color: var(--gold); }
 #stick {
   position: absolute; width: 96px; height: 96px; margin: -48px; border: 1px solid #fff9;
@@ -117,6 +120,7 @@ html:not([data-country]) .on-horse, #hud:not([data-riding]) .on-horse, [data-cou
   color: var(--ink); background: var(--gold); font-weight: 650;
 }
 #attack::after { content: '  Q'; opacity: .75; font-size: 11px; }
+[data-gamepad] #attack::after { content: '  RB'; }
 #attack:active { background: #b8efe0; }
 #commute {
   position: absolute; left: var(--edge); top: calc(var(--edge) + 82px); max-width: min(510px, 78vw);
@@ -249,7 +253,7 @@ dialog::backdrop { background: #0a1418ab; backdrop-filter: blur(5px); }
 #garage button[aria-pressed="true"] { background: #e6c78a19; }
 #garage button:disabled { cursor: default; opacity: .7; }
 #bike-status { font-size: 12px; color: #e6dfcf; }
-.keys, .credit { color: #d8d1c1; font-size: 12px; }
+.keys, .pad-help, .credit { color: #d8d1c1; font-size: 12px; }
 .credit { color: #b5b8ac; margin-top: -10px; }
 .build-id { display: inline-block; margin-left: .65em; font: 12px ui-monospace, monospace; user-select: all; }
 #resume {
@@ -281,7 +285,7 @@ a, #photo-open { color: var(--gold); text-underline-offset: .2em; }
   width: 44px; height: 44px; flex: none; font: 24px/1 system-ui, sans-serif;
   background: #16221ec9; border: 1px solid #f7ecc487; border-radius: 3px;
 }
-@media (pointer: coarse), (max-width: 575px) {
+@media (any-pointer: coarse), (max-width: 575px) {
   #set-reset { top: calc(var(--edge) + 110px); padding: 8px; font-size: 13px; }
   #set-reset kbd { display: none; }
   #commute { top: calc(var(--edge) + 110px); max-width: calc(100% - 2 * var(--edge)); font-size: 13px; }
@@ -332,7 +336,17 @@ a, #photo-open { color: var(--gold); text-underline-offset: .2em; }
   .photo-caption { flex-wrap: wrap; justify-content: center; text-align: center; font-size: 12px; }
   .photo-tip { display: none; }
 }
-@media (pointer: coarse) {
+@media (any-pointer: coarse) {
+  #foot-actions {
+    display: flex; gap: 8px; position: absolute; right: var(--edge); bottom: calc(var(--edge) + 90px);
+  }
+  #hud[data-passenger] #foot-actions, html:not([data-country]) #hud[data-riding] #foot-actions { display: none; }
+  #foot-actions button {
+    pointer-events: auto; touch-action: none; min-height: 50px; min-width: 64px; padding: 8px;
+    border: 1px solid #eed49a99; border-radius: 5px; background: #172220ed; font-size: 13px;
+  }
+  #foot-actions button:is(:active, [aria-pressed="true"]) { background: var(--gold); color: var(--ink); }
+  [data-country] #hud[data-riding] #foot-actions { right: calc(var(--edge) + 78px); bottom: calc(var(--edge) + 114px); }
   #brake {
     display: block; position: fixed; right: var(--edge); bottom: calc(var(--edge) + 114px);
     min-width: 70px; min-height: 55px;
@@ -347,7 +361,7 @@ a, #photo-open { color: var(--gold); text-underline-offset: .2em; }
   #magnify[aria-pressed="true"] { color: var(--ink); background: var(--gold); }
   #magnify svg { width: 23px; }
 }
-@media (max-width: 400px) and (pointer: coarse) {
+@media (max-width: 400px) and (any-pointer: coarse) {
   #hud[data-riding] #vehicle { top: calc(var(--edge) + 108px); }
   #hud[data-riding] #encounter { top: calc(var(--edge) + 210px); }
 }
@@ -355,13 +369,17 @@ a, #photo-open { color: var(--gold); text-underline-offset: .2em; }
   #commute { top: calc(var(--edge) + 59px); max-width: calc(100% - 2 * var(--edge) - 118px); padding: 6px; }
   #connections button { padding: 6px; }
   #vehicle { top: calc(var(--edge) + 55px); }
-  #brake { right: calc(var(--edge) + 104px); bottom: calc(var(--edge) + 48px); }
+  #brake, #foot-actions { right: calc(var(--edge) + 104px); bottom: calc(var(--edge) + 48px); }
+  [data-country] #hud[data-riding] #foot-actions { right: calc(var(--edge) + 182px); bottom: calc(var(--edge) + 48px); }
   #locator { top: auto; bottom: var(--edge); }
   #locator button { min-height: 35px; padding: 4px 9px; }
   #compass { width: 86px; height: 86px; }
   #hud:has(#locator:not([hidden])) #directions { max-width: calc(100% - var(--edge) * 2 - 105px); }
   #directions { font-size: 13px; max-width: 70%; bottom: var(--edge); }
-  #touch, #controls { display: none; }
+  #touch, #controls, [data-gamepad] #pad-hint { display: none; }
   #encounter { top: calc(var(--edge) + 108px); }
   #encounter #attack { right: calc(var(--edge) + 104px); bottom: calc(var(--edge) + 113px); }
+}
+@media (max-width: 850px) {
+  [data-gamepad] #pad-hint { display: none; }
 }

@@ -29,11 +29,11 @@ footer { margin-top: 15px; }
   .tray { gap: 5px; }
   .tray button { min-width: 74px; padding: 0 9px; font-size: 13px; }
 }
-@media (pointer: coarse) and (orientation: landscape) {
-  #hud.live aside { left: max(145px, calc(130px + env(safe-area-inset-left))); }
-  #hud.live #notice { margin: 0 16px 7px auto; font-size: 14px; padding: 6px 10px; }
-  #hud.live #hint { margin-right: 20px; }
-  #hud.live .tray { padding-right: max(12px, env(safe-area-inset-right)); }
+@media (orientation: landscape) {
+  #hud.live:where(.touch) aside { left: max(145px, calc(130px + env(safe-area-inset-left))); }
+  #hud.live:where(.touch) #notice { margin: 0 16px 7px auto; font-size: 14px; padding: 6px 10px; }
+  #hud.live:where(.touch) #hint { margin-right: 20px; }
+  #hud.live:where(.touch) .tray { padding-right: max(12px, env(safe-area-inset-right)); }
 }
 @media (max-width: 740px) and (orientation: landscape) {
   #hud.live #radar { width: 84px; }

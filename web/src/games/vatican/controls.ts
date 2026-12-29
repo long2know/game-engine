@@ -1,4 +1,6 @@
 import { bindMotionSettings } from '../../body-motion';
+import { bindGamepad, gamepadMenu, pad } from '../../engine/gamepad';
+import { bindPress } from '../../engine/press';
 import { bindWalkGestures } from '../../engine/walk-gestures';
 import type { Backlot } from './backlot';
 import type { photographViewer } from './photographs';
@@ -50,11 +52,14 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
   photos: ReturnType<typeof photographViewer>, bringScooter: () => boolean, selectBike: (kind: Bike) => boolean,
   perspective: Perspective, bridge: PilotBridge, lot?: Backlot, country?: Country) {
   const excursion = !!lot || !!country;
-  const touch = matchMedia('(pointer: coarse)').matches;
+  const touch = matchMedia('(any-pointer: coarse)').matches;
+  const controller = bindGamepad();
   const menu = byId<HTMLDialogElement>('menu');
   const hud = byId('hud'), guide = byId('guide'), resume = byId('resume'), loading = byId('loading');
   const title = byId('location'), hint = byId('directions'), note = byId('note');
   const magnify = byId('magnify');
+  const crouch = byId('touch-crouch'), leap = byId('touch-jump');
+  const gallery = byId<HTMLDialogElement>('photographs');
   const camera = byId('camera'), cameraName = camera.querySelector('span')!;
   const marker = document.querySelector<SVGGElement>('#you')!;
   const level = byId('level');
@@ -103,12 +108,18 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
   const keys = new Set<string>();
   const movement = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyZ', 'ShiftLeft', 'ShiftRight',
     'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyC', 'KeyQ', 'Space']);
-  let yaw = 0, pitch = 0, jump = false, locked = false;
+  let yaw = 0, pitch = 0, jump = false, locked = false, touchCrouch = false;
+  function setCrouch(value: boolean) {
+    touchCrouch = value;
+    crouch.setAttribute('aria-pressed', String(value));
+  }
+  bindPress(crouch, () => { setCrouch(!touchCrouch); view.focus({ preventScroll: true }); });
+  bindPress(leap, () => { jump = true; view.focus({ preventScroll: true }); });
   let area: Stop | undefined;
   const gestures = bindWalkGestures(view, byId('stick'), () => !menu.open && !photos.open && loading.hidden,
     (dx, dy) => { yaw += dx; pitch += dy; });
   let hide = false, magnified = false;
-  function zoomActive() { return magnified || keys.has('KeyZ'); }
+  function zoomActive() { return magnified || keys.has('KeyZ') || !!(controller.state.held & pad.lt); }
   function toggleLens() {
     magnified = !magnified;
     magnify.setAttribute('aria-pressed', String(magnified));
@@ -118,8 +129,9 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     const label = (trip?.aboard ? { first: 'Passenger', chase: 'Window', overhead: 'Aisle' } :
       { first: outbreakOnFoot(bike) ? 'Bodycam' : 'First person', chase: 'Third person', overhead: 'Overhead' })[perspective.mode];
     cameraName.textContent = label;
-    camera.title = `${label} · Change camera (B)`;
-    camera.setAttribute('aria-label', `Camera: ${label}. Change camera (B)`);
+    const key = controller.active ? 'R3' : 'B';
+    camera.title = `${label} · Change camera (${key})`;
+    camera.setAttribute('aria-label', `Camera: ${label}. Change camera (${key})`);
     camera.dataset.mode = perspective.mode;
   }
   function cycleCamera() {
@@ -129,7 +141,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     view.focus({ preventScroll: true });
   }
   cameraLabel();
-  camera.onclick = cycleCamera;
+  bindPress(camera, cycleCamera);
   let takeStart = location.hash === '#bike' ? 'bike' : 'backlot';
   if (lot) {
     document.documentElement.dataset.backlot = '';
@@ -157,6 +169,8 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
 
   function clear() {
     keys.clear();
+    controller.clear();
+    setCrouch(false);
     jump = toggle = braking = attacking = restart = false;
     streetAction = 0;
     yaw = pitch = 0;
@@ -340,11 +354,12 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
   function toggleRide() {
     const mount = country?.horse ?? bike;
     if (!mount || bike?.car?.driving || bike?.car?.busy || !(mount.canMount || mount.canDismount)) return;
+    setCrouch(false);
     toggle = true;
     view.focus({ preventScroll: true });
   }
   bring.onclick = bringHere;
-  ride.onclick = toggleRide;
+  bindPress(ride, toggleRide);
   function gameMode(mode: number) {
     if (!bike || trip?.aboard || railArea(xNow) || bike.car?.busy) return;
     if (menu.open) closeGuide();
@@ -358,10 +373,13 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
   function handleCar() {
     if (!bike?.car || bike.car.busy || bike.riding) return;
     if (bike.car.occupied && !bike.arcade) return gameMode(streetKeys.brawl);
-    if (bike.car.available) streetAction |= streetKeys.car;
+    if (bike.car.available) {
+      setCrouch(false);
+      streetAction |= streetKeys.car;
+    }
     view.focus({ preventScroll: true });
   }
-  take.onclick = handleCar;
+  bindPress(take, handleCar);
   attack.onpointerdown = event => {
     event.preventDefault();
     restart = bike?.arcade?.result !== 'playing';
@@ -398,7 +416,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     drift.hidden = !horse.riding || horse.mud < .15;
     const grip = Math.abs(horse.slip) > .65 ? 'Sliding' : 'Mud';
     if (drift.textContent !== grip) drift.textContent = grip;
-    const label = trail.locationName(xNow, zNow), text = trail.ridingHint(horse, xNow, zNow, heading, touch);
+    const label = trail.locationName(xNow, zNow), text = trail.ridingHint(horse, xNow, zNow, heading, touch, controller.active);
     if (title.textContent !== label) title.textContent = label;
     if (hint.textContent !== text) hint.textContent = text;
   }
@@ -507,10 +525,11 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
       return;
     }
     if (!trip?.actions[i]) return;
+    setCrouch(false);
     streetAction |= transitKeys[i];
     view.focus({ preventScroll: true });
   }
-  trainButtons.forEach((button, i) => { button.onclick = () => connect(i); });
+  trainButtons.forEach((button, i) => bindPress(button, () => connect(i)));
   function timetable(next?: Journey) {
     const change = !!trip?.aboard !== !!next?.aboard;
     trip = next;
@@ -550,7 +569,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
   }
   guide.addEventListener('click', showGuide);
   byId('photo-open').addEventListener('click', showPhotos);
-  magnify.addEventListener('click', toggleLens);
+  bindPress(magnify, toggleLens);
   resume.addEventListener('click', closeGuide);
   menu.addEventListener('cancel', event => { event.preventDefault(); closeGuide(); });
   document.addEventListener('pointerlockchange', () => {
@@ -630,26 +649,61 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
     pitch -= event.movementY * .0019;
   });
   const axis = (a: string, b: string) => Number(keys.has(a)) - Number(keys.has(b));
+  const ahead = () => gestures.forward ?? (axis('KeyW', 'KeyS') || controller.state.forward);
+  const caps = [...hud.querySelectorAll('button kbd')].map(el => ({ el, key: el.textContent }));
+  const padLabels: Record<string, string> = {
+    Esc: 'Start', B: 'R3', E: 'X', F: 'Y', J: 'LB', T: 'D-left', Y: 'D-up', U: 'D-right',
+  };
+  let showingPad = false;
+  function poll() {
+    if (!loading.hidden) return;
+    const { pressed, lost } = controller.poll();
+    if (showingPad !== controller.active) {
+      showingPad = controller.active;
+      for (const { el, key } of caps) el.textContent = showingPad ? padLabels[key] ?? key : key;
+      cameraLabel();
+    }
+    if (photos.open) return gamepadMenu(gallery, pressed, () => gallery.close());
+    if (menu.open) return gamepadMenu(menu, pressed, closeGuide);
+    if (lost || pressed & pad.start) return showGuide();
+    if (!pressed) return;
+    if (pressed & pad.rs) cycleCamera();
+    if (pressed & pad.a) jump = true;
+    if (pressed & pad.x) toggleRide();
+    if (pressed & pad.y) handleCar();
+    if (pressed & pad.rb && bike?.arcade && bike.arcade.result !== 'playing')
+      gameMode(bike.arcade.zombies ? streetKeys.zombies : streetKeys.brawl);
+    if (excursion) return;
+    if (pressed & pad.view) return showPhotos();
+    if (pressed & pad.lb) return openGps();
+    if (pressed & pad.down && guidance.canDrive) return togglePilot();
+    if (pressed & pad.left) connect(0);
+    if (pressed & pad.up) connect(1);
+    if (pressed & pad.right) connect(2);
+  }
   return {
-    motion, clear, cancelRoute,
+    motion, clear, cancelRoute, poll,
     get rainy() { return rainy; },
     get zoom() { return zoomActive(); },
     input(dt: number) {
       const speed = zoomActive() ? .42 : 1;
-      const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || gestures.sprint;
+      const gamepad = controller.state;
+      const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || gestures.sprint || gamepad.held & pad.rt;
+      const duck = touchCrouch || keys.has('KeyC') || gamepad.held & pad.b;
       const mounted = country?.horse.riding || bike?.riding || bike?.car?.driving;
-      const stop = jump || mounted && (braking || keys.has('Space'));
-      const strafe = gestures.strafe ?? axis('KeyD', 'KeyA'), forward = gestures.forward ?? axis('KeyW', 'KeyS');
+      const stop = jump || mounted && (braking || keys.has('Space') || gamepad.held & pad.a);
+      const strafe = gestures.strafe ?? (axis('KeyD', 'KeyA') || gamepad.right), forward = ahead();
       // Let a diagonal thumb drag reach full lock and throttle together.
       const extent = Math.max(Math.abs(strafe), Math.abs(forward));
-      const stick = mounted && gestures.strafe !== undefined && extent ? Math.min(1, Math.hypot(strafe, forward)) : 0;
-      const punch = bike?.arcade && (attacking || keys.has('KeyQ'));
-      const buttons = (run ? 32 : 0) | (keys.has('KeyC') ? 16 : 0) | (stop ? 8 : 0) | (toggle ? 64 : 0)
+      const analog = gestures.strafe !== undefined || gamepad.right || gamepad.forward;
+      const stick = mounted && analog && extent ? Math.min(1, Math.hypot(strafe, forward)) : 0;
+      const punch = bike?.arcade && (attacking || keys.has('KeyQ') || gamepad.held & pad.rb);
+      const buttons = (run ? 32 : 0) | (duck ? 16 : 0) | (stop ? 8 : 0) | (toggle ? 64 : 0)
         | streetAction | (punch ? streetKeys.attack : 0);
       const input = [
         stick ? strafe / extent * stick : strafe, stick ? forward / extent * stick : forward,
-        speed * (yaw + axis('ArrowRight', 'ArrowLeft') * dt * 1.35),
-        speed * (pitch + axis('ArrowUp', 'ArrowDown') * dt * 1.12), buttons,
+        speed * (yaw + (axis('ArrowRight', 'ArrowLeft') * 1.35 + gamepad.yaw * 2.45) * dt),
+        speed * (pitch + (axis('ArrowUp', 'ArrowDown') * 1.12 + gamepad.pitch * 1.65) * dt), buttons,
       ] as const;
       yaw = pitch = 0;
       streetAction = 0;
@@ -694,7 +748,7 @@ export function controls(view: HTMLCanvasElement, visit: (id: string) => void, p
       const streetName = town && !railArea(x) ? map(town).update(x, z, heading, area) : positionLabel(area, x, y, z);
       const label = trip?.name ?? castleLevel(x, y - floor.street, z) ?? streetName;
       if (title.textContent !== label) title.textContent = label;
-      const forward = gestures.forward ?? axis('KeyW', 'KeyS');
+      const forward = ahead();
       const { car, arcade } = bike ?? {};
       const mounted = car?.driving ? car : bike?.riding ? bike : undefined;
       const rival = arcade?.actors.some(person => person.id < 0 && person.stamina > 0);

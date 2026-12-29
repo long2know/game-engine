@@ -4,7 +4,7 @@ import { inks, type Dye } from './athlete-kit';
 import type { AthleteMode } from './players';
 
 const { PI, sin, cos, abs } = Math;
-const { clamp } = THREE.MathUtils;
+const { clamp, smoothstep } = THREE.MathUtils;
 const turn = 2 * PI;
 
 // Bind pose in yards, with the pelvis at the origin and the arms hanging.
@@ -121,11 +121,14 @@ export function athleteGeometry(low: boolean, mode: AthleteMode) {
     const shoulder = pad * clamp((y - .53) * 8.2, 0, 1) * side ** 2;
     const crease = fold(y - .125 - .023 * side - .013 * front, .021)
       + .81 * fold(y - .18 + .032 * side * front, .025) + .69 * fold(y - .244 - .054 * side, .029)
+      + .58 * fold(y - .325 - .12 * side * side + .049 * side * front, .043)
       + side * side * (.82 * fold(y - .318 + .099 * side * front, .035) + .58 * fold(y - .408 - .12 * front, .041));
     const lift = .008 * crease + seam, ease = soccer && y < .245 ? .021 * (1 - y / .245) : 0;
     const x = dx + round(front) * (d - .017 * pad + lift + ease);
     const z = round(side) * (w - .019 * pad + lift + ease);
-    const ao = light * (1 + .21 * crease) * (1 - .3 * abs(side) ** 5);
+    const underarm = side * side * smoothstep(y, .236, .414) * (1 - smoothstep(y, .48, .644));
+    const neck = smoothstep(y, .487, .66) * (1 - smoothstep(abs(side), .19, .68));
+    const ao = light * (1 + .21 * crease) * (1 - .3 * abs(side) ** 5 - .26 * underarm - .33 * neck);
     return [x, y - .035 * shoulder, z, ao];
   }
   const stations = low ? [0, 1, 2, 4, 6, 8, 10, 11, 13, 14, 16, 17] : panels.map((_, i) => i);
@@ -133,7 +136,7 @@ export function athleteGeometry(low: boolean, mode: AthleteMode) {
   // share the curved edge so that a raised arm can't pull the jersey up.
   const armhole = basketball ? stations.map(i => {
     const y = panels[i][0];
-    return .94 * THREE.MathUtils.smoothstep(y, .33, .535) * (1 - THREE.MathUtils.smoothstep(y, .59, .682));
+    return .94 * smoothstep(y, .33, .535) * (1 - smoothstep(y, .59, .682));
   }) : null;
   for (const side of [-1, 1]) {
     const small = unpadded && side > 0;
@@ -223,7 +226,7 @@ export function athleteGeometry(low: boolean, mode: AthleteMode) {
       const hem = basketball ? .042 * Math.max(0, side * s) ** 8 * clamp((-y - .27) * 8, 0, 1)
         : soccer ? -.012 * side * s * clamp((-y - .21) * 10, 0, 1) : 0;
       return [x + (d + relief) * front, y + hem, (w + relief) * side,
-        light * (1 + .24 * crease - .23 * Math.max(0, -side * s) ** 3)];
+        light * (1 + .24 * crease) * (1 - .37 * Math.max(0, -side * s) ** 2)];
     }
     const shorts: Bind = unpadded ? [thigh, pelvis, -.162, .007] : leg;
     grid(shorts, 'pants', n, pants.length - 1, (u, _v, j) => cut(u * turn, j));
@@ -231,7 +234,7 @@ export function athleteGeometry(low: boolean, mode: AthleteMode) {
     grid(shorts, 'edge', 1, pants.length - 1, (u, _v, j) => cut(outside + .114 * (u - .5), j, .006), false);
     if (unpadded) {
       loft(leg, 'skin', [[-.626, .072, .069, -.005], [-.544, .078, .077, .002], [-.508, .089, .083, .012],
-        [-.477, .089, .088, .011], [-.423, .09, .091, .005], [-.372, .103, .097, .009, 0, .87],
+        [-.477, .089, .088, .011], [-.423, .09, .091, .005, 0, basketball ? .72 : 1], [-.372, .103, .097, .009, 0, .69],
         [-.31, .111, .101, .012, 0, .55]]);
       if (basketball) {
         grid(shorts, 'stripe', n, 1, (u, _v, j) => cut(u * turn, j + 1, .004));
@@ -289,7 +292,8 @@ export function athleteGeometry(low: boolean, mode: AthleteMode) {
     const armSkin = s < 0 ? 'left' : 'right';
     loft([arm, forearm, -.288, -.413], armSkin, [[-.667, .049, .046], [-.593, .052, .048],
       [-.508, .065, .06, .004], [-.433, .077, .071], [-.39, .075, .07, 0, 0, .93],
-      [-.354, .081, .067, -.005, 0, .83], [-.301, .075, .076, .005], [-.218, .097, .086, .01],
+      [-.354, .081, .067, -.005, 0, .83], [-.301, .075, .076, .005, 0, soccer ? .82 : 1],
+      [-.218, .097, .086, .01, 0, basketball ? 1 : .67],
       [-.148, .092, .089, .009, 0, .61], [-.088, .089, .087, 0, 0, .5]]);
     if (basketball) {
       loft(arm, 'skin', [[-.237, .096, .085, .01], [-.201, .101, .095, .01],
@@ -314,7 +318,7 @@ export function athleteGeometry(low: boolean, mode: AthleteMode) {
         const a = outside + (u - .5) * turn, [y, d, w, x = 0, z = 0, light = 1] = cap[j];
         const crease = fold(y + .116 - .029 * cos(a), .023) + .63 * fold(y + .074 + .029 * cos(a), .022);
         return [x + (d + .005 * crease) * cos(a), y, z + (w + .005 * crease) * sin(a),
-          light * (1 + .19 * crease), .5 - (u - .5) * 4.18, (y + .11) / .204];
+          light * (1 + .19 * crease) * (1 - .35 * Math.max(0, -sin(a) * s) ** 2), .5 - (u - .5) * 4.18, (y + .11) / .204];
       }, false, soccer ? 0 : 1);
       if (soccer) {
         loft(sleeve, 'stripe', [[-.248, .115, .106], [-.224, .119, .11]], around);
