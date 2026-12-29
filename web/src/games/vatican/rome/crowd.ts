@@ -19,7 +19,7 @@ const rowSize = frameSize + 48;
 
 // The offline packer keeps two index ranges on one rest mesh. Crossing the
 // detail boundary never changes a person's face, clothes or animation phase.
-export function unpackCrowd(bytes: ArrayBuffer) {
+function unpackMotion(bytes: ArrayBuffer) {
   let offset = 0;
   function take(length: number) {
     offset += length;
@@ -60,6 +60,17 @@ export function unpackCrowd(bytes: ArrayBuffer) {
   return { frames, models };
 }
 
+export function unpackCrowd(bytes: ArrayBuffer): Omit<Crowd, 'atlas' | 'relief'> {
+  // Keep the batch factory with the motion pack, whether the caller supplies
+  // its own textures or loads them asynchronously through loadCrowd.
+  return {
+    ...unpackMotion(bytes),
+    createBatch(this: CrowdArt, high, capacity, shadows, batch, deck) {
+      return createCrowd(this, high, capacity, shadows, batch, deck);
+    },
+  };
+}
+
 async function loadMotion() {
   const response = await fetch(packed);
   if (!response.ok || !response.body) throw new Error(`Could not load crowd data: ${response.status}`);
@@ -72,11 +83,10 @@ export async function loadCrowd(tile: TileLoader, high: boolean): Promise<Crowd>
     tile(high ? colour : smallColour, true), tile(high ? detail : smallDetail), loadMotion(),
   ]);
   atlas.flipY = relief.flipY = false;
-  const art = { ...motion, atlas, relief };
-  return { ...art, createBatch: (high, capacity, shadows, batch, deck) => createCrowd(art, high, capacity, shadows, batch, deck) };
+  return { ...motion, atlas, relief };
 }
 
-type CrowdArt = ReturnType<typeof unpackCrowd> & { atlas: THREE.Texture; relief: THREE.Texture };
+type CrowdArt = ReturnType<typeof unpackMotion> & { atlas: THREE.Texture; relief: THREE.Texture };
 type Batch = (name: string, level: number, source: () => THREE.InstancedBufferGeometry,
   material: THREE.Material) => (index: number) => void;
 export interface Crowd extends CrowdArt {
@@ -125,7 +135,7 @@ export function castPassengers(people: FigurePose[], boarding: readonly number[]
   }
 }
 
-function createCrowd(art: CrowdArt, high: boolean, capacity: number, shadows: THREE.InstancedMesh, batch: Batch, deck = 0) {
+export function createCrowd(art: CrowdArt, high: boolean, capacity: number, shadows: THREE.InstancedMesh, batch: Batch, deck = 0) {
   const data = new Float32Array(capacity * rowSize), { frames } = art;
   const { settle, direct, coverHands } = crowdPose(data);
   const rows = new THREE.DataTexture(data, rowSize / 4, capacity, THREE.RGBAFormat, THREE.FloatType);
