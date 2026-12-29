@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { pivotFoot, sampleFooting, turnBank } from '../../../engine/footing';
+import { solveTwoLink } from '../../../engine/locomotion';
 import cast from './citizens.json';
 import { caseRail, guideEdge, handPoint, phoneAngle, phoneCentre, shutterButton } from './figures-clothing-hands';
 import { checkCall, driverPose, exchangeBeat, guideBeat, guideCentre, handleRoll, lookPhase,
@@ -181,9 +183,14 @@ export function crowdPose(data: Float32Array) {
     rotateChain(hips, hips, waist);
   }
 
-  const heel = new THREE.Vector3(), sole = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-  const heading = new THREE.Quaternion();
-  function stepTarget(mark: number, shorten: number, curvature: number, drop: number) {
+  const heel = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  const tracks = arms.map(({ ankle }) => ({
+    sole: new THREE.Vector3(), heading: new THREE.Quaternion(), tilt: new THREE.Quaternion(),
+    ankle, anchor: new THREE.Vector3(), flat: new THREE.Quaternion(), lock: 0, rise: 0, yaw: 0, lift: 0,
+  }));
+  function stepTarget(i: number, p: FigurePose, world: THREE.Matrix4, shorten: number, curvature: number, drop: number) {
+    const mark = row + cast.joints.length * 8 + i * 4;
+    const track = tracks[i], { sole, heading, tilt } = track;
     heel.fromArray(data, mark);
     sole.copy(heel);
     sole.z = (heel.z + data[mark + 3]) * (1 - shorten);
@@ -202,21 +209,46 @@ export function crowdPose(data: Float32Array) {
       sole.x = radius - (radius - heel.x) * Math.cos(angle);
     }
     heading.setFromAxisAngle(up, angle);
-    wrist.sub(heel).applyQuaternion(heading).add(sole);
+    if (track.lock) {
+      sole.lerp(track.anchor, track.lock);
+      real.fromArray(data, row + track.ankle * 8).normalize().invert();
+      heading.slerp(track.flat.multiply(real), track.lock);
+    }
+    if (p.pivot) {
+      pivotFoot(p.pivot, i === 1, track);
+      heading.setFromAxisAngle(up, track.yaw);
+      sole.applyQuaternion(heading);
+      sole.y += .069 * track.lift;
+    }
+    if (p.ground) {
+      track.rise = sampleFooting(world, sole.x, sole.z, p.ground, tilt);
+      // Rotate around the pavement, not the ankle or the toe joint.
+      delta.set(0, sole.y, 0).applyQuaternion(tilt);
+      sole.set(sole.x + delta.x, track.rise + delta.y, sole.z + delta.z);
+      heading.premultiply(tilt);
+    } else {
+      track.rise = 0;
+      tilt.identity();
+    }
   }
-  function shiftWeight(rig: Rig, stance: number, relax: number, swingDrop: THREE.Vector2, shorten = 0, curvature = 0) {
-    if (shorten) {
+  function shiftWeight(rig: Rig, p: FigurePose, world: THREE.Matrix4, stance: number, spread: number,
+    swingDrop: THREE.Vector2, shorten: number, curvature: number) {
+    for (let i = 0; i < 2; i++) stepTarget(i, p, world, shorten, curvature, swingDrop.getComponent(i));
+    const floor = .5 * (tracks[0].rise + tracks[1].rise);
+    if (p.speed !== undefined || p.pivot || p.ground) {
       // A shorter stride needs a higher pelvis, not a permanently bent
       // stance knee. Limit the rise by whichever leg reaches full extension
       // first. The swinging knee can still lift independently.
-      let lift = .043;
+      let lift = floor + .043 * Math.min(1, 16 * shorten);
       for (let i = 0; i < 2; i++) {
         const { hip, knee, ankle } = rig.legs[i], bone = arms[i];
         read(bone.hip, hip, upper, origin);
         read(bone.knee, knee, lower, elbow);
         read(bone.ankle, ankle, real, wrist);
         const span = origin.distanceTo(elbow) + wrist.distanceTo(elbow);
-        stepTarget(row + cast.joints.length * 8 + 4 * i, shorten, curvature, swingDrop.getComponent(i));
+        const { sole, rise, heading } = tracks[i];
+        heel.fromArray(data, row + cast.joints.length * 8 + 4 * i);
+        wrist.sub(heel).applyQuaternion(heading).add(sole);
         read(hips, hip, real, goal);
         const dx = wrist.x - goal.x - balance.x;
         const dz = wrist.z - goal.z - balance.z;
@@ -225,15 +257,14 @@ export function crowdPose(data: Float32Array) {
         // Absorb the landing, then extend as the hip passes over the shoe.
         const { smoothstep } = THREE.MathUtils;
         const load = smoothstep(dz, .0, .068) * (1 - smoothstep(dz, .08, .162))
-          * (1 - smoothstep(sole.y, .067, .096));
+          * (1 - smoothstep(sole.y - rise, .067, .096));
         const reach = span - .00174 - .0069 * load;
         const height = Math.sqrt(Math.max(0, reach * reach - dx * dx - dz * dz));
         const limit = height + wrist.y - goal.y - balance.y;
         const overlap = Math.max(0, 1 - Math.abs(limit - lift) / .008);
         lift = Math.min(lift, limit) - .002 * overlap * overlap;
       }
-      balance.y += Math.min(1, 16 * shorten) *
-        (Math.min(0, lift) + Math.max(0, lift) * (1 - Math.min(1, .43 * Math.abs(curvature))));
+      balance.y += lift - Math.max(0, lift - floor) * Math.min(1, .43 * Math.abs(curvature));
     }
     // Solve toward the planted ankles, or shorten the moving step in
     // metres before re-solving the knee. Never scale the actual shoe.
@@ -245,28 +276,22 @@ export function crowdPose(data: Float32Array) {
       read(bone.hip, leg.hip, upper, origin);
       read(bone.knee, leg.knee, lower, elbow);
       read(bone.ankle, leg.ankle, real, wrist);
-      // Keep the source shin direction. stepTarget moves the ankle but
-      // the calf rotation still belongs to the unshortened stride.
-      const thigh = elbow.distanceToSquared(origin), shin = last.subVectors(wrist, elbow).lengthSq();
-      if (shorten || curvature) {
-        const mark = row + cast.joints.length * 8 + i * 4;
-        stepTarget(mark, shorten, curvature, swingDrop.getComponent(i));
-        sole.toArray(data, mark);
-        real.premultiply(heading);
-        write(bone.ankle, leg.ankle, real, wrist);
-        read(bone.toe, leg.ankle, real, point);
-        point.sub(heel).applyQuaternion(heading).add(sole);
-        real.premultiply(heading);
-        write(bone.toe, leg.ankle, real, point);
-      }
-      read(hips, leg.hip, real, goal);
-      axis.subVectors(wrist, goal);
-      const d2 = axis.lengthSq();
-      const along = .5 * (1 + (thigh - shin) / d2);
-      pole.set(side * (.17 + .42 * relax - .16 * stance * side), 0, 1);
-      if (shorten) pole.set(side * (.057 + .105 * relax), 0, 1);
-      pole.addScaledVector(axis, -axis.dot(pole) / d2).normalize();
-      bend.copy(goal).addScaledVector(axis, along).addScaledVector(pole, Math.sqrt(Math.max(.0001, thigh - d2 * along * along)));
+      // Keep the source shin direction for the correction below.
+      const thigh = elbow.distanceTo(origin), shin = last.subVectors(wrist, elbow).length();
+      const mark = row + cast.joints.length * 8 + i * 4;
+      const { sole, heading } = tracks[i];
+      heel.fromArray(data, mark);
+      wrist.sub(heel).applyQuaternion(heading).add(sole);
+      read(hips, leg.hip, aim, goal);
+      pole.set(side * spread - .16 * stance, 0, 1);
+      if (p.pivot) pole.applyAxisAngle(up, .59 * tracks[i].yaw);
+      point.copy(wrist);
+      if (!solveTwoLink(goal, wrist, pole, thigh, shin, bend, wrist)) sole.add(delta.subVectors(wrist, point));
+      sole.toArray(data, mark);
+      write(bone.ankle, leg.ankle, real.premultiply(heading), wrist);
+      read(bone.toe, leg.ankle, real, point);
+      point.sub(heel).applyQuaternion(heading).add(sole);
+      write(bone.toe, leg.ankle, real.premultiply(heading), point);
       align(axis.subVectors(elbow, origin), pole.subVectors(bend, goal), upper);
       align(last, pole.subVectors(wrist, bend), lower);
       write(bone.hip, leg.hip, upper, goal);
@@ -276,7 +301,7 @@ export function crowdPose(data: Float32Array) {
 
   // Rotate the whole torso about the waist before solving held props.
   function settle(start: number, p: FigurePose, seed: number, seconds: number, moving: number, response: number, rig: Rig,
-    cycle: number, strideScale: number, size: number, swingDrop: THREE.Vector2) {
+    cycle: number, strideScale: number, size: number, swingDrop: THREE.Vector2, world: THREE.Matrix4) {
     row = start;
     const seated = p.pose === 'sit';
     const weight = seated ? 1 : .53 * (1 - moving);
@@ -292,8 +317,10 @@ export function crowdPose(data: Float32Array) {
     const slouch = p.gesture === 'lean' ? .44 : p.gesture === 'rest' ? .31 :
       p.companion?.map ? (p.gesture === 'point' ? .189 : .076) + .337 * map :
       p.gesture === 'read' || p.gesture === 'guide' ? .167 : p.gesture === 'fold' ? .046 : .013;
-    const resting = !seated && p.speed === undefined;
+    const pivot = seated ? 0 : p.pivot ?? 0;
+    const resting = !seated && p.speed === undefined && !pivot;
     const brisk = THREE.MathUtils.smoothstep(p.pace ?? p.speed ?? 0, .85, 1.52);
+    const bank = THREE.MathUtils.clamp(turnBank(p.speed ?? 0, p.curvature ?? 0), -.31, .31);
     const stance = Math.sin(seed * 76);
     const transfer = resting ? Math.tanh(2.46 * Math.sin(beat + seed * 11)) : 0;
     let counter = 0, support = 0, pitch = 0, turnBack = 0, level = 0;
@@ -305,7 +332,10 @@ export function crowdPose(data: Float32Array) {
         const lean = Math.sin(1.26 * (seconds + 41 * seed) - .51);
         balance.set(-.027 * load * lean, -.006 - .006 * relax, .035 * lean);
       } else balance.set(.062 * transfer, -.002 - .008 * relax, stance * .023);
-      shiftWeight(rig, transfer, relax, swingDrop);
+    } else if (pivot) {
+      // Step toward the new heading while the other leg takes the load.
+      support = Math.sin(4 * Math.PI * pivot);
+      balance.set(.045 * support, -.012 * support * support, 0);
     } else if (moving > 0) {
       walkingFrame(rig);
       pitch = Math.atan2(point.z - waist.z, point.y - waist.y);
@@ -316,11 +346,14 @@ export function crowdPose(data: Float32Array) {
       counter = Math.tanh(2.46 * advance);
       support = Math.tanh(15 * (data[feet + 5] - data[feet + 1]));
       rollHips(rig, counter, support, moving);
-      const over = (.036 - .006 * brisk) * support + .009 * counter;
+      const over = (.036 - .006 * brisk) * support + .009 * counter + .14 * bank;
       balance.set(over - .69 * waist.x, 0, .012 - .68 * waist.z + .003 * Math.sin(2 * stride)).multiplyScalar(moving);
       counter *= moving;
       support *= moving;
-      shiftWeight(rig, 0, relax, swingDrop, (1 - strideScale) * moving, (p.curvature ?? 0) * size);
+    }
+    if (!seated) {
+      const spread = THREE.MathUtils.lerp(.17 + .42 * relax, .057 + .105 * relax, moving);
+      shiftWeight(rig, p, world, transfer, spread, swingDrop, (1 - strideScale) * moving, (p.curvature ?? 0) * size);
     }
     const tilt = weight * (slouch + (seated ? .166 : resting ? .08 : .063) * relax + .034 * Math.sin(beat))
       + moving * (.042 - .86 * pitch + .013 * relax + .037 * brisk + .014 * Math.sin(2 * stride))
@@ -330,18 +363,18 @@ export function crowdPose(data: Float32Array) {
     const bearing = partner ? Math.atan2(partner.x - p.x, p.z - partner.z) - p.yaw : 0;
     const corner = .375 * (p.curvature ?? 0);
     const follow = partner?.map ? .53 : seated ? .56 : .31 + moving * (.13 + .15 * Math.sin(beat));
-    const yaw = .19 * corner + weight * ((.38 - .29 * response) * stance + .09 * Math.sin(beat * .71))
+    const yaw = .19 * corner - .23 * Math.sin(Math.PI * pivot) + weight * ((.38 - .29 * response) * stance + .09 * Math.sin(beat * .71))
       - follow * Math.sin(bearing) + (.094 + .041 * brisk) * counter + .73 * moving * turnBack - .016 * support
       + .19 * framing - .137 * reading + .139 * checking + .115 * map * stance;
     const lean = weight * ((seated ? .119 : .067) * Math.sin(26 * seed) + .026 * Math.cos(beat)) + (load ? .026 : .074) * transfer
       + load * (.053 + .055 * Math.sin(beat)) - (p.gesture === 'rest' ? .163 : 0)
-      + moving * (.014 * Math.cos(stride) - .68 * level) - .032 * support - .083 * corner
+      + moving * (.014 * Math.cos(stride) - .68 * level - .53 * bank) - .032 * support
       + .076 * response * stance + onCall * (.018 + .017 * Math.sin(beat * 2.93))
       + .074 * framing;
     incline.setFromEuler(angles.set(tilt, yaw, lean, 'YXZ'));
-    const pivot = seated ? .616 : .995;
-    delta.set(0, -pivot, 0).applyQuaternion(incline);
-    delta.y += pivot;
+    const waistHeight = seated ? .616 : .995;
+    delta.set(0, -waistHeight, 0).applyQuaternion(incline);
+    delta.y += waistHeight;
     delta.add(balance);
     shift.set(delta.x / 2, delta.y / 2, delta.z / 2, 0).multiply(incline);
     for (const index of upperBody) rotate(index);
@@ -1200,5 +1233,5 @@ export function crowdPose(data: Float32Array) {
     }
     pad(hand, 0, 2);
   }
-  return { settle, direct, coverHands };
+  return { settle, direct, coverHands, tracks };
 }

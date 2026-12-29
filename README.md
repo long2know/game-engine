@@ -348,6 +348,53 @@ checkout SHA. [Asset scope and credits](ASSETS.md#outdoor-browser-artifact).
   positive XYZ factors. Figures use `begin(seconds, eye)`, `place(pose)`,
   and `end()`. Engine coordinates are metres, +Y up; actor yaw zero faces
   -Z, positive yaw turns toward +X. These batches are visual only.
+  Supply a stable `id`, accumulated `distance` in metres and `speed` in m/s.
+  For uneven ground, set `y` at the root and pass `ground(x, z)` in that
+  same coordinate system; each foot samples the surface independently.
+  Use signed `curvature` (positive left, in 1/m) for moving bends. For a
+  standing half turn, set `speed: 0`, hold `distance` still, and advance
+  `pivot` from 0 to +1 (right) or -1 (left) with `yaw = startYaw + Math.PI * pivot`.
+  For a route with stops, `walkProgress(secondsIntoLeg, span, pace, pose)`
+  returns metres from the current start and writes `speed`, `legDistance`
+  and `legLength` onto the pose so the feet settle before the turn. The leg
+  takes `span / pace` seconds including acceleration and braking; add any
+  hold to get `legSeconds`. `walked(time, startTime, legSeconds, span, pace)`
+  counts total metres since `startTime`, including on the return trip.
+- For a custom rig, the engine supplies the same stride and two-link
+  solves used by the streets and Campagna horse. A stride is a **full
+  cycle** of one limb. Sample from simulation distance, not render time.
+  Subtract each limb's touchdown phase: `[0, .5]` for alternating legs or
+  `[0, .5, .5, 0]` for a diagonal trot (front left/right, hind left/right).
+  `duty` is the grounded fraction, strictly between 0 and 1. For example,
+  with -Z forward and all vectors in actor space:
+
+  ```js
+  // Allocate once per rig. `outdoor` is the imported browser module.
+  const step = { phase: 0, swing: 0, travel: 0 };
+  const target = new outdoor.Vector3();
+  function leg(distance, stride, phase, duty, rest, hip, pole, lengths, knee, ankle) {
+    outdoor.sampleStride(distance / stride - phase, duty, step);
+    target.copy(rest); // neutral ankle, relative to the moving root
+    target.z += stride * step.travel;
+    target.y += .09 * Math.sin(Math.PI * step.swing) ** 2;
+    return outdoor.solveTwoLink(hip, target, pole, lengths[0], lengths[1], knee, ankle);
+  }
+  ```
+
+  `pole` is a preferred bend **direction**, not a point. The solver writes
+  both joints and returns `false` for a clamped reach. For stopping walks,
+  `fitSteps(pose, stride, alternate, out)` fits whole steps to the leg set by
+  `walkProgress`. It returns `undefined` for a missing or sub-stride leg.
+  Otherwise use `out.stride` and sample `out.cycle + duty / 2 - phase`
+  to start in mid-stance. Set `alternate` to start on the opposite foot.
+  `out.second` selects the support foot at the nearer stop. Offset its
+  resting footprint by `out.offset` metres rearward and blend toward it
+  by `out.lock` as the other foot swings.
+  `sampleFooting(rootMatrix, x, z, ground, tilt)` returns local height
+  relative to a yawed root and
+  writes the surface tilt quaternion. `turnBank(speed, curvature)` returns
+  the balanced lean in radians; `pivotFoot(pivot, right, out)` writes
+  relative Y rotation (`yaw`) and normalized `lift` for a stepping half turn.
 - `createOutdoorMirrors(high)` supplies `left`, `center` and `right` glass
   materials (UV origin at bottom left). Pass `[mirrors.view(bodyMatrix)]` as
   the fourth argument to `fleet.begin` to include cars behind the driver.

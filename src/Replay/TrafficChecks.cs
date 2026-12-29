@@ -408,11 +408,17 @@ internal static class TrafficChecks
         Check(Near(walker.At(2).Z, -8.66) && Near(walker.At(4.5).X, 4.34) &&
             Near(walker.At(7).Z, -9.34) && Near(walker.At(9.5).X, -.34),
             "A promenade encounter missed the returning lane or cut through its turnaround");
+        var stopping = walker with { TurnRadius = 0 };
+        const double halfRampTravel = 4 / 3.58 * .42 * 3 / 32;
+        Check(Near(stopping.At(.21).X, halfRampTravel) && Near(stopping.At(3.79).X, 4 - halfRampTravel) &&
+            Near(stopping.At(4.5).X, 4) && Near(stopping.At(5.21).X, 4 - halfRampTravel) &&
+            Near(stopping.At(8.79).X, halfRampTravel) && Near(stopping.At(9.5).X, 0),
+            "An outbreak handoff missed a pedestrian's eased start, stop or hold");
         var road = street with
         {
             Terrain = new(-100, -100, 200, 2, [0, 0, 0, 0]), Traffic = null,
             Parking = [new(0, 0, 0, new(0, 2, 4))], Poses = [new("cross", [-2, 1.65, 0], 0, 0)],
-            Population = [new(152, 0, -9, 1, 0, 4, 1, 1, 0)],
+            Population = [stopping],
         };
         var game = new GameSession(road);
         var start = new TickInput(0, 0, 0, 0, Buttons.Outbreak);

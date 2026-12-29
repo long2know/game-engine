@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { walked, walkProgress } from '../../../../engine/walking-path';
 import { half, sheet, strand } from '../../basilica-masonry';
 import { castPassengers, type Crowd } from '../crowd';
 import { createFigures, pair, type FigurePose } from '../figures';
 import { caseRail } from '../figures-clothing-hands';
-import { walked } from '../figures-gait';
 import { dark, edge, end, length, mid, start, Station, steel, wall } from './station-kit';
 import { underground } from './station-metro';
 import { stops, type StationId } from './station-paint';
@@ -271,6 +271,12 @@ function travellers(s: Station, nearBench: number, crowd: Crowd) {
       wait(12.63, -2.38, -1.68);
     }
   }
+  const pause = 1.41;
+  const platform = Array.from({ length: 3 }, (_, i) => {
+    const leg = 38 / (1.21 + .085 * i), speed = 38 / (leg - pause);
+    const person: FigurePose = { id: id + 1 + i, x: 2.7 + i * 1.51, y: s.deck, z: 60, yaw: 0, pace: speed };
+    return { person, from: 22, span: 38, speed, initial: leg * (1 + 13 * i / 38) };
+  });
   const aisles = s.metro ? [] : Array.from({ length: 3 }, (_, i) => {
     const x = i === 0 ? 8.58 : s.air ? 10.79 + i * 1.89 : 13.53 + i * .91;
     // Someone juggling a call and a backpack takes shorter, slower steps
@@ -279,7 +285,7 @@ function travellers(s: Station, nearBench: number, crowd: Crowd) {
     const from = s.air ? -3.38 : i ? -13 : -5.34;
     const person: FigurePose = { id: id + 4 + i, x, y: s.deck, z: from + span / 2, yaw: 0, pace: speed,
       gesture: i === 0 ? 'call' : undefined };
-    return { person, from, span, speed, phase: 11.68 * i + (s.air ? 3.83 : 16.22) };
+    return { person, from, span, speed, initial: (11.68 * i + (s.air ? 3.83 : 16.22)) / speed };
   });
   castPassengers([...queue, ...aisles.map(a => a.person)]);
   if (!s.high) {
@@ -287,27 +293,23 @@ function travellers(s: Station, nearBench: number, crowd: Crowd) {
     // silhouettes only, after allocating the same faces on both presets.
     for (let i = endExtras - 1; i >= extras; i--) if (Math.abs(queue[i].z) > 24) queue.splice(i, 1);
   }
-  const people = createFigures(s.root, s.high, queue.length + 3 + aisles.length, crowd, 'station');
+  const walkers = platform.concat(aisles);
+  const people = createFigures(s.root, s.high, queue.length + walkers.length, crowd, 'station');
   return (time: number, eye: THREE.Vector3) => {
     const { x, z } = eye;
     people.begin(time, eye);
     for (const person of queue)
       if (Math.hypot(x - person.x, z - person.z) > .61) people.place(person);
-    for (let i = 0; i < 3; i++) {
-      const speed = 1.21 + .085 * i, t = (time * speed + 13 * i) % 76;
-      people.place({ id: id + 1 + i, x: 2.7 + i * 1.51, y: s.deck, z: 22 + Math.abs(38 - t),
-        yaw: t < 38 ? 0 : Math.PI, speed, pace: speed, distance: time * speed });
-    }
-    // Turn before the airport belts and stay clear of the ticket gates.
-    for (const { person, from, span, speed, phase } of aisles) {
-      const leg = span / speed + 1.41, clock = time + phase / speed;
-      const t = clock % leg, back = Math.floor(clock / leg) % 2;
-      const d = Math.min(span, t * speed);
+    for (const { person, from, span, speed, initial } of walkers) {
+      const leg = span / speed + pause, elapsed = time + initial;
+      const index = Math.floor(elapsed / leg), clock = elapsed - index * leg, back = index % 2;
+      const d = walkProgress(clock, span, speed, person);
       person.z = from + (back ? span - d : d);
       if (Math.hypot(x - person.x, z - person.z) < .71) continue;
-      person.yaw = Math.PI * (1 - back - THREE.MathUtils.smoothstep(t, leg - 1.41, leg));
-      person.speed = speed * THREE.MathUtils.smoothstep(Math.min(t, leg - 1.41 - t), 0, .32);
-      person.distance = walked(clock, phase / speed, leg, span, speed);
+      const turn = THREE.MathUtils.smoothstep(clock, leg - pause, leg);
+      person.yaw = Math.PI * (1 - back - turn);
+      person.pivot = turn > 0 && turn < 1 ? -turn : undefined;
+      person.distance = walked(elapsed, initial, leg, span, speed, d);
       people.place(person);
     }
     people.end();

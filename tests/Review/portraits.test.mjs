@@ -332,6 +332,182 @@ test('the leading heel settles instead of sliding forward on contact', async t =
   }
 });
 
+test('procedural figures keep each shoe and its contact shadow on the correct side of a curb', async t => {
+  const { pose, row, sides, marks } = await rig(t);
+  const { Footpaths } = await vite.ssrLoadModule('/web/src/games/vatican/visitors.ts');
+  const paths = new Footpaths({ ground: x => x > 1 ? .08 : 0, blocked: () => false });
+  paths.watch([1, 320], 0);
+  const people = [];
+  paths.collect(people, 5, 320, 0, 20);
+  const [p] = people;
+  const m = new THREE.Matrix4();
+  function sample() {
+    pose(p, 0, .63, 1, 1, 1, .36);
+    return sides.map(({ ankle, knee }, i) => {
+      const shoe = m.fromArray(row, ankle.index * 16);
+      const contact = ankle.at.clone().add(new THREE.Vector3(0, -.087, 0)).applyMatrix4(shoe);
+      const socket = ankle.at.clone().applyMatrix4(shoe);
+      assert.ok(Math.abs(contact.y - p.y - (contact.x > 1 ? .08 : 0)) < .0001);
+      assert.ok(ankle.at.clone().applyMatrix4(m.fromArray(row, knee.index * 16)).distanceTo(socket) < .0001);
+      marks.getMatrixAt(1 + i, m);
+      assert.ok(Math.abs(m.elements[13] - contact.y - .009) < .0001);
+      return contact;
+    });
+  }
+  const [left, right] = sample();
+  assert.ok(right.y - left.y > .079);
+  pose({ ...p, pose: 'sit', ground() { assert.fail('Seat should not sample street'); } }, 0, 1, 1, 1, 1, .36);
+  assert.deepEqual(sample(), [left, right]);
+});
+
+test('both walking rigs plant on a cross-slope and keep the downhill boot joined to the shin', async t => {
+  const place = await posedCrowd(t);
+  const { default: cast } = await vite.ssrLoadModule('/web/src/games/vatican/rome/citizens.json');
+  const yaw = .83, dx = Math.sin(yaw), dz = -Math.cos(yaw);
+  const ground = (x, z) => 2 + .16 * (dx * z - dz * x) + .082 * (dx * x + dz * z);
+  for (const likeness of [2, 7]) {
+    const loaded = [0, 0], shoes = [[], []];
+    const { mesh } = place({ id: 8, likeness, x: 0, y: 0, z: 0, yaw }, .24, 0);
+    const { position, links, weights } = mesh.attributes;
+    for (let k = 0; k < position.count; k++) {
+      if (position.getY(k) > .035 || weights.getX(k) !== 1) continue;
+      const joint = cast.joints[links.getX(k)].slice('Bip01_'.length);
+      shoes[Number(joint.startsWith('R'))].push({ joint, p: new THREE.Vector3().fromBufferAttribute(position, k) });
+    }
+    for (let tick = 0; tick < 88; tick++) {
+      const seconds = tick / 60, speed = 1.02, distance = seconds * speed;
+      const x = dx * distance, z = dz * distance, y = ground(x, z);
+      const p = { id: 8, likeness, x, y, z, yaw, speed, distance, pace: speed };
+      function feet(surface) {
+        const { bind, at } = place({ ...p, ground: surface }, .24, seconds);
+        return bind.legs.map(({ ankle }, j) => {
+          const side = j ? 'R' : 'L', rest = new THREE.Vector3(...ankle);
+          const foot = at(`${side}_Foot`, rest.clone());
+          assert.ok(foot.distanceTo(at(`${side}_Calf`, rest.clone())) < .003, 'Boot detached');
+          return Math.min(...shoes[j].map(({ joint, p }) => {
+            const v = at(joint, p.clone());
+            return v.y - (surface ? surface(v.x, v.z) : y);
+          }));
+        });
+      }
+      const flat = feet(), slope = feet(ground);
+      for (let i = 0; i < 2; i++) {
+        if (flat[i] > .009) continue;
+        loaded[i]++;
+        assert.ok(Math.abs(slope[i] - flat[i]) < .003, `Wrong sole height on rig ${likeness}: ${slope[i]}`);
+      }
+    }
+    assert.ok(loaded.every(count => count > 12));
+  }
+});
+
+test('the walk starts and brakes at the speed the root actually travels, including on the return leg', async () => {
+  const { Footpaths } = await vite.ssrLoadModule('/web/src/games/vatican/visitors.ts');
+  const paths = new Footpaths();
+  paths.walk([0, 0], [3, -4], 1, 0);
+  const [p] = paths.population(), duration = p.run / p.pace, leg = duration + p.delay;
+  function at(t) {
+    const people = [];
+    paths.collect(people, 8, 1, t, 20);
+    const [{ x, z, speed, distance }] = people;
+    return { x, z, speed, distance };
+  }
+  assert.equal(at(0).distance, 0);
+  for (const lap of [2, 3]) {
+    const start = (lap - p.phase) * leg, end = start + duration;
+    const mid = at(start + duration / 2);
+    for (const t of [start + .1, start + .29, end - .32, end - .1]) {
+      const point = at(t), a = at(t - .001), b = at(t + .001);
+      const travelled = Math.hypot(a.x - b.x, a.z - b.z);
+      assert.ok(point.speed > 0 && point.speed < mid.speed);
+      assert.ok(Math.abs(point.speed - travelled / .002) < .0001);
+      assert.ok(Math.abs(b.distance - a.distance - travelled) < 1e-8);
+    }
+    assert.ok(Math.abs(at(end).distance - at(start).distance - p.run) < 1e-8);
+    assert.deepEqual(at(end + .25), at(end + .53));
+    assert.deepEqual(at(start + duration / 2), mid);
+  }
+});
+
+test('one shoe stays loaded while the other steps out of or into a stop', async t => {
+  const { Footpaths } = await vite.ssrLoadModule('/web/src/games/vatican/visitors.ts');
+  const place = await posedCrowd(t), { pose, sides, row } = await rig(t);
+  const paths = new Footpaths();
+  paths.walk([0, 0], [0, -8], 2, 1.4);
+  for (const [i, route] of paths.population().entries()) {
+    const leg = route.run / route.pace + route.delay, start = (2 - route.phase) * leg;
+    for (const likeness of [2, 7, undefined]) for (const direction of [-1, 1]) {
+      const stop = direction > 0 ? start : start + route.run / route.pace;
+      const sample = time => {
+        const people = [];
+        paths.collect(people, 5, 0, time, 25);
+        if (likeness === undefined) {
+          pose(people[i], 0, time, .94, 1, 1, .36);
+          return sides.map(({ ankle }) => ankle.at.clone().applyMatrix4(new THREE.Matrix4().fromArray(row, ankle.index * 16)));
+        }
+        const { at, bind } = place({ ...people[i], likeness }, .36, time);
+        return bind.legs.map(({ ankle }, j) => at(j ? 'R_Foot' : 'L_Foot', new THREE.Vector3(...ankle)));
+      };
+      const rest = sample(stop), travel = [0, 0], lift = [0, 0];
+      for (let tick = 1; tick <= 14; tick++) {
+        const feet = sample(stop + direction * tick / 60);
+        for (const [j, foot] of feet.entries()) {
+          travel[j] = Math.max(travel[j], foot.distanceTo(rest[j]));
+          lift[j] = Math.max(lift[j], foot.y - rest[j].y);
+        }
+      }
+      assert.ok(Math.min(...travel) < .02, `Both feet drifted at a stop: ${travel}`);
+      assert.ok(Math.max(...lift) > .025, `Neither shoe cleared the pavement: ${lift}`);
+    }
+  }
+});
+
+test('the knees ease out of their resting angle at the first hint of forward motion', async t => {
+  const { walkProgress } = await vite.ssrLoadModule('/web/src/engine/walking-path.ts');
+  const place = await posedCrowd(t);
+  const p = { id: 7, likeness: 7, x: 0, y: 0, z: 0, yaw: 0, pace: 1.42 };
+  let previous;
+  for (let frame = 0; frame <= 24; frame++) {
+    const time = frame / 240;
+    p.distance = walkProgress(time, 8, p.pace, p);
+    p.z = -p.distance;
+    const { at, bind } = place(p, .61, time);
+    const knees = bind.legs.map(({ knee }, j) => at(j ? 'R_Calf' : 'L_Calf', new THREE.Vector3(...knee)));
+    if (previous) assert.ok(knees.every((knee, j) => knee.distanceTo(previous[j]) < .012), `Knee popped at ${time}s`);
+    previous = knees;
+  }
+});
+
+test('walkers step through a reversal on alternate feet instead of spinning on both soles', async t => {
+  const { Footpaths } = await vite.ssrLoadModule('/web/src/games/vatican/visitors.ts');
+  const place = await posedCrowd(t);
+  const paths = new Footpaths();
+  paths.walk([0, 0], [0, -8], 2, 1.4);
+  for (const [i, route] of paths.population().entries()) {
+    const leg = route.run / route.pace + route.delay, end = (3 - route.phase) * leg;
+    const sample = time => {
+      const people = [];
+      paths.collect(people, 5, 0, time, 25);
+      const p = people[i];
+      const { at, bind } = place({ ...p, likeness: i }, .36, time);
+      return bind.legs.map(({ ankle }, j) => at(j ? 'R_Foot' : 'L_Foot', new THREE.Vector3(...ankle)));
+    };
+    const start = end - route.delay, from = sample(start);
+    let last = from;
+    const lifted = [0, 0];
+    for (let frame = 1; frame <= 90; frame++) {
+      const feet = sample(start + route.delay * frame / 90);
+      const movement = feet.map((foot, j) => foot.distanceTo(last[j]));
+      assert.ok(Math.min(...movement) < .005, `Both shoes slid on frame ${frame}: ${movement}`);
+      for (const [j, foot] of feet.entries()) if (foot.y - from[j].y > .04) lifted[j]++;
+      last = feet;
+    }
+    assert.ok(lifted.every(frames => frames > 3));
+    assert.ok(last.every((foot, j) => foot.distanceTo(from[j]) > .1));
+    assert.deepEqual(sample(start), from);
+  }
+});
+
 test('a bent elbow keeps the swinging palm outside the jacket during a stroll', async t => {
   const place = await posedCrowd(t);
   for (let tick = 0; tick < 120; tick++) {
@@ -368,6 +544,25 @@ test('a tight walking turn plants each shoe on its own arc', async t => {
     }
     slide.sort((a, b) => a - b);
     assert.ok(slide.length > 30 && slide[Math.floor(slide.length * .9)] < .007, `Planted foot skated on rig ${id}`);
+  }
+});
+
+test('walkers carry more weight into the same bend at a brisk pace without moving the stance shoe', async t => {
+  const place = await posedCrowd(t);
+  for (const likeness of [2, 7]) for (const curvature of [-2, 2]) {
+    function sample(speed) {
+      const { at, bind } = place({ id: 8, likeness, x: 0, y: 0, z: 0, yaw: Math.PI,
+        speed, distance: .4, pace: 1.25, curvature }, .24, .41);
+      const hip = at('Pelvis', new THREE.Vector3(0, bind.legs[0].hip[1], 0));
+      const shoulders = bind.arms.map(({ shoulder }, i) =>
+        at(i ? 'R_UpperArm' : 'L_UpperArm', new THREE.Vector3(...shoulder)));
+      const feet = bind.legs.map(({ ankle }, i) => at(i ? 'R_Foot' : 'L_Foot', new THREE.Vector3(...ankle)));
+      return { x: hip.x, lean: (shoulders[0].x + shoulders[1].x) / 2 - hip.x, feet };
+    }
+    const slow = sample(.78), brisk = sample(1.28);
+    assert.ok((brisk.x - slow.x) * Math.sign(curvature) > .016);
+    assert.ok((brisk.lean - slow.lean) * Math.sign(curvature) > .025);
+    assert.ok(slow.feet.every((p, i) => p.distanceTo(brisk.feet[i]) < .001));
   }
 });
 
@@ -627,6 +822,45 @@ test('both driver rigs stay on the steering and pedal targets on a banked street
           check(leg.knee, 'Thigh', 'Calf');
           check(leg.ankle, 'Calf', 'Foot');
         }
+      }
+    }
+  }
+});
+
+test('the horse folds its legs fore and aft and keeps planted hooves fixed on uneven ground', async t => {
+  const [{ createHorse }, { HorseForm }] = await Promise.all(['horse', 'horse-mesh'].map(name =>
+    vite.ssrLoadModule(`/web/src/games/vatican/rome/country/${name}.ts`)));
+  const horse = createHorse(false), mesh = horse.root.children[0], { legs } = new HorseForm(false);
+  t.after(() => { mesh.geometry.dispose(); mesh.material.dispose(); });
+  const at = (p, bone) => p.clone().applyMatrix4(mesh.skeleton.bones[bone.slot].matrixWorld);
+  function fold(a, b, c) {
+    const axis = c.clone().sub(a), bend = b.clone().sub(a);
+    assert.ok(Math.abs(bend.x - axis.x * bend.dot(axis) / axis.lengthSq()) < 1e-6, 'Joint flared sideways');
+    return Math.sign(bend.cross(axis).x);
+  }
+  const ground = (x, z) => .04 * Math.sin(4 * x + 3 * z);
+  for (const speed of [1.4, 4.7, 11]) {
+    const planted = [];
+    for (let i = 0; i < 90; i++) {
+      const seconds = i / 60, distance = speed * seconds;
+      horse.root.position.set(0, ground(0, -distance), -distance);
+      horse.update(seconds, distance, speed, 0, true, ground);
+      for (const [j, l] of legs.entries()) {
+        const origin = at(l.origin, l.upper), bend = at(l.bend, l.lower);
+        const joint = at(l.joint, l.cannon), fetlock = at(l.fetlock, l.pastern);
+        assert.equal(fold(origin, bend, fetlock), l.front ? 1 : -1, 'Elbow back, stifle forward');
+        assert.equal(fold(bend, joint, fetlock), l.front ? -1 : 1, 'Carpus forward, hock back');
+        assert.ok(at(l.bend, l.upper).distanceTo(bend) < 1e-6);
+        assert.ok(at(l.joint, l.lower).distanceTo(joint) < 1e-6);
+        assert.ok(at(l.fetlock, l.cannon).distanceTo(fetlock) < 1e-6);
+        assert.ok(at(l.coronet, l.pastern).distanceTo(at(l.coronet, l.hoof)) < 1e-6);
+        const sole = at(l.sole, l.hoof);
+        assert.ok(sole.distanceTo(horse.hooves[j]) < 1e-6);
+        sole.applyMatrix4(horse.root.matrix);
+        const clearance = sole.y - ground(sole.x, sole.z);
+        assert.ok(clearance >= -1e-6, 'Hoof below ground');
+        if (clearance < 1e-6 && planted[j]) assert.ok(sole.distanceTo(planted[j]) < 1e-6, 'Planted hoof slid');
+        planted[j] = clearance < 1e-6 ? sole : null;
       }
     }
   }

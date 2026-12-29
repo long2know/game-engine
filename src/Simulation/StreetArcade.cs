@@ -10,20 +10,37 @@ public sealed record StreetWalker(int Id, double X, double Z, double Dx, double 
     // Match the stopping time and return leg of Footpaths.collect.
     internal (double X, double Z) At(double seconds)
     {
+        if (Run == 0) return (X, Z);
         var duration = Run / Pace;
         var leg = duration + Delay;
         var phase = (seconds + Phase * leg) % (2 * leg);
         var back = phase >= leg;
         var clock = back ? phase - leg : phase;
-        var advance = back ? Math.Max(0, Run - clock * Pace) : Math.Min(Run, clock * Pace);
+        double advance;
         var across = 0d;
         if (TurnRadius > 0)
         {
+            advance = back ? Math.Max(0, Run - clock * Pace) : Math.Min(Run, clock * Pace);
             var t = Math.Clamp((clock - duration) / Delay, 0, 1);
             var (sin, cos) = Math.SinCos(Math.PI * t);
             var r = back ? -TurnRadius : TurnRadius;
             advance += r * sin;
             across = r * cos;
+        }
+        else
+        {
+            // Integrate the smoothstep speed ramp from the nearer stop.
+            var s = Math.Min(clock, duration - clock);
+            var distance = 0d;
+            if (s > 0)
+            {
+                var ramp = Math.Min(.42, .18 * duration);
+                var speed = Run / (duration - ramp);
+                var t = s / ramp;
+                distance = speed * (s >= ramp ? s - ramp / 2 : ramp * t * t * t * (1 - .5 * t));
+            }
+            var nearEnd = (clock > duration / 2) != back;
+            advance = nearEnd ? Run - distance : distance;
         }
         return (X + Dx * advance - Dz * across, Z + Dz * advance + Dx * across);
     }

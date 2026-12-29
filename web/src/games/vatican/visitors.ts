@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { walked, walkProgress } from '../../engine/walking-path';
 import type { Vec2 } from '../../scene';
 import { poseFields } from '../../world-snapshot';
 import { seed } from './museums-paint';
@@ -6,7 +7,6 @@ import { isOutbreak, type Ride } from './ride';
 import { seatLikeness, type Crowd } from './rome/crowd';
 import type { StreetEdges } from './rome/edges';
 import { createFigures, pair, type FigurePose } from './rome/figures';
-import { walked } from './rome/figures-gait';
 import { cameraPhone } from './rome/phone-view';
 import { cityEdge, streetSeed } from './rome/sites';
 import { level } from './route';
@@ -26,8 +26,10 @@ const sidesteps = [0, .64, -.64, 1.24, -1.24, 1.9, -1.9, 2.52, -2.52, Math.PI]
 
 function travel(p: Visitor, time: number) {
   const leg = p.run / p.pace + p.delay;
-  const t = (time + p.phase * leg) % (2 * leg);
-  return t < leg ? Math.min(t * p.pace, p.run) : Math.max(0, p.run - (t - leg) * p.pace);
+  const elapsed = time + p.phase * leg, index = Math.floor(elapsed / leg);
+  const clock = elapsed - index * leg;
+  const along = p.lane ? Math.min(p.run, clock * p.pace) : walkProgress(clock, p.run, p.pace);
+  return index % 2 ? p.run - along : along;
 }
 
 function pathDistanceSquared(a: Visitor, b: Visitor) {
@@ -60,8 +62,11 @@ function pathDistanceSquared(a: Visitor, b: Visitor) {
 export class Footpaths {
   private readonly people: Visitor[] = [];
   private readonly random = seed(5489);
+  private readonly ground?: FigurePose['ground'];
 
-  constructor(private readonly streets?: StreetEdges) {}
+  constructor(private readonly streets?: StreetEdges) {
+    if (streets) this.ground = (x, z) => level.street + streets.ground(x, z);
+  }
 
   // Pass paths, not a render-frame snapshot: the same people take part even
   // if the outbreak starts between frames or the renderer culls distant faces.
@@ -91,7 +96,7 @@ export class Footpaths {
     const id = this.people.length + (this.streets ? 1000 : 1);
     const person: Visitor = {
       id, x, y: (seat ?? 0) + level.street, z, yaw, pose: seat === undefined ? 'stand' : 'sit',
-      homeX: x, homeZ: z, heading: yaw, dx, dz, run, phase, gesture,
+      homeX: x, homeZ: z, heading: yaw, dx, dz, run, phase, gesture, ground: seat === undefined ? this.ground : undefined,
       pace: .87 + this.random() * .65, delay: .9 + this.random() * 2.8, range: 0,
     };
     if (!run) person.likeness = seatLikeness(person, this.people);
@@ -187,15 +192,15 @@ export class Footpaths {
     for (const p of this.people) {
       if (Math.abs(p.homeX - x) > reach + p.run || Math.abs(p.homeZ - z) > reach + p.run) continue;
       const duration = p.run / p.pace, leg = duration + p.delay;
-      const elapsed = p.run ? time + p.phase * leg : 0;
-      const t = elapsed % (2 * leg);
-      const back = t >= leg, clock = back ? t - leg : t;
-      const along = Math.min(p.run, clock * p.pace);
+      const initial = p.phase * leg, elapsed = p.run ? time + initial : 0;
+      const index = Math.floor(elapsed / leg);
+      const back = index % 2 !== 0, clock = elapsed - index * leg;
+      const along = p.lane ? Math.min(p.run, clock * p.pace) : p.run ? walkProgress(clock, p.run, p.pace, p) : 0;
       const advance = back ? p.run - along : along;
       let px = p.homeX + p.dx * advance, pz = p.homeZ + p.dz * advance;
       const turn = p.lane ? Math.max(0, (clock - duration) / p.delay)
         : p.portrait && p.run ? (back ? smoothstep(clock, duration, duration + .85) : smoothstep(clock, leg - 1.06, leg))
-          : smoothstep(clock, duration, leg);
+          : smoothstep(clock, duration, Math.min(leg, duration + 1.56));
       if (p.lane) {
         const r = back ? -p.lane.radius : p.lane.radius;
         const arc = r * Math.sin(Math.PI * turn), across = r * Math.cos(Math.PI * turn);
@@ -209,12 +214,14 @@ export class Footpaths {
       p.x = px; p.z = pz;
       p.range = (p.x - x) ** 2 + (p.z - z) ** 2;
       if (p.range > reach * reach) continue;
-      p.yaw = p.heading + (p.lane ? -Math.PI : Math.PI) * (Number(back) + turn);
+      const direction = p.lane || p.id % 2 === 0 ? -1 : 1;
+      p.yaw = p.heading + direction * Math.PI * (Number(back) + turn);
+      p.pivot = p.run && !p.lane && turn > 0 && turn < 1 ? direction * turn : undefined;
       // Count only metres since the start of play. Placement along the
       // path is independent of gait phase, including after a whole lap.
-      p.distance = p.lane ? time * p.pace : walked(elapsed, p.phase * leg, leg, p.run, p.pace);
-      p.speed = p.lane ? p.pace : p.run ? p.pace * smoothstep(Math.min(clock, duration - clock), 0, .31) : undefined;
+      p.distance = p.lane ? time * p.pace : walked(elapsed, initial, leg, p.run, p.pace, along);
       if (p.lane) {
+        p.speed = p.pace;
         const bend = Math.max(-clock, Math.min(clock - duration, leg - clock));
         p.curvature = smoothstep(bend, -.24, .16) / p.lane.radius;
       }

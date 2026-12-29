@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { sampleStride } from '../../../../engine/footing.ts';
+import { solveTwoLink } from '../../../../engine/locomotion.ts';
 import { blendCoat, buildCoat, dock, maneZ, neckWeight } from './horse-coat.ts';
 import { buildHead } from './horse-head.ts';
 import { ear, grip, HorseForm, type Joint, type Leg, seatHeight, sides, stirrup, tau } from './horse-mesh.ts';
@@ -7,49 +9,40 @@ import { buildTack } from './horse-tack.ts';
 const { abs, sin, cos, max, min, PI } = Math;
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 
-// Solve the upper arm/thigh and the folded lower pair in the sagittal
-// plane. The elbow and hock point back; the stifle and carpus point forward.
-function bend(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, first: number, last: number, pole: number) {
-  const d = a.distanceToSquared(c), f = .5 * (1 + (first * first - last * last) / d);
-  const h = Math.sqrt(max(0, first * first - d * f * f)) * pole / Math.hypot(c.y - a.y, c.z - a.z);
-  b.lerpVectors(a, c, f);
-  b.y += h * (c.z - a.z);
-  b.z -= h * (c.y - a.y);
-}
-
 type Ground = (x: number, z: number) => number;
 
 function legs(floor: Ground) {
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
   const fetlock = new THREE.Vector3(), coronet = new THREE.Vector3();
   const u = new THREE.Vector3(), v = new THREE.Vector3(), q = new THREE.Quaternion();
-  const across = new THREE.Vector3(1, 0, 0);
+  const across = new THREE.Vector3(1, 0, 0), pole = new THREE.Vector3();
+  const sample = { phase: 0, swing: 0, travel: 0 };
   function link(bone: Joint, from: THREE.Vector3, to: THREE.Vector3, start: THREE.Vector3, end: THREE.Vector3) {
     q.setFromUnitVectors(u.subVectors(to, from).normalize(), v.subVectors(end, start).normalize());
     bone.matrixWorld.makeRotationFromQuaternion(q).setPosition(u.copy(from).applyQuaternion(q).negate().add(start));
   }
-  return (l: Leg, body: THREE.Matrix4, foot: THREE.Vector3, phase: number, stride: number, duty: number,
+  return (l: Leg, body: THREE.Matrix4, foot: THREE.Vector3, cycle: number, stride: number, duty: number,
     move: number, trot: number, canter: number, turn: number) => {
     const { front, s, origin, joint, sole } = l;
-    const swing = max(0, (phase - duty) / (1 - duty)), lift = sin(PI * swing);
-    const gather = sin(PI * smoothstep(swing, 0, .84));
+    const { swing, travel } = sampleStride(cycle, duty, sample);
+    const lift = sin(PI * swing), gather = sin(PI * smoothstep(swing, 0, .84));
     // One metre backwards in the saddle's frame for each metre of
     // travel while planted. Ease through breakover and into heel strike.
-    const step = (phase - .5 * duty - smoothstep(swing, 0, 1)) * stride;
+    const step = travel * stride;
     // Curl the hoof up sooner on the inward swing, clear of the other
     // shoe on the same side. Do not shorten the planted part of the step.
     const inward = front ? 1 : -1, reachLimit = step * inward > 0 ? .02 : .236;
     const extra = max(0, abs(step) - .5 * duty * stride);
     const swingBack = step - Math.sign(step) * (extra - reachLimit * Math.tanh(extra / reachLimit));
-    const travel = swingBack * (1 - .047 * s * turn) - inward * (.063 + .017 * trot + .031 * canter);
-    const reach = lerp(s * (front ? -.037 : .064), travel, move);
+    const rearward = swingBack * (1 - .047 * s * turn) - inward * (.063 + .017 * trot + .031 * canter);
+    const reach = lerp(s * (front ? -.037 : .064), rearward, move);
     const pitch = move * (-(.81 + .19 * trot) * gather + .187 * sin(PI * smoothstep(swing, .62, 1)));
     const height = (.116 + .057 * trot + .067 * canter) * (front ? 1 : .86);
     const clear = max(.091 * sin(pitch), -.08 * sin(pitch));
     // At a standstill the chest and haunches step in opposite directions
     // around the rider. The turning step adds no forward distance.
     const pivot = (1 - move) * turn;
-    const sideStep = .31 * pivot * inward * (smoothstep(swing, 0, 1) - phase + .5 * duty);
+    const sideStep = -.31 * pivot * inward * travel;
     const x = sole.x + move * (s * .025 * lift + (front ? .046 : -.026) * turn) + sideStep;
     const z = sole.z + reach;
     const rise = move * height * (1 + .24 * cos(PI * swing)) + .119 * abs(pivot);
@@ -66,8 +59,12 @@ function legs(floor: Ground) {
       : .814 - .62 * reach + move * gather * (.84 + .15 * trot);
     const folded = Math.sqrt(middle * middle + last * last + 2 * middle * last * cos(angle));
     const span = min(middle + last - .001, max(folded, a.distanceTo(fetlock) - first + .004));
-    bend(a, b, fetlock, first, span, front ? 1 : -1);
-    bend(b, c, fetlock, middle, last, front ? -1 : 1);
+    // Keep both poles sagittal even when banking. The elbow and hock
+    // point back; the stifle and carpus point forward.
+    pole.subVectors(fetlock, a).cross(across).multiplyScalar(inward);
+    solveTwoLink(a, fetlock, pole, first, span, b, fetlock);
+    pole.subVectors(fetlock, b).cross(across).multiplyScalar(-inward);
+    solveTwoLink(b, fetlock, pole, middle, last, c, fetlock);
     link(l.upper, origin, l.bend, a, b);
     link(l.lower, l.bend, joint, b, c);
     link(l.cannon, joint, l.fetlock, c, fetlock);
@@ -194,8 +191,7 @@ export function createHorse(high: boolean) {
       // diagonal in canter and keep its lead until the next transition.
       let strike = l.front ? .25 * (trot - l.s) : l.s > 0 ? .5 : 0;
       if (l.front === (l.s === lead)) strike += .272 * canter * (l.front ? -1 : 1);
-      const phase = cycle - strike;
-      step(l, body, hooves[i], phase - Math.floor(phase), stride, duty, move, trot, canter, turn);
+      step(l, body, hooves[i], cycle - strike, stride, duty, move, trot, canter, turn);
     }
   }
 

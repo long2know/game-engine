@@ -35,7 +35,8 @@ test('Outdoor publishes a self-contained module identified by its committed sour
     'CanvasTexture', 'Texture', 'CylinderGeometry',
     'TorusGeometry', 'CircleGeometry', 'LatheGeometry', 'Vector2', 'Quaternion', 'Euler', 'Matrix3',
     'DressingBatch', 'makeResponse', 'makeWeather', 'skids', 'createDebris', 'createStreetWind', 'sampleStreetWind',
-    'buildOutdoorAutomobiles', 'createFigures', 'buildStreetLitter', 'buildStreetWeeds', 'streetReflection'])
+    'buildOutdoorAutomobiles', 'createFigures', 'sampleStride', 'pivotFoot', 'sampleFooting', 'turnBank', 'solveTwoLink',
+    'walkProgress', 'walked', 'fitSteps', 'buildStreetLitter', 'buildStreetWeeds', 'streetReflection'])
     assert.equal(typeof engine[key], 'function', `${key} browser export`);
 });
 
@@ -148,7 +149,10 @@ test('a mounted outdoor scene compiles and draws actual Rome actors, dressing an
       updateSkids({ x: 0, y: 0, z: -.52, yaw: 0, speed: 16, slip: 5, track: 1.5, axle: 1 }, 11, false);
       const pedestrians = E.createFigures(studio.root, true, 4);
       pedestrians.begin(1.2, eye.position);
-      pedestrians.place({ id: 17, x: -2.5, y: 0, z: .8, yaw: .47, distance: 1.2, speed: 1.3 });
+      const walker = { id: 17, x: -2.5, y: 0, z: .8, yaw: .47, pace: 1.3, ground };
+      walker.distance = E.walkProgress(1.2, 8, walker.pace, walker);
+      pedestrians.place(walker);
+      pedestrians.place({ id: 18, x: -1.3, y: 0, z: 1, yaw: Math.PI * .36, pivot: .36, ground });
       pedestrians.end();
       const fleet = await E.buildOutdoorAutomobiles(studio, undefined, assets);
       scene.updateMatrixWorld(true);

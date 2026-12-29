@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fitSteps } from '../../../engine/walking-path';
 import type { TileLoader } from '../surfaces';
 import colour from '../surfaces/citizens.webp';
 import detail from '../surfaces/citizens-detail.webp';
@@ -137,7 +138,7 @@ export function castPassengers(people: FigurePose[], boarding: readonly number[]
 
 export function createCrowd(art: CrowdArt, high: boolean, capacity: number, shadows: THREE.InstancedMesh, batch: Batch, deck = 0) {
   const data = new Float32Array(capacity * rowSize), { frames } = art;
-  const { settle, direct, coverHands } = crowdPose(data);
+  const { settle, direct, coverHands, tracks } = crowdPose(data);
   const rows = new THREE.DataTexture(data, rowSize / 4, capacity, THREE.RGBAFormat, THREE.FloatType);
   const { material, depth } = crowdMaterials(art, rows, high, deck);
   const actors = art.models.map(({ name, clips, meshes, walkGround, strollGround, ear, lapel }) => ({
@@ -147,11 +148,15 @@ export function createCrowd(art: CrowdArt, high: boolean, capacity: number, shad
   }));
   const world = new THREE.Matrix4(), mark = new THREE.Matrix4(), scale = new THREE.Vector3();
   const swingDrop = new THREE.Vector2();
+  const steps = { stride: 0, cycle: 0, offset: 0, second: false, lock: 0 };
   const { smoothstep, lerp } = THREE.MathUtils;
   let ground = 0;
 
-  function shade(x: number, z: number, w: number, h: number) {
-    mark.makeScale(w, 1, h).setPosition(x, ground, z).premultiply(world);
+  function shade(x: number, z: number, w: number, h: number, track?: typeof tracks[number]) {
+    // Follow the pivot on the ground, not the ankle roll removed by a foot lock.
+    if (track) mark.makeRotationFromQuaternion(track.lock ? track.tilt : track.heading).scale(scale.set(w, 1, h));
+    else mark.makeScale(w, 1, h);
+    mark.setPosition(x, ground + (track?.rise ?? 0), z).premultiply(world);
     shadows.setMatrixAt(shadows.count++, mark);
   }
 
@@ -203,15 +208,16 @@ export function createCrowd(art: CrowdArt, high: boolean, capacity: number, shad
     // a common maximum was locking groups of faster walkers in step.
     const variation = Math.sin(52 * seed);
     const minimum = 120 * (p.pace ?? 0) / ((137 - 8 * variation) * size * walk.stride);
-    const stride = THREE.MathUtils.clamp(Math.max(minimum, length / walk.stride + .043 * variation - .032 * Number(reading || calling)),
+    let stride = THREE.MathUtils.clamp(Math.max(minimum, length / walk.stride + .043 * variation - .032 * Number(reading || calling)),
       .555, .836 + .037 * variation);
     const time = seconds + seed * 41;
     const weight = sit ? 0 : smoothstep(p.speed ?? 0, .025, .66);
     const base = sample(idle, time / idle.duration);
-    // Neither adjacent walkers nor successive groups of four should
-    // begin on the same foot. Keep the phase independent of path length.
+    // Stagger the leading foot even among adjacent walkers.
     const foot = id * .723606798 % 1 + .053 * Math.sin(21 * seed);
-    const cycle = (p.distance ?? seconds * (p.speed ?? 0)) / (walk.stride * size * stride) + foot;
+    const plan = fitSteps(p, walk.stride * size * stride, foot >= .5, steps);
+    if (plan) stride = plan.stride / (walk.stride * size);
+    const cycle = plan?.cycle ?? (p.distance ?? seconds * (p.speed ?? 0)) / (walk.stride * size * stride) + foot;
     const step = sample(walk, cycle);
     const first = weight === 1 ? step : base;
     const a = Math.floor(first) * frameSize, t = first % 1;
@@ -230,6 +236,7 @@ export function createCrowd(art: CrowdArt, high: boolean, capacity: number, shad
     }
     if (weight > 0 && weight < 1) blend(row, step, weight);
     let floor = 0;
+    tracks[0].lock = tracks[1].lock = 0;
     if (weight > 0 && !driver) {
       const sole = walk === clips.walk ? actor.walkGround : actor.strollGround;
       const i = cast.supportStride * (Math.floor(step) - walk.start);
@@ -239,19 +246,32 @@ export function createCrowd(art: CrowdArt, high: boolean, capacity: number, shad
       data[row + joints + 3] = support(1);
       data[row + joints + 7] = support(2);
       swingDrop.set(support(3), support(4));
-    }
+      if (plan?.lock) {
+        // The captured takes start on opposite legs. Keep the lower shoe
+        // on its idle footprint until the weight shifts to the next step.
+        const mid = Math.floor(sample(walk, plan.second ? .5 : 0)) * frameSize + joints;
+        const side = Number(frames[mid + 1] > frames[mid + 5]), track = tracks[side];
+        const start = Math.floor(base) * frameSize, rest = start + joints + 4 * side, ankle = start + 8 * track.ankle;
+        track.anchor.fromArray(frames, rest).lerp(track.sole.fromArray(frames, rest + frameSize), base % 1);
+        track.flat.fromArray(frames, ankle).normalize()
+          .slerp(track.heading.fromArray(frames, ankle + frameSize).normalize(), base % 1);
+        track.anchor.z -= plan.offset / size;
+        track.anchor.y += floor;
+        track.lock = plan.lock;
+      }
+    } else swingDrop.set(0, 0);
     const phase = lookPhase(seconds, seed);
     const response = attention * smoothstep(Math.cos(phase + .14), -.13, .83);
-    if (!driver) settle(row, p, seed, seconds, weight, response, clips, cycle, stride, size, swingDrop);
-    // Unused W alongside the animated head pivot. Encode only hair
-    // attached to the gathered cut, not the other loose hairstyles.
-    if (actor.ponytail) data[row + frameSize - 1] = 2 + .37 * Math.sin(time * 1.52)
-      + .56 * weight * Math.sin(2 * Math.PI * cycle - .52);
     world.makeRotationY(Math.PI - p.yaw).scale(scale.set(size * build, size, size)).setPosition(p.x, p.y, p.z);
     if (p.suitcase) {
       // Settle over the foot nearest the case instead of locking the elbow.
       world.setPosition(lerp(p.x, p.suitcase.x, .14), p.y, lerp(p.z, p.suitcase.z, .14));
     }
+    if (!driver) settle(row, p, seed, seconds, weight, response, clips, cycle, stride, size, swingDrop, world);
+    // Unused W alongside the animated head pivot. Encode only hair
+    // attached to the gathered cut, not the other loose hairstyles.
+    if (actor.ponytail) data[row + frameSize - 1] = 2 + .37 * Math.sin(time * 1.52)
+      + .56 * weight * Math.sin(2 * Math.PI * cycle - .52);
     // The crossed leg on the chair take brings the supporting shoe slightly
     // below the reference toe plane. Keep the shadows on the original deck.
     const lift = driver ? 0 : sit && !table ? clips.chairLift : .003 - size * floor;
@@ -336,13 +356,15 @@ export function createCrowd(art: CrowdArt, high: boolean, capacity: number, shad
       // Weight the broad shadow towards the supporting leg. The shadow
       // beneath the rising heel stays on the ground under the toe.
       const left = row + joints, right = left + 4;
-      const support = smoothstep(data[left + 1] - data[right + 1], -.084, .084);
+      const rise = driver ? 0 : tracks[0].rise - tracks[1].rise;
+      const support = smoothstep(data[left + 1] - data[right + 1] - rise, -.084, .084);
       const x = lerp(data[left], data[right], support), z = lerp(data[left + 2], data[right + 2], support);
       shade(.56 * x, .38 * z, .45, .478);
     }
-    for (let i = row + joints; i < row + joints + 8; i += 4) {
-      const foot = 1 - smoothstep(data[i + 1], .067, .158);
-      if (foot > .12) shade(data[i], data[i + 2] + .064 * (1 - foot), .147 * foot, .267 * foot);
+    for (let j = 0; j < 2; j++) {
+      const i = row + joints + 4 * j, track = sit || driver ? undefined : tracks[j];
+      const foot = 1 - smoothstep(data[i + 1] - (track?.rise ?? 0), .067, .158);
+      if (foot > .12) shade(data[i], data[i + 2] + .064 * (1 - foot), .147 * foot, .267 * foot, track);
     }
   }
   return { place, rows, material, depth, height };

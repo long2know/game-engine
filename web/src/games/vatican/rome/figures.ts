@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import type { WalkingSurface } from '../../../engine/footing';
 import { fountainLayer, movingReceiver, streetShadowLayer } from '../../../engine/outdoor-light';
+import type { WalkingLeg } from '../../../engine/walking-path';
 import type { Crowd } from './crowd';
 import { carry, clothes, outfits, ridingArms, saddleView } from './figures-clothes';
 import { foldout, phone, ticket } from './figures-clothing-hands';
@@ -12,7 +14,7 @@ import { cuts, portrait, sunHat } from './figures-portrait';
 import { eyeLighting, eyeSurface, faceVertex, skinLighting, skinSurface } from './figures-skin';
 
 /** Local metres from the root. Yaw 0 faces -Z, positive turns towards +X. */
-export interface FigurePose {
+export interface FigurePose extends WalkingLeg {
   /** Stable integer for appearance and gait, independent of submission order. */
   id: number;
   /** A fixed seat can reserve a look distinct from its neighbors. */
@@ -21,13 +23,16 @@ export interface FigurePose {
   y: number;
   z: number;
   yaw: number;
-  /** Accumulated metres on foot, and speed in metres/second (zero when idle). */
+  /** Accumulated metres on foot. */
   distance?: number;
-  speed?: number;
   /** Cruising pace, unchanged while accelerating or turning. */
   pace?: number;
   /** Signed path curvature in inverse metres; positive turns left. */
   curvature?: number;
+  /** Progress through a standing half turn (+1 right, -1 left), already included in yaw. */
+  pivot?: number;
+  /** Optional walking surface, in the same coordinates and metres as x, y and z. */
+  ground?: WalkingSurface;
   /** Blend from standing (0) to the low walking pose (1). */
   crouch?: number;
   player?: boolean;
