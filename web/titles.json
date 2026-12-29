@@ -7,6 +7,7 @@
     "rome": "rome",
     "sideline-sports": "sideline-sports",
     "football": "football",
+    "boxing": "boxing",
     "soccer": "soccer",
     "basketball": "basketball",
     "hockey": "hockey",
@@ -34,7 +35,7 @@
     },
     "sideline-sports": {
       "title": "Sideline Sports",
-      "description": "Choose from nine 3D sports games and play for Harbor against Mesa, from the football field to the baseball diamond.",
+      "description": "Choose a 3D sports game and play for Harbor against Mesa, from the football field and boxing ring to the baseball diamond.",
       "alt": "Football, basketball, ice hockey and beach volleyball in action above the Sideline Sports logo."
     },
     "football": {
@@ -42,6 +43,13 @@
       "sport": "11-on-11 American football",
       "description": "Play 11-on-11 American football as the Harbor Tide against the Mesa Comets. Read the coverage from the stands or line up behind the quarterback.",
       "alt": "The Harbor Tide and Mesa Comets on the field in Sideline Football."
+    },
+    "boxing": {
+      "title": "Sideline Boxing",
+      "sport": "1-on-1 boxing",
+      "format": "3 rounds",
+      "description": "Step into the blue corner as Eli Brooks. Slip, guard and counter against Nico Reyes in a three-round bout at Harbor Pavilion.",
+      "alt": "Eli Brooks in teal and Nico Reyes in red boxing under the lights at Harbor Pavilion."
     },
     "soccer": {
       "title": "Sideline Soccer",

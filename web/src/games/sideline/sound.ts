@@ -1,3 +1,5 @@
+type Signal = (ctx: AudioContext, phase: string, previous?: string) => void;
+
 function mix(ctx: AudioContext) {
   const noise = ctx.createBuffer(1, ctx.sampleRate * 5, ctx.sampleRate);
   const samples = noise.getChannelData(0);
@@ -35,15 +37,16 @@ function mix(ctx: AudioContext) {
     }
   }
   let previous: string | undefined;
-  function update(phase: string, scored: boolean, contact: boolean) {
+  function update(phase: string, scored: boolean, contact: boolean, signal?: Signal) {
     if (phase === previous) return;
     const now = ctx.currentTime;
     stands.setTargetAtTime(phase === 'live' ? .14 : .065, now, .36);
     roar.cancelScheduledValues(now);
-    if (phase === 'live') hit(now, .37);
+    if (signal) signal(ctx, phase, previous);
+    else if (phase === 'live') hit(now, .37);
     if (previous === 'live') {
       if (contact) hit(now, .92);
-      if (phase !== 'basket') whistle(now + .12);
+      if (!signal && phase !== 'basket') whistle(now + .12);
       roar.setTargetAtTime(scored ? .65 : .23, now, .12);
     }
     roar.setTargetAtTime(.032, now + .5, .64);
@@ -78,7 +81,10 @@ export function stadiumSound(button: HTMLButtonElement) {
     pause(paused: boolean) {
       if (ctx && enabled) void (paused ? ctx.suspend() : ctx.resume()).catch(fail);
     },
-    update(phase: string, scored: boolean, contact = false) { if (enabled) play?.update(phase, scored, contact); },
+    get context() { return enabled ? ctx : undefined; },
+    update(phase: string, scored: boolean, contact = false, signal?: Signal) {
+      if (enabled) play?.update(phase, scored, contact, signal);
+    },
     bounce() {
       if (!enabled || !ctx || !play) return;
       const tone = ctx.createOscillator(), gain = ctx.createGain(), now = ctx.currentTime;

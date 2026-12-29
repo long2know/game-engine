@@ -24,6 +24,7 @@ const titles = {
   rome: 'Rome | A Walk Through the Eternal City',
   [hub]: 'Sideline Sports',
   football: 'Sideline Football',
+  boxing: 'Sideline Boxing',
   soccer: 'Sideline Soccer',
   basketball: 'Sideline Basketball',
   hockey: 'Sideline Hockey',
@@ -34,7 +35,7 @@ const titles = {
   baseball: 'Sideline Baseball',
 };
 const sports = {
-  football: '11-on-11 American football', soccer: '11-on-11 soccer', basketball: '5-on-5 basketball',
+  football: '11-on-11 American football', boxing: '1-on-1 boxing', soccer: '11-on-11 soccer', basketball: '5-on-5 basketball',
   hockey: '6-on-6 ice hockey', rugby: '7-on-7 rugby', volleyball: '2-on-2 beach volleyball',
   lacrosse: '10-on-10 field lacrosse', handball: '7-on-7 team handball', baseball: 'baseball',
 };

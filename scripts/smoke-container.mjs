@@ -10,6 +10,7 @@ import { smokeDistrict } from './review/vatican.mjs';
 import { smokeFootball } from './review/football.mjs';
 import { smokeSoccer } from './review/soccer.mjs';
 import { smokeBasketball } from './review/basketball.mjs';
+import { smokeBoxing } from './review/boxing.mjs';
 import { exhibitions, smokeExhibition } from './review/exhibitions.mjs';
 import { smokeSportsMenu } from './review/sideline.mjs';
 import { mounts } from './review/packet.mjs';
@@ -169,6 +170,7 @@ async function main(reference) {
         await smokeFootball(browser, new URL('football/', address));
         await smokeSoccer(browser, new URL('soccer/', address));
         await smokeBasketball(browser, new URL('basketball/', address));
+        await smokeBoxing(browser, new URL('sideline-sports/boxing/', address));
         for (const sport of exhibitions) await smokeExhibition(browser, new URL(`${sport}/`, address));
         for (const district of ['vatican', 'rome'])
           await smokeDistrict(browser, new URL(`${district}/`, address));

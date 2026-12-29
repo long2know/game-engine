@@ -49,7 +49,7 @@ async function start<Bridge>(setup: (venue: Venue, bridge: Bridge) => Game) {
   fitViewport(canvas, renderer, eye);
   const scene = new THREE.Scene();
   const { BrowserBridge: bridge } = await startManaged<{ BrowserBridge: Bridge }>(titleAssetBase(), 'Browser.dll');
-  byId('status').textContent = 'Warming up the teams...';
+  byId('status').textContent = 'Warming up the athletes...';
   const game = setup({ scene, canvas, eye, params, clean, low, reduced }, bridge);
   game.prepare(0, 0);
   await warmViewports(renderer, scene, eye, [() => game.prepare(0, 0)]);

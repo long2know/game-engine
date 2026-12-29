@@ -54,7 +54,9 @@ export function sidelineControls(canvas: HTMLCanvasElement, commands: {
   const sound = stadiumSound(byId<HTMLButtonElement>('sound'));
   const controller = bindGamepad(), keys = new Set<string>();
   const caps = [...hud.querySelectorAll('kbd')].map(el => ({ el, label: el.textContent }));
-  const labels: Record<string, string> = { Space: 'A', E: 'X', Q: 'Y', C: 'B', R: 'View' };
+  const labels: Record<string, string> = {
+    Space: 'A', E: 'X', Q: 'Y', C: 'B', R: 'View', F: 'LB', Z: 'LT', X: 'RB', Shift: 'RT',
+  };
   // The menu is the parent of grouped games, but a sibling of legacy game mounts.
   for (const link of document.querySelectorAll<HTMLAnchorElement>('a.sports-menu-link')) {
     if (!link.pathname.toLowerCase().endsWith('/sideline-sports/')) link.href = '../sideline-sports/';
@@ -63,7 +65,8 @@ export function sidelineControls(canvas: HTMLCanvasElement, commands: {
   window.addEventListener('pointerdown', event => {
     if (event.pointerType === 'touch') touch = true;
   }, true);
-  breaker(byId<HTMLCanvasElement>('tide').getContext('2d')!, 64, 64, 123);
+  const crest = document.querySelector<HTMLCanvasElement>('#tide');
+  if (crest) breaker(crest.getContext('2d')!, 64, 64, 123);
   function clear() {
     keys.clear();
     thumb.reset();
@@ -131,6 +134,8 @@ export function sidelineControls(canvas: HTMLCanvasElement, commands: {
     poll, pause, sound,
     get touch() { return touch; },
     get gamepad() { return controller.active; },
+    get pad() { return controller.state; },
+    held(code: string) { return keys.has(code); },
     get paused() { return menu.open; },
     input() {
       const gamepad = controller.state;
@@ -149,7 +154,7 @@ export function sidelineControls(canvas: HTMLCanvasElement, commands: {
       text(angle, auto ? 'Auto' : view);
       if (showingPad !== controller.active) {
         showingPad = controller.active;
-        for (const { el, label } of caps) text(el, showingPad ? labels[label] : label);
+        for (const { el, label } of caps) text(el, showingPad ? labels[label] ?? label : label);
       }
       camera.title = `${view} view / Change camera (${showingPad ? 'R3' : 'B'})`;
       score.dataset.possession = possession ? 'home' : 'away';

@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="build-revision" content="%BUILD_REVISION%">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#090f17">
+  </head>
+  <body data-sport="boxing">
+    <main>
+      <canvas id="view" aria-label="Sideline Boxing, 1-on-1 boxing" tabindex="0" aria-describedby="instructions"></canvas>
+      <section id="loading" role="status">
+        <img width="82" height="82" src="/src/hosting/share/boxing.png" alt="">
+        <h1>Sideline Boxing</h1>
+        <p id="status">Opening Harbor Pavilion...</p>
+      </section>
+      <div id="hud" hidden>
+        <header>
+          <a class="brand sports-menu-link" href="../" title="Back to Sports menu" aria-label="Sideline Boxing: back to Sports menu">
+            <img width="32" height="32" src="/src/hosting/share/boxing.png" alt="">Sideline Boxing
+          </a>
+          <div id="score" role="group" aria-label="Fight clock and condition">
+            <div class="boxer blue">
+              <div><strong>Brooks</strong> <span>You</span></div>
+              <meter id="blue-health" aria-label="Brooks health" max="100" value="100"></meter>
+              <meter id="blue-stamina" aria-label="Brooks stamina" max="100" value="100"></meter>
+            </div>
+            <div class="clock"><span id="rules"></span><b id="time"></b></div>
+            <div class="boxer red">
+              <div><strong>Reyes</strong> <span>CPU</span></div>
+              <meter id="red-health" aria-label="Reyes health" max="100" value="100"></meter>
+              <meter id="red-stamina" aria-label="Reyes stamina" max="100" value="100"></meter>
+            </div>
+          </div>
+          <nav aria-label="Game controls">
+            <button id="camera" aria-label="Change camera">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="13" height="12" rx="2"/><path d="m15 10 7-4v12l-7-4"/></svg>
+              <span id="angle"></span>
+            </button>
+            <button id="pause" aria-label="Pause and game options" aria-controls="menu" title="Pause (Esc)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path stroke-width="4" d="M8 5v14m8-14v14"/></svg>
+            </button>
+          </nav>
+        </header>
+        <div id="stick" aria-hidden="true" hidden><span></span></div>
+        <section id="controls" aria-label="Bout controls">
+          <div id="bill">
+            <p>Harbor Pavilion <i></i> Three rounds</p>
+            <div><strong class="blue"><small>Harbor &middot; You</small>Eli Brooks</strong>
+              <em>vs</em><strong class="red"><small>Mesa</small>Nico Reyes</strong></div>
+          </div>
+          <section id="card" aria-labelledby="result" hidden>
+            <h2 id="result" role="status"></h2>
+            <table aria-label="Fight statistics">
+              <thead><tr><th>Brooks</th><th>Scorecard</th><th>Reyes</th></tr></thead>
+              <tbody id="rounds"></tbody>
+              <tbody>
+                <tr id="points"><td id="home"></td><th>Points</th><td id="away"></td></tr>
+                <tr><td id="blue-hits"></td><th>Landed / thrown</th><td id="red-hits"></td></tr>
+                <tr><td id="blue-drops"></td><th>Knockdowns scored</th><td id="red-drops"></td></tr>
+              </tbody>
+            </table>
+          </section>
+          <div id="countdown" hidden>
+            <strong id="count"></strong>
+            <span id="call" role="status"></span>
+            <meter id="recovery" aria-label="Recovery" max="1" value="0"></meter>
+          </div>
+          <div id="feedback" hidden></div>
+          <div class="tray">
+            <button id="learn" aria-controls="menu">How to play</button>
+            <button id="replay" hidden><kbd>R</kbd>Replay</button>
+            <div class="tools">
+              <button id="guard" aria-pressed="false"><kbd>Shift</kbd>Guard</button>
+              <button id="slip"><kbd>F</kbd>Slip</button>
+              <button id="body" aria-pressed="false"><kbd>Z</kbd>Body</button>
+              <button id="power" aria-pressed="false"><kbd>X</kbd>Power</button>
+            </div>
+            <div class="punches">
+              <button id="action"><kbd>Space</kbd><span id="verb">Fight</span></button>
+              <button id="cross"><kbd>E</kbd>Cross</button>
+              <button id="hook"><kbd>Q</kbd>Hook</button>
+              <button id="uppercut"><kbd>C</kbd>Uppercut</button>
+            </div>
+          </div>
+          <p id="hint"></p>
+        </section>
+      </div>
+      <dialog id="menu" aria-labelledby="pause-title">
+        <div class="brand"><img width="28" height="28" src="/src/hosting/share/boxing.png" alt="">Sideline Boxing</div>
+        <div class="pause-heading">
+          <h2 id="pause-title">Bout paused</h2>
+          <a class="sports-menu-link" href="../">Sports menu</a>
+        </div>
+        <button id="resume" autofocus>Resume</button>
+        <button id="sound" aria-pressed="false">Sound: Off</button>
+        <div id="instructions">
+          <p><strong>Blue corner</strong> You're Eli Brooks in teal. Beat Nico Reyes by knockout or on points over three rounds. Move with WASD, arrows or the left stick.</p>
+          <p><strong>Punch</strong> Space / A jabs, E / X crosses, Q / Y hooks and C / B throws an uppercut. Or flick the right stick up, right, left or down respectively. Return the stick to center between punches.</p>
+          <p><strong>Defend</strong> Hold Shift / RT to guard. Tap F / LB to slip, then counter. Hold Z / LT to punch or guard low and X / RB for power. On touch, hold Guard and tap Body or Power to toggle.</p>
+          <p><strong>Condition</strong> The top bar shows health. The gold bar shows stamina. Give yourself a breather between combinations. If knocked down, tap Space / A repeatedly to rise before the count of ten.</p>
+          <p><strong>Scoring</strong> Clean hits and knockdowns win rounds. The winner earns ten points. Three knockdowns in a round stop the fight.</p>
+          <p><strong>Broadcast</strong> B / R3 changes camera. R / View replays at a stoppage. Space / A exits replay. Start pauses, D-pad navigates, A selects and B goes back.</p>
+        </div>
+        <button id="new-match">Restart bout</button>
+        <footer class="sports-links">
+          <small title="%BUILD_REVISION%">Build %BUILD_ID%</small>
+          <!-- sports-links -->
+        </footer>
+      </dialog>
+    </main>
+    <script type="module" src="/src/games/boxing/boxing.ts"></script>
+  </body>
+</html>

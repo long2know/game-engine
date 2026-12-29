@@ -1,8 +1,8 @@
 # Game Engine
 
-Twelve games share a .NET WebAssembly simulation, a Three.js renderer and an ASP.NET Core host.
+Thirteen games share a .NET WebAssembly simulation, a Three.js renderer and an ASP.NET Core host.
 
-**[Browse Sideline Sports](https://games.long2know.com/game-engine/sideline-sports/)** to pick a game from the nine gameplay images. On a local server, open **[the sports menu](http://127.0.0.1:5173/sideline-sports/)**. You can also find it in **Pause** in Lock Nine or **Guide** in Rome and Vatican City.
+**[Browse Sideline Sports](https://games.long2know.com/game-engine/sideline-sports/)** to pick one of ten sports. On a local server, open **[the sports menu](http://127.0.0.1:5173/sideline-sports/)**. You can also find it in **Pause** in Lock Nine or **Guide** in Rome and Vatican City.
 
 Choose a tile by touch or mouse, use the arrow keys and **Enter**, or use the D-pad and **A**. **Controls** explains the inputs. **Random game** launches a sport for you. In a match, select **Pause → Sports menu** to pick another game. On a controller press **Start**, **D-pad up**, then **A**. On wider screens the game title also takes you back.
 
@@ -12,6 +12,7 @@ Choose a tile by touch or mouse, use the arrow keys and **Enter**, or use the D-
 | Vatican City: A Walk in Rome | `vatican/` | Start in St. Peter’s Square and explore the basilica, museums and Sistine Chapel. |
 | Rome: A Walk Through the Eternal City | `rome/` | Walk, ride a scooter or sport motorcycle, or drive a car through central Rome. Visit landmarks on foot or opt into two arcade street games. |
 | Sideline Football | `football/` | Play 11-on-11 American football as the Harbor Tide against the Mesa Comets. Switch between the broadcast sideline and a view behind the offense. |
+| Sideline Boxing | `boxing/` | Step into the blue corner as Eli Brooks against Nico Reyes. Win a three-round bout by knockout or on points. |
 | Sideline Soccer | `soccer/` | Play a three-minute match as Harbor Athletic against Mesa United. Build an attack, win the ball back and replay goals from a different angle. |
 | Sideline Basketball | `basketball/` | Play five-on-five as the Harbor Breakers against the Mesa Meteors. Call a screen, attack the rim or pull up for three. |
 | Sideline Hockey | `hockey/` | Skate with five skaters and a goalie per side. Win the draw, deke and shoot a one-timer. |
@@ -32,7 +33,7 @@ npm run dev
 
 ### Touch and controllers
 
-All twelve games support keyboard, touch and one standard gamepad. On a phone, use the left side to move and the right side to look in the walks. In the Sideline games, drag the stick to move and aim. Push farther to sprint. Touch controls also work on a touchscreen with a mouse attached.
+All thirteen games support keyboard, touch and one standard gamepad. On a phone, use the left side to move and the right side to look in the walks. In the Sideline games, drag the stick to move and aim. Push farther to sprint where available. Touch controls also work on a touchscreen with a mouse attached.
 
 Pair a controller with your device, open the game over **HTTPS or localhost**, then press a button in the game tab. The browser needs to expose the controller with the Gamepad API's `standard` mapping. Labels below use Xbox positions: **A** bottom, **B** right, **X** left, **Y** top. **R3** means click the right stick. Use **Start/Menu** to pause or open the Guide, **D-pad** to navigate, **A** to select, **B** to go back. In a selector, use left/right to change the value. Disconnecting a controller in use pauses play.
 
@@ -42,7 +43,8 @@ Pair a controller with your device, open the game over **HTTPS or localhost**, t
 | Lock Nine | **X** doors, bridge gate or relay, **Y** flashlight, **RB** cast. |
 | Vatican City and Rome | **R3** camera, **LT** magnify, **View** photos. **X** bike or horse, **Y** car, left stick steers and accelerates or reverses, **A** brakes. On horseback **B** walks and **RT** gallops. **RB** punches or pulses in arcade mode. |
 | Rome navigation | **LB** GPS, **D-pad down** self-drive or take over, **left/up/right** first/second/third transit action, **RT** speed up as a passenger. |
-| All Sideline games | Left stick moves or aims, **RT** sprints, **R3** changes camera and **View** replays. **A** starts, continues or exits replay. |
+| All Sideline games | Left stick moves or aims, **RT** sprints where available, **R3** changes camera and **View** replays. **A** starts, continues or exits replay. |
+| Boxing | **A/X/Y/B** jab, cross, hook, uppercut. Or flick the right stick up/right/left/down. **RT** guard, **LT** body, **RB** power, **LB** slip. |
 | Football | **X/Y/B/RB** choose plays 1–4 and pass to the matching receiver. **A** snaps, jukes or switches. On defense **X** dives and **Y** jumps. **LB** punt, **LT** field goal or extra point. Aim with the stick and press **A** twice for power and kick. |
 | Soccer | **A** pass or switch, **X** shoot or tackle, **Y** through ball or slide, **B** cross. |
 | Basketball | **A** pass or switch, **Y** crossover or steal, **B** screen. Hold **X** and release on green to shoot, or tap **X** to block or rebound. |
@@ -73,6 +75,14 @@ Use **WASD / arrows** to move and aim, **Shift** to sprint, **B** to change the 
 **Team Handball:** you can hold the ball for three seconds or move three steps. Start a dribble with C and press it again to gather. Pass or shoot before dribbling again. Launch a jump shot from outside the solid six-metre arc.
 
 **Baseball:** Harbor bats first. Press Space to start the pitch, then swing in the target band or take the pitch. E trades a smaller timing window for power. Runners advance automatically; Space risks another base. On defense choose the pitch, aim and press Space. Call the throw before release or leave the choice to the fielder. Three outs change sides.
+
+### Sideline Boxing
+
+Open **[Sideline Boxing](http://127.0.0.1:5173/sideline-sports/boxing/)**. You're Eli Brooks in teal. Press **Space** to start. Use **WASD / arrows** to move relative to the camera. **Space** jabs, **E** crosses, **Q** hooks and **C** throws an uppercut. Start at range with a jab, then step inside to land a hook or uppercut.
+
+Hold **Shift** to guard. Hold **Z** to guard or punch low and **X** for a slower power punch. Tap **F** as a head punch comes in, then counter. Long combinations drain the gold stamina bar. Back out of range to recover. On touch, hold **Guard**, tap **Body** or **Power** to switch them on or off, and steer with the other thumb.
+
+Each round lasts one minute. Clean punches and knockdowns determine the ten-point score for each round. Tap **Space / A / Get up** repeatedly to beat the count of ten. Three knockdowns in one round end the bout by TKO. If both fighters finish three rounds, the total score decides the fight; ties stand. **B** cycles Ringside, Corner and Wide. Press **R** at a stoppage to watch the exchange from another angle without advancing the count.
 
 ### Sideline Football
 
@@ -261,6 +271,7 @@ npm run review:vatican -- http://127.0.0.1:5080/rome/ --castle
 npm run review:backlot -- http://127.0.0.1:5080/rome/
 npm run review:country -- http://127.0.0.1:5080/rome/
 npm run review:football -- http://127.0.0.1:5080/football/
+npm run review:boxing -- http://127.0.0.1:5080/sideline-sports/boxing/
 npm run review:soccer -- http://127.0.0.1:5080/soccer/
 npm run review:basketball -- http://127.0.0.1:5080/basketball/
 npm run review:exhibition -- http://127.0.0.1:5080/hockey/
@@ -413,4 +424,4 @@ A reverse proxy must preserve the configured prefix. `-p` can choose any availab
 
 **Which image is running?** Open **Pause** in Lock Nine or any Sideline game, or **Guide** in Vatican City / Rome. **Build** shows the first 12 characters of the Git revision embedded in the page. Hover for the full revision. To check the host independently of the game or GPU, open `BASE_URL/version.json` (for example `/game-engine/version.json`). The `revision` matches the image’s `org.opencontainers.image.revision` label and the `:sha-<full-commit>` tag. A different page and host revision means you’re viewing an older page or different backend. Development and unversioned local builds show `local`; pass `--build-arg BUILD_REVISION="$(git rev-parse HEAD)"` to `docker build` to stamp a clean checkout.
 
-GitHub Actions runs the build and headless WASM smoke tests for all twelve entries and the legacy alias, with and without a prefix, for pull requests and pushes to `main`. Dispatch **Container** from `main` (`gh workflow run container.yml --ref main`) to publish the tested Linux AMD64 image as `:latest` and `:sha-<full-commit>`. Only that job can write packages. It checks both tags against the same registry digest and reports the digest in its run summary. Pull `ghcr.io/long2know/game-engine@sha256:<digest>` to pin deployments. Publishing the image is not W1 art or performance approval.
+GitHub Actions runs the build and headless smoke tests for all thirteen games, the sports menu and the legacy alias, with and without a prefix, for pull requests and pushes to `main`. Dispatch **Container** from `main` (`gh workflow run container.yml --ref main`) to publish the tested Linux AMD64 image as `:latest` and `:sha-<full-commit>`. Only that job can write packages. It checks both tags against the same registry digest and reports the digest in its run summary. Pull `ghcr.io/long2know/game-engine@sha256:<digest>` to pin deployments. Publishing the image is not W1 art or performance approval.

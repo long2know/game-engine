@@ -95,6 +95,7 @@ static void SelfTest(Scene scene)
     TrafficChecks.Run(scene, Play);
     TransitChecks.Run(Play);
     FootballChecks.Run();
+    BoxingChecks.Run();
     SoccerChecks.Run();
     BasketballChecks.Run();
     HockeyChecks.Run();

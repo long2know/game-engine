@@ -42,7 +42,9 @@ export async function smokeSportsMenu(browser, address) {
   } finally { await page.close(); }
 }
 
-export async function openSport(browser, address, sport, dir, play, { teamSize = sport === 'basketball' ? 5 : 11, clock = false } = {}) {
+export async function openSport(browser, address, sport, dir, play, {
+  teamSize = sport === 'basketball' ? 5 : 11, clock = false, openingView = sport === 'baseball' ? 'Broadcast' : 'Sideline',
+} = {}) {
   const url = loopback(address);
   assert.ok(url.pathname.endsWith(`/${sport}/`), `Expected a mounted /${sport}/ entry`);
   url.searchParams.set('review', '1');
@@ -74,7 +76,7 @@ export async function openSport(browser, address, sport, dir, play, { teamSize =
     assert.deepEqual(errors, []);
     assert.ok(wasm > 0 && await page.locator('#loading').isHidden(), await page.locator('#status').textContent());
     const start = await state();
-    assert.equal(start.view, sport === 'baseball' ? 'Broadcast' : 'Sideline');
+    assert.equal(start.view, openingView);
     assert.equal(start.phase, 'ready');
     if (sport !== 'baseball') {
       assert.equal(start.players.length, 2 * teamSize);

@@ -28,7 +28,7 @@ function browse(direction: number) {
     if (direction === pad.left || direction === pad.right) {
       next = games[(current + games.length + (direction === pad.left ? -1 : 1)) % games.length];
     } else {
-      // Follow the rendered rows, including the full-width first tile on phones.
+      // Follow the rendered rows, including wider tiles above the main grid.
       const from = games[current], center = (el: HTMLElement) => el.offsetLeft + el.offsetWidth / 2;
       const rows = [...new Set(games.map(link => link.offsetTop))];
       const row = (rows.indexOf(from.offsetTop) + rows.length + (direction === pad.up ? -1 : 1)) % rows.length;
