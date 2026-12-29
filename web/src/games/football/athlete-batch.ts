@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { paintFace } from './athlete-head';
 import { dyes, inks, outfit, type Outfit } from './athlete-kit';
 import { athleteGeometry, head, joints, limbs, pelvis } from './athlete-model';
-import type { PlayerPose } from './players';
+import type { AthleteMode, PlayerPose } from './players';
 import { breaker, canvas, print, sunDirection } from './stadium-art';
 
 const count = 22, tile = 128, columns = 8, rows = 6, portraits = count + 2;
@@ -20,7 +20,8 @@ const type = [
   'M0 3L3 0H8L11 3V15L8 18H0V15H7L8 14V11H3L0 8ZM3 4V7L4 8H8V4L7 3H4Z',
 ];
 
-function transfers(soccer: boolean) {
+function transfers(mode: AthleteMode) {
+  const basketball = mode === 'basketball', soccer = mode === 'soccer';
   const ctx = canvas(tile * columns, tile * rows), texture = print(ctx);
   const glyphs = type.map(path => new Path2D(path));
   function cell(slot: number) {
@@ -34,7 +35,7 @@ function transfers(soccer: boolean) {
   ctx.scale(.91, .91);
   ctx.fillStyle = '#fffaf3';
   const star = new Path2D('M4 89L67 51L76 21L88 47L122 38L98 65L112 91L80 79L52 105L61 76ZM9 104L55 78L49 90Z');
-  if (soccer) {
+  if (mode !== 'football') {
     ctx.lineWidth = 7;
     ctx.lineJoin = 'round';
     ctx.strokeStyle = '#a51d28';
@@ -48,10 +49,12 @@ function transfers(soccer: boolean) {
     const { home, keeper, number } = look;
     cell(slot);
     ctx.fillStyle = keeper ? (home ? '#09213a' : '#ffffff') : home ? '#ffffff' : '#d92311';
-    ctx.strokeStyle = keeper ? (home ? '#ffc76a' : '#361445') : home ? '#0fdac4' : '#7d1625';
+    ctx.strokeStyle = keeper ? (home ? '#ffc76a' : '#361445') : home ? (basketball ? '#ffbf41' : '#0fdac4') : '#7d1625';
     ctx.textAlign = 'center';
-    ctx.font = soccer ? '900 10px sans-serif' : '900 11px sans-serif';
-    ctx.fillText(soccer ? clubs[look.team].toUpperCase() : home ? 'T I D E' : 'C O M E T S', 64, 18, 105);
+    ctx.font = basketball ? '900 15px sans-serif' : soccer ? '900 10px sans-serif' : '900 11px sans-serif';
+    const label = basketball ? (home ? 'BREAKERS' : 'METEORS') :
+      soccer ? clubs[look.team].toUpperCase() : home ? 'T I D E' : 'C O M E T S';
+    ctx.fillText(label, 64, 18, 105);
     const digits = String(number), span = 14 * digits.length - 3, scale = Math.min(4.22, 97 / span);
     ctx.translate(64 - scale * span / 2, 27);
     ctx.scale(scale, 4.85);
@@ -64,7 +67,7 @@ function transfers(soccer: boolean) {
       ctx.translate(14, 0);
     }
     cell(portraits + slot);
-    paintFace(ctx, look, soccer);
+    paintFace(ctx, look, mode !== 'football');
   }
   return { texture, printKit };
 }
@@ -186,14 +189,15 @@ function contacts(scene: THREE.Scene, cast: boolean) {
   return { points, player, finish };
 }
 
-export function athleteBatch(scene: THREE.Scene, low: boolean, soccer = false) {
+export function athleteBatch(scene: THREE.Scene, low: boolean, mode: AthleteMode) {
   const root = new THREE.Matrix4(), frame = new THREE.Matrix4(), scale = new THREE.Vector3(), color = new THREE.Color();
   const data = new Float32Array(count * row);
   const roster = new THREE.DataTexture(data, row / 4, count, THREE.RGBAFormat, THREE.FloatType);
-  const atlas = transfers(soccer), looks: Outfit[] = [];
-  const geometry = athleteGeometry(low, soccer), mesh = new THREE.Mesh(geometry, uniform(roster, atlas.texture, low));
+  const atlas = transfers(mode), looks: Outfit[] = [];
+  const geometry = athleteGeometry(low, mode), mesh = new THREE.Mesh(geometry, uniform(roster, atlas.texture, low));
   mesh.frustumCulled = false;
-  mesh.name = soccer ? clubs.join(' / ') : 'Harbor Tide / Mesa Comets';
+  mesh.name = mode === 'basketball' ? 'Harbor Breakers / Mesa Meteors'
+    : mode === 'soccer' ? clubs.join(' / ') : 'Harbor Tide / Mesa Comets';
   mesh.castShadow = mesh.receiveShadow = !low;
   if (!low) {
     const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
@@ -206,13 +210,13 @@ export function athleteBatch(scene: THREE.Scene, low: boolean, soccer = false) {
     mesh.material.addEventListener('dispose', () => depth.dispose());
   }
   scene.add(mesh);
-  const shadows = contacts(scene, low);
+  const shadows = contacts(scene, low && mode !== 'basketball');
   let next = 0, offset = 0, changed = false;
   function begin(id: number, p: PlayerPose) {
     const slot = next++, last = looks[slot];
     offset = slot * row;
     if (last?.id === id && last.home === p.home && last.number === p.number && last.role === p.role) return last;
-    const look = looks[slot] = outfit(id, p, soccer);
+    const look = looks[slot] = outfit(id, p, mode);
     atlas.printKit(slot, look);
     changed = true;
     for (let i = 0; i < inks.length; i++) {

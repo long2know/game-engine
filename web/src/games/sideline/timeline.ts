@@ -1,4 +1,4 @@
-// Both sports record the last passage of play, not camera angles or rendered frames.
+// The Sideline games record the last passage of play, not camera angles or rendered frames.
 export function timeline<T extends { phase: string; hz: number }>(initial: T, seconds: number) {
   let current = initial, previous = initial, accumulator = 0, cursor = -1;
   const film: T[] = [];

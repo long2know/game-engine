@@ -3,6 +3,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { timeline } from '../../web/src/games/sideline/timeline.ts';
 import { followPlay } from '../../web/src/games/soccer/camera.ts';
+import { courtside } from '../../web/src/games/basketball/camera.ts';
 
 test('slow motion preserves the scoring state and cannot splice two plays across a restart', () => {
   const clock = timeline({ phase: 'ready', tick: 0, hz: 60 }, 8);
@@ -31,6 +32,24 @@ test('all four soccer corners and their takers stay on screen after a set-piece 
       for (const height of [.11, 2.2]) {
         const projected = new THREE.Vector3(x, height, z).project(eye);
         assert.ok(Math.max(Math.abs(projected.x), Math.abs(projected.y)) < .85, 'Restart under HUD');
+      }
+    }
+  }
+});
+
+test('sideline basketball keeps the corner shooter, high arc and rim visible in both directions', () => {
+  for (const aspect of [16 / 9, 390 / 844, 844 / 390]) for (const view of ['Sideline', 'Baseline', 'Wide']) {
+    const eye = new THREE.PerspectiveCamera(32, aspect, .15, 430), direct = courtside(eye);
+    for (const homePossession of [true, false]) for (const z of [-6.8, 6.8]) {
+      const x = homePossession ? 25 : 3, hoop = homePossession ? 26.425 : 1.575;
+      direct({ ball: 'handle', homePossession, ballX: x, ballZ: z }, view, 0, true);
+      for (let tick = 0; tick <= 60; tick++) {
+        const t = tick / 60, ballX = x + (hoop - x) * t, ballZ = (1 - t) * z;
+        direct({ ball: 'shot', homePossession, ballX, ballZ }, view, 1 / 60, false);
+        for (const point of [[x, 1, z], [hoop, 3.05, 0], [ballX, 2.6 + .45 * t + 7 * t * (1 - t), ballZ]]) {
+          const ndc = new THREE.Vector3(...point).project(eye);
+          assert.ok(Math.max(Math.abs(ndc.x), Math.abs(ndc.y)) < .95 && ndc.z < 1, `${view} cropped ${point}`);
+        }
       }
     }
   }

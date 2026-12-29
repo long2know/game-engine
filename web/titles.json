@@ -5,7 +5,8 @@
     "vatican": "vatican",
     "rome": "rome",
     "football": "football",
-    "soccer": "soccer"
+    "soccer": "soccer",
+    "basketball": "basketball"
   },
   "previews": {
     "lock-nine": {
@@ -32,6 +33,11 @@
       "title": "Sideline Soccer",
       "description": "Take Harbor Athletic onto the pitch against Mesa United. Play 11-a-side soccer, build an attack, defend your goal and replay the finish.",
       "alt": "Harbor Athletic in teal and Mesa United in white playing Sideline Soccer."
+    },
+    "basketball": {
+      "title": "Sideline Basketball",
+      "description": "Run the break with the Harbor Breakers against the Mesa Meteors in a three-minute game of 5-on-5 basketball.",
+      "alt": "The Harbor Breakers and Mesa Meteors on the hardwood in Sideline Basketball."
     }
   }
 }

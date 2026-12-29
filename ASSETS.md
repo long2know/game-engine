@@ -30,11 +30,11 @@ The gallery and baths reuse the local mineral, glaze, and paint swatches above. 
 
 ## Link previews
 
-`web/src/hosting/share/` contains five original 180 px PNG icons and 1200 x 630 JPEG crops of HUD-free game renders: Cypress Baths (`baths-entry`), St. Peter's Square (`approach`), the Colosseum (`colosseum`), a pick return (`football`) and a breakaway (`soccer`). The renders use the same credited materials and city data as the games below. The images were reframed and color-adjusted for small previews. They contain no private photographs or location metadata.
+`web/src/hosting/share/` contains six original 180 px PNG icons and 1200 x 630 JPEG crops of HUD-free game renders: Cypress Baths (`baths-entry`), St. Peter's Square (`approach`), the Colosseum (`colosseum`), a pick return (`football`), a breakaway (`soccer`) and a three-point attempt (`basketball`). The renders use the same credited materials and city data as the games below. The images were reframed and color-adjusted for small previews. They contain no private photographs or location metadata.
 
-## Sideline Football and Sideline Soccer
+## Sideline Football, Soccer and Basketball
 
-The Harbor Tide, Mesa Comets, Harbor Athletic and Mesa United are fictional teams. The two titles share an articulated rig, procedural faces, fabric folds, personalized uniforms, field lighting and stands. `web/src/games/football/` supplies the shared athletes and American football equipment. `web/src/games/soccer/` adds the pitch, netted goals, dugouts and stitched match ball. The icons use each loading screen's ball emblem. Stadium sounds use locally synthesized noise and oscillators. There are no imported sports game assets, league insignia, player likenesses or broadcast recordings.
+The Harbor Tide, Mesa Comets, Harbor Athletic, Mesa United, Harbor Breakers and Mesa Meteors are fictional teams. The three titles share an articulated rig, procedural faces, fabric folds, personalized uniforms and spectator artwork. `web/src/games/football/` supplies the shared athletes and American football equipment. `web/src/games/soccer/` adds the pitch, netted goals, dugouts and stitched match ball. `web/src/games/basketball/` adds an indoor arena, maple court, hoops, shot clocks and a pebbled basketball. The icons use each loading screen's ball emblem. Stadium sounds use locally synthesized noise and oscillators. There are no imported sports game assets, league insignia, player likenesses or broadcast recordings.
 
 ## Vatican City and Rome
 

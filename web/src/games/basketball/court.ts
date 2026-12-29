@@ -1,0 +1,209 @@
+import * as THREE from 'three';
+import { breaker, canvas, print, randomStream } from '../football/stadium-art';
+
+type Ink = CanvasRenderingContext2D;
+const navy = '#082842', aqua = '#3ce3c8', gold = '#ffbe43', chalk = '#fffcef';
+const pi = Math.PI;
+
+function maple(ctx: Ink) {
+  const random = randomStream(1707), plank = 15 / 114;
+  const stains = ['#ebc68b', '#f0cc94', '#f2d099', '#e4ba7c', '#ebc187', '#e6bc86', '#efc991'];
+  ctx.fillStyle = '#bf8953';
+  ctx.fillRect(0, -7.5, 28, 15);
+  for (let row = 0; row < 114; row++) {
+    const z = -7.5 + row * plank;
+    for (let x = 0; x < 28;) {
+      const w = Math.min(28 - x, .85 + 2.76 * random());
+      ctx.fillStyle = stains[Math.floor(random() * stains.length)];
+      ctx.fillRect(x + .003, z, w - .006, plank - .005);
+      ctx.fillStyle = '#fff7d944';
+      ctx.fillRect(x, z, w, .007);
+      ctx.lineWidth = .004;
+      const knot = random(), lift = (random() - .5) * .067;
+      for (let i = 0; i < 6; i++) {
+        const y = z + plank * (.2 + .61 * random());
+        ctx.strokeStyle = i % 2 ? '#9c562023' : '#fff9ce4d';
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.bezierCurveTo(x + knot * w, y + lift, x + w * (knot + .15), y - lift, x + w, y);
+        ctx.stroke();
+      }
+      x += w;
+    }
+  }
+}
+
+function lettering(ctx: Ink, text: string, x: number, y: number, w: number, h: number, ink: string) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.font = 'italic 900 100px sans-serif';
+  ctx.scale(w / ctx.measureText(text).width, h / 73);
+  ctx.fillStyle = ink;
+  ctx.textAlign = 'center';
+  ctx.fillText(text, 0, 36);
+  ctx.restore();
+}
+
+function crest(ctx: Ink) {
+  ctx.save();
+  ctx.translate(14, 0);
+  function disc(r: number, ink: string) {
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, 2 * pi);
+    ctx.fillStyle = ink;
+    ctx.fill();
+  }
+  disc(1.84, navy);
+  disc(1.78, gold);
+  disc(1.735, navy);
+  disc(1.38, aqua);
+  disc(1.345, '#006477');
+  disc(1.19, navy);
+  disc(1.15, gold);
+  ctx.strokeStyle = navy;
+  ctx.lineWidth = .056;
+  ctx.stroke(new Path2D('M0 -1.15V1.15M-1.15 0H1.15M-.86 -.75Q0 .69 .86 -.75M-.86 .75Q0 -.69 .86 .75'));
+  breaker(ctx, 0, .03, 3.17);
+  for (const side of [-1, 1]) {
+    const word = side < 0 ? 'HARBOR' : 'BREAKERS';
+    for (let j = 0; j < word.length; j++) {
+      ctx.save();
+      ctx.rotate(-side * (j - (word.length - 1) / 2) * .21);
+      lettering(ctx, word[j], 0, 1.55 * side, .21, .2, chalk);
+      ctx.restore();
+    }
+  }
+  ctx.restore();
+}
+
+function halfCourt(ctx: Ink, end: number) {
+  const r = 6.75, corner = 6.6, angle = Math.asin(corner / r);
+  ctx.save();
+  ctx.translate(end, 0);
+  if (end) ctx.rotate(pi);
+  ctx.beginPath();
+  ctx.moveTo(0, -corner);
+  ctx.arc(1.575, 0, r, -angle, angle);
+  ctx.lineTo(0, corner);
+  ctx.fillStyle = '#ffedba39';
+  ctx.fill();
+  ctx.strokeStyle = navy;
+  ctx.lineWidth = .06;
+  ctx.stroke();
+
+  const paint = ctx.createLinearGradient(0, 0, 5.8, 0);
+  paint.addColorStop(0, '#024961f9');
+  paint.addColorStop(1, '#007b81f7');
+  ctx.fillStyle = paint;
+  ctx.fillRect(0, -2.45, 5.8, 4.9);
+  ctx.strokeRect(0, -2.45, 5.8, 4.9);
+  ctx.beginPath();
+  ctx.arc(5.8, 0, 1.8, -pi / 2, pi / 2);
+  ctx.stroke();
+  ctx.strokeStyle = chalk;
+  ctx.lineWidth = .05;
+  ctx.strokeRect(0, -2.425, 5.775, 4.85);
+  ctx.beginPath();
+  ctx.arc(5.8, 0, 1.8, pi / 2, 1.5 * pi);
+  ctx.setLineDash([.3, .21]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.moveTo(1.2, -1.3);
+  ctx.arc(1.575, 0, 1.3, -pi / 2, pi / 2);
+  ctx.lineTo(1.2, 1.3);
+  ctx.stroke();
+  for (const side of [-1, 1]) {
+    ctx.fillStyle = navy;
+    for (const x of [1.75, 2.65, 3.95, 4.85]) ctx.fillRect(x, side * 2.45, x === 2.65 ? .4 : .05, side * .15);
+    ctx.fillStyle = aqua;
+    ctx.fillRect(.05, side * 2.31, 5.6, side * .038);
+    ctx.fillStyle = chalk;
+    ctx.fillRect(8.325, side * 7.5, .05, side * .2);
+  }
+  ctx.translate(-1.2, 0);
+  ctx.rotate(-pi / 2);
+  for (const side of [-1, 1]) breaker(ctx, side * 5.99, 0, 1.53);
+  lettering(ctx, end ? 'B R E A K E R S' : 'H A R B O R', 0, .05, 9.45, 1.08, '#007b81');
+  lettering(ctx, end ? 'B R E A K E R S' : 'H A R B O R', 0, -.04, 9.45, 1.08, chalk);
+  ctx.restore();
+}
+
+function floor(ctx: Ink, low: boolean) {
+  ctx.fillStyle = '#081423';
+  ctx.fillRect(-4, -11, 36, 22);
+  for (const [inset, ink] of [[0, '#007782'], [.18, gold], [.23, navy]] as const) {
+    ctx.fillStyle = ink;
+    ctx.fillRect(-2.5 + inset, -9.05 + inset, 33 - 2 * inset, 18.1 - 2 * inset);
+  }
+  maple(ctx);
+  for (const end of [0, 28]) halfCourt(ctx, end);
+  ctx.fillStyle = navy;
+  ctx.fillRect(13.97, -7.5, .06, 15);
+  ctx.lineWidth = .063;
+  ctx.strokeStyle = chalk;
+  ctx.strokeRect(0, -7.5, 28, 15);
+  crest(ctx);
+  for (const s of [-1, 1]) {
+    for (const x of [3, 25]) {
+      ctx.fillStyle = aqua;
+      ctx.fillRect(x - 2.85, 8.11 * s, 5.7, .085);
+      ctx.fillStyle = gold;
+      ctx.fillRect(x - 2.85, 8.11 * s + .15, 4.9, .032);
+    }
+    lettering(ctx, s < 0 ? 'H A R B O R' : 'B R E A K E R S', 14 + s * 4.11, 8.14, 5.8, .4, chalk);
+  }
+  breaker(ctx, 14, 8.12, 1.08);
+  lettering(ctx, 'S I D E L I N E    B A S K E T B A L L', 14, -8.08, 8.4, .36, aqua);
+
+  function contact(x: number, z: number, w: number, h: number) {
+    ctx.save();
+    ctx.translate(x, z);
+    ctx.scale(w, h);
+    const shade = ctx.createRadialGradient(0, 0, .18, 0, 0, 1);
+    shade.addColorStop(0, '#020e1bdb');
+    shade.addColorStop(1, '#010e1b00');
+    ctx.fillStyle = shade;
+    ctx.fillRect(-1, -1, 2, 2);
+    ctx.restore();
+  }
+  contact(14, -9.24, 6.8, 1.34);
+  for (const d of [-1, 1]) {
+    contact(14 + d * 8.56, -9.53, 5.15, 1.32);
+    contact(14 + d * 16.46, 0, 1.95, 1.25);
+    if (low) {
+      ctx.globalAlpha = .48;
+      contact(14 + d * 14.67, 0, 2.4, .8);
+      ctx.globalAlpha = 1;
+    }
+  }
+}
+
+export function hardwood(scene: THREE.Scene, low: boolean) {
+  const scale = low ? 56 : 108, ctx = canvas(36 * scale, 22 * scale);
+  ctx.setTransform(scale, 0, 0, scale, 4 * scale, 11 * scale);
+  floor(ctx, low);
+  const material = new THREE.MeshPhongMaterial({
+    map: print(ctx, low ? 4 : 8), color: 0xe4e4e4, specular: 0x191f24, shininess: 68, toneMapped: false,
+  });
+  // Project a soft image of the lamp banks into the varnish without a mirror pass.
+  material.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+      vec2 floorPoint = (vMapUv - .5) * vec2(36., -22.);
+      vec2 sight = (floorPoint - cameraPosition.xz + vec2(14., 0.)) / max(cameraPosition.y, 1.);
+      vec2 reflection = floorPoint + 9. * sight;
+      vec2 bank = abs(mod(reflection, vec2(7., 8.)) - vec2(3.5, 4.));
+      vec2 edge = 1. - smoothstep(vec2(.57, .04), vec2(2., .72), bank);
+      float glint = .115 * edge.x * edge.y + .09 * (1. - smoothstep(0., 3.3, length(bank)));
+      glint *= 1. - smoothstep(.92, 1., max(abs(floorPoint.x) / 16.5, abs(floorPoint.y) / 9.05));
+      outgoingLight += vec3(.89, .95, 1.) * glint * (.38 + diffuseColor.r)
+        * (1. - smoothstep(15., 24., length(reflection)));
+      #include <opaque_fragment>
+    `);
+  };
+  const court = new THREE.Mesh(new THREE.PlaneGeometry(36, 22), material);
+  court.rotation.x = -pi / 2;
+  court.position.x = 14;
+  court.receiveShadow = !low;
+  scene.add(court);
+}

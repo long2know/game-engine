@@ -37,8 +37,9 @@ export async function openSport(browser, address, sport, dir, play) {
     const start = await state();
     assert.equal(start.view, 'Sideline');
     assert.equal(start.phase, 'ready');
-    assert.equal(start.players.length, 22);
-    assert.equal(start.players.filter(p => p.home).length, 11);
+    const teamSize = sport === 'basketball' ? 5 : 11;
+    assert.equal(start.players.length, 2 * teamSize);
+    assert.equal(start.players.filter(p => p.home).length, teamSize);
     await play({ page, start, state, wait, capture });
     await page.evaluate(() => {
       const gl = document.querySelector('#view').getContext('webgl2');
@@ -46,7 +47,7 @@ export async function openSport(browser, address, sport, dir, play) {
     });
     assert.deepEqual(errors, []);
     if (dir) await writeJson(join(dir, 'plays.json'), { url: url.href, shots });
-    console.log(`PASS ${url.pathname}: playable 11-on-11 ${sport} and mounted WebGL/WASM resources.`);
+    console.log(`PASS ${url.pathname}: playable ${teamSize}-on-${teamSize} ${sport} and mounted WebGL/WASM resources.`);
   } finally { await context.close(); }
 }
 

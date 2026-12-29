@@ -9,11 +9,11 @@ const turn = PI * 2;
 
 // Transparent features in the same atlas as the numbers. Skin and the
 // shaded planes of the cheeks, nose and brow come through from the mesh.
-export function paintFace(ctx: CanvasRenderingContext2D, look: Outfit, soccer: boolean) {
+export function paintFace(ctx: CanvasRenderingContext2D, look: Outfit, bareheaded: boolean) {
   const rand = randomStream(look.key ^ 0xa53d61ef);
   const ink = `#${look.colors.hair!.toString(16).padStart(6, '0')}`;
   const spread = 19 + rand() * 3, brow = 2 + rand() * 2, iris = rand() < .2 ? '#4c6764' : '#51362b';
-  const beard = rand(), black = !soccer && rand() < .42;
+  const beard = rand(), black = !bareheaded && rand() < .42;
   function oval(color: string, x: number, y: number, w: number, h: number) {
     ctx.fillStyle = color;
     ctx.beginPath();
@@ -65,7 +65,7 @@ export function paintFace(ctx: CanvasRenderingContext2D, look: Outfit, soccer: b
   ctx.restore();
 }
 
-export function portrait(b: Pattern, head: number, crown: number, accessory: number, soccer: boolean) {
+export function portrait(b: Pattern, head: number, crown: number, accessory: number, bareheaded: boolean) {
   const { low, grid, oval } = b;
   const face: Ring[] = [
     [-.129, .022, .035, .06, 0, .58], [-.117, .057, .058, .044, 0, .86],
@@ -87,10 +87,10 @@ export function portrait(b: Pattern, head: number, crown: number, accessory: num
     const socket = 1 - smoothstep(abs(abs(z) - .035), .005, .024);
     const relief = c > 0 ? nose * ridge + socket * (j === 8 ? -.005 : j === 7 ? .004 : 0) : 0;
     const x = dx + d * (c > 0 ? c ** .69 : c) + relief;
-    const light = shade * (soccer ? 1 : .87) * (j === 8 ? 1 - .2 * socket * Math.max(0, c) : 1);
+    const light = shade * (bareheaded ? 1 : .87) * (j === 8 ? 1 - .2 * socket * Math.max(0, c) : 1);
     return [x, y, z, light, c > 0 ? .5 - z / .218 : a < 0 ? 1 : 0, (y + .14) / .244];
   }, false, 3);
-  if (soccer) {
+  if (bareheaded) {
     for (const s of [-1, 1]) {
       oval(head, 'skin', [-.006, -.017, s * .094], .019, .033, .014, low ? 5 : 8);
       if (!low) b.cord(head, 'skin', .004, [[-.006, -.033, s * .105], [-.012, .002, s * .105],

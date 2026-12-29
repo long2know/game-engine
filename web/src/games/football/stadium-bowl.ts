@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { breaker, canvas, print, randomStream, varsity } from './stadium-art';
 import { clearSightline, Fixtures, Panels, type Point } from './stadium-geometry';
 
-function spectators(low: boolean) {
+export function spectators(low: boolean) {
   const random = randomStream(3831);
   const ctx = canvas(low ? 1024 : 2048, low ? 1024 : 2048);
   if (low) ctx.scale(.5, .5);

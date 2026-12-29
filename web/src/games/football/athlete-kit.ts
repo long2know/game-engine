@@ -1,4 +1,4 @@
-import type { PlayerPose } from './players';
+import type { AthleteMode, PlayerPose } from './players';
 import { randomStream } from './stadium-art';
 
 // Harbor, Mesa, surface roughness. Personal and positional overrides only
@@ -28,34 +28,50 @@ const goal: Palette[] = [
   { shirt: 0x6733a5, yoke: 0x462270, shade: 0x251636, pants: 0x311955, piping: 0xd2f61b, sock: 0x6031a0,
     stripe: 0xd4fb3a, edge: 0xf3f8fa, glove: 0xe0fe42, palm: 0xf6fff9, tape: 0x351558, cuff: 0xe7f92c },
 ];
+const court: Palette[] = [
+  { shirt: 0x063c55, shade: 0x051f37, pants: 0x062d46, piping: 0x0ca9aa, stripe: 0x20e5cf, edge: 0xffc346 },
+  { shirt: 0xfffefa, shade: 0x9f1929, pants: 0xfffefa, piping: 0xe32822, stripe: 0xe32822, edge: 0x82152a },
+];
 const skins = [0x593325, 0x73412e, 0x895039, 0x9e5941, 0xb77750, 0xbd815e,
   0xce8a63, 0xd8966d, 0xe1a77c, 0xe8b18a, 0xf0bb97, 0xf1c4a5];
 const hair = [0x171516, 0x221b1a, 0x281e19, 0x35241c, 0x493022, 0x69412c, 0x864f32, 0xb18a53];
 const boots = [0x121722, 0xf9f8eb, 0x162433, 0xf6f8fc, 0xff6f1f, 0xd9f344, 0x1ac8ca, 0x238fe8];
 
-export function outfit(id: number, { number, role, home }: PlayerPose, soccer: boolean) {
+export function outfit(id: number, { number, role, home }: PlayerPose, mode: AthleteMode) {
+  const soccer = mode === 'soccer', basketball = mode === 'basketball', unpadded = mode !== 'football';
   const team = home ? 0 : 1, keeper = soccer && role === 'GK';
   const key = Math.imul(id + 1, 0x9e3779b1) ^ Math.imul(number + 1, 0xc2b2ae3d) ^ team;
   const rand = randomStream(key), variation = () => 2 * rand() - 1;
   const seed = variation(), frame = variation(), build = variation(), lead = rand() < .5 ? -1 : 1;
   const line = role === 'OL' || role === 'DL';
-  const strong = soccer ? (keeper ? .54 : role === 'DF' ? .37 : .1) :
+  const strong = basketball ? (role === 'C' ? 1 : role === 'PF' ? .75 : role === 'SF' ? .5 : role === 'SG' ? .25 : 0) :
+    soccer ? (keeper ? .54 : role === 'DF' ? .37 : .1) :
     line ? 1 : role === 'LB' || role === 'TE' ? .66 : role === 'RB' ? .47 : role === 'QB' ? .26 : .1;
   // Bind units are yards. The unpadded figure stands a little over two
-  // bind units tall; the soccer pitch uses metres.
-  const height = soccer ? .892 + .034 * seed + (keeper ? .046 : role === 'DF' ? .018 : role === 'MF' ? -.012 : 0)
+  // bind units tall; the soccer pitch and basketball court use metres.
+  const height = basketball ? .916 + .132 * strong + .017 * seed
+    : soccer ? .892 + .034 * seed + (keeper ? .046 : role === 'DF' ? .018 : role === 'MF' ? -.012 : 0)
     : 1 + .039 * seed + .03 * strong + (role === 'RB' ? -.044 : role === 'WR' ? .013 : 0);
-  const width = (soccer ? .824 + .09 * strong : .903 + .256 * strong) + .052 * frame;
-  const depth = (soccer ? .772 + .093 * strong : .898 + .29 * strong) + .058 * frame + .024 * build;
-  const muscle = (soccer ? .762 + .095 * strong : .893 + .257 * strong) + .048 * build + .022 * frame;
-  const headScale = 1 - .024 * seed + .019 * strong;
+  const width = (unpadded ? .824 + .09 * strong : .903 + .256 * strong) + .052 * frame;
+  const depth = (unpadded ? .772 + .093 * strong : .898 + .29 * strong) + .058 * frame + .024 * build;
+  const muscle = (unpadded ? .762 + .095 * strong : .893 + .257 * strong) + .048 * build + .022 * frame;
+  const headScale = 1 - .024 * seed + (basketball ? -.028 - .071 * strong : .019 * strong);
   const faceWidth = headScale * (1 + .052 * variation() + .026 * frame);
   const cadence = 1 + .049 * variation(), swing = 1 + .11 * variation();
   const skin = skins[Math.floor(rand() * skins.length)];
   const hairColor = hair[Math.floor(rand() ** 1.55 * hair.length)];
-  const cut = Math.floor(rand() * 5), tinted = !soccer && rand() < (line ? .16 : .28);
+  const cut = basketball ? (id * 3 + team) % 5 : Math.floor(rand() * 5);
+  const tinted = !unpadded && rand() < (line ? .16 : .28);
   const colors: Palette = { skin, hair: hairColor, left: skin, right: skin };
-  if (soccer) {
+  if (basketball) {
+    Object.assign(colors, court[team]);
+    colors.glove = colors.palm = skin;
+    colors.tape = rand() < .4 ? dyes.white[team] : skin;
+    colors.cuff = rand() < .44 ? colors.stripe : skin;
+    if (rand() < .43) colors[lead < 0 ? 'left' : 'right'] = home ? dyes.shade[team] : dyes.white[team];
+    colors.sock = rand() < .72 ? dyes.white[team] : dyes.dark[team];
+    colors.boot = rand() < .35 ? colors.stripe : boots[Math.floor(rand() * 4)];
+  } else if (soccer) {
     Object.assign(colors, (keeper ? goal : pitch)[team]);
     if (!keeper) {
       colors.glove = colors.palm = skin;
@@ -69,7 +85,7 @@ export function outfit(id: number, { number, role, home }: PlayerPose, soccer: b
     if (rand() < .25) colors.tape = dyes.stripe[team];
     if (rand() < .34) colors.cage = home ? 0x172537 : 0xf1e7da;
   }
-  if (soccer || rand() < .55) colors.boot = boots[Math.floor(rand() * (soccer ? boots.length : 4))];
+  if (!basketball && (soccer || rand() < .55)) colors.boot = boots[Math.floor(rand() * (soccer ? boots.length : 4))];
   return { id, number, role, home, team, keeper, key, colors, seed, lead, line, strong, height, width, depth,
     muscle, headScale, faceWidth, cadence, swing, cut, tinted };
 }

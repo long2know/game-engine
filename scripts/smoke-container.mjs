@@ -9,6 +9,7 @@ import { crossBridgeGate, crossGardenDoor } from './review/gardens.mjs';
 import { smokeDistrict } from './review/vatican.mjs';
 import { smokeFootball } from './review/football.mjs';
 import { smokeSoccer } from './review/soccer.mjs';
+import { smokeBasketball } from './review/basketball.mjs';
 import { mounts } from './review/packet.mjs';
 
 const route = JSON.parse(await readFile(new URL('../tests/container-replay.json', import.meta.url)));
@@ -164,6 +165,7 @@ async function main(reference) {
         await smokeBrowser(browser, new URL('lock-nine/', address), { gameplay: false });
         await smokeFootball(browser, new URL('football/', address));
         await smokeSoccer(browser, new URL('soccer/', address));
+        await smokeBasketball(browser, new URL('basketball/', address));
         for (const district of ['vatican', 'rome'])
           await smokeDistrict(browser, new URL(`${district}/`, address));
         console.log(`Container ${mount} ran on port 8080 as UID ${uid}.`);

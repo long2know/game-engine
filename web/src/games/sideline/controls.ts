@@ -41,7 +41,7 @@ function touchStick(stick: HTMLElement) {
 }
 
 export function sidelineControls(canvas: HTMLCanvasElement, commands: {
-  key(code: string): void; clear(): void; closePanel?(): boolean;
+  key(code: string): void; release?(code: string): void; clear(): void; closePanel?(): boolean;
 }) {
   const hud = byId('hud'), menu = byId<HTMLDialogElement>('menu'), score = byId('score');
   const home = byId('home'), away = byId('away'), time = byId('time'), rules = byId('rules');
@@ -75,7 +75,9 @@ export function sidelineControls(canvas: HTMLCanvasElement, commands: {
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); });
   window.addEventListener('blur', clear);
-  window.addEventListener('keyup', event => keys.delete(event.code));
+  window.addEventListener('keyup', event => {
+    if (keys.delete(event.code)) commands.release?.(event.code);
+  });
   window.addEventListener('keydown', event => {
     if (event.ctrlKey || event.metaKey || event.altKey || hud.hidden) return;
     if (event.code === 'Escape') {

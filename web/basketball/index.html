@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="build-revision" content="%BUILD_REVISION%">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#111d30">
+  </head>
+  <body>
+    <svg class="symbols" aria-hidden="true">
+      <defs>
+        <symbol id="hoops" viewBox="0 0 64 64">
+          <g transform="rotate(-26 32 32)" stroke="#111d30" stroke-width="3.3">
+            <circle cx="32" cy="32" r="30" fill="currentColor"/>
+            <path fill="none" d="M32 2v60M2 32h60M13 9c13 11 13 35 0 46M51 9C38 20 38 44 51 55"/>
+          </g>
+        </symbol>
+        <symbol id="meteor" viewBox="0 0 40 40">
+          <path fill="white" d="m1 30 19-13 3-12 5 10 11-2-8 8 4 10-10-5-9 10 2-11zM1 35l14-8-1 4Z"/>
+          <path fill="#ffb74a" d="m11 25 12-7 1-6 3 6 6-1-5 4 2 5-5-3-5 6 1-7z"/>
+        </symbol>
+      </defs>
+    </svg>
+    <main>
+      <canvas id="view" aria-label="Sideline Basketball, 5-on-5 basketball" tabindex="0" aria-describedby="instructions"></canvas>
+      <section id="loading" role="status">
+        <svg aria-hidden="true"><use href="#hoops"/></svg>
+        <h1>Sideline Basketball</h1>
+        <p id="status">Opening the arena...</p>
+      </section>
+      <div id="hud" hidden>
+        <header>
+          <div class="brand"><svg aria-hidden="true"><use href="#hoops"/></svg>Sideline Basketball</div>
+          <div id="score" role="group" aria-label="Scoreboard">
+            <div class="team harbor" aria-label="Harbor Breakers">
+              <canvas id="tide" width="128" height="128" aria-hidden="true"></canvas>HBR<b id="home">0</b>
+            </div>
+            <div class="team mesa" aria-label="Mesa Meteors">
+              <svg aria-hidden="true"><use href="#meteor"/></svg>MSA<b id="away">0</b>
+            </div>
+            <div class="clock"><span id="rules">Game</span><b id="time"></b></div>
+            <div class="clock shot"><span>Shot</span><b id="shot-clock"></b></div>
+          </div>
+          <nav aria-label="Game controls">
+            <button id="camera" title="Change camera (B)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="13" height="12" rx="2"/><path d="m15 10 7-4v12l-7-4"/></svg>
+              <span id="angle"></span>
+            </button>
+            <button id="pause" aria-label="Pause and game options" aria-controls="menu" title="Pause (Esc)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path stroke-width="4" d="M8 4v16M16 4v16"/></svg>
+            </button>
+          </nav>
+        </header>
+        <div id="stick" aria-hidden="true" hidden><span></span></div>
+        <div id="meter" hidden aria-label="Release in the green zone">
+          <span id="window"></span><i id="needle"></i>
+        </div>
+        <div id="feedback" role="status" hidden></div>
+        <section id="controls">
+          <div id="notice" role="status" hidden></div>
+          <div class="tray">
+            <button id="replay" hidden><kbd>R</kbd>Replay</button>
+            <button id="screen" hidden><kbd>C</kbd>Screen</button>
+            <button id="cross" hidden><kbd>Q</kbd><span id="move"></span></button>
+            <button id="shoot" hidden><kbd>E</kbd><span id="shot"></span></button>
+            <button id="action"><span id="verb">Start</span><kbd>Space</kbd></button>
+          </div>
+          <p id="hint"></p>
+        </section>
+      </div>
+      <dialog id="menu" aria-labelledby="pause-title">
+        <div class="brand"><svg aria-hidden="true"><use href="#hoops"/></svg>Sideline Basketball</div>
+        <h2 id="pause-title">Game paused</h2>
+        <button id="resume" autofocus>Resume</button>
+        <button id="sound" aria-pressed="false">Sound: Off</button>
+        <div id="instructions">
+          <p>You're the <strong>Harbor Breakers</strong> in teal. The gold ring marks your player. Attack right in Sideline or Wide, up in Baseline.</p>
+          <p><strong>Move and aim</strong> Use WASD or arrows. Hold Shift to sprint. On touch, drag the stick farther to sprint.</p>
+          <p><strong>Attack</strong> Space passes in the direction you aim. Use Q to cross over or C to call a screen. Hold E or Shoot, then release in the green. Tap near the basket for a layup or sprint to the rim for a dunk.</p>
+          <p><strong>Defense</strong> Space switches players. Use Q to steal and E to contest a shot or grab a rebound.</p>
+          <p><strong>Clock</strong> Take a shot within 24 seconds. Don't cross back over halfway. Press Space after a score or turnover to inbound.</p>
+          <p><strong>Camera</strong> B cycles views. R replays the last play after a whistle or basket.</p>
+        </div>
+        <button id="new-match">Restart game</button>
+        <footer class="sports-links">
+          <small title="%BUILD_REVISION%">Build %BUILD_ID%</small>
+          <a class="other-game" href="../football/">Sideline Football</a>
+          <a class="other-game" href="../soccer/">Sideline Soccer</a>
+        </footer>
+      </dialog>
+    </main>
+    <script type="module" src="/src/games/basketball/basketball.ts"></script>
+  </body>
+</html>

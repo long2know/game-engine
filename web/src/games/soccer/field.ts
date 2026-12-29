@@ -12,7 +12,7 @@ const duration = { idle: 1, move: 1, dribble: 1, kick: 18, challenge: 16, slide:
   save: 24, fall: 36, throwIn: 18, header: 18, celebrate: 45 };
 
 export function soccerField(scene: THREE.Scene, ball: THREE.Object3D, low: boolean, clean: boolean) {
-  const players = createPlayers(scene, low, true);
+  const players = createPlayers(scene, low, 'soccer');
   const selected = ring(.82, .13, 0xdbff6a), edge = ring(.88, .26, 0x103637), receiver = ring(.65, .08, 0xffffff);
   const pointer = new THREE.Mesh(new THREE.ConeGeometry(.18, .34, 4), ink(0xe2ff74, 1));
   const shadow = new THREE.Mesh(new THREE.CircleGeometry(.15, 20).rotateX(-Math.PI / 2), ink(0x061c24, .6));

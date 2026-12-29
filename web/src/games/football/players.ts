@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import { athleteBatch } from './athlete-batch';
+import { courtAnimation } from './athlete-court';
 import { accessory, crown, head, joints, limbs, pelvis, torso } from './athlete-model';
 import type { Position } from './match';
 
+export type AthleteMode = 'football' | 'soccer' | 'basketball';
+
 export interface PlayerPose {
   home: boolean;
-  role: Position | 'GK' | 'DF' | 'MF' | 'FW';
+  role: Position | 'GK' | 'DF' | 'MF' | 'FW' | 'PG' | 'SG' | 'SF' | 'PF' | 'C';
   number: number;
   x: number;
   z: number;
@@ -13,12 +16,15 @@ export interface PlayerPose {
   speed: number;
   stride: number;
   pose: 'ready' | 'move' | 'block' | 'throw' | 'catch' | 'tackle' | 'down' | 'juke' | 'dive' | 'jump' | 'kick'
-    | 'slide' | 'save' | 'throwIn' | 'challenge' | 'celebrate';
+    | 'slide' | 'save' | 'throwIn' | 'challenge' | 'celebrate'
+    | 'dribble' | 'gather' | 'shoot' | 'layup' | 'dunk' | 'chestPass' | 'guard' | 'steal' | 'contest' | 'rebound';
   /** Normalized action time, from anticipation (0) to follow-through (1). */
   progress: number;
   /** Lead side in the athlete's frame (-1 or +1); celebration: wings (0), fist pump (1), salute (2). */
   variant?: number;
   carrier: boolean;
+  /** World-space center of the basketball while the hands control it. */
+  ballTarget?: THREE.Vector3;
   seconds?: number;
 }
 
@@ -53,13 +59,15 @@ const cuts = [
   [0, 0, 1.04, 1.08, 1.02], [0, 0, 1.12, 1.24, 1.14],
 ];
 
-export function createPlayers(scene: THREE.Scene, low: boolean, soccer = false) {
-  const batch = athleteBatch(scene, low, soccer);
+export function createPlayers(scene: THREE.Scene, low: boolean, mode: AthleteMode = 'football') {
+  const batch = athleteBatch(scene, low, mode);
+  const soccer = mode === 'soccer', basketball = mode === 'basketball', unpadded = mode !== 'football';
   const { root, bind } = batch;
   const ball = new THREE.Vector3(), carry = new THREE.Vector3();
   const hips = new THREE.Vector3(), shoulder = new THREE.Vector3(), socket = new THREE.Vector3();
   const hinge = new THREE.Vector3(), ankle = new THREE.Vector3(), wrist = new THREE.Vector3();
   const direction = new THREE.Vector3(), pole = new THREE.Vector3(), fingers = new THREE.Vector3();
+  const court = basketball ? courtAnimation(carry, shoulder, wrist, pole, fingers) : null;
   const down = new THREE.Vector3(0, -1, 0), point = new THREE.Vector3();
   const angles = new THREE.Euler(), q = new THREE.Quaternion();
   const waist = new THREE.Quaternion(), chest = new THREE.Quaternion();
@@ -74,7 +82,8 @@ export function createPlayers(scene: THREE.Scene, low: boolean, soccer = false) 
       tracks.set(id, last);
     }
     const distance = p.stride - last.stride;
-    if (distance < 0 || distance > 1.5 || p.speed < .7 || p.pose !== 'move') last.bank = 0;
+    const moving = p.pose === 'move' || (basketball && p.pose === 'dribble');
+    if (distance < 0 || distance > 1.5 || p.speed < .7 || !moving) last.bank = 0;
     else if (distance > .0001) {
       const a = p.yaw - last.yaw;
       const turn = Math.atan2(sin(a), cos(a)) / distance;
@@ -137,7 +146,6 @@ export function createPlayers(scene: THREE.Scene, low: boolean, soccer = false) 
     const cheer = p.pose === 'celebrate' ? smoothstep(t, 0, .23) : 0;
     const style = Math.floor(Math.abs(p.variant ?? id)) % 3;
     const hop = cheer && style === 1 ? arc((t - .15) / .5) : 0;
-    const jump = .127 * reach * reach + .56 * leap + .32 * hop;
     const contact = block ? smoothstep(t, 0, .47) : 0;
     const cradle = qb && !fallen && !tackle && !dive ? 1 - smoothstep(p.speed, 4.1, 6.7) : 0;
     const drive = ready || pass || throwIn ? 0 : smoothstep(p.speed, .1, 2.8);
@@ -145,11 +153,15 @@ export function createPlayers(scene: THREE.Scene, low: boolean, soccer = false) 
     const phase = p.stride / ((3.68 - .32 * strong) * height * kit.cadence) + id * .38197 + .23;
     const beat = phase * tau, swing = sin(beat), bounce = sin(beat * 2);
     const cut = bank(id, p) + .53 * feint + lead * (.26 * slide - .23 * kick - .19 * challenge);
-    let lean = .082 + (soccer ? .206 : .293) * effort + .045 * bounce * drive + .04 * strong;
+    const motion = court?.begin(p, kit, root, t, lead, drive, beat, cut);
+    const jump = motion?.jump ?? .127 * reach * reach + .56 * leap + .32 * hop;
+    let lean = .082 + (unpadded ? .206 : .293) * effort + .045 * bounce * drive + .04 * strong;
     let twist = -.206 * drive * cos(beat + .69) * kit.swing;
     let y = 1.044 - drive * (.054 + .049 * bounce) - .128 * Math.abs(cut);
     let x = 0, breath = 0, shift = 0, glance = 0;
-    if (ready) {
+    if (motion) {
+      ({ x, y, lean, twist, shift, breath } = motion);
+    } else if (ready) {
       // Three-point stances stay braced. Backs transfer weight over their
       // planted feet, pausing to scan either side on a separate cadence.
       const seconds = p.seconds ?? 0, offset = id * 2.463 + p.number * .81;
@@ -231,7 +243,7 @@ export function createPlayers(scene: THREE.Scene, low: boolean, soccer = false) 
     chest.setFromEuler(angles.set(cut - .046 * swing * drive + .027 * shift, twist, -lean, 'XZY'));
     bind(pelvis, hips, waist, depth, 1, width);
     bind(torso, hips, chest, depth * rise, rise, width);
-    const nod = .044 + .046 * drive + .505 * fall - .26 * reach - .023 * breath + .07 * Math.abs(glance)
+    const nod = motion?.nod ?? .044 + .046 * drive + .505 * fall - .26 * reach - .023 * breath + .07 * Math.abs(glance)
       + (soccer ? .065 + .21 * kick + .42 * leap * smoothstep(t, .42, .62) : 0)
       - .31 * leap - .27 * cheer - .21 * (load - fire) + .023 * drive * cos(2 * beat + .23);
     const look = twist * .23 - cut * .65 + glance + fall * (fallen ? .43 : -.32 * lead);
@@ -239,7 +251,7 @@ export function createPlayers(scene: THREE.Scene, low: boolean, soccer = false) 
     point.set(.023, .676 * rise, 0).applyQuaternion(chest).add(hips);
     direction.set(.027 + .093 * lean, .16 - .018 * lean, 0).applyQuaternion(q);
     bind(head, point.add(direction), q, headScale, headScale, faceWidth);
-    if (soccer) {
+    if (unpadded) {
       const [dx, dz, d, h, w] = cuts[kit.cut];
       direction.set(dx, .058 * headScale, dz).applyQuaternion(q).add(point);
       bind(crown, direction, q, d * headScale, h * headScale, w * faceWidth);
@@ -252,24 +264,28 @@ export function createPlayers(scene: THREE.Scene, low: boolean, soccer = false) 
       bind(accessory, point, q, visor * headScale, visor * headScale, visor * faceWidth);
     }
 
-    // The two-hand pocket grip opens into a high, outside-arm tuck.
-    carry.set(lerp(.152 * depth, .304 * depth, cradle), lerp(.355, .449, cradle), lerp(.264 * width, .022, cradle))
-      .applyQuaternion(chest).add(hips);
-    if (catchBall) {
-      carry.copy(hips).add(point.set(.351 + .443 * reach, .54 + .326 * reach, 0));
-      // At rest the keeper cups the separately simulated ball in metres,
-      // irrespective of the athlete's height.
-      if (keeper) carry.lerp(point.set(.33 / height, 1.1 / height, 0), 1 - reach);
+    if (!motion) {
+      // The two-hand pocket grip opens into a high, outside-arm tuck.
+      carry.set(lerp(.152 * depth, .304 * depth, cradle), lerp(.355, .449, cradle), lerp(.264 * width, .022, cradle))
+        .applyQuaternion(chest).add(hips);
+      if (catchBall) {
+        carry.copy(hips).add(point.set(.351 + .443 * reach, .54 + .326 * reach, 0));
+        // At rest the keeper cups the separately simulated ball in metres,
+        // irrespective of the athlete's height.
+        if (keeper) carry.lerp(point.set(.33 / height, 1.1 / height, 0), 1 - reach);
+      }
+      if (dive) carry.lerp(point.set(1.356, .17 - .188 * fall, .072).add(hips), stretch);
+      carry.y = Math.max(.148, carry.y);
     }
-    if (dive) carry.lerp(point.set(1.356, .17 - .188 * fall, .072).add(hips), stretch);
-    carry.y = Math.max(.148, carry.y);
 
     for (const { s, thigh, shin, foot, arm, forearm, hand } of limbs) {
       const cycle = phase + (s < 0 ? .5 : 0), leading = lead === s;
       let stride = lerp(-.095 * lead * s, step(cycle, 0), effort);
       let wide = lerp(.19, .124, drive) + .057 * Math.abs(cut), pitch = step(cycle, 2) * effort;
       let lift = Math.max(0, step(cycle, 1)) * effort;
-      if (ready) {
+      if (court && motion) {
+        ({ stride, wide, lift, pitch } = court.leg(motion, s, stride, wide, lift, pitch));
+      } else if (ready) {
         stride = -lead * s * (soccer ? .122 : line ? .165 : qb ? .113 : .245);
         wide = keeper ? .345 : line ? .288 : .208;
       } else if (block) {
@@ -316,7 +332,7 @@ export function createPlayers(scene: THREE.Scene, low: boolean, soccer = false) 
         pitch = lerp(pitch, -1.111, fall);
       }
       // Roll about the cleat tips until the toe of the shoe takes the load.
-      const sole = .001 + Math.max((low ? .103 : .11) * cos(pitch) + (pitch < 0 ? -.195 : .065) * sin(pitch),
+      const sole = .001 + Math.max((low || basketball ? .103 : .11) * cos(pitch) + (pitch < 0 ? -.195 : .065) * sin(pitch),
         .09 * cos(pitch) + (pitch < 0 ? -.226 : .092) * sin(pitch));
       ankle.set(x + stride, sole + lift + jump, s * wide * width - .162 * cut);
       socket.copy(joints[thigh]).multiplyScalar(width).applyQuaternion(waist).add(hips);
@@ -325,22 +341,25 @@ export function createPlayers(scene: THREE.Scene, low: boolean, soccer = false) 
       hinge.y = Math.max(hinge.y, .137 * muscle);
       segment(thigh, socket, hinge, muscle, .507);
       segment(shin, hinge, ankle, muscle, .488);
-      q.setFromEuler(angles.set(0, -s * (ready || block ? .185 : .054), pitch, 'YZX'));
-      bind(foot, ankle, q, 1, 1, (soccer ? .871 : .97) + .109 * strong);
+      q.setFromEuler(angles.set(0, -s * (ready || block || motion?.guard ? .185 : .054), pitch, 'YZX'));
+      bind(foot, ankle, q, 1, 1, (unpadded ? .871 : .97) + .109 * strong);
 
       shoulder.copy(joints[arm]);
       shoulder.z *= width;
       shoulder.y *= rise;
       shoulder.applyQuaternion(chest).add(hips);
       const pump = s * sin(beat + .06), upper = -.266 + effort * (1.067 * pump * kit.swing - .103);
-      const lower = upper + (soccer ? .626 : .764) + drive * (.86 + .276 * pump);
+      const lower = upper + (unpadded ? .626 : .764) + drive * (.86 + .276 * pump);
       wrist.copy(shoulder).add(point.set(.353 * sin(upper) + .298 * sin(lower),
         -.353 * cos(upper) - .298 * cos(lower), s * (.042 - .151 * Math.max(0, pump) * drive)));
       pole.set(sin(upper), -cos(upper), s * .22);
       fingers.set(0, 0, 0);
       const planted = handDown && leading;
       let open = keeper ? 1.13 : .84;
-      if (pass) {
+      if (court && motion) {
+        court.arm(motion, s);
+        open = 1.062;
+      } else if (pass) {
         wrist.copy(carry).add(point.set(-.051, -.06, s * .124));
         if (s > 0) {
           wrist.lerp(point.set(-.28, .316, .113).add(shoulder), load)
@@ -448,8 +467,9 @@ export function createPlayers(scene: THREE.Scene, low: boolean, soccer = false) 
       segment(arm, shoulder, hinge, muscle, .356);
       segment(forearm, hinge, wrist, muscle, .302);
       if (fingers.lengthSq() === 0) fingers.subVectors(wrist, hinge);
-      q.setFromUnitVectors(down, fingers.normalize());
-      bind(hand, wrist, q, keeper ? 1.24 : soccer ? .838 : .98 + .067 * strong, open);
+      if (court && motion) court.hand(q, s);
+      else q.setFromUnitVectors(down, fingers.normalize());
+      bind(hand, wrist, q, keeper ? 1.24 : basketball ? .907 : soccer ? .838 : .98 + .067 * strong, open);
       if (s > 0 && pass) carry.lerp(point.copy(wrist).addScaledVector(fingers, .151), load);
     }
     if (p.carrier) ball.copy(carry).applyMatrix4(root);

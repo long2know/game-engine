@@ -157,7 +157,9 @@ fieldset { margin: 17px 0 12px; padding: 7px 0 0; border: 0; border-top: 1px sol
 legend { padding: 0 12px 0 0; font-size: 13px; font-weight: bold; }
 fieldset p { font-size: 12px; margin: 5px 0 0; }
 dialog small { color: #90abb6; font: 11px monospace; }
-.other-game { color: var(--mint); font-size: 13px; float: right; }
+.other-game { color: var(--mint); font-size: 13px; }
+.sports-links { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 14px; }
+.sports-links small { margin-right: auto; }
 button:disabled { cursor: default; filter: saturate(.4); opacity: .68; }
 @media (max-width: 1050px) {
   header { display: flex; justify-content: space-between; }

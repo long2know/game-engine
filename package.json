@@ -22,6 +22,7 @@
     "review:country": "node scripts/review/country.mjs",
     "review:football": "node scripts/review/football.mjs",
     "review:soccer": "node scripts/review/soccer.mjs",
+    "review:basketball": "node scripts/review/basketball.mjs",
     "verify:w1": "node scripts/review/verify.mjs",
     "smoke:container": "node scripts/smoke-container.mjs"
   },

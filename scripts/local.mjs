@@ -94,7 +94,7 @@ async function waitForDev() {
 async function printEntries(base, output) {
   console.log(`Play Lock Nine: ${base}`);
   for (const [slug, label] of [['vatican', 'Explore Vatican City'], ['rome', 'Explore Rome'],
-    ['football', 'Play Sideline Football'], ['soccer', 'Play Sideline Soccer']]) {
+    ['football', 'Play Sideline Football'], ['soccer', 'Play Sideline Soccer'], ['basketball', 'Play Sideline Basketball']]) {
     if (!output || await stat(join(output, 'wwwroot', slug, 'index.html'), { throwIfNoEntry: false }))
       console.log(`${label}: ${base}${slug}/`);
   }
