@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { lightDirection, movingReceiver, skyPlate } from '../../../engine/outdoor-light';
+import { lightDirection, movingReceiver, reflectedFacades, reflectedSky } from '../../../engine/outdoor-light';
 import { brush } from '../art';
 import { duskHorizon } from '../dusk';
 import { line, oval, wash, type Brush, type Rect } from '../museums-paint';
@@ -181,6 +181,7 @@ const mechanism = /* glsl */`
 
 const reflection = /* glsl */`
   varying vec4 vStreet;
+  ${reflectedFacades}
   // Near a narrow tube's silhouette each pixel can span most of the
   // panorama. A coarser mip would bleed in the adjacent instrument tiles.
   vec3 reflectedBand(vec3 eyeRay, vec3 n, float footprint) {
@@ -194,12 +195,7 @@ const reflection = /* glsl */`
     // Finite-distance facades slide across the car as it travels. Use the ray
     // footprint rather than longitude derivatives across the panorama seam.
     vec3 ray = normalize(reflected + .067 * (vStreet.xyz - vec3(0., 1., 0.)));
-    vec2 scan = vec2(.5 + atan(ray.x, ray.z) * .15915494 + vStreet.w, .194 - .178 * max(-.245, ray.y));
-    float pixel = max(length(dFdx(ray)), length(dFdy(ray)));
-    float size = float(textureSize(atlas, 0).x);
-    float level = log2(max(1., size * min(.0234, max(.24 * pixel, .149 * rough * rough))));
-    vec3 street = textureLod(atlas, scan, level).rgb;
-    street *= (.95 + 1.24 * street) * (.67 + .33 * smoothstep(-.64, .03, ray.y));
+    vec3 street = facadeBand(atlas, ray, vStreet.w, rough, .25);
     float haze = pow(max(.0, dot(reflected, sun)), 19.) * smoothstep(.38, .75, ray.y);
     return street + vec3(.52, .405, .28) * haze;
   }
@@ -208,7 +204,7 @@ const reflection = /* glsl */`
 const carEnvironment = /* glsl */`
   uniform sampler2D clouds;
   uniform bool hasClouds;
-  ${skyPlate}
+  ${reflectedSky}
   ${reflectedStreet}
   vec3 carLight(sampler2D atlas, vec3 point, vec3 eye, vec3 n, float rough) {
     vec3 ray = inverseTransformDirection(reflect(-eye, n), viewMatrix);
@@ -221,12 +217,7 @@ const carEnvironment = /* glsl */`
     } else if (ray.y > .19) {
       // A roof sees the distant sky, not the tops of the shopfronts.
       // Filter by angular spread, not by a discontinuous longitude.
-      float mu = max(.0, dot(ray, lightDirection));
-      vec2 uv = cloudUv(ray, lightDirection, weatherTime, mu);
-      float cone = max(pixel, .67 * rough * rough);
-      float mip = log2(max(1., .159 * float(textureSize(clouds, 0).x) * cone));
-      vec3 sky = hasClouds ? daylightSky(textureLod(clouds, uv, mip).rgb, uv.y) : openSky(ray.y);
-      sky += vec3(.95, .83, .72) * pow(mu, 24.);
+      vec3 sky = skyBand(clouds, hasClouds, ray, max(pixel, .67 * rough * rough));
       street = mix(street, sky, smoothstep(.19, .59, ray.y));
     }
     return streetReturn(street, point, eye, n, rough);

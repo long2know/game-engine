@@ -5,6 +5,7 @@ import { seed } from '../../museums-paint';
 import aggregate from '../forum/breccia.webp';
 import turf from '../forum/prato.webp';
 import { centre, extent, height, hillside, resolution, terrain, trails, type TrailMap } from './plan';
+import { meadowSurface } from './meadow-surface';
 
 async function surface(high: boolean, { data }: TrailMap, ripples: THREE.Vector4[]) {
   const loader = new THREE.TextureLoader();
@@ -34,16 +35,8 @@ async function surface(high: boolean, { data }: TrailMap, ripples: THREE.Vector4
         vec2 ground = vMapUv;
         vec2 local = ground - vec2(${terrain.minX}., ${terrain.minZ}.);
         vec4 useMap = texture2D(bridleway, local / ${2 * extent}.);
-        vec4 broad = texture2D(strata, ground * .0117);
-        vec4 tuft = texture2D(strata, ground * .163 + .046 * broad.rb);
-        vec2 scatter = mat2(.882, -.471, .471, .882) * ground;
-        vec4 grain = texture2D(strata, scatter * .77 + .13 * broad.rg);
-        vec4 grit = texture2D(strata, ground * 3.51 + .072 * grain.gb);
-        float clump = tuft.b * .43 + tuft.g * .32 + grain.b * .25;
-        float sunlit = smoothstep(.23, .81, .47 * broad.r + .28 * broad.b + .25 * tuft.g);
-        vec3 lawn = texture2D(map, ground * .171 + .064 * tuft.rg).rgb;
-        lawn *= mix(vec3(.21, .51, .28), vec3(.81, 1.08, .57), sunlit);
-        lawn *= (.62 + .7 * clump) * (1. - .49 * useMap.a);
+        ${meadowSurface}
+        lawn *= 1. - .49 * useMap.a;
         vec3 wheat = mix(vec3(.31, .146, .034), vec3(.624, .392, .102), sunlit);
         lawn = mix(lawn, wheat * (.58 + .82 * clump), saturate(2. * useMap.b - 1.));
         vec3 bed = texture2D(gravel, scatter * .425 + .064 * tuft.rg).rgb;

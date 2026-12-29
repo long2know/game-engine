@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { makeWeather } from '../dressing-response';
 import { ashHorizon } from '../games/vatican/ash';
 import { duskClouds, duskHorizon } from '../games/vatican/dusk';
+import type { OutdoorAssets } from './outdoor-assets';
 
 export const lightDirection = new THREE.Vector3(-.54, .75, .38).normalize();
 const moon = new THREE.Vector3(-.19, .318, .929).normalize();
@@ -169,9 +170,52 @@ export function addSky(scene: THREE.Scene, weather: Weather, name = 'Sky over th
   return sky;
 }
 
+// Rome packs the panorama above its instrument tiles. Outdoor has a whole
+// texture for the same strip, so even the broadest highlights can use mips.
+export const reflectedFacades = /* glsl */`
+  vec3 facadeBand(sampler2D atlas, vec3 ray, float phase, float rough, float strip) {
+    vec2 scan = vec2(.5 + atan(ray.x, ray.z) * .15915494 + phase, strip * (.776 - .712 * max(-.245, ray.y)));
+    float pixel = max(length(dFdx(ray)), length(dFdy(ray)));
+    float cone = min(strip < 1. ? .0234 : 1., max(.24 * pixel, .149 * rough * rough));
+    float mip = log2(max(1., float(textureSize(atlas, 0).x) * cone));
+    vec3 street = textureLod(atlas, scan, mip).rgb;
+    return street * (.95 + 1.24 * street) * (.67 + .33 * smoothstep(-.64, .03, ray.y));
+  }
+`;
+
+export const reflectedSky = /* glsl */`
+  ${skyPlate}
+  vec3 skyBand(sampler2D clouds, bool scanned, vec3 ray, float cone) {
+    float mu = max(.0, dot(ray, lightDirection));
+    vec2 uv = cloudUv(ray, lightDirection, weatherTime, mu);
+    float level = log2(max(1., .159 * float(textureSize(clouds, 0).x) * cone));
+    vec3 sky = scanned ? daylightSky(textureLod(clouds, uv, level).rgb, uv.y) : openSky(ray.y);
+    return sky + vec3(.95, .83, .72) * pow(mu, 24.);
+  }
+`;
+
+const horizonReflection = /* glsl */`
+  uniform sampler2D outdoorSky, outdoorStreet;
+  flat varying vec3 outdoorOrigin;
+  ${reflectedFacades}
+  ${reflectedSky}
+  vec3 outdoorReflection(vec3 ray, vec3 point, float rough) {
+    // Project nearby shopfronts around the object, not at sky distance.
+    // Large, world-batched meshes fall back to the continuous street strip.
+    vec3 local = point - outdoorOrigin;
+    local *= 1. - smoothstep(3., 7., length(local));
+    vec3 streetRay = normalize(ray + .067 * local);
+    float phase = dot(point.xz - local.xz, vec2(.004, -.006));
+    vec3 street = facadeBand(outdoorStreet, streetRay, phase, rough, 1.);
+    float pixel = max(length(dFdx(ray)), length(dFdy(ray)));
+    vec3 sky = skyBand(outdoorSky, true, ray, max(pixel, .67 * rough * rough));
+    return mix(street, sky, smoothstep(.19, .59, ray.y));
+  }
+`;
+
 export function createOutdoorLighting(scene: THREE.Scene, renderer: THREE.WebGLRenderer,
-  { high, shadowRadius }: { high: boolean; shadowRadius?: number }) {
-  const { sun, fill, weather, setWeather } = createDaylight(scene, high, null);
+  { high, shadowRadius, assets }: { high: boolean; shadowRadius?: number; assets?: OutdoorAssets }) {
+  const { sun, fill, weather, setWeather } = createDaylight(scene, high, assets?.sky ?? null);
   sun.name = 'Outdoor sunlight';
   const sky = addSky(scene, weather, 'Outdoor sky');
   const previousFog = scene.fog;
@@ -197,7 +241,7 @@ export function createOutdoorLighting(scene: THREE.Scene, renderer: THREE.WebGLR
     setWeather(seconds, mode, false);
     fog.color.setRGB(...(mode === 'day' ? [.63, .79, .99] : mode === 'rain' ? [.33, .27, .37] : [.042, .055, .085]) as
       [number, number, number]);
-    fog.near = Math.max(camera.near, fogDistance * .46);
+    fog.near = Math.max(camera.near, fogDistance * (assets ? .045 : .46));
     fog.far = Math.max(fog.near + 1, fogDistance);
     const step = radius / 8, direction = weather.lightDirection.value;
     focus.copy(target).divideScalar(step).round().multiplyScalar(step);
@@ -229,14 +273,29 @@ export function createOutdoorLighting(scene: THREE.Scene, renderer: THREE.WebGLR
         if (!(material instanceof THREE.MeshStandardMaterial) || installed.has(material)) continue;
         installed.add(material);
         const compile = material.onBeforeCompile, key = material.customProgramCacheKey();
-        material.customProgramCacheKey = () => `${key}/outdoor`;
+        const reflective = assets && !material.userData.localWear &&
+          (material instanceof THREE.MeshPhysicalMaterial || (material.metalness > .12 && material.roughness < .51));
+        material.customProgramCacheKey = () => `${key}/outdoor${reflective ? '/horizon' : ''}`;
         material.onBeforeCompile = function (shader, renderer) {
           compile.call(this, shader, renderer);
           Object.assign(shader.uniforms, weather, { portraitAtlas });
+          if (reflective) {
+            shader.uniforms.outdoorSky = weather.clouds;
+            shader.uniforms.outdoorStreet = { value: assets.horizon };
+            shader.vertexShader = `flat varying vec3 outdoorOrigin;\n${shader.vertexShader}`
+              .replace('#include <project_vertex>', /* glsl */`
+                #include <project_vertex>
+                #ifdef USE_INSTANCING
+                  outdoorOrigin = (modelMatrix * instanceMatrix[3]).xyz;
+                #else
+                  outdoorOrigin = modelMatrix[3].xyz;
+                #endif
+              `);
+          }
           shader.fragmentShader = shader.fragmentShader
             .replace('#include <shadowmap_pars_fragment>', sunKernel)
             .replace('#include <normal_pars_fragment>', `#include <normal_pars_fragment>
-              ${weatherFragment}\n${duskHorizon}`)
+              ${weatherFragment}\n${duskHorizon}\n${reflective ? horizonReflection : ''}`)
             .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${surfacePoint}`)
             .replace('#include <lights_fragment_maps>', /* glsl */`
               ${surfaceDirections}
@@ -244,9 +303,24 @@ export function createOutdoorLighting(scene: THREE.Scene, renderer: THREE.WebGLR
               float openAir = smoothstep(.02, .72, ray.y);
               vec3 outdoorBounce = mix(vec3(.14, .121, .095), vec3(.55, .68, .86), openAir);
               outdoorBounce *= outbreak ? .17 : dusk ? .41 : 1.;
-              radiance += outdoorBounce * .61;
+              vec3 outdoorBase = outdoorBounce * .61;
               #ifdef USE_CLEARCOAT
-                clearcoatRadiance += outdoorBounce * .69;
+                vec3 outdoorCoat = outdoorBounce * .69;
+              #endif
+              ${reflective ? /* glsl */`
+                if (!outbreak && !dusk) {
+                  // The pigment scatters light through its own grain. The
+                  // smooth film reflects the sky along a separate normal.
+                  outdoorBase = outdoorReflection(ray, tourPoint, material.roughness) * (.5 + .46 * material.metalness);
+                  #ifdef USE_CLEARCOAT
+                    vec3 film = inverseTransformDirection(reflect(-geometryViewDir, geometryClearcoatNormal), viewMatrix);
+                    outdoorCoat = outdoorReflection(film, tourPoint, material.clearcoatRoughness);
+                  #endif
+                }
+              ` : ''}
+              radiance += outdoorBase;
+              #ifdef USE_CLEARCOAT
+                clearcoatRadiance += outdoorCoat;
               #endif
             `);
         };

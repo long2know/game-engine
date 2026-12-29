@@ -3,10 +3,7 @@ import { beams, headlights } from './headlights';
 import { rainRipple, roadMarkings, settFeatures, settNormal, settScan, wetFinish } from './pavement-setts';
 import { pantheon } from './sites';
 
-const features = /* glsl */`
-  ${settFeatures}
-  ${beams}
-
+export const asphaltFeatures = /* glsl */`
   // Stagger the rows and keep the full extent of each cut inside its own cell.
   vec2 viaLocal(vec2 p, float span, out vec3 seed) {
     vec2 q = p / span;
@@ -20,6 +17,12 @@ const features = /* glsl */`
     float t = clamp(dot(p, tip) / dot(tip, tip), .0, 1.);
     return length(p - t * tip) * (1. + 2.4 * t * t);
   }
+`;
+
+const features = /* glsl */`
+  ${settFeatures}
+  ${beams}
+  ${asphaltFeatures}
 
   float fanRise(float across) {
     float lateral = mod(across + .854, 1.708) - .854;
@@ -54,8 +57,7 @@ const courses = /* glsl */`
   ${settScan}
 `;
 
-function wear(high: boolean) {
-  return /* glsl */`
+const paving = /* glsl */`
   float viaPaved = 1. - smoothstep(.02, .62, cover.g);
   float viaHeight = .0, viaRough = roughness;
   float chip = texture2D(mineral, via.yx * 1.61).r - .5;
@@ -77,6 +79,11 @@ function wear(high: boolean) {
     vec2 offset = sett.off / scale;
     if (apron > .0) offset = mat2(axis.x, -axis.y, axis.y, axis.x) * offset.yx;
     vec2 q = viaLocal(via - offset * (.122 * closeUp * (1. - asphalt)), 4.74, cut);
+`;
+
+// Utility cuts, branching cracks and binder weathering are independent of Rome's land-use mask.
+export function asphaltWear(high: boolean) {
+  return /* glsl */`
     vec3 work = fract(cut.zxy * vec3(7.71, 13.32, 9.61));
     q.x += .19 * (work.z - .5) * q.y;
     vec2 box = abs(q) - vec2(.19 + .43 * work.x, .41 + .76 * work.y);
@@ -119,6 +126,13 @@ function wear(high: boolean) {
     tar *= max(.12, 1. + .84 * chip + .29 * (grit.a - .5) + eroded * (1.12 * fleck - .28) - .52 * joint + .2 * lip);
     float tarHeight = .0017 * chip + .0011 * (grit.a - .5) + .003 * repair - .0032 * joint
       - .0037 * eroded * (1. - .7 * fleck);
+`;
+}
+
+function wear(high: boolean) {
+  return /* glsl */`
+  ${paving}
+  ${asphaltWear(high)}
 
     float missing = max(step(sett.key.y, .0014), step(sett.key.y, .028) * smoothstep(.69, .84, district.g));
     float broken = max(missing, eroded * (1. - smoothstep(.06, .26, sett.inset)));

@@ -256,22 +256,38 @@ npm run test:outdoor
 The build prints a revision, archive SHA-256, module SHA-256, and exact Three.js
 version. Output is `artifacts/outdoor/<revision>/outdoor-<revision>.tar.gz`:
 `outdoor.js`, `outdoor.json`, and `CREDITS.txt`. Its one ES module embeds exactly
-one Three.js and the procedural figure data. It imports no renderer packages
-or assets at runtime and does not start any game. Serve all three files
+one Three.js, the procedural figure data and nine local WebPs (4 MiB module,
+3 MiB compressed archive limits). It imports no renderer packages or assets
+at runtime and does not start any game. Serve all three files
 together, same-origin at any mount. The exported `engineRevision` is the full
 checkout SHA. [Asset scope and credits](ASSETS.md#outdoor-browser-artifact).
 
 - `createWebGL`, `warmViewports` (optional sixth `AbortSignal`), `createStudio`,
   and `DressingBatch` use the same host and geometry as the games.
-- `createOutdoorLighting(scene, renderer, { high, shadowRadius? })` lends
+- `await loadOutdoorAssets(high, signal?)` decodes the embedded art without
+  needing a renderer. `sky` is a hemisphere, `street` is the Borgo façade
+  atlas, `grass`, `gravel`, `brick`, `concrete` and `paving` are sRGB, and
+  `plaster` is linear mineral data. `nursery(high, assets.wood, assets.leaves)`
+  returns the Rome tree batch factory. `sward(high, wheat = false)` returns
+  Campagna grass or wheat fans with a mipmapped cutout; the caller owns
+  **both** `geometry` and `map`. Use `assets.setQuality(high)` when changing
+  presets. Dispose batches first and then call `assets.dispose()`.
+- `createOutdoorLighting(scene, renderer, { high, shadowRadius?, assets? })` lends
   `update(camera, target, fogDistance?, seconds?, weather?)`, `bind(root)`,
   `setQuality(high)` and `dispose()`. Supply a world-space focus and call
   `bind` once on newly loaded objects. Mark `renderer.shadowMap.needsUpdate`
   when moving shadow casters need to refresh. The sky and shadow neighborhood
-  follow the host; they do not require Rome's bounds or scanned textures.
+  follow the host. Supplying `assets` gives the sky and polished finishes
+  the same sun and scanned lighting. Pigment and clearcoat sample the
+  reflected street and sky with their own normals and roughness.
+  Without them the procedural sky still works.
+  `applyOutdoorGround(material, assets, kind)` uses metre UVs and the shared
+  Rome asphalt repairs, Campagna grass and W1 pool concrete. Choose `asphalt`,
+  `marking`, `grass` or `concrete`, then `bind` the mesh to lighting. Match
+  the UVs of asphalt and markings to share the same de-tiled aggregate.
   `applyOutdoorResponse(material, response, weather?, strength?)` applies
   the shared packed RGB normals and alpha roughness to caller-supplied UVs.
-- `buildOutdoorAutomobiles(studio, pause?)` and
+- `buildOutdoorAutomobiles(studio, pause?, assets?)` and
   `createFigures(root, high, capacity)` use the real Rome procedural actors.
   Add the studio to the scene, build actors, then bind the studio's root to the
   outdoor lighting. With a current camera and studio matrix, cars use
@@ -281,6 +297,17 @@ checkout SHA. [Asset scope and credits](ASSETS.md#outdoor-browser-artifact).
   positive XYZ factors. Figures use `begin(seconds, eye)`, `place(pose)`,
   and `end()`. Engine coordinates are metres, +Y up; actor yaw zero faces
   -Z, positive yaw turns toward +X. These batches are visual only.
+- `createOutdoorMirrors(high)` supplies `left`, `center` and `right` glass
+  materials (UV origin at bottom left). Pass `[mirrors.view(bodyMatrix)]` as
+  the fourth argument to `fleet.begin` to include cars behind the driver.
+  `bodyMatrix` is the sprung chassis world transform in metres, +Y up and
+  -Z forward. Hide the driver's vehicle, call `mirrors.render(renderer, scene,
+  bodyMatrix, seconds * 60, frozen)` before the main draw, then restore the
+  vehicle. The three panes reproject a single rear view at most every two
+  ticks (four on Low), refreshing on rewind or a final paused pose. Call
+  `mirrors.dispose()` when done. `wheelHand` is the shared right-hand grip
+  data, not a separate mesh: positions relative to the wrist use 0.1 mm
+  units; the wrist offset uses mm. Treat the arrays as read-only.
 - `skids` takes a host ground height and fractional 60 Hz ticks.
   `buildStreetLitter` takes ground, blocking/open callbacks and seeded
   points; `buildStreetWeeds` takes curb anchors and an optional exclusion

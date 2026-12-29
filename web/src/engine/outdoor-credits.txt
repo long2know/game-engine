@@ -4,8 +4,36 @@ https://github.com/long2know/game-engine
 
 Outdoor reuses Engine's authored lighting, dressing and Rome street visuals.
 The source revision and exact dependency version are in outdoor.json.
-No Rome map, photographs, portraits texture or crowd rig/motion pack is
-included. The generic sky, local vehicle finishes and litter are procedural.
+No Rome map, visitor photographs, portrait texture or crowd rig/motion pack
+is included. The vehicle finishes use a strip of the street elevations below.
+
+OUTDOOR SURFACES
+
+Lock Nine / Pump Works: concrete.webp is the Engine's original, generated
+poured-concrete swatch, seam-balanced, resized and encoded for the pool.
+It is not one of the CC0 adaptations below. See ASSETS.md for provenance.
+
+The eight Vatican and Roman Forum adaptations below use CC0 1.0 sources.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+sky.webp: Poly Haven, Greg Zaal and Jarod Guest. Daylight sky hemisphere,
+not a view of Rome. https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky
+
+borgo.webp: cropped and reprojected street elevations. Jebulon,
+https://commons.wikimedia.org/?curid=29799581
+Greg Zaal (backplates by Rico Cilliers), https://polyhaven.com/a/vatican_road
+
+pino.webp: Jebulon, Pinus pinea Pompeii. Crown cropped, colour-balanced
+and cut out for individual sprays. https://commons.wikimedia.org/?curid=44156135
+
+Poly Haven channels cropped, normalized, combined or mirrored for tiling:
+lime.webp: Rob Tuytel, https://polyhaven.com/a/grey_plaster_03
+sampietrini.webp: Charlotte Baglioni, https://polyhaven.com/a/cobblestone_04
+prato.webp: Charlotte Baglioni, https://polyhaven.com/a/grass_ground
+Dario Barresi, https://polyhaven.com/a/gravelly_sand
+breccia.webp and brick weathering: Rob Tuytel, https://polyhaven.com/a/gravel_ground_01
+laterizio.webp: Rob Tuytel, https://polyhaven.com/a/medieval_red_brick
+Rob Tuytel and Matterfield, https://polyhaven.com/a/brick_wall_09
 
 PROCEDURAL FIGURES
 

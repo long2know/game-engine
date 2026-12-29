@@ -34,8 +34,12 @@ The single ES module includes the procedural scene and Rome street visuals,
 the fitted CC0 `head-forms.json`, the MIT-licensed Rocketbox steering-hand
 adaptation `wheel-hand.json` and Three.js under its MIT license. The exact
 credits and license notices are shipped in `CREDITS.txt` alongside the
-module and revision metadata. The Rome maps, photographed surfaces, sky
-scan, portrait texture, crowd meshes, motion data and audio are not included.
+module and revision metadata. Nine WebPs are embedded unchanged: the W1
+pool's `concrete.webp` above, the [Vatican](web/src/games/vatican/credits.txt)
+CC0 `sky`, `borgo`, `lime` and `sampietrini` adaptations, and the
+[Roman Forum](web/src/games/vatican/rome/forum/CREDITS.txt) CC0 `prato`,
+`breccia`, `laterizio` and `pino` adaptations. No maps, portrait texture,
+crowd meshes, motion data, private photographs or audio are included.
 
 ## Link previews
 

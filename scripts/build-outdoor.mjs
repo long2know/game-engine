@@ -35,17 +35,22 @@ const [entry] = outputs;
 if (outputs.length !== 1 || entry.type !== 'chunk' || entry.fileName !== 'outdoor.js' ||
     entry.imports.length || entry.dynamicImports.length || entry.referencedFiles.length)
   throw new Error('Outdoor must be one self-contained ES module.');
-const dataIds = new Set(['head-forms.json', 'wheel-hand.json']);
+const dataIds = new Set([
+  'web/src/games/vatican/rome/head-forms.json', 'web/src/games/vatican/rome/wheel-hand.json',
+  ...['sky', 'borgo', 'lime', 'sampietrini'].map(name => `web/src/games/vatican/surfaces/${name}.webp`),
+  ...['prato', 'breccia', 'laterizio', 'pino'].map(name => `web/src/games/vatican/rome/forum/${name}.webp`),
+  'web/public/materials/concrete.webp',
+]);
 for (const [path, info] of Object.entries(entry.modules)) {
   if (!info.renderedLength && !info.renderedExports.length) continue;
   const id = relative(root, path).replaceAll('\\', '/');
   if (id.startsWith('node_modules/three/')) continue;
-  if (id.startsWith('web/src/') && (id.endsWith('.ts') || dataIds.has(id.split('/').at(-1)))) continue;
+  if ((id.startsWith('web/src/') && id.endsWith('.ts')) || dataIds.has(id)) continue;
   throw new Error(`Unexpected Outdoor bundle input: ${id}`);
 }
 
 const code = Buffer.from(entry.code);
-if (code.length > 2 * 1024 * 1024) throw new Error(`Outdoor module exceeds 2 MiB: ${code.length} bytes.`);
+if (code.length > 4 * 1024 * 1024) throw new Error(`Outdoor module exceeds 4 MiB: ${code.length} bytes.`);
 const entrySha256 = sha256(code);
 const metadata = JSON.stringify({ schemaVersion: 1, engineRevision: revision, entry: 'outdoor.js', entrySha256,
   dependencies: { three }, credits: 'CREDITS.txt' }) + '\n';
@@ -60,8 +65,9 @@ await Promise.all([
 ]);
 const tar = execFileSync('tar', ['--format=ustar', '--owner=0', '--group=0', '--numeric-owner',
   '--mode=0644', '--mtime=@0', '-cf', '-', '--', 'outdoor.js', 'outdoor.json', 'CREDITS.txt'],
-{ cwd: out, maxBuffer: 3 * 1024 * 1024 });
+{ cwd: out, maxBuffer: 5 * 1024 * 1024 });
 const archive = gzipSync(tar, { level: 9 });
+if (archive.length > 3 * 1024 * 1024) throw new Error(`Outdoor archive exceeds 3 MiB: ${archive.length} bytes.`);
 const archiveName = `outdoor-${revision}.tar.gz`;
 await writeFile(resolve(out, archiveName), archive);
 console.log(`${relative(root, resolve(out, archiveName))} (${archive.length} bytes)`);
