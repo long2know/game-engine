@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import cast from './citizens.json';
 import { caseRail, guideEdge, handPoint, phoneAngle, phoneCentre, shutterButton } from './figures-clothing-hands';
-import { checkCall, exchangeBeat, guideBeat, guideCentre, handleRoll, lookPhase, photoAim, speechBeat, ticketLift } from './figures-gait';
+import { checkCall, driverPose, exchangeBeat, guideBeat, guideCentre, handleRoll, lookPhase,
+  photoAim, speechBeat, ticketLift } from './figures-gait';
 import { chest, head, pelvis, rowWidth, shadeOffset, sides, strapBuckle, type Joint } from './figures-mesh';
 import type { FigurePose } from './figures';
 
@@ -96,10 +97,6 @@ const arms = ['L', 'R'].map(side => {
 const trunk = ['Spine', 'Spine1', 'Spine2', 'Neck', 'L_Clavicle', 'R_Clavicle'].map(name =>
   cast.joints.indexOf(`Bip01_${name}`));
 const reverse = new THREE.Quaternion(0, 1, 0, 0);
-
-export function driverPose(p: FigurePose) {
-  return p.pose === 'drive' || p.pulled !== undefined || !!p.formerDriver;
-}
 
 // The control rig starts with both arms and legs pointing down. The
 // skinned rigs have splayed hands, different shoulder heights and toe-in.

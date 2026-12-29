@@ -1,0 +1,40 @@
+name: Outdoor browser artifact
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Build the source-owned browser module
+        run: |
+          npm install --global npm@12.2.3 --no-audit --no-fund
+          npm ci --no-audit --no-fund
+          npm run check
+          npm run build:outdoor
+      - name: Verify mounted module and real WebGL paths
+        run: |
+          npx --no-install playwright install --with-deps --only-shell chromium
+          OUTDOOR_BROWSER=1 npm run test:outdoor
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          name: outdoor-${{ github.sha }}
+          path: artifacts/outdoor/${{ github.sha }}/outdoor-${{ github.sha }}.tar.gz
+          if-no-files-found: error
+          compression-level: 0

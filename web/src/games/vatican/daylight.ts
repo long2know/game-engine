@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { makeWeather } from '../../dressing-response';
+import { bindWeather, createDaylight, fountainLayer, lightDirection, pointSun, streetShadowLayer,
+  sunKernel, surfaceDirections, surfacePoint, weatherFragment } from '../../engine/outdoor-light';
 import type { Finish } from './art';
 import { ashHorizon, ashLighting, ashMasonry, lightPools } from './ash';
 import type { Scenery } from './districts';
@@ -8,53 +9,20 @@ import { platformLight } from './rome/transit/platform-light';
 import { chapel, elevation, level, portico, wing } from './route';
 import type { CommonSurfaces } from './surfaces';
 
-export const lightDirection = new THREE.Vector3(-.54, .75, .38).normalize();
-const moon = new THREE.Vector3(-.19, .318, .929).normalize();
-const sunset = new THREE.Vector3(-.28, .184, -.942).normalize();
-export const streetShadowLayer = 1;
-export const fountainLayer = 3;
-
-// The sky and its reflection must agree on the sun's bearing and the
-// drift of the photographed clouds, even when the vehicle is turning.
-export const skyPlate = /* glsl */`
-  vec2 cloudUv(vec3 ray, vec3 sun, float time, float mu) {
-    float turn = atan(ray.x, -ray.z) - atan(sun.x, -sun.z);
-    float u = .593 + .15915494 * turn + .009 * sin(time * .029) * (1. - pow(mu, 8.));
-    return vec2(u, .63661977 * asin(clamp(ray.y, .0, 1.)));
-  }
-  vec3 daylightSky(vec3 scan, float v) {
-    return scan * (1.21 + 1.32 * scan) + vec3(.046, .042, .033) * (1. - v);
-  }
-`;
-
-// A skin tag must stay distinguishable from a 0..1 light fraction even
-// after averaging four MSAA samples where a hair or glasses cross a cheek.
-export const skinTag = 8;
-export const movingReceiver = /* glsl */`
-  vec3 keyLight = reflectedLight.directDiffuse + reflectedLight.directSpecular;
-  vec3 luminanceWeights = vec3(.25, .62, .13);
-  float directShare = dot(keyLight, luminanceWeights) / max(.002, dot(outgoingLight, luminanceWeights));
-  gl_FragColor.a = (diffuseSkin ? ${skinTag + 1.01} : 1.01) + saturate(directShare);
-`;
+export { fountainLayer, lightDirection, movingReceiver, skinTag, skyPlate, streetShadowLayer } from '../../engine/outdoor-light';
 
 const surfaces: Record<Finish, number> = {
   stone: 1, plaster: 2, marble: 3, granite: 4, bronze: 5, gold: 6, wood: 7, roof: 8,
   cloth: 0, paint: 0, glass: 0,
 };
 
-// The shadow map is stationary between neighbourhoods. Keep the PCF disk
-// stationary too; per-pixel rotation stipples the whole edge of a shadow.
-const sunKernel = THREE.ShaderChunk.shadowmap_pars_fragment
-  .replace('interleavedGradientNoise( gl_FragCoord.xy )', '.387');
-
 const stone = /* glsl */`
-  uniform sampler2D strata, mineral;
+  ${weatherFragment}
+  uniform sampler2D mineral;
   uniform sampler2D streetSky;
   uniform vec4 streetBounds;
   uniform float finishId;
-  uniform bool outbreak, dusk, exposedWall, lantern;
-  uniform float weatherTime;
-  uniform vec3 lightDirection;
+  uniform bool exposedWall, lantern;
   ${ashHorizon}
   ${duskHorizon}
   ${ashLighting}
@@ -177,9 +145,6 @@ const stone = /* glsl */`
   }
 `;
 
-const surfacePoint = /* glsl */`
-  vec3 tourPoint = cameraPosition - transpose(mat3(viewMatrix)) * vViewPosition;
-`;
 const patina = /* glsl */`
   vec3 tourNormal = inverseTransformDirection(normal, viewMatrix);
   vec3 tourDetail = geography(tourPoint, tourNormal);
@@ -194,7 +159,7 @@ const patina = /* glsl */`
 `;
 
 const bounced = /* glsl */`
-  vec3 vcN = inverseTransformDirection(normal, viewMatrix);
+  ${surfaceDirections}
   float inside = shelter(tourPoint + .39 * vcN);
   float highWall = smoothstep(4.0, 29.0, tourPoint.y);
   float height = tourPoint.y - pavement(tourPoint);
@@ -224,7 +189,6 @@ const bounced = /* glsl */`
   naveShade *= (1.0 - smoothstep(-1.0, 1.0, tourPoint.z)) * smoothstep(-176.0, -129.0, tourPoint.z);
   ambient *= mix(vec3(1.0), vec3(.548, .524, .529) + .152 * highWall, naveShade);
   irradiance = contact * streetBounce * mix(irradiance, ambient, inside);
-  vec3 ray = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix);
   float light = smoothstep(.04, .69, ray.y);
   vec3 environment = mix(vec3(.22, .172, .12), vec3(.71, .84, 1.14), light);
   float highlight = pow(max(.0, dot(ray, vec3(.818, .573, .045))), 24.0);
@@ -263,48 +227,17 @@ export function followSun(sun: THREE.DirectionalLight, renderer: THREE.WebGLRend
     }
     city = outside;
     axis = direction;
-    sun.position.copy(sun.target.position).addScaledVector(direction, 314);
-    camera.updateProjectionMatrix();
+    pointSun(sun, direction, 314);
     renderer.shadowMap.needsUpdate = true;
   };
 }
 
 export function illuminate(scene: THREE.Scene, high: boolean, scans: CommonSurfaces) {
-  const sun = new THREE.DirectionalLight(new THREE.Color(1, .915, .799), 4.45);
-  const fill = new THREE.HemisphereLight('#c0d5ff', '#eadcc7', 1.16);
+  const { sun, weather, setWeather } = createDaylight(scene, high, scans.clouds);
   sun.name = 'Light over the piazza';
   sun.target.position.set(0, 23, 45);
-  sun.position.copy(sun.target.position).addScaledVector(lightDirection, 314);
-  sun.castShadow = true;
-  sun.shadow.mapSize.setScalar(high ? 4096 : 2048);
   Object.assign(sun.shadow.camera, { left: -234, right: 425, top: 364, bottom: -178, near: 23, far: 685 });
-  sun.shadow.camera.updateProjectionMatrix();
-  sun.shadow.bias = high ? -.00009 : -.00016;
-  sun.shadow.normalBias = high ? .088 : .158;
-  sun.shadow.radius = 1;
-  scene.add(sun, sun.target, fill);
-  const weather = {
-    clouds: { value: scans.clouds },
-    strata: { value: makeWeather(1564, high ? 4 : 1) },
-    lightDirection: { value: lightDirection },
-    weatherTime: { value: 0 }, outbreak: { value: false }, dusk: { value: false }, lensRain: { value: 0 },
-  };
-  function setWeather(seconds: number, mode: 'day' | 'rain' | 'outbreak', wetLens: boolean) {
-    const outbreak = mode === 'outbreak', dusk = mode === 'rain';
-    weather.weatherTime.value = seconds;
-    weather.lensRain.value = wetLens ? dusk ? .49 : 1 : 0;
-    if (weather.outbreak.value === outbreak && weather.dusk.value === dusk) return;
-    weather.outbreak.value = outbreak;
-    weather.dusk.value = dusk;
-    weather.lightDirection.value = outbreak ? moon : dusk ? sunset : lightDirection;
-    if (outbreak) sun.color.setRGB(.56, .745, 1);
-    else if (dusk) sun.color.setRGB(1, .483, .236);
-    else sun.color.setRGB(1, .915, .799);
-    sun.intensity = outbreak ? .89 : dusk ? 1.56 : 4.45;
-    fill.color.setHex(outbreak ? 0xa9c7f3 : dusk ? 0x9cbdfa : 0xc0d5ff);
-    fill.groundColor.setHex(outbreak ? 0x898487 : dusk ? 0xaa91a3 : 0xeadcc7);
-    fill.intensity = outbreak ? .4 : dusk ? .86 : 1.16;
-  }
+  pointSun(sun, lightDirection, 314);
   const streetSky = { value: null as THREE.Texture | null }, streetBounds = { value: new THREE.Vector4() };
   const dark = lightPools(), streetLights = { value: dark };
   function setHorizon(horizon: Scenery['horizon']) {
@@ -362,10 +295,7 @@ export function illuminate(scene: THREE.Scene, high: boolean, scans: CommonSurfa
     if (!(node instanceof THREE.Mesh || node instanceof THREE.Points)) return;
     const materials = Array.isArray(node.material) ? node.material : [node.material];
     for (const m of materials) {
-      if (m instanceof THREE.ShaderMaterial) {
-        for (const key of ['outbreak', 'dusk', 'clouds', 'lightDirection', 'weatherTime'] as const)
-          if (m.uniforms[key]) m.uniforms[key] = weather[key];
-      }
+      if (m instanceof THREE.ShaderMaterial) bindWeather(m, weather);
       if (!(m instanceof THREE.MeshStandardMaterial)) continue;
       if (m.userData.movingShadow) node.layers.enable(streetShadowLayer);
       bind(m);

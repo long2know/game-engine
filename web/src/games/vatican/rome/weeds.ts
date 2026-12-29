@@ -112,21 +112,21 @@ function plant(kind: Plant, high: boolean) {
 
 // Keep just the neighbouring nine cells in the instance buffers. The outer
 // plants taper away before a cell can drop out, even on a diagonal crossing.
-export function buildWeeds(s: Studio, anchors: WeedAnchor[], ground: (x: number, z: number) => number):
-  (x: number, z: number, time: number) => void {
-  const cell = s.high ? 24 : 18, range = cell - 1;
+export function buildStreetWeeds(s: Studio, anchors: readonly WeedAnchor[], ground: (x: number, z: number) => number,
+  excluded = (_x: number, _z: number) => false, cell = s.high ? 24 : 18, size = 1) {
+  const range = cell - 1;
   const patches = new Map<string, WeedAnchor[]>();
   let largest = 0;
   for (const a of anchors) {
     const neglect = Math.sin(.27 * a.x + .16 * a.z) * Math.sin(.31 * a.z - .15 * a.x);
     const roll = seed(Math.imul(a.seed, 0x9e3779b1) ^ Math.round(1000 * a.x + 731 * a.z));
-    if (roll() > .57 + .38 * neglect || swept(a.x, a.z)) continue;
+    if (roll() > .57 + .38 * neglect || excluded(a.x, a.z)) continue;
     const k = `${Math.floor(a.x / cell)},${Math.floor(a.z / cell)}`;
     let patch = patches.get(k);
     if (!patch) patches.set(k, patch = []);
     largest = Math.max(largest, patch.push(a));
   }
-  if (!largest) return () => {};
+  if (!largest) return Object.assign((_x: number, _z: number, _time: number) => {}, { dispose() {} });
 
   const material = new THREE.MeshStandardMaterial({
     name: 'Roma / erbe spontanee', vertexColors: true, side: THREE.DoubleSide, roughness: .93,
@@ -168,8 +168,8 @@ export function buildWeeds(s: Studio, anchors: WeedAnchor[], ground: (x: number,
       const along = (i - (count - 1) / 2 + .73 * (random() - .5)) * pitch;
       const out = .17 + .13 * random() ** 1.7;
       const x = a.x + a.nz * along + a.nx * out, z = a.z - a.nx * along + a.nz * out;
-      const size = growth * (.61 + .55 * random()), tall = size * (.78 + .44 * random());
-      const spread = Math.min(size, (out - .025) / .17), yaw = direction + (random() - .5) * 4.96;
+      const plantSize = growth * (.61 + .55 * random()), tall = size * plantSize * (.78 + .44 * random());
+      const spread = Math.min(size * plantSize, (out - .025) / .17), yaw = direction + (random() - .5) * 4.96;
       const mesh = (random() < grasses ? tuft : rosette).mesh;
       matrix.makeRotationY(yaw).scale(scale.set(spread, tall, spread)).setPosition(x, ground(x, z), z);
       tint.setRGB(.76 + .71 * dry, 1.08 - .22 * dry, 1.09 - .39 * dry).multiplyScalar(.74 + .48 * random());
@@ -184,7 +184,7 @@ export function buildWeeds(s: Studio, anchors: WeedAnchor[], ground: (x: number,
 
   const air = { x: 0, z: 0 };
   let col = NaN, row = NaN;
-  return (x: number, z: number, time: number) => {
+  function update(x: number, z: number, time: number) {
     const u = Math.floor(x / cell), v = Math.floor(z / cell);
     if (u !== col || v !== row) {
       col = u; row = v;
@@ -212,5 +212,18 @@ export function buildWeeds(s: Studio, anchors: WeedAnchor[], ground: (x: number,
       bend.addUpdateRange(0, mesh.count * 3);
       bend.needsUpdate = true;
     }
-  };
+  }
+  function dispose() {
+    for (const { mesh } of batches) {
+      mesh.removeFromParent();
+      mesh.geometry.dispose();
+      mesh.dispose();
+    }
+    material.dispose();
+  }
+  return Object.assign(update, { dispose });
+}
+
+export function buildWeeds(s: Studio, anchors: WeedAnchor[], ground: (x: number, z: number) => number) {
+  return buildStreetWeeds(s, anchors, ground, swept);
 }

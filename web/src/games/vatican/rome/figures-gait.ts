@@ -5,6 +5,10 @@ import type { Outfit } from './figures-clothes';
 import { knuckles, phoneAngle, phoneCentre, wheelFrame, wheelWrist } from './figures-clothing-hands';
 import { chest, detailOffset, expressionOffset, eyes, gazeOffset, head, type Joint, paletteOffset, pelvis, rowWidth, shadeOffset, sides, turn } from './figures-mesh';
 
+export function driverPose(p: FigurePose) {
+  return p.pose === 'drive' || p.pulled !== undefined || !!p.formerDriver;
+}
+
 const { cos, sin, PI } = Math;
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const sole = .087;

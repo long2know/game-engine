@@ -1,6 +1,6 @@
 import * as THREE from 'three';
+import { lightDirection, movingReceiver, skyPlate } from '../../../engine/outdoor-light';
 import { brush } from '../art';
-import { lightDirection, movingReceiver, skyPlate } from '../daylight';
 import { duskHorizon } from '../dusk';
 import { line, oval, wash, type Brush, type Rect } from '../museums-paint';
 import { crumple, fractures, scarring } from './car-damage';
@@ -124,7 +124,7 @@ function lettering(g: Brush, i: number) {
   g.restore();
 }
 
-function paintAtlas(high: boolean, fronts: CanvasImageSource) {
+function paintAtlas(high: boolean, fronts?: CanvasImageSource) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 1024;
   const g = brush(canvas);
@@ -207,6 +207,7 @@ const reflection = /* glsl */`
 
 const carEnvironment = /* glsl */`
   uniform sampler2D clouds;
+  uniform bool hasClouds;
   ${skyPlate}
   ${reflectedStreet}
   vec3 carLight(sampler2D atlas, vec3 point, vec3 eye, vec3 n, float rough) {
@@ -224,7 +225,7 @@ const carEnvironment = /* glsl */`
       vec2 uv = cloudUv(ray, lightDirection, weatherTime, mu);
       float cone = max(pixel, .67 * rough * rough);
       float mip = log2(max(1., .159 * float(textureSize(clouds, 0).x) * cone));
-      vec3 sky = daylightSky(textureLod(clouds, uv, mip).rgb, uv.y);
+      vec3 sky = hasClouds ? daylightSky(textureLod(clouds, uv, mip).rgb, uv.y) : openSky(ray.y);
       sky += vec3(.95, .83, .72) * pow(mu, 24.);
       street = mix(street, sky, smoothstep(.19, .59, ray.y));
     }
@@ -289,7 +290,7 @@ export function glazing(atlas: THREE.Texture, probe: ReturnType<typeof streetRef
   return new THREE.ShaderMaterial({
     name: 'Roma / cristalli', vertexColors: true,
     uniforms: { ...probe.uniforms, atlas: { value: atlas }, lightDirection: { value: lightDirection },
-      clouds: { value: null }, weatherTime: { value: 0 },
+      clouds: { value: null }, hasClouds: { value: false }, weatherTime: { value: 0 },
       outbreak: { value: false }, dusk: { value: false } },
     transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
     vertexShader: /* glsl */`
@@ -369,7 +370,7 @@ export function glazing(atlas: THREE.Texture, probe: ReturnType<typeof streetRef
   });
 }
 
-export function carFinish(high: boolean, fronts: CanvasImageSource, probe: ReturnType<typeof streetReflection>) {
+export function carFinish(high: boolean, fronts: CanvasImageSource | undefined, probe: ReturnType<typeof streetReflection>) {
   const material = new THREE.MeshPhysicalMaterial({
     name: 'Roma / carrozzeria', vertexColors: true, side: THREE.DoubleSide, map: paintAtlas(high, fronts),
     clearcoat: 1, clearcoatRoughness: .096,
@@ -378,7 +379,7 @@ export function carFinish(high: boolean, fronts: CanvasImageSource, probe: Retur
   material.userData.movingShadow = true;
   material.userData.localWear = true;
   material.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, probe.uniforms);
+    Object.assign(shader.uniforms, probe.uniforms, { hasClouds: { value: !!fronts } });
     shader.vertexShader = `${varyings}
       ${mechanism}
     ${shader.vertexShader}`.replace('#include <color_vertex>', /* glsl */`
