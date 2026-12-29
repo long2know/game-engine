@@ -10,6 +10,8 @@ const mounts = Object.entries(catalog.titles).map(([slug, directory]) => ({
   input: normalizePath(fileURLToPath(new URL(`${directory}/index.html`, import.meta.url))),
 }));
 const guide = '<!-- walk-guide -->';
+const sideline = '<!-- sideline -->';
+const links = '<!-- sports-links -->';
 const framework = '/_framework/';
 const health = /^\/healthz\/?(?:\?|$)/;
 
@@ -70,8 +72,21 @@ function titleMounts(): Plugin {
           const fragment = await readFile(new URL('./src/hosting/walk-guide.html', import.meta.url), 'utf8');
           html = html.replace(guide, fragment.trim());
         }
+        if (html.includes(sideline)) {
+          const title = catalog.previews[mount.slug as keyof typeof catalog.previews];
+          if (!('sport' in title)) throw new Error(`Missing sport for ${mount.slug}`);
+          const layout = await readFile(new URL('./src/hosting/sideline.html', import.meta.url), 'utf8');
+          html = layout.replace('<!-- instructions -->', html.replace(sideline, '').trim())
+            .replaceAll('%SPORT_TITLE%', title.title).replace('%SPORT_FORMAT%', title.sport);
+        }
+        if (html.includes(links)) {
+          const siblings = Object.entries(catalog.previews)
+            .filter(([slug, preview]) => 'sport' in preview && slug !== mount.slug)
+            .map(([slug, { title }]) => `<a class="other-game" href="../${slug}/">${title}</a>`);
+          html = html.replace(links, siblings.join('\n'));
+        }
         return {
-          html: html.replace('%TITLE_SLUG%', mount.slug),
+          html: html.replaceAll('%TITLE_SLUG%', mount.slug),
           tags: titleTags(mount.slug),
         };
       },

@@ -97,6 +97,12 @@ static void SelfTest(Scene scene)
     FootballChecks.Run();
     SoccerChecks.Run();
     BasketballChecks.Run();
+    HockeyChecks.Run();
+    RugbyChecks.Run();
+    VolleyballChecks.Run();
+    LacrosseChecks.Run();
+    HandballChecks.Run();
+    BaseballChecks.Run();
     ExplorationChecks();
     Console.WriteLine($"PASS: deterministic {a.Tick}-tick replay at 30 and 144 Hz, relay, wall, basin, action queuing, pause and reset.");
 }

@@ -43,13 +43,19 @@ crowd meshes, motion data, private photographs or audio are included.
 
 ## Link previews
 
-`web/src/hosting/share/` contains six original 180 px PNG icons and 1200 x 630 JPEG crops of HUD-free game renders: Cypress Baths (`baths-entry`), St. Peter's Square (`approach`), the Colosseum (`colosseum`), a pick return (`football`), a breakaway (`soccer`) and a three-point attempt (`basketball`). The renders use the same credited materials and city data as the games below. The images were reframed and color-adjusted for small previews. They contain no private photographs or location metadata.
+`web/src/hosting/share/` contains twelve original 180 px PNG icons and 1200 x 630 JPEG crops of HUD-free game renders. The walks show Cypress Baths (`baths-entry`), St. Peter's Square (`approach`) and the Colosseum (`colosseum`). The nine Sideline images come from their respective games. The renders use the same credited materials and city data as the games below. The images were reframed and color-adjusted for small previews. They contain no private photographs or location metadata.
 
 ## Sideline Football, Soccer and Basketball
 
 The Harbor Tide, Mesa Comets, Harbor Athletic, Mesa United, Harbor Breakers and Mesa Meteors are fictional teams. The three titles share an articulated rig, procedural faces, fabric folds, personalized uniforms and spectator artwork. `web/src/games/football/` supplies the shared athletes and American football equipment. `web/src/games/soccer/` adds the pitch, netted goals, dugouts and stitched match ball. `web/src/games/basketball/` adds an indoor arena, maple court, hoops, shot clocks and a pebbled basketball. The icons use each loading screen's ball emblem. Stadium sounds use locally synthesized noise and oscillators. There are no imported sports game assets, league insignia, player likenesses or broadcast recordings.
 
 Turf scuffs, leather grain, College ball stripes, varnish and shoe marks are generated locally. The crowd texture pairs each fan's resting and cheering poses. The basketball court projects soft player and ball reflections onto the floor rather than rendering a second arena. Both sports nets deform their own mesh from the recorded ball and scoring state.
+
+## Sideline Hockey, Rugby Sevens, Beach Volleyball, Lacrosse, Team Handball and Baseball
+
+These exhibitions use the same Harbor and Mesa artwork, articulated athletes and synthesized sounds. Sport-specific uniforms, sticks, gloves, pads, skates, bats, balls and the puck are original procedural models. Hand and foot positions on the shared rig guide equipment and contact effects. The new icons are original drawings of each sport's equipment.
+
+The ice rink, rugby pitch, sunset beach, lacrosse field, handball arena and waterfront ballpark are fictional venues built in `web/src/games/` under the corresponding title. Their markings, signs, netting, surface wear and scenery use local geometry, shaders and generated textures. No professional or college team assets, third-party sports models or recordings were added.
 
 ## Vatican City and Rome
 

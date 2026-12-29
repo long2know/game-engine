@@ -1,0 +1,67 @@
+[data-sport="hockey"] { --gold: #a1e6ff; --surface: linear-gradient(110deg, #133352fa, #071828fa); }
+[data-sport="rugby"] { --gold: #ffc95e; --surface: linear-gradient(110deg, #12372cf7, #08231efc); }
+[data-sport="volleyball"] { --gold: #ffd472; --surface: linear-gradient(110deg, #4b2941fa, #231c36fa); }
+[data-sport="lacrosse"] { --gold: #cefa86; --surface: linear-gradient(110deg, #142f3ffa, #06242ffa); }
+[data-sport="handball"] { --gold: #ffd35c; --surface: linear-gradient(110deg, #14274ffa, #121832fa); }
+[data-sport="baseball"] { --gold: #ffe2a5; --surface: linear-gradient(110deg, #112b4df7, #081427fc); }
+#loading { background: var(--surface); }
+#loading img, .brand img { border-radius: 24%; }
+#score .clock { min-width: 90px; border: 0; color: var(--gold); }
+#time, #rules { white-space: nowrap; }
+#timing {
+  position: absolute; top: calc(var(--top) + 61px); left: 50%; transform: translateX(-50%);
+  width: min(320px, 86vw); background: var(--surface); border-radius: 6px;
+  box-shadow: var(--lift); padding: 7px 13px 11px; text-align: center;
+  font-size: 12px; font-weight: bold;
+}
+#timing > div { background: #536374; position: relative; height: 10px; border-radius: 2px; margin-top: 6px; }
+#timing-target { position: absolute; top: 0; bottom: 0; background: var(--mint); border-inline: 2px solid white; }
+#timing-needle {
+  position: absolute; top: -4px; bottom: -4px; width: 5px; transform: translateX(-50%);
+  background: var(--gold); box-shadow: 0 0 0 1px #0d1826; border-radius: 2px;
+}
+#timing[data-on-target] #timing-label { color: var(--mint); }
+#action, #resume { background: linear-gradient(#fff8, transparent), var(--gold); border-color: var(--gold); }
+#action-e { background: linear-gradient(110deg, #00666a, #054251); border-color: #5fe3d6; }
+.tray { gap: 7px; }
+.tray button { min-width: 96px; height: 50px; touch-action: none; }
+.tray kbd { border: 1px solid #ffffff70; border-radius: 4px; padding: 4px; }
+#instructions { margin-top: 14px; }
+#learn { border-color: #d2eeff60; }
+#new-match { width: 100%; }
+#hud.live #notice { font-size: 16px; padding: 7px 14px; }
+@media (max-width: 1150px) {
+  header { display: flex; justify-content: space-between; }
+  header .brand { display: none; }
+}
+@media (any-pointer: coarse), (max-width: 840px), (max-height: 520px) {
+  #timing { top: calc(var(--top) + 48px); padding: 5px 12px 8px; font-size: 11px; width: min(256px, 80vw); }
+  .tray { gap: 5px; }
+  .tray button { min-width: 72px; height: 45px; padding: 0 10px; font-size: 13px; }
+  #action { min-width: 88px; }
+}
+@media (max-width: 620px) {
+  .team { flex-shrink: 0; }
+  #score .clock { min-width: 65px; max-width: calc(100vw - 230px); padding: 0 5px; }
+  #time { font-size: 13px; }
+  #rules { font-size: 9px; letter-spacing: 0; white-space: normal; }
+  #camera { width: 57px; }
+  #hud.live .tray { width: min(53vw, 212px); margin: 0 10px 18px auto; padding: 0; justify-content: flex-end; }
+  #hud.live .tray button { min-width: 0; width: calc(50% - 3px); padding: 0 4px; font-size: 12px; gap: 4px; }
+  #hud.live #notice { font-size: 14px; max-width: 90vw; margin-bottom: 14px; }
+  #hud.live #hint { max-width: 94vw; }
+  #stick { bottom: 44px; }
+}
+@media (max-width: 360px) {
+  #score .team { padding: 0 4px; font-size: 11px; }
+  #score .clock { max-width: calc(100vw - 210px); }
+  #time { font-size: 12px; }
+  #stick { width: 88px; height: 88px; }
+}
+@media (max-height: 460px) {
+  #hud.live:has(#timing[hidden]) #notice {
+    position: fixed; top: calc(var(--top) + 50px); left: 50%; transform: translateX(-50%); font-size: 13px;
+  }
+  #hud.live #hint { margin: 3px 12px 0 auto; max-width: calc(100vw - 150px); }
+  #hud.live .tray { margin-bottom: 0; }
+}

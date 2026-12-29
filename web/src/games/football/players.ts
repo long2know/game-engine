@@ -6,6 +6,7 @@ import { accessory, crown, head, joints, limbs, pelvis, torso } from './athlete-
 import type { Position } from './match';
 
 export type AthleteMode = 'football' | 'soccer' | 'basketball';
+export type UniformStyle = AthleteMode | 'hockey' | 'rugby' | 'volleyball' | 'lacrosse' | 'handball' | 'baseball';
 
 export interface PlayerPose {
   home: boolean;
@@ -28,6 +29,10 @@ export interface PlayerPose {
   carrier: boolean;
   /** World-space center of the basketball while the hands control it. */
   ballTarget?: THREE.Vector3;
+  /** Optional world-space wrist contacts for held equipment. */
+  leftHandTarget?: THREE.Vector3;
+  rightHandTarget?: THREE.Vector3;
+  lift?: number;
   seconds?: number;
 }
 
@@ -62,11 +67,13 @@ const cuts = [
   [0, 0, 1.04, 1.08, 1.02], [0, 0, 1.12, 1.24, 1.14],
 ];
 
-export function createPlayers(scene: THREE.Scene, low: boolean, mode: AthleteMode = 'football') {
-  const batch = athleteBatch(scene, low, mode);
+export function createPlayers(scene: THREE.Scene, low: boolean, mode: AthleteMode = 'football', sport: UniformStyle = mode) {
+  const batch = athleteBatch(scene, low, mode, sport);
   const soccer = mode === 'soccer', basketball = mode === 'basketball', unpadded = mode !== 'football';
   const { root, bind } = batch;
   const ball = new THREE.Vector3(), carry = new THREE.Vector3();
+  const leftHand = new THREE.Vector3(), rightHand = new THREE.Vector3(), skull = new THREE.Vector3();
+  const leftFoot = new THREE.Vector3(), rightFoot = new THREE.Vector3(), inverse = new THREE.Matrix4();
   const hips = new THREE.Vector3(), shoulder = new THREE.Vector3(), socket = new THREE.Vector3();
   const hinge = new THREE.Vector3(), ankle = new THREE.Vector3(), wrist = new THREE.Vector3();
   const direction = new THREE.Vector3(), pole = new THREE.Vector3(), fingers = new THREE.Vector3();
@@ -126,7 +133,8 @@ export function createPlayers(scene: THREE.Scene, low: boolean, mode: AthleteMod
     const { seed, line, strong, height, width, depth, muscle, keeper, headScale, faceWidth } = kit;
     const slot = id % 11, qb = p.role === 'QB';
     const lead = p.variant && p.pose !== 'celebrate' ? Math.sign(p.variant) : kit.lead;
-    root.makeRotationY(-p.yaw).scale(point.setScalar(height)).setPosition(p.x, 0, p.z);
+    root.makeRotationY(-p.yaw).scale(point.setScalar(height)).setPosition(p.x, p.lift ?? 0, p.z);
+    if (p.leftHandTarget || p.rightHandTarget) inverse.copy(root).invert();
 
     const ready = p.pose === 'ready' || (soccer && p.pose === 'move' && p.speed < .18);
     const handDown = ready && line && (p.role === 'DL' || slot === 8 || p.number % 3 === 0);
@@ -271,6 +279,7 @@ export function createPlayers(scene: THREE.Scene, low: boolean, mode: AthleteMod
     point.set(.023, .676 * rise, 0).applyQuaternion(chest).add(hips);
     direction.set(.027 + .093 * lean, .16 - .018 * lean, 0).applyQuaternion(q);
     bind(head, point.add(direction), q, headScale, headScale, faceWidth);
+    skull.copy(point).applyMatrix4(root);
     if (unpadded) {
       const [dx, dz, d, h, w] = cuts[kit.cut];
       direction.set(dx, .058 * headScale, dz).applyQuaternion(q).add(point);
@@ -371,6 +380,7 @@ export function createPlayers(scene: THREE.Scene, low: boolean, mode: AthleteMod
       segment(shin, hinge, ankle, muscle, .488);
       q.setFromEuler(angles.set(0, -s * (ready || block || motion?.guard ? .185 : .054), pitch, 'YZX'));
       bind(foot, ankle, q, 1, 1, (unpadded ? .871 : .97) + .109 * strong);
+      (s < 0 ? leftFoot : rightFoot).copy(ankle).applyMatrix4(root);
 
       shoulder.copy(joints[arm]);
       shoulder.z *= width;
@@ -489,20 +499,29 @@ export function createPlayers(scene: THREE.Scene, low: boolean, mode: AthleteMod
         pole.lerp(point.set(-.38, -.5, s * .76), cheer);
         open = style === 1 ? .63 : 1.06;
       }
+      const grip = s < 0 ? p.leftHandTarget : p.rightHandTarget;
+      if (grip) {
+        wrist.copy(grip).applyMatrix4(inverse);
+        pole.set(-.53, -.74, s * .66);
+        fingers.set(0, 0, 0);
+        open = .76;
+      }
       wrist.y = Math.max(.114, wrist.y);
       bend(shoulder, wrist, .356, .302, planted);
       hinge.y = Math.max(.101 * muscle, hinge.y);
       segment(arm, shoulder, hinge, muscle, .356);
       segment(forearm, hinge, wrist, muscle, .302);
       if (fingers.lengthSq() === 0) fingers.subVectors(wrist, hinge);
-      if (court && motion) court.hand(q, s);
+      if (court && motion && !grip) court.hand(q, s);
       else q.setFromUnitVectors(down, fingers.normalize());
       bind(hand, wrist, q, keeper ? 1.24 : basketball ? .907 : soccer ? .838 : .98 + .067 * strong, open);
+      (s < 0 ? leftHand : rightHand).copy(wrist).applyMatrix4(root);
       if (s > 0 && pass) carry.lerp(point.copy(wrist).addScaledVector(fingers, .151), load);
     }
     if (p.carrier) ball.copy(carry).applyMatrix4(root);
     batch.end(width);
   }
 
-  return { pose, finish: batch.finish, ball } as const;
+  // Read these world-space attachments immediately after each pose, before the next athlete.
+  return { pose, finish: batch.finish, ball, head: skull, leftHand, rightHand, leftFoot, rightFoot } as const;
 }

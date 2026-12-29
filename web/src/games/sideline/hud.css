@@ -157,9 +157,13 @@ fieldset { margin: 17px 0 12px; padding: 7px 0 0; border: 0; border-top: 1px sol
 legend { padding: 0 12px 0 0; font-size: 13px; font-weight: bold; }
 fieldset p { font-size: 12px; margin: 5px 0 0; }
 dialog small { color: #90abb6; font: 11px monospace; }
-.other-game { color: var(--mint); font-size: 13px; }
-.sports-links { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 14px; }
-.sports-links small { margin-right: auto; }
+.sports-links { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 14px; }
+.sports-links small { grid-column: 1 / -1; margin-bottom: 5px; }
+.other-game {
+  display: flex; align-items: center; min-height: 42px; padding: 6px 10px;
+  border: 1px solid #ffffff24; border-radius: 6px; color: var(--mint); font-size: 13px; text-decoration: none;
+}
+.other-game:hover { background: #ffffff10; border-color: var(--mint); }
 button:disabled { cursor: default; filter: saturate(.4); opacity: .68; }
 @media (max-width: 1050px) {
   header { display: flex; justify-content: space-between; }

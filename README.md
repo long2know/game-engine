@@ -1,6 +1,6 @@
 # Game Engine
 
-Six entries share a .NET WebAssembly simulation, a Three.js renderer and an ASP.NET Core host.
+Twelve entries share a .NET WebAssembly simulation, a Three.js renderer and an ASP.NET Core host.
 
 | Title | Path relative to `BASE_URL` | Experience |
 |---|---|---|
@@ -10,6 +10,12 @@ Six entries share a .NET WebAssembly simulation, a Three.js renderer and an ASP.
 | Sideline Football | `football/` | Play 11-on-11 American football as the Harbor Tide against the Mesa Comets. Switch between the broadcast sideline and a view behind the offense. |
 | Sideline Soccer | `soccer/` | Play a three-minute match as Harbor Athletic against Mesa United. Build an attack, win the ball back and replay goals from a different angle. |
 | Sideline Basketball | `basketball/` | Play five-on-five as the Harbor Breakers against the Mesa Meteors. Call a screen, attack the rim or pull up for three. |
+| Sideline Hockey | `hockey/` | Skate with five skaters and a goalie per side. Win the draw, deke and shoot a one-timer. |
+| Sideline Rugby Sevens | `rugby/` | Find a support runner, fight for the ball in a ruck and convert a try. |
+| Sideline Beach Volleyball | `volleyball/` | Time your pass, set and spike in a two-on-two rally on the sand. |
+| Sideline Lacrosse | `lacrosse/` | Play ten-a-side field lacrosse. Dodge behind the cage or feed a cutter. |
+| Sideline Team Handball | `handball/` | Break through a six-player defense and jump shoot past the keeper. |
+| Sideline Baseball | `baseball/` | Bat, pitch, run the bases and call throws in a two-inning exhibition. |
 
 ## Play locally
 
@@ -22,7 +28,7 @@ npm run dev
 
 ### Touch and controllers
 
-All six games support keyboard, touch and one standard gamepad. On a phone, use the left side to move and the right side to look in the walks. In the Sideline games, drag the stick to move and aim. Push farther to sprint. Touch controls also work on a touchscreen with a mouse attached.
+All twelve games support keyboard, touch and one standard gamepad. On a phone, use the left side to move and the right side to look in the walks. In the Sideline games, drag the stick to move and aim. Push farther to sprint. Touch controls also work on a touchscreen with a mouse attached.
 
 Pair a controller with your device, open the game over **HTTPS or localhost**, then press a button in the game tab. The browser needs to expose the controller with the Gamepad API's `standard` mapping. Labels below use Xbox positions: **A** bottom, **B** right, **X** left, **Y** top. **R3** means click the right stick. Use **Start/Menu** to pause or open the Guide, **D-pad** to navigate, **A** to select, **B** to go back. In a selector, use left/right to change the value. Disconnecting a controller in use pauses play.
 
@@ -36,6 +42,33 @@ Pair a controller with your device, open the game over **HTTPS or localhost**, t
 | Football | **X/Y/B/RB** choose plays 1–4 and pass to the matching receiver. **A** snaps, jukes or switches. On defense **X** dives and **Y** jumps. **LB** punt, **LT** field goal or extra point. Aim with the stick and press **A** twice for power and kick. |
 | Soccer | **A** pass or switch, **X** shoot or tackle, **Y** through ball or slide, **B** cross. |
 | Basketball | **A** pass or switch, **Y** crossover or steal, **B** screen. Hold **X** and release on green to shoot, or tap **X** to block or rebound. |
+
+### Sideline exhibitions
+
+Open any sport directly at its path above, or choose another game in **Pause**. You play Harbor in teal against the computer-controlled Mesa team. Hockey, Rugby Sevens, Lacrosse and Team Handball use three-minute exhibition clocks. Beach Volleyball is scored in rallies and Baseball in innings.
+
+Use **WASD / arrows** to move and aim, **Shift** to sprint, **B** to change the camera and **Esc** for controls and restart. Use **R** when Replay appears and **Space** to exit the replay. On a controller the four actions below are **A / X / Y / B** respectively. Touch buttons change with possession.
+
+| Sport | Space / A | E / X | Q / Y | C / B |
+|---|---|---|---|---|
+| [Hockey](http://127.0.0.1:5173/hockey/) | Drop puck, pass, switch | Draw, shoot, check | Deke | Stop |
+| [Rugby Sevens](http://127.0.0.1:5173/rugby/) | Kick off, pass, switch, convert | Sidestep, tackle, bind | Punt | Skip pass |
+| [Beach Volleyball](http://127.0.0.1:5173/volleyball/) | Serve, pass, dig, soft return | Spike | Set | Block |
+| [Lacrosse](http://127.0.0.1:5173/lacrosse/) | Face off, pass, switch | Shoot, check | Dodge | Protect stick |
+| [Team Handball](http://127.0.0.1:5173/handball/) | Pass, switch | Shoot, steal | Jump shot, block | Dribble, gather, press |
+| [Baseball](http://127.0.0.1:5173/baseball/) | Start pitch, swing, send, throw to third | Power swing, fastball, first | Curve, second | Changeup, home |
+
+**Hockey:** release the stick to glide. Use the boards and queue a shot before a pass arrives for a one-timer. On a contested draw, press E as the puck drops.
+
+**Rugby Sevens:** pass sideways or back. After a tackle, press E in the target window to win the ruck. Ground the ball for five points, then press Space to line up the conversion and again to kick for two. A try near the posts gives a wider target.
+
+**Beach Volleyball:** aim during the toss. Follow the landing cue and time each contact. On the second touch set your teammate up with Q, then aim and press E to spike. On defense choose between a block at the net and a dig farther back. First to seven, win by two.
+
+**Lacrosse:** aim in the indicated direction at the faceoff. Run behind the goal to draw the defense, then pass toward a teammate in front. Protect the stick through a challenge or dodge into space. Your keeper handles saves.
+
+**Team Handball:** you can hold the ball for three seconds or move three steps. Start a dribble with C and press it again to gather. Pass or shoot before dribbling again. Launch a jump shot from outside the solid six-metre arc.
+
+**Baseball:** Harbor bats first. Press Space to start the pitch, then swing in the target band or take the pitch. E trades a smaller timing window for power. Runners advance automatically; Space risks another base. On defense choose the pitch, aim and press Space. Call the throw before release or leave the choice to the fielder. Three outs change sides.
 
 ### Sideline Football
 
@@ -226,7 +259,10 @@ npm run review:country -- http://127.0.0.1:5080/rome/
 npm run review:football -- http://127.0.0.1:5080/football/
 npm run review:soccer -- http://127.0.0.1:5080/soccer/
 npm run review:basketball -- http://127.0.0.1:5080/basketball/
+npm run review:exhibition -- http://127.0.0.1:5080/hockey/
 ```
+
+The exhibition review also accepts `rugby/`, `volleyball/`, `lacrosse/`, `handball/` or `baseball/`. It plays through a scoring opportunity, watches a replay from a different angle and restarts the match. Screenshots and gameplay snapshots go to `artifacts/review/<sport>/`.
 
 The countryside review saves mounted and on-foot views, terrain contacts and replay inputs in `artifacts/review/country/`. Append `?preset=Low` to review Low. The `country` exploration scene uses the same height samples and mud footprints for the WebAssembly simulation and the rendered bridleways. The `horse` scene field is for standalone terrain without traffic or transit.
 
@@ -355,7 +391,7 @@ The package `ghcr.io/long2know/game-engine` is public. No login or token is need
 ```sh
 docker pull ghcr.io/long2know/game-engine:latest
 docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/long2know/game-engine:latest
-# Open http://127.0.0.1:8080/basketball/, /football/ or /soccer/.
+# Open http://127.0.0.1:8080/hockey/ or any title path in the table above.
 ```
 
 For a subpath, the same image serves the game, assets, and health check underneath `BASE_URL`:
@@ -363,7 +399,7 @@ For a subpath, the same image serves the game, assets, and health check undernea
 ```sh
 docker run --rm -p 127.0.0.1:8081:8080 -e BASE_URL=/game-engine \
   ghcr.io/long2know/game-engine:latest
-# Open http://127.0.0.1:8081/game-engine/basketball/, /game-engine/football/ or /game-engine/soccer/.
+# Open http://127.0.0.1:8081/game-engine/hockey/ or another title under /game-engine/.
 # Health is /game-engine/healthz.
 ```
 
@@ -373,4 +409,4 @@ A reverse proxy must preserve the configured prefix. `-p` can choose any availab
 
 **Which image is running?** Open **Pause** in Lock Nine or any Sideline game, or **Guide** in Vatican City / Rome. **Build** shows the first 12 characters of the Git revision embedded in the page. Hover for the full revision. To check the host independently of the game or GPU, open `BASE_URL/version.json` (for example `/game-engine/version.json`). The `revision` matches the image’s `org.opencontainers.image.revision` label and the `:sha-<full-commit>` tag. A different page and host revision means you’re viewing an older page or different backend. Development and unversioned local builds show `local`; pass `--build-arg BUILD_REVISION="$(git rev-parse HEAD)"` to `docker build` to stamp a clean checkout.
 
-GitHub Actions runs the build and headless WASM smoke tests for all six entries and the legacy alias, with and without a prefix, for pull requests and pushes to `main`. Dispatch **Container** from `main` (`gh workflow run container.yml --ref main`) to publish the tested Linux AMD64 image as `:latest` and `:sha-<full-commit>`. Only that job can write packages. It checks both tags against the same registry digest and reports the digest in its run summary. Pull `ghcr.io/long2know/game-engine@sha256:<digest>` to pin deployments. Publishing the image is not W1 art or performance approval.
+GitHub Actions runs the build and headless WASM smoke tests for all twelve entries and the legacy alias, with and without a prefix, for pull requests and pushes to `main`. Dispatch **Container** from `main` (`gh workflow run container.yml --ref main`) to publish the tested Linux AMD64 image as `:latest` and `:sha-<full-commit>`. Only that job can write packages. It checks both tags against the same registry digest and reports the digest in its run summary. Pull `ghcr.io/long2know/game-engine@sha256:<digest>` to pin deployments. Publishing the image is not W1 art or performance approval.

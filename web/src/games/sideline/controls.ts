@@ -135,9 +135,9 @@ export function sidelineControls(canvas: HTMLCanvasElement, commands: {
       return { right, forward, sprint, shooting: keys.has('KeyE') || !!(gamepad.held & pad.x) };
     },
     display(s: { homeScore: number; awayScore: number; clock: number; hz: number }, possession: boolean,
-      label: string, view: string, moving: boolean, auto = false) {
+      label: string, view: string, moving: boolean, auto = false, timeLabel?: string) {
       const seconds = Math.ceil(s.clock / s.hz);
-      text(time, `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`);
+      text(time, timeLabel ?? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`);
       text(home, `${s.homeScore}`);
       text(away, `${s.awayScore}`);
       text(rules, label);

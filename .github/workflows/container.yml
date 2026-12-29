@@ -21,7 +21,7 @@ jobs:
     name: Build and smoke-test image
     runs-on: ubuntu-24.04
     # Both mounts render every title in software before the image is archived.
-    timeout-minutes: 35
+    timeout-minutes: 45
     outputs:
       image_id: ${{ steps.image.outputs.id }}
     steps:

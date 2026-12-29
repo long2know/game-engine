@@ -10,6 +10,7 @@ import { smokeDistrict } from './review/vatican.mjs';
 import { smokeFootball } from './review/football.mjs';
 import { smokeSoccer } from './review/soccer.mjs';
 import { smokeBasketball } from './review/basketball.mjs';
+import { exhibitions, smokeExhibition } from './review/exhibitions.mjs';
 import { mounts } from './review/packet.mjs';
 
 const route = JSON.parse(await readFile(new URL('../tests/container-replay.json', import.meta.url)));
@@ -166,6 +167,7 @@ async function main(reference) {
         await smokeFootball(browser, new URL('football/', address));
         await smokeSoccer(browser, new URL('soccer/', address));
         await smokeBasketball(browser, new URL('basketball/', address));
+        for (const sport of exhibitions) await smokeExhibition(browser, new URL(`${sport}/`, address));
         for (const district of ['vatican', 'rome'])
           await smokeDistrict(browser, new URL(`${district}/`, address));
         console.log(`Container ${mount} ran on port 8080 as UID ${uid}.`);

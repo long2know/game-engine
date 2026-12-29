@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { paintFace } from './athlete-head';
 import { dyes, inks, outfit, type Outfit } from './athlete-kit';
 import { athleteGeometry, head, joints, limbs, pelvis } from './athlete-model';
-import type { AthleteMode, PlayerPose } from './players';
+import type { AthleteMode, PlayerPose, UniformStyle } from './players';
 import { breaker, canvas, print } from './stadium-art';
 
 const count = 22, tile = 128, columns = 8, rows = 6, portraits = count + 2;
@@ -20,7 +20,7 @@ const type = [
   'M0 3L3 0H8L11 3V15L8 18H0V15H7L8 14V11H3L0 8ZM3 4V7L4 8H8V4L7 3H4Z',
 ];
 
-function transfers(mode: AthleteMode) {
+function transfers(mode: AthleteMode, sport: UniformStyle) {
   const basketball = mode === 'basketball', soccer = mode === 'soccer';
   const ctx = canvas(tile * columns, tile * rows), texture = print(ctx);
   const glyphs = type.map(path => new Path2D(path));
@@ -52,7 +52,7 @@ function transfers(mode: AthleteMode) {
     ctx.strokeStyle = keeper ? (home ? '#ffc76a' : '#361445') : home ? (basketball ? '#ffbf41' : '#0fdac4') : '#7d1625';
     ctx.textAlign = 'center';
     ctx.font = basketball ? '900 15px sans-serif' : soccer ? '900 10px sans-serif' : '900 11px sans-serif';
-    const label = basketball ? (home ? 'BREAKERS' : 'METEORS') :
+    const label = sport !== mode ? (home ? 'HARBOR' : 'MESA') : basketball ? (home ? 'BREAKERS' : 'METEORS') :
       soccer ? clubs[look.team].toUpperCase() : home ? 'T I D E' : 'C O M E T S';
     ctx.fillText(label, 64, 18, 105);
     const digits = String(number), span = 14 * digits.length - 3, scale = Math.min(4.22, 97 / span);
@@ -213,14 +213,14 @@ function contacts(scene: THREE.Scene, low: boolean) {
   return { joint, player, finish };
 }
 
-export function athleteBatch(scene: THREE.Scene, low: boolean, mode: AthleteMode) {
+export function athleteBatch(scene: THREE.Scene, low: boolean, mode: AthleteMode, sport: UniformStyle) {
   const root = new THREE.Matrix4(), frame = new THREE.Matrix4(), scale = new THREE.Vector3(), color = new THREE.Color();
   const data = new Float32Array(count * row);
   const roster = new THREE.DataTexture(data, row / 4, count, THREE.RGBAFormat, THREE.FloatType);
-  const atlas = transfers(mode), looks: Outfit[] = [];
-  const geometry = athleteGeometry(low, mode), mesh = new THREE.Mesh(geometry, uniform(roster, atlas.texture, low));
+  const atlas = transfers(mode, sport), looks: Outfit[] = [];
+  const geometry = athleteGeometry(low, mode, sport), mesh = new THREE.Mesh(geometry, uniform(roster, atlas.texture, low));
   mesh.frustumCulled = false;
-  mesh.name = mode === 'basketball' ? 'Harbor Breakers / Mesa Meteors'
+  mesh.name = sport !== mode ? `Sideline ${sport} / Harbor vs Mesa` : mode === 'basketball' ? 'Harbor Breakers / Mesa Meteors'
     : mode === 'soccer' ? clubs.join(' / ') : 'Harbor Tide / Mesa Comets';
   mesh.castShadow = mesh.receiveShadow = !low;
   if (!low) {
@@ -240,7 +240,7 @@ export function athleteBatch(scene: THREE.Scene, low: boolean, mode: AthleteMode
     const slot = next++, last = looks[slot];
     offset = slot * row;
     if (last?.id === id && last.home === p.home && last.number === p.number && last.role === p.role) return last;
-    const look = looks[slot] = outfit(id, p, mode);
+    const look = looks[slot] = outfit(id, p, mode, sport);
     atlas.printKit(slot, look);
     changed = true;
     for (let i = 0; i < inks.length; i++) {

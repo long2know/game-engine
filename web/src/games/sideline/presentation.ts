@@ -4,7 +4,7 @@ import { titleAssetBase } from '../../hosting/title-entry';
 import { byId } from './controls';
 import './hud.css';
 
-interface Venue {
+export interface Venue {
   canvas: HTMLCanvasElement;
   scene: THREE.Scene;
   eye: THREE.PerspectiveCamera;

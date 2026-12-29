@@ -6,7 +6,13 @@
     "rome": "rome",
     "football": "football",
     "soccer": "soccer",
-    "basketball": "basketball"
+    "basketball": "basketball",
+    "hockey": "hockey",
+    "rugby": "rugby",
+    "volleyball": "volleyball",
+    "lacrosse": "lacrosse",
+    "handball": "handball",
+    "baseball": "baseball"
   },
   "previews": {
     "lock-nine": {
@@ -26,18 +32,57 @@
     },
     "football": {
       "title": "Sideline Football",
+      "sport": "11-on-11 American football",
       "description": "Play 11-on-11 American football as the Harbor Tide against the Mesa Comets. Read the coverage from the stands or line up behind the quarterback.",
       "alt": "The Harbor Tide and Mesa Comets on the field in Sideline Football."
     },
     "soccer": {
       "title": "Sideline Soccer",
+      "sport": "11-on-11 soccer",
       "description": "Take Harbor Athletic onto the pitch against Mesa United. Play 11-a-side soccer, build an attack, defend your goal and replay the finish.",
       "alt": "Harbor Athletic in teal and Mesa United in white playing Sideline Soccer."
     },
     "basketball": {
       "title": "Sideline Basketball",
+      "sport": "5-on-5 basketball",
       "description": "Run the break with the Harbor Breakers against the Mesa Meteors in a three-minute game of 5-on-5 basketball.",
       "alt": "The Harbor Breakers and Mesa Meteors on the hardwood in Sideline Basketball."
+    },
+    "hockey": {
+      "title": "Sideline Hockey",
+      "sport": "6-on-6 ice hockey",
+      "description": "Skate out for Harbor, chase the puck along the boards and beat Mesa's goalie in a 3D ice hockey exhibition.",
+      "alt": "Harbor and Mesa on the ice in Sideline Hockey."
+    },
+    "rugby": {
+      "title": "Sideline Rugby Sevens",
+      "sport": "7-on-7 rugby",
+      "description": "Run into space, pass back to a supporting player and break the last tackle for a try in Sideline Rugby Sevens.",
+      "alt": "The Harbor sevens take the ball upfield against Mesa."
+    },
+    "volleyball": {
+      "title": "Sideline Beach Volleyball",
+      "sport": "2-on-2 beach volleyball",
+      "description": "Play a two-on-two beach match at sunset. Read the serve, set up your partner and time your jump at the net.",
+      "alt": "Two beach volleyball teams face off on a sand court at sunset."
+    },
+    "lacrosse": {
+      "title": "Sideline Lacrosse",
+      "sport": "10-on-10 field lacrosse",
+      "description": "Take the faceoff, dodge a defender and pass from behind the cage in a 10-a-side field lacrosse match.",
+      "alt": "Harbor and Mesa on the field in Sideline Lacrosse."
+    },
+    "handball": {
+      "title": "Sideline Team Handball",
+      "sport": "7-on-7 team handball",
+      "description": "Pass around the defense, dribble into space and jump from outside the goal area in a seven-a-side handball match.",
+      "alt": "Harbor attacks the striped goal in Sideline Team Handball."
+    },
+    "baseball": {
+      "title": "Sideline Baseball",
+      "sport": "baseball",
+      "description": "Take the mound and step up to bat for Harbor. Follow the ball into play from a broadcast view of the diamond.",
+      "alt": "A pitcher and batter face off on the Sideline Baseball diamond."
     }
   }
 }

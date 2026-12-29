@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { timeline } from '../../web/src/games/sideline/timeline.ts';
 import { followPlay } from '../../web/src/games/soccer/camera.ts';
 import { courtside } from '../../web/src/games/basketball/camera.ts';
+import { broadcast as sevens } from '../../web/src/games/rugby/camera.ts';
+import { broadcast as beach } from '../../web/src/games/volleyball/camera.ts';
 import { footwork, plant, sightline } from '../../web/src/games/football/athlete-motion.ts';
 import { crowdResponse } from '../../web/src/games/sideline/crowd.ts';
 
@@ -93,6 +95,38 @@ test('sideline basketball keeps the corner shooter, high arc and rim visible in 
           assert.ok(Math.max(Math.abs(ndc.x), Math.abs(ndc.y)) < .95 && ndc.z < 1, `${view} cropped ${point}`);
         }
       }
+    }
+  }
+});
+
+test('the rugby kickoff keeps the receiver and high ball in frame on a phone', () => {
+  for (const aspect of [390 / 844, 844 / 390]) for (const view of [0, 1, 2]) {
+    const eye = new THREE.PerspectiveCamera(32, aspect, .15, 430), direct = sevens(eye, true);
+    for (const direction of [-1, 1]) {
+      const targetX = 50 + direction * 21, receiver = { x: targetX, z: 0 };
+      for (let tick = 0; tick <= 110; tick++) {
+        const t = tick / 110, ballX = 50 + direction * 21 * t, ballY = .28 + 1.23 * t + 23.2 * t * (1 - t);
+        direct({ phase: 'live', ball: 'kickoff', players: [receiver], controlled: 0, homePossession: direction > 0,
+          ballX, ballY, ballZ: 0, ballVx: direction * 11, ballVz: 0, targetX, targetZ: 0 }, view, 1 / 60, tick === 0);
+        for (const [x, y] of [[targetX, 0], [targetX, 2], [ballX, ballY]]) {
+          const point = new THREE.Vector3(x, y, 0).project(eye);
+          assert.ok(Math.max(Math.abs(point.x), Math.abs(point.y)) < .9, `Kickoff clipped at tick ${tick}`);
+        }
+      }
+    }
+  }
+});
+
+test('a reduced-motion beach serve shows both pairs and the toss from either end in portrait', () => {
+  for (const view of [0, 1, 2]) for (const side of [-1, 1]) {
+    const eye = new THREE.PerspectiveCamera(32, 390 / 844, .15, 430);
+    const players = [[8.74, 1.46], [2.2, -1.72], [-5.15, 1.93], [-5.15, -1.93]].map(([x, z]) => ({ x: side * x, z }));
+    const ball = new THREE.Vector3(8.4 * side, 2.91, 1.46);
+    beach(eye, true)({ phase: 'live', phaseTick: 41, ball: 'toss', server: side < 0 ? 0 : 2, players,
+      ballX: ball.x, ballY: ball.y, ballZ: ball.z }, view, 1 / 60, true);
+    for (const p of [ball, ...players.map(p => new THREE.Vector3(p.x, 1, p.z))]) {
+      p.project(eye);
+      assert.ok(Math.max(Math.abs(p.x), Math.abs(p.y)) < .95, 'Service cut lost a player or the ball');
     }
   }
 });

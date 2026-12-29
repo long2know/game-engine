@@ -1,4 +1,4 @@
-import type { AthleteMode, PlayerPose } from './players';
+import type { AthleteMode, PlayerPose, UniformStyle } from './players';
 import { randomStream } from './stadium-art';
 
 // Harbor, Mesa, surface roughness. Personal and positional overrides only
@@ -37,14 +37,15 @@ const skins = [0x593325, 0x73412e, 0x895039, 0x9e5941, 0xb77750, 0xbd815e,
 const hair = [0x171516, 0x221b1a, 0x281e19, 0x35241c, 0x493022, 0x69412c, 0x864f32, 0xb18a53];
 const boots = [0x121722, 0xf9f8eb, 0x162433, 0xf6f8fc, 0xff6f1f, 0xd9f344, 0x1ac8ca, 0x238fe8];
 
-export function outfit(id: number, { number, role, home }: PlayerPose, mode: AthleteMode) {
+export function outfit(id: number, { number, role, home }: PlayerPose, mode: AthleteMode, sport: UniformStyle = mode) {
   const soccer = mode === 'soccer', basketball = mode === 'basketball', unpadded = mode !== 'football';
   const team = home ? 0 : 1, keeper = soccer && role === 'GK';
   const key = Math.imul(id + 1, 0x9e3779b1) ^ Math.imul(number + 1, 0xc2b2ae3d) ^ team;
   const rand = randomStream(key), variation = () => 2 * rand() - 1;
   const seed = variation(), frame = variation(), build = variation(), lead = rand() < .5 ? -1 : 1;
   const line = role === 'OL' || role === 'DL';
-  const strong = basketball ? (role === 'C' ? 1 : role === 'PF' ? .75 : role === 'SF' ? .5 : role === 'SG' ? .25 : 0) :
+  const strong = sport === 'rugby' ? (number <= 3 ? .86 : .44) : sport === 'hockey' ? .75 :
+    basketball ? (role === 'C' ? 1 : role === 'PF' ? .75 : role === 'SF' ? .5 : role === 'SG' ? .25 : 0) :
     soccer ? (keeper ? .54 : role === 'DF' ? .37 : .1) :
     line ? 1 : role === 'LB' || role === 'TE' ? .66 : role === 'RB' ? .47 : role === 'QB' ? .26 : .1;
   // Bind units are yards. The unpadded figure stands a little over two
@@ -86,6 +87,27 @@ export function outfit(id: number, { number, role, home }: PlayerPose, mode: Ath
     if (rand() < .34) colors.cage = home ? 0x172537 : 0xf1e7da;
   }
   if (!basketball && (soccer || rand() < .55)) colors.boot = boots[Math.floor(rand() * (soccer ? boots.length : 4))];
+  if (sport === 'baseball') {
+    colors.pants = home ? 0xf3f0df : 0xbcc7d1;
+    colors.piping = colors.left = colors.right = home ? 0x063853 : 0xa51f28;
+    colors.sock = colors.piping;
+    colors.boot = home ? 0x142035 : 0x98282c;
+  } else if (sport === 'hockey') {
+    colors.left = colors.right = colors.shirt ?? dyes.shirt[team];
+    colors.glove = colors.palm = colors.boot = 0x132031;
+    colors.pants = home ? 0x0f2a39 : 0xaa2026;
+  } else if (sport === 'volleyball') {
+    colors.left = colors.right = skin;
+    colors.shirt = home ? 0x00767f : 0xfff6dc;
+    colors.pants = home ? 0x042d43 : 0xd23040;
+    colors.stripe = home ? 0xffce54 : 0xf04c32;
+  } else if (sport === 'rugby') {
+    colors.pants = home ? 0xe3e7e2 : 0xa81d2e;
+    colors.stripe = home ? 0x23dec9 : 0xb90f28;
+  } else if (sport === 'lacrosse') {
+    colors.glove = home ? 0x22bdb1 : 0xd6232a;
+    colors.palm = 0xe0e5ed;
+  }
   return { id, number, role, home, team, keeper, key, colors, seed, lead, line, strong, height, width, depth,
     muscle, headScale, faceWidth, cadence, swing, cut, tinted };
 }

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { portrait } from './athlete-head';
 import { inks, type Dye } from './athlete-kit';
-import type { AthleteMode } from './players';
+import type { AthleteMode, UniformStyle } from './players';
 
 const { PI, sin, cos, abs } = Math;
 const { clamp, smoothstep } = THREE.MathUtils;
@@ -100,8 +100,10 @@ function fold(distance: number, width: number) {
   return Math.exp(-u * u) - .81 * Math.exp(-1.42 * (u + 1.19) ** 2);
 }
 
-export function athleteGeometry(low: boolean, mode: AthleteMode) {
+export function athleteGeometry(low: boolean, mode: AthleteMode, sport: UniformStyle = mode) {
   const soccer = mode === 'soccer', basketball = mode === 'basketball', unpadded = mode !== 'football';
+  const baseball = sport === 'baseball', beach = sport === 'volleyball';
+  const trousers = baseball || sport === 'hockey' || !unpadded;
   const build = pattern(low);
   const { n, grid, loft, oval, cord } = build;
   const shirt: Bind = [torso, pelvis, .245, .065];
@@ -167,6 +169,11 @@ export function athleteGeometry(low: boolean, mode: AthleteMode) {
     }
   }
   if (!basketball) loft(torso, 'shade', [[.643, .115, .116], [.665, .125, .122], [.689, .101, .106]]);
+  if (sport === 'rugby' || sport === 'hockey' || sport === 'lacrosse') {
+    for (const [band, dye] of [[3, 'stripe'], [4, 'edge']] as const) {
+      grid(shirt, dye, n, 1, (u, _v, j) => jersey(u * turn, band + j, .006));
+    }
+  }
   loft([torso, head, .67, .787], 'skin', [[.654, .104, .098, 0, 0, .46],
     [.719, unpadded ? .073 : .088, unpadded ? .069 : .085, .008, 0, .77],
     [.803, .078, .074, .017, 0, .57]]);
@@ -204,10 +211,10 @@ export function athleteGeometry(low: boolean, mode: AthleteMode) {
   for (const { s, thigh, shin, foot, arm, forearm, hand } of limbs) {
     const leg: Bind = [thigh, shin, -.415, -.546];
     const outside = s * PI / 2;
-    const pants: Ring[] = basketball ? [
+    const pants: Ring[] = basketball && !trousers ? [
       [-.389, .097, .094, .01, 0, .43], [-.408, .143, .138, .01, 0, .74],
       [-.386, .143, .137, .01], [-.355, .139, .133, .01], [-.284, .136, .129, .012],
-    ] : soccer ? [
+    ] : soccer && !trousers ? [
       [-.336, .103, .096, .013, 0, .41], [-.35, .129, .132, .013, 0, .71],
       [-.33, .131, .131, .013], [-.299, .128, .129, .013], [-.264, .134, .125, .012],
     ] : [
@@ -228,11 +235,11 @@ export function athleteGeometry(low: boolean, mode: AthleteMode) {
       return [x + (d + relief) * front, y + hem, (w + relief) * side,
         light * (1 + .24 * crease) * (1 - .37 * Math.max(0, -side * s) ** 2)];
     }
-    const shorts: Bind = unpadded ? [thigh, pelvis, -.162, .007] : leg;
+    const shorts: Bind = trousers ? leg : [thigh, pelvis, -.162, .007];
     grid(shorts, 'pants', n, pants.length - 1, (u, _v, j) => cut(u * turn, j));
     grid(shorts, 'piping', 3, pants.length - 1, (u, _v, j) => cut(outside + .56 * (u - .5), j, .004), false);
     grid(shorts, 'edge', 1, pants.length - 1, (u, _v, j) => cut(outside + .114 * (u - .5), j, .006), false);
-    if (unpadded) {
+    if (!trousers) {
       loft(leg, 'skin', [[-.626, .072, .069, -.005], [-.544, .078, .077, .002], [-.508, .089, .083, .012],
         [-.477, .089, .088, .011], [-.423, .09, .091, .005, 0, basketball ? .72 : 1], [-.372, .103, .097, .009, 0, .69],
         [-.31, .111, .101, .012, 0, .55]]);
@@ -250,41 +257,52 @@ export function athleteGeometry(low: boolean, mode: AthleteMode) {
     } else {
       loft(thigh, 'pants', [pants[pants.length - 1], [.089, .01, .01, -.013, 0, .73]]);
     }
-    loft(shin, basketball ? 'skin' : 'sock', [[-.505, .052, .05], [-.428, .054, .056], [-.404, .061, .059],
+    loft(shin, basketball || beach || sport === 'handball' ? 'skin' : 'sock', [[-.505, .052, .05], [-.428, .054, .056], [-.404, .061, .059],
       [-.389, .056, .055, 0, 0, .84], [-.363, .061, .06], [-.281, .075, .068, -.011],
       [-.188, .089, .08, -.014], [-.104, .083, .077, -.006], [unpadded ? -.065 : -.021, .079, .076, -.004, 0, .78]]);
-    if (basketball) {
+    if (baseball) {
+      loft(shin, 'pants', [[-.372, .082, .077], [-.352, .091, .083], [-.303, .086, .08],
+        [-.194, .108, .1, -.014], [-.098, .106, .099, -.008], [-.016, .095, .091]]);
+      loft(shin, 'piping', [[-.369, .085, .079], [-.352, .092, .086]]);
+    } else if (!beach && (basketball || sport === 'handball')) {
       loft(shin, 'sock', [[-.486, .06, .059], [-.407, .066, .063], [-.39, .062, .062],
         [-.361, .067, .065], [-.31, .077, .071, -.009], [-.292, .078, .072, -.01]]);
       loft(shin, 'stripe', [[-.336, .076, .071, -.006], [-.318, .08, .073, -.009]]);
-    } else if (soccer) {
+    } else if (soccer && !beach) {
       loft(shin, 'stripe', [[-.125, .09, .082, -.009], [-.086, .086, .081, -.006]]);
       loft(shin, 'edge', [[-.159, .092, .082, -.012], [-.142, .092, .081, -.011]]);
-    } else {
+    } else if (!beach) {
       loft(shin, 'stripe', [[-.217, .092, .083, -.014], [-.172, .092, .082, -.013]]);
       loft(shin, 'edge', [[-.167, .092, .082, -.013], [-.149, .09, .081, -.012]]);
       loft(shin, 'white', [[-.475, .06, .057], [-.406, .061, .06]]);
     }
 
-    loft(foot, 'dark', [[-.103, 0, 0, .063], [-.102, .132, .057, .063], [-.09, .158, .072, .067], [-.073, .164, .075, .067]]);
-    if (basketball) {
+    if (beach) {
+      loft(foot, 'skin', [[-.103, .08, .04, .065, 0, .52], [-.092, .134, .06, .062],
+        [-.067, .142, .061, .065], [-.032, .112, .058, .034], [.009, .061, .054], [.04, .044, .042]]);
+      if (!low) for (let toe = 0; toe < 5; toe++)
+        oval(foot, 'skin', [.207 - .011 * toe, -.08, s * (toe - 2) * .024], .027, .019, .015 - toe * .001, 5);
+    } else {
+      loft(foot, 'dark', [[-.103, 0, 0, .063], [-.102, .132, .057, .063], [-.09, .158, .072, .067], [-.073, .164, .075, .067]]);
+    }
+    if (!beach && (basketball || sport === 'handball')) {
       loft(foot, 'white', [[-.09, .159, .074, .067], [-.079, .168, .078, .066], [-.058, .169, .078, .065]]);
       loft(foot, 'boot', [[-.061, .166, .076, .066], [-.033, .16, .076, .06], [-.013, .136, .071, .041],
         [.026, .104, .07, .006], [.071, .084, .073, -.009], [.084, .073, .068, -.013], [.068, .037, .038, -.006, 0, .5]]);
       loft(foot, 'stripe', [[.049, .096, .075, -.003], [.07, .087, .076, -.008]]);
       cord(foot, 'edge', .012, [[-.065, .02, s * .053], [.019, -.028, s * .077], [.132, -.036, s * .067]]);
-    } else {
+    } else if (!beach) {
       loft(foot, 'boot', [[-.075, .165, .076, .067], [-.048, .166, .076, .066], [-.028, .157, .071, .059],
         [-.012, .131, .069, .039], [.021, .093, .067, .004], [soccer ? .031 : .055, .064, .06, -.012, 0, .72],
         [soccer ? .026 : .046, .033, .03, 0, 0, .48]]);
       cord(foot, 'trim', .008, [[-.071, -.006, s * .046], [.031, -.044, s * .074], [.158, -.043, s * .06]]);
     }
-    if (!low) {
+    if (!low && !beach) {
       for (let i = 0; i < 3; i++) {
         const x = .077 + i * .027, y = (basketball ? .051 : .032) - i * .012;
         cord(foot, 'white', .0045, [[x, y - .013, -.036], [x, y, 0], [x, y - .013, .036]], 4);
       }
-      if (!basketball) for (const dx of [-.032, .109, .178]) for (const dz of [-.039, .039]) {
+      if (!basketball && sport !== 'handball' && sport !== 'hockey') for (const dx of [-.032, .109, .178]) for (const dz of [-.039, .039]) {
         loft(foot, 'chrome', [[-.11, .011, .01, dx, dz], [-.087, .016, .013, dx, dz]], 5);
       }
     }

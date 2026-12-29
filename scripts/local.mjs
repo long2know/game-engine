@@ -3,6 +3,7 @@ import { cp, mkdir, mkdtemp, readdir, rename, rm, stat } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
+import catalog from '../web/titles.json' with { type: 'json' };
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const project = name => join(root, 'src', name);
@@ -93,8 +94,9 @@ async function waitForDev() {
 
 async function printEntries(base, output) {
   console.log(`Play Lock Nine: ${base}`);
-  for (const [slug, label] of [['vatican', 'Explore Vatican City'], ['rome', 'Explore Rome'],
-    ['football', 'Play Sideline Football'], ['soccer', 'Play Sideline Soccer'], ['basketball', 'Play Sideline Basketball']]) {
+  for (const [slug, entry] of Object.entries(catalog.previews)) {
+    if (slug === catalog.defaultTitle) continue;
+    const label = entry.sport ? `Play ${entry.title}` : `Explore ${entry.title.split(' | ')[0]}`;
     if (!output || await stat(join(output, 'wwwroot', slug, 'index.html'), { throwIfNoEntry: false }))
       console.log(`${label}: ${base}${slug}/`);
   }

@@ -943,3 +943,26 @@ The quarterback moved backwards while the running cycle still drove his legs for
 Football gained worn scrimmage lanes, irregular field paint, a leather ball with separate Pro and College markings, spirals aligned to the pass and end-over-end kicks. Soccer's goalmouths show use and the struck panel of the net pockets and releases the ball. Basketball gained varnished boards, shoe marks, moving floor reflections and rims and nets that respond to contact. The first replay ended at the scoring tick, with the ball still at rim height. The recording now includes up to 0.7 seconds of the actual drop through the basket.
 
 Local production review on the RTX 3070: `artifacts/review/sideline/2026-12-29T07-00-28-679Z-4199b44a/` pairs `before/` and `final/` for 42 High/Low captures. All gameplay snapshots and camera positions matched. The additional basketball replay showed the ball at 2.63 m at tick 99, then returned to live tick 145 with the three points intact. `artifacts/review/controls/2026-12-29T07-00-28-679Z-4199b44a/` covers emulated gamepad and portrait/landscape touch. The managed checks, 134 Node tests and the three Low SwiftShader sports routes passed. The [Container dispatch](https://github.com/long2know/game-engine/actions/workflows/container.yml?query=event%3Aworkflow_dispatch) for this revision tracks both image mounts and publication of this and the preceding controls pass. No owner approval is implied.
+
+### 2026-12-29 — Six more Sideline exhibitions
+
+> Go make all of those games. Once done, have the critic agent evaluate and rate on a 10 point score. Iterate on the games until they score at minimim 6/10 or until you have completed up to 3 iteration loops - whichever comes first.
+
+Hockey, Rugby Sevens, Beach Volleyball, Lacrosse, Team Handball and Baseball each have a 60 Hz C# match, a computer opponent and a dedicated Three.js venue. The six entries share a match clock, contextual controls, timing bar, pause menu and alternate-angle slow motion. The game-specific rules stay separate: skating and rebounds, backward passes and rucks, three-touch rallies, stick checks and creases, step limits and jump throws, and pitches, runners and throws to bases. The shared athlete rig now places hands on equipment and exposes head and foot positions for helmets and skates. Each of the nine sports links to the other eight, including under `BASE_URL`.
+
+Phone captures exposed a volleyball serve outside the picture and a rugby kick that lost the receiver. The revised cameras fit the athletes and ball rather than just aiming at the moving ball. On the baseball outfield cut, the near canopy obscured a runner; the camera now hides only that roof. Replays keep the first 0.7 seconds after goals and rally points when available, without advancing the live game.
+
+Local evidence: `artifacts/review/exhibitions/2026-12-29T21-17-35-275Z-64b4be71/review/` contains High gameplay, HUD-free stills, real-time clips and frame records from Chrome on the RTX 3070. The phone and standard-controller runs are emulations, not physical devices. Recorded plays include a hockey breakaway, a try and successful conversion, a dig/set/spike exchange, a lacrosse outlet and goal, a handball jump shot and a baseball home run followed by a turn pitching. Managed full-match and rematch checks, the 136 Node tests and software-rendered exhibition routes passed locally.
+
+The independent critic played each game on review build `7296d163837625bbb2944dc884845bce7faa63b47f6afcbb135349d92cd760f7` and examined High action captures. Gameplay, AI and player agency counted for 40%, controls and broadcast readability for 20% each, animation and visual realism for 10% each. All six met the threshold on the first review, so no additional improvement loops were run.
+
+| Exhibition | Score / 10 | Critic's main reservation |
+|---|---:|---|
+| Hockey | 7.8 | Defenders leave the center shooting lane open too long. |
+| Rugby Sevens | 7.0 | One sidestep can beat the whole covering defense. |
+| Beach Volleyball | 7.9 | Assisted positioning makes steering optional on too many rallies. |
+| Lacrosse | 7.4 | A single outlet can bypass the defense for a very early goal. |
+| Team Handball | 6.9 | Stationary jump shots need more pressure at release. |
+| Baseball | 7.5 | The runner is hard to follow on wide outfield shots. |
+
+The [Container dispatch](https://github.com/long2know/game-engine/actions/workflows/container.yml?query=event%3Aworkflow_dispatch) for this revision tracks both image mounts and publication of the twelve-title build. These scores are the critic's assessment, not owner acceptance.

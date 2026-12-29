@@ -24,8 +24,18 @@ const titles = {
   football: 'Sideline Football',
   soccer: 'Sideline Soccer',
   basketball: 'Sideline Basketball',
+  hockey: 'Sideline Hockey',
+  rugby: 'Sideline Rugby Sevens',
+  volleyball: 'Sideline Beach Volleyball',
+  lacrosse: 'Sideline Lacrosse',
+  handball: 'Sideline Team Handball',
+  baseball: 'Sideline Baseball',
 };
-const sports = { football: '11-on-11 American football', soccer: '11-on-11 soccer', basketball: '5-on-5 basketball' };
+const sports = {
+  football: '11-on-11 American football', soccer: '11-on-11 soccer', basketball: '5-on-5 basketball',
+  hockey: '6-on-6 ice hockey', rugby: '7-on-7 rugby', volleyball: '2-on-2 beach volleyball',
+  lacrosse: '10-on-10 field lacrosse', handball: '7-on-7 team handball', baseball: 'baseball',
+};
 const slugs = Object.keys(titles);
 const missing = [
   'unknown-game/', 'api/session', 'lock-nine/api/session', 'lock-nine/deep/link/', 'lock-nine/missing.wasm',
@@ -245,8 +255,7 @@ test('Vite serves all titles and the alias without a game fallback and proxies t
     assert.equal(redirect.headers.get('location'), `/${slug}/?review=1`);
   }
 
-  for (const path of ['/', '/lock-nine/', '/Lock-Nine/', '/vatican/', '/Vatican/', '/rome/', '/Rome/',
-    '/football/', '/Football/', '/soccer/', '/Soccer/', '/basketball/', '/Basketball/']) {
+  for (const path of ['/', ...slugs.flatMap(slug => [`/${slug}/`, `/${slug.toUpperCase()}/`])]) {
     const response = await request(base + path);
     assert.equal(response.status, 200);
     const slug = path.slice(1, -1).toLowerCase() || 'lock-nine';

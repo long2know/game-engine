@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { launchReview, loopback } from './browser.mjs';
 import { root, runId, viewport, writeJson } from './packet.mjs';
 
-export async function openSport(browser, address, sport, dir, play) {
+export async function openSport(browser, address, sport, dir, play, { teamSize = sport === 'basketball' ? 5 : 11, clock = false } = {}) {
   const url = loopback(address);
   assert.ok(url.pathname.endsWith(`/${sport}/`), `Expected a mounted /${sport}/ entry`);
   url.searchParams.set('review', '1');
@@ -30,16 +30,22 @@ export async function openSport(browser, address, sport, dir, play) {
       shots.push({ name, state: await state() });
       await page.screenshot({ path: join(dir, `${name}.png`) });
     }
+    if (clock) await page.clock.install();
     await page.goto(url.href);
     await wait(() => document.querySelector('#loading').hidden || document.querySelector('#loading[data-error]'));
     assert.deepEqual(errors, []);
     assert.ok(wasm > 0 && await page.locator('#loading').isHidden(), await page.locator('#status').textContent());
     const start = await state();
-    assert.equal(start.view, 'Sideline');
+    assert.equal(start.view, sport === 'baseball' ? 'Broadcast' : 'Sideline');
     assert.equal(start.phase, 'ready');
-    const teamSize = sport === 'basketball' ? 5 : 11;
-    assert.equal(start.players.length, 2 * teamSize);
-    assert.equal(start.players.filter(p => p.home).length, teamSize);
+    if (sport !== 'baseball') {
+      assert.equal(start.players.length, 2 * teamSize);
+      assert.equal(start.players.filter(p => p.home).length, teamSize);
+    } else {
+      const active = start.players.filter(p => p.active);
+      assert.equal(active.filter(p => !p.home).length, teamSize, 'Missing fielders');
+      assert.ok(active.some(p => p.home && p.role === 'Batter'), 'No batter at home plate');
+    }
     await play({ page, start, state, wait, capture });
     await page.evaluate(() => {
       const gl = document.querySelector('#view').getContext('webgl2');
