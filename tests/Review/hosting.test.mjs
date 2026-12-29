@@ -17,10 +17,12 @@ const work = join(root, 'artifacts', `.hosting-test-${randomUUID()}`);
 const host = join(work, 'managed/bin/Host/debug');
 const wwwroot = join(work, 'wwwroot');
 const revision = '0123456789abcdef0123456789abcdef01234567';
+const hub = 'sideline-sports';
 const titles = {
   'lock-nine': 'Lock Nine: Last Shift',
   vatican: 'Vatican City | A Walk in Rome',
   rome: 'Rome | A Walk Through the Eternal City',
+  [hub]: 'Sideline Sports',
   football: 'Sideline Football',
   soccer: 'Sideline Soccer',
   basketball: 'Sideline Basketball',
@@ -37,14 +39,19 @@ const sports = {
   lacrosse: '10-on-10 field lacrosse', handball: '7-on-7 team handball', baseball: 'baseball',
 };
 const slugs = Object.keys(titles);
+const routes = [...slugs, ...Object.keys(sports).map(slug => `${hub}/${slug}`)];
 const missing = [
   'unknown-game/', 'api/session', 'lock-nine/api/session', 'lock-nine/deep/link/', 'lock-nine/missing.wasm',
-  'vatican/chapel/', 'rome/colosseum/', 'vatican/scene/w1.json', 'rome/scene/w1.json',
-  ...Object.keys(sports).map(slug => `${slug}/scene/w1.json`),
+  'vatican/chapel/', 'rome/colosseum/',
+  `${hub}/unknown-game/`, `${hub}/${hub}/football/`, `${hub}/football/${hub}/soccer/`,
+  ...['unknown-game', 'lock-nine', 'vatican', 'rome', hub].flatMap(slug => [
+    `${hub}/${slug}`, `${hub}/${slug}/index.html`, `${hub}/${slug}/_framework/probe.wasm`,
+  ]),
+  ...routes.filter(path => path !== 'lock-nine').map(path => `${path}/scene/w1.json`),
   ...slugs.filter(slug => slug !== 'lock-nine').map(slug => `lock-nine/${slug}/index.html`),
-  ...slugs.flatMap(slug => [
-    `${slug}-extra/`, `${slug}/healthz`, `${slug}/_framework/missing.js`,
-    ...slugs.map(nested => `${slug}/${nested}/`),
+  ...routes.flatMap(path => [
+    `${path}-extra/`, `${path}/healthz`, `${path}/_framework/missing.js`,
+    ...slugs.filter(nested => path !== hub || !sports[nested]).map(nested => `${path}/${nested}/`),
   ]),
 ];
 const exec = promisify(execFile);
@@ -71,11 +78,28 @@ function checkBuild(html, revision) {
   assert.ok(html.includes(`title="${revision}">Build ${revision.slice(0, 12)}<`), 'Missing short build ID or full revision tooltip');
 }
 
+function checkDiscovery(html, entry, base) {
+  const menu = html.match(/<a id="sports-menu" href="([^"]+)"/)?.[1];
+  assert.ok(menu, `Missing sports menu at ${entry}`);
+  assert.equal(new URL(menu, entry).href, `${base}${hub}/`);
+}
+
 function checkEntry(html, slug, revision) {
   checkBuild(html, revision);
   assert.ok(html.includes(`<title>${titles[slug]}</title>`), `Wrong title for ${slug}`);
   assert.ok(html.includes(`<meta name="title-slug" content="${slug}">`), `Wrong entry for ${slug}`);
   if (slug === 'lock-nine') return;
+  if (slug === hub) {
+    const games = [...html.matchAll(/<a\b[^>]*\bhref="\.\/([^"/]+)\/"/g)].map(([, game]) => game);
+    assert.deepEqual(games, Object.keys(sports));
+    assert.doesNotMatch(html, /%GAME_\w+%|<!-- sports-menu -->/);
+    for (const game of games)
+      assert.ok(html.includes(`aria-label="Play ${titles[game]}"`), `Missing ${game} menu label`);
+    assert.match(html, />Beach Volleyball</);
+    assert.match(html, /6 v 6/);
+    assert.match(html, /2 innings/);
+    return;
+  }
   if (sports[slug]) {
     assert.ok(html.includes(`aria-label="${titles[slug]}, ${sports[slug]}"`));
     assert.ok(html.includes(`<h1>${titles[slug]}</h1>`));
@@ -184,9 +208,9 @@ for (const mount of ['/', '/game-engine', '/games/lock-nine/']) {
     assert.deepEqual(await health.json(), { game: 'lock-nine', status: 'ok' });
     await checkVersion(legacy, revision);
 
-    for (const path of ['', ...slugs]) {
+    for (const path of ['', ...routes]) {
       const entry = path ? `${legacy}${path}/` : legacy;
-      const slug = path || 'lock-nine';
+      const slug = path.split('/').at(-1) || 'lock-nine';
       if (entry !== `${origin}/`) {
         const redirect = await request(entry.slice(0, -1) + query);
         assert.equal(redirect.status, 302);
@@ -197,17 +221,24 @@ for (const mount of ['/', '/game-engine', '/games/lock-nine/']) {
       assert.equal(page.headers.get('cache-control'), 'no-store');
       const html = await page.text();
       checkEntry(html, slug, revision);
+      if (slug !== hub && !sports[slug]) checkDiscovery(html, entry, legacy);
+      if (path.startsWith(`${hub}/`))
+        assert.equal(html, await readFile(join(wwwroot, slug, 'index.html'), 'utf8'));
       assert.equal(await (await request(`${entry}index.html`)).text(), html);
       await checkPreview(entry, slug);
 
       const assets = [...html.matchAll(/\b(?:src|href)="([^"]+\.(?:js|css))"/g)].map(([, asset]) => asset);
       assert.ok(assets.some(asset => asset.endsWith('.js')) && assets.some(asset => asset.endsWith('.css')));
+      const photos = slug === hub ? [...html.matchAll(/<img\b[^>]*src="([^"]+\.jpg)"/g)].map(([, src]) => src) : [];
+      if (slug === hub)
+        assert.deepEqual(photos.map(src => src.match(/^\.\/assets\/([a-z]+)-/)?.[1]), Object.keys(sports));
       const station = [
         ['scene/w1.json', /application\/json/], ['materials/tile.webp', /image\/webp/],
         ['bake/blue.bin', /application\/octet-stream/], ['bake/heritage.bin', /application\/octet-stream/],
       ];
       for (const [asset, mime] of [
         ...assets.map(path => [path, path.endsWith('.js') ? /javascript/ : /text\/css/]),
+        ...photos.map(path => [path, /image\/jpeg/]),
         ...(slug === 'lock-nine' ? station : []),
         ['_framework/probe.wasm', /^application\/wasm$/],
       ]) {
@@ -221,12 +252,12 @@ for (const mount of ['/', '/game-engine', '/games/lock-nine/']) {
 
     const addresses = missing.map(path => legacy + path);
     if (prefix) addresses.push(`${origin}/`, `${origin}/healthz`, `${origin}/version.json`,
-      ...slugs.flatMap(slug => [`${origin}/${slug}/`, `${origin}${prefix}-other/${slug}/`]));
+      ...routes.flatMap(path => [`${origin}/${path}/`, `${origin}${prefix}-other/${path}/`]));
     await Promise.all(addresses.map(async url => assert.equal((await request(url)).status, 404, url)));
   });
 }
 
-test('Vite serves all titles and the alias without a game fallback and proxies title WASM', async t => {
+test('Vite serves titles and sports aliases without a game fallback and proxies title WASM', async t => {
   const origin = await serve(t, '/');
   const vite = await createServer({
     root: web,
@@ -249,20 +280,21 @@ test('Vite serves all titles and the alias without a game fallback and proxies t
   await once(server, 'listening');
   const base = `http://127.0.0.1:${server.address().port}`;
   await checkVersion(`${base}/`, 'local');
-  for (const slug of slugs) {
-    const redirect = await request(`${base}/${slug}?review=1`, 'HEAD');
+  for (const path of routes) {
+    const redirect = await request(`${base}/${path}?review=1`, 'HEAD');
     assert.equal(redirect.status, 302);
-    assert.equal(redirect.headers.get('location'), `/${slug}/?review=1`);
+    assert.equal(redirect.headers.get('location'), `/${path}/?review=1`);
   }
 
-  for (const path of ['/', ...slugs.flatMap(slug => [`/${slug}/`, `/${slug.toUpperCase()}/`])]) {
+  for (const path of ['/', ...routes.flatMap(path => [`/${path}/`, `/${path.toUpperCase()}/`])]) {
     const response = await request(base + path);
     assert.equal(response.status, 200);
-    const slug = path.slice(1, -1).toLowerCase() || 'lock-nine';
+    const slug = path.split('/').at(-2).toLowerCase() || 'lock-nine';
     const html = await response.text();
     checkEntry(html, slug, 'local');
+    if (slug !== hub && !sports[slug]) checkDiscovery(html, base + path, base + '/');
     if (sports[slug]) assert.ok(html.includes(`src="/src/games/${slug}/${slug}.ts"`));
-    else if (slug !== 'lock-nine') assert.ok(html.includes('src="/src/games/vatican/walk.ts"'));
+    else if (slug !== 'lock-nine' && slug !== hub) assert.ok(html.includes('src="/src/games/vatican/walk.ts"'));
     assert.equal((await request(`${base}${path}scene/w1.json`)).status, slug === 'lock-nine' ? 200 : 404);
     const wasm = await request(`${base}${path}_framework/probe.wasm`, 'HEAD');
     assert.equal(wasm.status, 200);

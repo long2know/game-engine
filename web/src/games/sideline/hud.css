@@ -36,9 +36,10 @@ button {
   font-size: 14px; min-height: 42px; font-weight: 700; background: var(--surface);
   box-shadow: var(--lift);
 }
-button:focus-visible, [data-gamepad] dialog :focus { outline: 3px solid white; outline-offset: 3px; }
+button:focus-visible, .sports-menu-link:focus-visible, [data-gamepad] dialog :focus { outline: 3px solid white; outline-offset: 3px; }
 @media (hover: hover) {
   button:hover { filter: brightness(1.18); border-color: #ffffff80; }
+  header .brand:hover { background: #081824b3; color: var(--mint); }
 }
 button:active { filter: brightness(.88); }
 header {
@@ -47,6 +48,14 @@ header {
 }
 .brand { display: flex; align-items: center; gap: 7px; font-size: 21px; text-shadow: 0 2px 6px #0413217d; }
 .brand svg { width: 28px; height: 28px; color: var(--gold); filter: drop-shadow(0 2px 5px #06152175); }
+header .brand {
+  pointer-events: auto; justify-self: start; min-height: 42px; padding: 0 8px;
+  color: inherit; text-decoration: none; border-radius: 7px;
+}
+.sports-menu-link::before {
+  content: ""; flex: none; width: .45em; height: .45em;
+  border: solid currentColor; border-width: 0 0 2px 2px; transform: rotate(45deg);
+}
 #score {
   display: flex; height: 54px; background: var(--surface); border-radius: 7px;
   box-shadow: var(--lift); font-weight: 800; font-variant-numeric: tabular-nums;
@@ -135,7 +144,8 @@ dialog {
 dialog::backdrop { background: #05131bc2; backdrop-filter: blur(5px); }
 dialog .brand { font-size: 15px; color: var(--gold); }
 dialog .brand svg { width: 19px; height: 19px; }
-dialog h2 { margin: 8px 0 13px; font-size: 30px; }
+.pause-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0 8px; }
+dialog h2 { margin: 0; font-size: clamp(20px, 6vw, 30px); }
 dialog p { color: #d2e2e7; font-size: 14px; line-height: 1.4; margin: 0 0 10px; }
 dialog strong { color: var(--mint); margin-right: 3px; }
 dialog button { width: calc(50% - 3px); margin: 4px 0; }
@@ -159,11 +169,12 @@ fieldset p { font-size: 12px; margin: 5px 0 0; }
 dialog small { color: #90abb6; font: 11px monospace; }
 .sports-links { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 14px; }
 .sports-links small { grid-column: 1 / -1; margin-bottom: 5px; }
-.other-game {
+.other-game, dialog .sports-menu-link {
   display: flex; align-items: center; min-height: 42px; padding: 6px 10px;
   border: 1px solid #ffffff24; border-radius: 6px; color: var(--mint); font-size: 13px; text-decoration: none;
 }
-.other-game:hover { background: #ffffff10; border-color: var(--mint); }
+dialog .sports-menu-link { gap: 7px; font-weight: 700; white-space: nowrap; border-color: #7af1dc59; background: #7af1dc0d; }
+.other-game:hover, dialog .sports-menu-link:hover { background: #ffffff10; border-color: var(--mint); }
 button:disabled { cursor: default; filter: saturate(.4); opacity: .68; }
 @media (max-width: 1050px) {
   header { display: flex; justify-content: space-between; }
@@ -220,5 +231,6 @@ body:not([data-gamepad]) .touch kbd { display: none; }
   #stick { width: 86px; height: 86px; bottom: 23px; }
   dialog { padding: 13px; }
   dialog .brand { display: none; }
-  dialog h2 { font-size: 22px; margin: 2px 0; }
+  .pause-heading { margin: 0 0 4px; }
+  dialog h2 { font-size: 22px; }
 }

@@ -220,7 +220,7 @@ dialog::backdrop { background: #0a1418ab; backdrop-filter: blur(5px); }
 #compass { display: block; width: 155px; height: 155px; border: 1px solid #eed49a99; border-radius: 50%; margin-bottom: 2px; }
 #hud:has(#locator:not([hidden])) #directions { max-width: calc(100% - var(--edge) * 2 - 168px); }
 .options { display: flex; flex-wrap: wrap; gap: 8px; }
-.options button { padding: 7px 10px; border: 1px solid #e6d6b755; border-radius: 2px; font-size: 12px; }
+.options button, #sports-menu { padding: 7px 10px; border: 1px solid #e6d6b755; border-radius: 2px; font-size: 12px; }
 .options button[aria-pressed="true"] { border-color: var(--gold); color: var(--gold); }
 #garage { align-items: center; padding-top: 10px; border-top: 1px solid #e6d6b733; }
 #garage button, #arcade button { min-height: 44px; }

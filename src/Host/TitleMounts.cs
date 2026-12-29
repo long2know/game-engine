@@ -5,7 +5,10 @@ using Microsoft.AspNetCore.Http.Extensions;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.FileProviders;
 
-internal sealed record TitleMounts(string DefaultTitle, Dictionary<string, string> Titles)
+internal sealed record TitlePreview(string? Sport);
+
+internal sealed record TitleMounts(
+    string DefaultTitle, string SportsHub, Dictionary<string, string> Titles, Dictionary<string, TitlePreview> Previews)
 {
     public static TitleMounts Load()
     {
@@ -14,6 +17,9 @@ internal sealed record TitleMounts(string DefaultTitle, Dictionary<string, strin
         var catalog = JsonSerializer.Deserialize<TitleMounts>(manifest, JsonSerializerOptions.Web);
         if (catalog?.Titles is null || string.IsNullOrEmpty(catalog.DefaultTitle) || !catalog.Titles.ContainsKey(catalog.DefaultTitle))
             throw new InvalidOperationException("The default title must be registered.");
+        if (string.IsNullOrEmpty(catalog.SportsHub) || !catalog.Titles.ContainsKey(catalog.SportsHub)
+            || catalog.Previews?.GetValueOrDefault(catalog.SportsHub) is not { Sport: null })
+            throw new InvalidOperationException("The sports hub must be registered as a non-sport title.");
         return catalog;
     }
 
@@ -45,6 +51,14 @@ internal sealed record TitleMounts(string DefaultTitle, Dictionary<string, strin
             RequestPath = $"/{directory}",
             FileProvider = BundleFiles(app, directory),
         }).ToArray();
+
+        // Keep the hub in PathBase for redirects and previews, then reuse the standalone sport branch.
+        PathString hub = $"/{SportsHub}";
+        var sports = Titles.Keys.Where(slug => Previews[slug].Sport is not null)
+            .Select(slug => new PathString($"/{slug}")).ToArray();
+        app.UseWhen(context => context.Request.Path.StartsWithSegments(hub, out var path)
+            && sports.Any(sport => path.StartsWithSegments(sport)), branch => branch.UsePathBase(hub));
+
         foreach (var (slug, files) in bundles)
             app.Map($"/{slug}", branch =>
             {
@@ -62,7 +76,7 @@ internal sealed record TitleMounts(string DefaultTitle, Dictionary<string, strin
                 {
                     foreach (var folder in shared) branch.UseStaticFiles(folder);
                 }
-                UseBundle(branch, files);
+                UseBundle(branch, files, namedDefault: slug == DefaultTitle);
             });
         UseBundle(app, bundles[DefaultTitle]);
     }
@@ -82,10 +96,13 @@ internal sealed record TitleMounts(string DefaultTitle, Dictionary<string, strin
         return provider;
     }
 
-    private static void UseBundle(IApplicationBuilder app, StaticFileOptions files)
+    private void UseBundle(IApplicationBuilder app, StaticFileOptions files, bool namedDefault = false)
     {
         var index = files.FileProvider?.GetFileInfo("index.html");
         var document = index is { Exists: true, PhysicalPath: { } path } ? File.ReadAllText(path) : null;
+        // The same page at / and /lock-nine/ reaches the sports menu at different depths.
+        if (namedDefault)
+            document = document?.Replace($"href=\"./{SportsHub}/\"", $"href=\"../{SportsHub}/\"");
         app.Use((context, next) =>
         {
             var request = context.Request;
@@ -106,10 +123,11 @@ internal sealed record TitleMounts(string DefaultTitle, Dictionary<string, strin
                     var entry = UriHelper.BuildAbsolute(scheme, request.Host, request.PathBase, "/");
                     if (!Uri.TryCreate(entry, UriKind.Absolute, out var uri))
                         return Results.BadRequest().ExecuteAsync(context);
-                    // Loopback isn't shareable. Keep its frozen, portable file hashes intact.
-                    if (!uri.IsLoopback)
+                    // Leave the frozen root document and its portable preview URLs intact on loopback.
+                    if (!uri.IsLoopback || namedDefault)
                     {
-                        var html = document.Replace("content=\"./", $"content=\"{HtmlEncoder.Default.Encode(entry)}");
+                        var html = uri.IsLoopback ? document :
+                            document.Replace("content=\"./", $"content=\"{HtmlEncoder.Default.Encode(entry)}");
                         var response = context.Response;
                         response.ContentType = "text/html; charset=utf-8";
                         response.ContentLength = Encoding.UTF8.GetByteCount(html);

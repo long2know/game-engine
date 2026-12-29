@@ -32,7 +32,9 @@
       </section>
       <div id="hud" hidden>
         <header>
-          <div class="brand"><svg aria-hidden="true"><use href="#matchball"/></svg>Sideline Soccer</div>
+          <a class="brand sports-menu-link" href="../" title="Back to Sports menu" aria-label="Sideline Soccer: back to Sports menu">
+            <svg aria-hidden="true"><use href="#matchball"/></svg>Sideline Soccer
+          </a>
           <div id="score" role="group" aria-label="Scoreboard">
             <div class="team harbor" aria-label="Harbor Athletic">
               <canvas id="tide" width="128" height="128" aria-hidden="true"></canvas>HBR<b id="home">0</b>
@@ -71,7 +73,10 @@
       </div>
       <dialog id="menu" aria-labelledby="pause-title">
         <div class="brand"><svg aria-hidden="true"><use href="#matchball"/></svg>Sideline Soccer</div>
-        <h2 id="pause-title">Match paused</h2>
+        <div class="pause-heading">
+          <h2 id="pause-title">Match paused</h2>
+          <a class="sports-menu-link" href="../">Sports menu</a>
+        </div>
         <button id="resume" autofocus>Resume</button>
         <button id="sound" aria-pressed="false">Sound: Off</button>
         <div id="instructions">

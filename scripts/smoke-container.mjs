@@ -11,6 +11,7 @@ import { smokeFootball } from './review/football.mjs';
 import { smokeSoccer } from './review/soccer.mjs';
 import { smokeBasketball } from './review/basketball.mjs';
 import { exhibitions, smokeExhibition } from './review/exhibitions.mjs';
+import { smokeSportsMenu } from './review/sideline.mjs';
 import { mounts } from './review/packet.mjs';
 
 const route = JSON.parse(await readFile(new URL('../tests/container-replay.json', import.meta.url)));
@@ -164,6 +165,7 @@ async function main(reference) {
       await useContainer(image, 0, mount, abort.signal, async ({ address, uid }) => {
         await smokeBrowser(browser, address);
         await smokeBrowser(browser, new URL('lock-nine/', address), { gameplay: false });
+        await smokeSportsMenu(browser, address);
         await smokeFootball(browser, new URL('football/', address));
         await smokeSoccer(browser, new URL('soccer/', address));
         await smokeBasketball(browser, new URL('basketball/', address));

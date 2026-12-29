@@ -1,0 +1,174 @@
+:root {
+  color-scheme: dark;
+  --ink: #081522;
+  --gold: #ffce47;
+  --muted: #b3c8d8;
+  --edge: clamp(18px, 5vw, 108px);
+  --gap: clamp(14px, 1.4vw, 24px);
+  font-family: "Helvetica Neue", Arial, sans-serif;
+  color: #fff;
+  background: var(--ink);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  padding: env(safe-area-inset-top) max(var(--edge), env(safe-area-inset-right))
+    env(safe-area-inset-bottom) max(var(--edge), env(safe-area-inset-left));
+  background:
+    radial-gradient(ellipse at 10% 0, #163b50, transparent 52%),
+    radial-gradient(ellipse at 100% 78%, #0c263b, transparent 60%), #060f1b;
+}
+body::before {
+  content: ""; position: fixed; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(112deg, transparent 0 37px, #8fc8de26 37px 38px, transparent 38px 44px);
+  mask-image: radial-gradient(ellipse at 85% -14%, black, transparent 46%);
+}
+main {
+  position: relative; max-width: 1480px; min-height: 100svh; margin: auto;
+  display: flex; flex-direction: column; justify-content: center;
+}
+header, h1, .actions, button, h2, footer, footer div, footer span, form { display: flex; align-items: center; }
+header, form { justify-content: space-between; gap: 20px; }
+header { padding: clamp(20px, 3.8svh, 64px) 0 clamp(20px, 3.1svh, 42px); }
+h1, h2 { margin: 0; text-transform: uppercase; }
+h1 { gap: .32em; font-size: clamp(28px, 3.85vw, 64px); line-height: 1; }
+h1 img { width: 1.3em; height: 1.3em; }
+h1 span, .name {
+  display: block; transform: skewX(-11deg); font-weight: 1000; letter-spacing: -.05em;
+  font-family: "Arial Black", system-ui, sans-serif; -webkit-text-stroke: .02em;
+}
+h1 span { white-space: nowrap; }
+h1 em, strong, dt { font-style: normal; color: var(--gold); }
+.actions { gap: 12px; }
+button {
+  gap: 9px; min-height: 46px; padding: 0 18px; cursor: pointer; touch-action: manipulation;
+  font: inherit; color: inherit; font-size: 15px; font-weight: 700; border-radius: 9px;
+  background: #142b3d; border: 1px solid #ffffff38;
+}
+button svg { width: 22px; height: 22px; stroke: currentColor; stroke-width: 2; fill: none; stroke-linejoin: round; stroke-linecap: round; }
+#random { background: var(--gold); border-color: transparent; color: var(--ink); }
+button:hover { filter: brightness(1.15); }
+button:active { filter: brightness(.92); }
+button:focus-visible { outline: 3px solid white; outline-offset: 4px; }
+h2 { gap: 12px; font-size: 15px; letter-spacing: .12em; font-weight: 800; }
+h2::before {
+  content: ""; width: 5px; height: 1em; margin: 0 2px 0 9px; transform: skew(-20deg);
+  background: var(--gold); box-shadow: -7px 0 #ffce4777;
+}
+#choose { margin-bottom: 16px; }
+#choose::after { content: ""; flex: 1; height: 1px; margin-left: 6px; background: #bad2e332; }
+#games {
+  display: grid; gap: var(--gap); grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: clamp(148px, calc((93svh - min(5vw, 83px) - 108px - 2 * var(--gap)) / 3), min(16.5vw, 286px));
+}
+.game {
+  --pad: clamp(14px, 1.5vw, 26px);
+  container-type: inline-size; isolation: isolate; position: relative; overflow: hidden;
+  display: flex; align-items: end; justify-content: space-between; gap: 6px;
+  padding: var(--pad); border-radius: 14px; color: inherit; text-decoration: none;
+  background: #18354a; box-shadow: 0 6px 15px #0107114d; -webkit-tap-highlight-color: transparent;
+}
+.photo, .game::before, .game::after { position: absolute; inset: 0; width: 100%; height: 100%; }
+.photo { z-index: -2; object-fit: cover; object-position: 50% 43%; }
+[data-game="rugby"] .photo { object-position: 50% 100%; }
+.game::before {
+  content: ""; z-index: -1;
+  background: linear-gradient(0deg, #040e1df5, #061324b8 20%, #06132415 58%, transparent 77%),
+    linear-gradient(120deg, #0715224d, transparent 48%);
+}
+.game::after { content: ""; border-radius: inherit; box-shadow: inset 0 0 0 1px #ffffff3b; }
+.format {
+  position: absolute; top: var(--pad); left: var(--pad);
+  padding: 6px 10px; border-radius: 5px; color: white; background: #061324d9;
+  font-size: clamp(11px, 3.5cqw, 14px); font-weight: 750; line-height: 1; letter-spacing: .04em;
+}
+.name {
+  line-height: 1.02; text-transform: uppercase; font-size: clamp(23px, 8.6cqw, 44px);
+  letter-spacing: -.035em; text-shadow: 0 2px 9px #020d1f99; margin-left: .06em;
+}
+[data-game="volleyball"] .name { font-size: 7.55cqw; }
+.play {
+  flex: none; width: clamp(31px, 10.5cqw, 48px); aspect-ratio: 1; padding: 2.2cqw;
+  fill: white; background: #091a2d73; border: 1px solid #ffffffa6; border-radius: 50%;
+}
+.game:focus-visible, [data-gamepad] .game:focus { outline: 3px solid var(--gold); outline-offset: 4px; }
+.game:is(:focus-visible, :active) .play, [data-gamepad] .game:focus .play {
+  background: var(--gold); border-color: var(--gold); fill: var(--ink);
+}
+@media (hover: hover) {
+  .game:hover::after { box-shadow: inset 0 0 0 3px var(--gold); }
+  .game:hover .play { background: var(--gold); border-color: var(--gold); fill: var(--ink); }
+}
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  .photo { transition: transform .32s ease-out; }
+  .game:is(:hover, :focus-visible) .photo { transform: scale(1.055); }
+  .play, .game::after { transition: background-color .16s, fill .16s, box-shadow .16s; }
+}
+footer { min-height: 60px; padding: 16px 0; color: var(--muted); font-size: 13px; }
+footer div { gap: 20px; }
+footer span { gap: 4px; }
+kbd {
+  min-width: 24px; padding: 4px 6px; text-align: center;
+  border-radius: 5px; background: #ffffff0d; border: 1px solid #ffffff38;
+  font-family: inherit; font-size: 12px; font-weight: bold; line-height: 1.1; color: white;
+}
+kbd:last-of-type { margin-right: 4px; }
+[data-gamepad] .keys, body:not([data-gamepad]) .pad { display: none; }
+small { margin-left: auto; font: 11px ui-monospace, monospace; color: #91a9bd; }
+dialog {
+  width: min(92vw, 470px); padding: clamp(18px, 4vw, 32px); color: #d3e2ee;
+  border: 1px solid #ffffff3d; border-radius: 16px; line-height: 1.5;
+  background: linear-gradient(135deg, #17374b, #081522); box-shadow: 0 18px 65px #020b19bf;
+}
+dialog::backdrop { background: #040d1cce; backdrop-filter: blur(7px); }
+dialog h2 { color: white; font-size: 18px; }
+dialog button { padding: 0 11px; }
+dialog p:last-child { margin-bottom: 0; }
+dl { border-block: 1px solid #ffffff32; padding: 1em 0; }
+dt { font-weight: 700; }
+dd { margin: 0; }
+dd + dt { margin-top: .7em; }
+@media (max-width: 980px) {
+  :root { --edge: 3vw; }
+  .game { --pad: 12px; }
+  .name { font-size: 8.35cqw; }
+  #games { grid-auto-rows: clamp(142px, 22svh, 18vw); }
+  button { padding: 0 12px; font-size: 14px; }
+}
+@media (max-width: 760px), (max-width: 1100px) and (orientation: portrait) {
+  :root { --edge: 16px; --gap: 12px; }
+  #games { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: clamp(114px, calc((93svh - 190px) / 5), 25vw); }
+  .game:first-child { grid-column: 1 / -1; }
+  .game:first-child .name { font-size: clamp(26px, 5vw, 36px); }
+  .game:first-child .play { width: 34px; padding: 7px; }
+  .game { border-radius: 10px; }
+  .play { width: 28px; padding: 5px; }
+  .name { font-size: clamp(16px, 8.7cqw, 26px); }
+  [data-game="volleyball"] .name { font-size: clamp(16px, 8cqw, 24px); }
+  footer div { flex-wrap: wrap; gap: 8px; }
+  footer { gap: 12px; flex-wrap: wrap; }
+}
+@media (max-width: 620px) {
+  header { align-items: stretch; flex-direction: column; gap: 16px; padding: 20px 0; }
+  h1 { justify-content: center; font-size: clamp(23px, 8.3vw, 40px); }
+  .actions button { min-height: 42px; flex: 1; padding: 0; justify-content: center; gap: 7px; font-size: 13px; }
+  h2 { font-size: 12px; }
+  #choose { margin-bottom: 12px; }
+  #games { grid-auto-rows: clamp(104px, calc((100svh - 214px - 10.8vw) / 5), 32vw); }
+  .game { --pad: 10px; }
+  .format { padding: 5px 7px; }
+  .game:not(:first-child) .play { width: 24px; padding: 4px; }
+  .game::before { background: linear-gradient(0deg, #030c1bf5, #0613249c 28%, transparent 65%); }
+  footer { min-height: 44px; }
+}
+@media (max-width: 430px) {
+  :root { --edge: 12px; --gap: 10px; }
+  .game:not(:first-child) .play { display: none; }
+  .game { --pad: 9px; }
+  .name { font-size: clamp(15px, 10cqw, 20px); }
+  [data-game="volleyball"] .name { font-size: max(15px, 9.6cqw); }
+  [data-game="soccer"] .photo { object-position: 74% center; }
+  [data-game="baseball"] .photo { object-position: 82% center; }
+}
+@media (pointer: coarse) { .keys { display: none; } }

@@ -45,6 +45,8 @@ crowd meshes, motion data, private photographs or audio are included.
 
 `web/src/hosting/share/` contains twelve original 180 px PNG icons and 1200 x 630 JPEG crops of HUD-free game renders. The walks show Cypress Baths (`baths-entry`), St. Peter's Square (`approach`) and the Colosseum (`colosseum`). The nine Sideline images come from their respective games. The renders use the same credited materials and city data as the games below. The images were reframed and color-adjusted for small previews. They contain no private photographs or location metadata.
 
+The Sideline Sports menu reuses the nine sports previews. `sideline-sports.png` is an original speed-line S emblem. `sideline-sports.jpg` combines it with four panels cropped from Football, Basketball, Hockey and Beach Volleyball.
+
 ## Sideline Football, Soccer and Basketball
 
 The Harbor Tide, Mesa Comets, Harbor Athletic, Mesa United, Harbor Breakers and Mesa Meteors are fictional teams. The three titles share an articulated rig, procedural faces, fabric folds, personalized uniforms and spectator artwork. `web/src/games/football/` supplies the shared athletes and American football equipment. `web/src/games/soccer/` adds the pitch, netted goals, dugouts and stitched match ball. `web/src/games/basketball/` adds an indoor arena, maple court, hoops, shot clocks and a pebbled basketball. The icons use each loading screen's ball emblem. Stadium sounds use locally synthesized noise and oscillators. There are no imported sports game assets, league insignia, player likenesses or broadcast recordings.

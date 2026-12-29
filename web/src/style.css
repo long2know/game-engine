@@ -59,12 +59,13 @@ main, #view { width: 100%; height: 100dvh; }
 }
 #pause h1 { margin: 0 0 .85rem; font-size: clamp(1.7rem, 5vw, 3.2rem); font-weight: 470; }
 #pause .build-id { grid-column: 1 / -1; color: #dcc69e; font: .78rem ui-monospace, monospace; }
-#pause button {
+#pause :is(button, a) {
   width: min(18rem, 80vw); border: 1px solid #8a8e7c; border-radius: 3px;
   background: #202a27; color: inherit; padding: .72rem 1rem; text-align: left; font: inherit; cursor: pointer;
 }
-#pause button:hover, #pause button:focus-visible, #pause button[aria-pressed="true"] { border-color: #e8be80; }
-[data-gamepad] #pause button:focus { outline: 2px solid #e8be80; outline-offset: 3px; }
+#pause a { display: flex; align-items: center; justify-content: space-between; color: #ffe3a2; text-decoration: none; }
+#pause :is(button, a):is(:hover, :focus-visible, [aria-pressed="true"]) { border-color: #e8be80; }
+[data-gamepad] #pause :focus { outline: 2px solid #e8be80; outline-offset: 3px; }
 #pad-help { grid-column: 1 / -1; width: min(25rem, 80vw); margin: 0; font-size: .82rem; line-height: 1.5; }
 body[data-review] #hud, body[data-review] #pause { display: none !important; }
 
@@ -135,16 +136,16 @@ body[data-touch] {
   border-radius: 50%; background: #ffe3a2e6; box-shadow: 0 1px 4px #08111288;
 }
 [data-touch] #pause { padding: var(--top) var(--right) var(--bottom) var(--left); }
-[data-touch] #pause button { min-height: 46px; touch-action: manipulation; }
+[data-touch] #pause :is(button, a) { min-height: 46px; touch-action: manipulation; }
 #touch-help { width: min(18rem, 80vw); font-size: .82rem; line-height: 1.5; }
 @media (max-height: 560px) {
   [data-touch] #pause { gap: 8px; }
   [data-touch] #pause > p:first-child { display: none; }
   [data-touch] #pause h1, [data-touch] #touch-help { margin: 0; }
-  [data-touch] #pause button { font-size: .84rem; padding: .45rem .75rem; }
+  [data-touch] #pause :is(button, a) { font-size: .84rem; padding: .45rem .75rem; }
 }
 @media (max-height: 560px) and (min-width: 500px) {
   [data-touch] #pause { grid-template-columns: repeat(2, minmax(0, 16rem)); justify-content: center; }
   [data-touch] #pause h1, [data-touch] #touch-help { grid-column: 1 / -1; width: 100%; text-align: center; }
-  [data-touch] #pause button { width: 100%; }
+  [data-touch] #pause :is(button, a) { width: 100%; }
 }

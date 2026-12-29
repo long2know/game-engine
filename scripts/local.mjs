@@ -94,11 +94,14 @@ async function waitForDev() {
 
 async function printEntries(base, output) {
   console.log(`Play Lock Nine: ${base}`);
+  const hasMenu = !output || await stat(join(output, 'wwwroot', catalog.sportsHub, 'index.html'), { throwIfNoEntry: false });
   for (const [slug, entry] of Object.entries(catalog.previews)) {
     if (slug === catalog.defaultTitle) continue;
-    const label = entry.sport ? `Play ${entry.title}` : `Explore ${entry.title.split(' | ')[0]}`;
+    const label = slug === catalog.sportsHub ? `Browse ${entry.title}` :
+      entry.sport ? `Play ${entry.title}` : `Explore ${entry.title.split(' | ')[0]}`;
+    const path = entry.sport && hasMenu ? `${catalog.sportsHub}/${slug}` : slug;
     if (!output || await stat(join(output, 'wwwroot', slug, 'index.html'), { throwIfNoEntry: false }))
-      console.log(`${label}: ${base}${slug}/`);
+      console.log(`${label}: ${base}${path}/`);
   }
 }
 

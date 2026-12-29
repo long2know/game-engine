@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="build-revision" content="%BUILD_REVISION%">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#081522">
+    <link rel="stylesheet" href="/src/hosting/sports-menu.css">
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1><img src="/src/hosting/share/sideline-sports.png" alt="" width="64" height="64">
+          <span>Sideline <em>Sports</em></span>
+        </h1>
+        <div class="actions" hidden>
+          <button id="controls" type="button" aria-haspopup="dialog" aria-controls="guide">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M7 5h10c3 0 4 3 5 10 .6 5-2.4 6-5 2l-1.4-2H8.4L7 17c-2.6 4-5.6 3-5-2C3 8 4 5 7 5Z"/>
+              <path d="M6 10h4m-2-2v4m7-1h.1m2.2-2.2h.1"/>
+            </svg>
+            Controls
+          </button>
+          <button id="random" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 6h2c6 0 8 12 13 12h3m-3-3 3 3-3 3M3 18h2c2 0 3.5-1.3 5-3.3M14 9c1.4-2 2.6-3 4-3h3m-3-3 3 3-3 3"/>
+            </svg>
+            Random game
+          </button>
+        </div>
+      </header>
+      <h2 id="choose">Choose your sport</h2>
+      <nav id="games" aria-labelledby="choose">
+        <!-- sports-menu -->
+      </nav>
+      <footer>
+        <div class="keys" hidden>
+          <span><kbd>&larr;</kbd><kbd>&uarr;</kbd><kbd>&darr;</kbd><kbd>&rarr;</kbd> Browse</span>
+          <span><kbd>Enter</kbd> Play</span>
+        </div>
+        <div class="pad" hidden>
+          <span><kbd>D-pad</kbd> Browse</span>
+          <span><kbd>A</kbd> Play</span>
+          <span><kbd>X</kbd> Controls</span>
+          <span><kbd>Y</kbd> Random game</span>
+        </div>
+        <small title="%BUILD_REVISION%">Build %BUILD_ID%</small>
+      </footer>
+    </main>
+
+    <dialog id="guide" aria-labelledby="guide-title">
+      <form method="dialog">
+        <h2 id="guide-title">Controls</h2>
+        <button type="submit" aria-label="Close controls" autofocus>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
+        </button>
+      </form>
+      <p>You play as Harbor in teal against Mesa. Open <strong>Pause</strong> in any game for its rules and moves.</p>
+      <dl>
+        <dt>Keyboard</dt>
+        <dd>Move with WASD or arrows. Space starts play, B changes the camera and Esc pauses.</dd>
+        <dt>Controller</dt>
+        <dd>Use the left stick to move, A to start, R3 to change the camera and Start to pause.</dd>
+        <dt>Touch</dt>
+        <dd>Drag the stick to move or aim. Tap the action buttons to play and the camera icon to switch views.</dd>
+      </dl>
+      <p>To switch games, choose <strong>Pause &rarr; Sports menu</strong>.</p>
+    </dialog>
+    <script type="module" src="/src/hosting/sports-menu.ts"></script>
+  </body>
+</html>

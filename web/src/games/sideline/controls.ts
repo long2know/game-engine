@@ -55,6 +55,10 @@ export function sidelineControls(canvas: HTMLCanvasElement, commands: {
   const controller = bindGamepad(), keys = new Set<string>();
   const caps = [...hud.querySelectorAll('kbd')].map(el => ({ el, label: el.textContent }));
   const labels: Record<string, string> = { Space: 'A', E: 'X', Q: 'Y', C: 'B', R: 'View' };
+  // The menu is the parent of grouped games, but a sibling of legacy game mounts.
+  for (const link of document.querySelectorAll<HTMLAnchorElement>('a.sports-menu-link')) {
+    if (!link.pathname.toLowerCase().endsWith('/sideline-sports/')) link.href = '../sideline-sports/';
+  }
   let touch = matchMedia('(pointer: coarse)').matches, showingPad = false;
   window.addEventListener('pointerdown', event => {
     if (event.pointerType === 'touch') touch = true;
@@ -101,7 +105,7 @@ export function sidelineControls(canvas: HTMLCanvasElement, commands: {
   byId('resume').onclick = () => pause(false);
   menu.oncancel = event => { event.preventDefault(); back(); };
   hud.addEventListener('click', event => {
-    if (!menu.open && !(event.target instanceof HTMLInputElement)) canvas.focus();
+    if (!menu.open && event.target instanceof Element && !event.target.closest('a, input')) canvas.focus();
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); });
   window.addEventListener('blur', clear);
@@ -114,7 +118,8 @@ export function sidelineControls(canvas: HTMLCanvasElement, commands: {
       if (!event.repeat && !commands.closePanel?.()) pause(!menu.open);
       return;
     }
-    if (menu.open || (event.code === 'Space' && event.target instanceof HTMLButtonElement)) return;
+    if (menu.open || event.target instanceof HTMLAnchorElement) return;
+    if (event.target instanceof HTMLButtonElement && event.code === 'Space') return;
     if (event.target instanceof HTMLInputElement && event.code.startsWith('Arrow')) return;
     if (['Space', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.code)) event.preventDefault();
     if (event.repeat) return;

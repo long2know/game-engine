@@ -4,13 +4,21 @@ import { defineConfig, normalizePath, type HtmlTagDescriptor, type Plugin } from
 import catalog from './titles.json';
 
 const mounts = Object.entries(catalog.titles).map(([slug, directory]) => ({
+  ...catalog.previews[slug as keyof typeof catalog.previews],
   slug,
   path: `/${slug}`,
   directory: directory === '.' ? '' : `/${directory}`,
   input: normalizePath(fileURLToPath(new URL(`${directory}/index.html`, import.meta.url))),
 }));
+const sports = mounts.filter(mount => 'sport' in mount);
+// Match nested games before the hub without adding a second build input for each game.
+const routes = [
+  ...sports.map(mount => ({ ...mount, path: `/${catalog.sportsHub}${mount.path}` })),
+  ...mounts,
+];
 const guide = '<!-- walk-guide -->';
 const sideline = '<!-- sideline -->';
+const menu = '<!-- sports-menu -->';
 const links = '<!-- sports-links -->';
 const framework = '/_framework/';
 const health = /^\/healthz\/?(?:\?|$)/;
@@ -37,9 +45,7 @@ function imageVersion(revision = 'local'): Plugin {
   };
 }
 
-function titleTags(slug: string): HtmlTagDescriptor[] {
-  const previews: Record<string, { title: string; description: string; alt: string }> = catalog.previews;
-  const { title, description, alt } = previews[slug];
+function titleTags({ slug, title, description, alt }: typeof mounts[number]): HtmlTagDescriptor[] {
   const image = `/src/hosting/share/${slug}.jpg`, icon = `/src/hosting/share/${slug}.png`;
   const graph = { type: 'website', site_name: 'Game Engine', title, description, url: './', image,
     'image:type': 'image/jpeg', 'image:width': '1200', 'image:height': '630', 'image:alt': alt };
@@ -65,29 +71,39 @@ function titleMounts(): Plugin {
     name: 'title-mounts',
     transformIndexHtml: {
       order: 'pre',
-      async handler(html, { filename }) {
+      async handler(html, { filename, originalUrl }) {
         const mount = mounts.find(({ input }) => input === normalizePath(filename));
         if (!mount) return;
+        if (!mount.directory && originalUrl?.toLowerCase().startsWith(`${mount.path}/`))
+          html = html.replace(`href="./${catalog.sportsHub}/"`, `href="../${catalog.sportsHub}/"`);
         if (html.includes(guide)) {
           const fragment = await readFile(new URL('./src/hosting/walk-guide.html', import.meta.url), 'utf8');
           html = html.replace(guide, fragment.trim());
         }
         if (html.includes(sideline)) {
-          const title = catalog.previews[mount.slug as keyof typeof catalog.previews];
-          if (!('sport' in title)) throw new Error(`Missing sport for ${mount.slug}`);
+          if (!('sport' in mount)) throw new Error(`Missing sport for ${mount.slug}`);
           const layout = await readFile(new URL('./src/hosting/sideline.html', import.meta.url), 'utf8');
           html = layout.replace('<!-- instructions -->', html.replace(sideline, '').trim())
-            .replaceAll('%SPORT_TITLE%', title.title).replace('%SPORT_FORMAT%', title.sport);
+            .replaceAll('%SPORT_TITLE%', mount.title).replace('%SPORT_FORMAT%', mount.sport);
+        }
+        if (html.includes(menu)) {
+          const card = await readFile(new URL('./src/hosting/sports-card.html', import.meta.url), 'utf8');
+          const games = sports.map(game => {
+            const format = 'format' in game ? game.format : game.sport.replace(/^(\d+)-on-(\d+) .*/, '$1 v $2');
+            return card.trim().replaceAll('%GAME_SLUG%', game.slug).replaceAll('%GAME_TITLE%', game.title)
+              .replaceAll('%GAME_NAME%', game.title.replace(/^Sideline /, ''))
+              .replaceAll('%GAME_DESCRIPTION%', game.description).replaceAll('%GAME_FORMAT%', format);
+          });
+          html = html.replace(menu, games.join('\n'));
         }
         if (html.includes(links)) {
-          const siblings = Object.entries(catalog.previews)
-            .filter(([slug, preview]) => 'sport' in preview && slug !== mount.slug)
-            .map(([slug, { title }]) => `<a class="other-game" href="../${slug}/">${title}</a>`);
+          const siblings = sports.filter(({ slug }) => slug !== mount.slug)
+            .map(({ slug, title }) => `<a class="other-game" href="../${slug}/">${title}</a>`);
           html = html.replace(links, siblings.join('\n'));
         }
         return {
           html: html.replaceAll('%TITLE_SLUG%', mount.slug),
-          tags: titleTags(mount.slug),
+          tags: titleTags(mount),
         };
       },
     },
@@ -97,7 +113,7 @@ function titleMounts(): Plugin {
         const url = request.url ?? '/';
         const pathname = url.split('?', 1)[0];
         const path = pathname.toLowerCase();
-        const mount = mounts.find(({ path: prefix }) => path === prefix || path.startsWith(`${prefix}/`));
+        const mount = routes.find(({ path: prefix }) => path === prefix || path.startsWith(`${prefix}/`));
         if (!mount) return next();
         const relative = pathname.slice(mount.path.length);
         const query = url.slice(pathname.length);
@@ -139,7 +155,7 @@ export default defineConfig(({ command }) => ({
     proxy: {
       [framework]: hostProxy,
       [health.source]: hostProxy,
-      ...Object.fromEntries(mounts.map(({ path }) => [`${path}${framework}`, hostProxy])),
+      ...Object.fromEntries(routes.map(({ path }) => [`${path}${framework}`, hostProxy])),
     },
   },
   build: {

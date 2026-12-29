@@ -965,4 +965,14 @@ The independent critic played each game on review build `7296d163837625bbb2944dc
 | Team Handball | 6.9 | Stationary jump shots need more pressure at release. |
 | Baseball | 7.5 | The runner is hard to follow on wide outfield shots. |
 
-The [Container dispatch](https://github.com/long2know/game-engine/actions/workflows/container.yml?query=event%3Aworkflow_dispatch) for this revision tracks both image mounts and publication of the twelve-title build. These scores are the critic's assessment, not owner acceptance.
+[Container run 52623175439](https://github.com/long2know/game-engine/actions/runs/52623175439) passed both image mounts. GHCR `:latest` and `:sha-fd13f243dfa0761ff4ac89e61c3153cd00b3646b` resolved to `sha256:9472f0a9ae6df56dd3cbc2e37b7648f1df8736b092422453ebe3ac664bd428b4`. The public host reported that revision at 22:46 UTC. These scores are the critic's assessment, not owner acceptance.
+
+### 2026-12-29 — Sideline Sports menu
+
+> We also need a good way to discover the games... like some landing page with graphic menu.. maybe like /sideline-sports/\<game\> and /sideline-sports being the base with menu... and make it easy enough to get back to the menu to choose a different game.
+
+The nine sports now have a common starting point at `sideline-sports/`. Each tile uses a shot from that game and links directly to `sideline-sports/<slug>/`. The catalog supplies the links at build time, so the menu needs neither a WebGL context nor a WebAssembly startup. Vite and Kestrel reuse the same game files at the grouped and original addresses. The default route still opens Lock Nine.
+
+Every sport has a Sports menu link next to the pause heading and a clickable title on wider screens. The menu uses the referring game to restore the selected tile without saving a history. Lock Nine's pause screen and both walking Guides also link to it. The first tablet layout left most of the screen empty; portrait layouts now give Football a wide tile above four rows of pairs.
+
+Local production evidence in `artifacts/review/sideline-sports/2026-12-29T22-40Z/production/` covers all nine grouped games in Chrome, emulated touch returns from all nine original URLs, an emulated controller round trip and all four walk entry paths. The controller check included holding A through the return. The 136 Node tests passed. The new container route opened Hockey and returned to its tile on both `/` and `/games/lock-nine/` with SwiftShader against the local publish. The [Container dispatch](https://github.com/long2know/game-engine/actions/workflows/container.yml?query=event%3Aworkflow_dispatch) for this revision tracks the actual image and publication. Not owner-approved.

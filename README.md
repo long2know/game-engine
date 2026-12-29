@@ -1,6 +1,10 @@
 # Game Engine
 
-Twelve entries share a .NET WebAssembly simulation, a Three.js renderer and an ASP.NET Core host.
+Twelve games share a .NET WebAssembly simulation, a Three.js renderer and an ASP.NET Core host.
+
+**[Browse Sideline Sports](https://games.long2know.com/game-engine/sideline-sports/)** to pick a game from the nine gameplay images. On a local server, open **[the sports menu](http://127.0.0.1:5173/sideline-sports/)**. You can also find it in **Pause** in Lock Nine or **Guide** in Rome and Vatican City.
+
+Choose a tile by touch or mouse, use the arrow keys and **Enter**, or use the D-pad and **A**. **Controls** explains the inputs. **Random game** launches a sport for you. In a match, select **Pause → Sports menu** to pick another game. On a controller press **Start**, **D-pad up**, then **A**. On wider screens the game title also takes you back.
 
 | Title | Path relative to `BASE_URL` | Experience |
 |---|---|---|
@@ -45,7 +49,7 @@ Pair a controller with your device, open the game over **HTTPS or localhost**, t
 
 ### Sideline exhibitions
 
-Open any sport directly at its path above, or choose another game in **Pause**. You play Harbor in teal against the computer-controlled Mesa team. Hockey, Rugby Sevens, Lacrosse and Team Handball use three-minute exhibition clocks. Beach Volleyball is scored in rallies and Baseball in innings.
+The menu is at `sideline-sports/` under `BASE_URL`. Each sport works there and at its original path above: for example, `sideline-sports/hockey/` and `hockey/` launch the same game. You play Harbor in teal against the computer-controlled Mesa team. Hockey, Rugby Sevens, Lacrosse and Team Handball use three-minute exhibition clocks. Beach Volleyball is scored in rallies and Baseball in innings.
 
 Use **WASD / arrows** to move and aim, **Shift** to sprint, **B** to change the camera and **Esc** for controls and restart. Use **R** when Replay appears and **Space** to exit the replay. On a controller the four actions below are **A / X / Y / B** respectively. Touch buttons change with possession.
 
@@ -244,7 +248,7 @@ PORT=5081 BASE_URL=/games/lock-nine/ npm run review:release
 
 Run the last two commands separately. Both serve a production build with Kestrel alone; neither uses Docker or Vite at runtime. `npm run build -- <directory>` publishes without serving. `npm run review:serve -- <directory>` serves that exact publish without rebuilding. Set `PORT` and `BASE_URL` on the serving command.
 
-The title catalog in `web/titles.json` maps each slug to its entry directory. Lock Nine keeps the web-root bundle and `/` alias. Each document loads its scripts, CSS, artwork and shared `_framework` from beneath its own entry. `BASE_URL` prefixes all entries and the host’s `/healthz`; requests outside the prefix return 404. Entry URLs without the final slash redirect with their query intact; unknown titles, nested titles, API routes and missing assets do not fall back to a game.
+The title catalog in `web/titles.json` maps each slug to its entry directory. Lock Nine keeps the web-root bundle and `/` alias. Entries marked `sport` supply the **Sideline Sports** menu and share their existing bundles with their `sideline-sports/<slug>/` routes. Each game loads scripts, CSS, artwork and shared `_framework` from beneath its own entry. The menu does not start the renderer or WebAssembly runtime. `BASE_URL` prefixes all entries and the host’s `/healthz`; requests outside the prefix return 404. Entry URLs without the final slash redirect with their query intact; unknown titles, other nested titles, API routes and missing assets do not fall back to a game.
 
 Vatican City and Rome share one walking shell and the outdoor square. `web/src/games/vatican/districts.ts` loads `interiors.ts` or `rome/city.ts` on demand. A lightweight view preserves the sightline. Approaching the opening from the Vatican prepares the road, vehicles and a second collision index first. Distant geometry and collision arrive in batches while the street stays playable. The switch preserves the player, view, controls and replay clock. Only one neighbouring district is retained for reversal; after preparation, moving 32 m into Rome or 54 m back into the Vatican releases its graphics and collision. The Rome map can still open without constructing the city.
 
@@ -391,7 +395,7 @@ The package `ghcr.io/long2know/game-engine` is public. No login or token is need
 ```sh
 docker pull ghcr.io/long2know/game-engine:latest
 docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/long2know/game-engine:latest
-# Open http://127.0.0.1:8080/hockey/ or any title path in the table above.
+# Open http://127.0.0.1:8080/sideline-sports/ or a game such as /sideline-sports/hockey/.
 ```
 
 For a subpath, the same image serves the game, assets, and health check underneath `BASE_URL`:
@@ -399,7 +403,7 @@ For a subpath, the same image serves the game, assets, and health check undernea
 ```sh
 docker run --rm -p 127.0.0.1:8081:8080 -e BASE_URL=/game-engine \
   ghcr.io/long2know/game-engine:latest
-# Open http://127.0.0.1:8081/game-engine/hockey/ or another title under /game-engine/.
+# Open http://127.0.0.1:8081/game-engine/sideline-sports/ to choose a sport.
 # Health is /game-engine/healthz.
 ```
 

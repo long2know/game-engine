@@ -1,9 +1,11 @@
 {
   "defaultTitle": "lock-nine",
+  "sportsHub": "sideline-sports",
   "titles": {
     "lock-nine": ".",
     "vatican": "vatican",
     "rome": "rome",
+    "sideline-sports": "sideline-sports",
     "football": "football",
     "soccer": "soccer",
     "basketball": "basketball",
@@ -29,6 +31,11 @@
       "title": "Rome | A Walk Through the Eternal City",
       "description": "Explore Rome in 3D. Walk or drive to the Colosseum, ride bus 40 or the Metro to Termini, and catch the Leonardo Express to Fiumicino Airport.",
       "alt": "The Colosseum above visitors and pigeons in the streets of virtual Rome."
+    },
+    "sideline-sports": {
+      "title": "Sideline Sports",
+      "description": "Choose from nine 3D sports games and play for Harbor against Mesa, from the football field to the baseball diamond.",
+      "alt": "Football, basketball, ice hockey and beach volleyball in action above the Sideline Sports logo."
     },
     "football": {
       "title": "Sideline Football",
@@ -81,6 +88,7 @@
     "baseball": {
       "title": "Sideline Baseball",
       "sport": "baseball",
+      "format": "2 innings",
       "description": "Take the mound and step up to bat for Harbor. Follow the ball into play from a broadcast view of the diamond.",
       "alt": "A pitcher and batter face off on the Sideline Baseball diamond."
     }
