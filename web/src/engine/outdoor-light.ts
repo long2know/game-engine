@@ -236,7 +236,7 @@ export function createOutdoorLighting(scene: THREE.Scene, renderer: THREE.WebGLR
           shader.fragmentShader = shader.fragmentShader
             .replace('#include <shadowmap_pars_fragment>', sunKernel)
             .replace('#include <normal_pars_fragment>', `#include <normal_pars_fragment>
-              ${weatherFragment}`)
+              ${weatherFragment}\n${duskHorizon}`)
             .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${surfacePoint}`)
             .replace('#include <lights_fragment_maps>', /* glsl */`
               ${surfaceDirections}

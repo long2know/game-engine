@@ -108,7 +108,9 @@ test('a mounted outdoor scene compiles and draws actual Rome actors, dressing an
         await E.warmViewports(renderer, scene, eye, [() => { throw Error('cancelled draw ran'); }], undefined, monitor.signal);
       } catch (error) { cancelled = error.name === 'AbortError'; }
       const live = new AbortController();
-      await E.warmViewports(renderer, scene, eye, [() => {}], undefined, live.signal);
+      try {
+        await E.warmViewports(renderer, scene, eye, [() => {}], undefined, live.signal);
+      } catch (error) { throw new Error(`${error.message}\n${error.cause ?? ''}`); }
       const expectedRenderTarget = renderer.getRenderTarget();
       fleet.probe.render(renderer, scene, studio.root, 11, false);
       const targetRestored = renderer.getRenderTarget() === expectedRenderTarget;
