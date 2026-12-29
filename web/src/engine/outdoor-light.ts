@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { makeWeather } from '../dressing-response';
 import { ashHorizon } from '../games/vatican/ash';
 import { duskClouds, duskHorizon } from '../games/vatican/dusk';
+import type { OutdoorAssets } from './outdoor-assets';
 
 export const lightDirection = new THREE.Vector3(-.54, .75, .38).normalize();
 const moon = new THREE.Vector3(-.19, .318, .929).normalize();
@@ -169,9 +170,31 @@ export function addSky(scene: THREE.Scene, weather: Weather, name = 'Sky over th
   return sky;
 }
 
+// The upper hemisphere uses the live sky. The much closer shop windows slide
+// across the clearcoat, using Rome's continuous 1024 x 256 panorama strip.
+const horizonReflection = /* glsl */`
+  uniform sampler2D outdoorSky, outdoorStreet;
+  ${skyPlate}
+  vec3 outdoorReflection(vec3 ray, vec3 point, float rough) {
+    float pixel = max(length(dFdx(ray)), length(dFdy(ray)));
+    float mip = log2(max(1., 1024. * max(.24 * pixel, .149 * rough * rough)));
+    vec2 scan = vec2(.5 + atan(ray.x, ray.z) * .15915494 + dot(point.xz, vec2(.004, -.006)),
+      .776 - .712 * max(-.245, ray.y));
+    vec3 street = textureLod(outdoorStreet, scan, mip).rgb;
+    street *= (.95 + 1.24 * street) * (.67 + .33 * smoothstep(-.64, .03, ray.y));
+    float mu = max(.0, dot(ray, lightDirection));
+    vec2 uv = cloudUv(ray, lightDirection, weatherTime, mu);
+    float cone = max(pixel, .67 * rough * rough);
+    float level = log2(max(1., .159 * float(textureSize(outdoorSky, 0).x) * cone));
+    vec3 sky = daylightSky(textureLod(outdoorSky, uv, level).rgb, uv.y);
+    sky += vec3(.95, .83, .72) * pow(mu, 24.);
+    return mix(street, sky, smoothstep(.19, .59, ray.y));
+  }
+`;
+
 export function createOutdoorLighting(scene: THREE.Scene, renderer: THREE.WebGLRenderer,
-  { high, shadowRadius }: { high: boolean; shadowRadius?: number }) {
-  const { sun, fill, weather, setWeather } = createDaylight(scene, high, null);
+  { high, shadowRadius, assets }: { high: boolean; shadowRadius?: number; assets?: OutdoorAssets }) {
+  const { sun, fill, weather, setWeather } = createDaylight(scene, high, assets?.sky ?? null);
   sun.name = 'Outdoor sunlight';
   const sky = addSky(scene, weather, 'Outdoor sky');
   const previousFog = scene.fog;
@@ -197,7 +220,7 @@ export function createOutdoorLighting(scene: THREE.Scene, renderer: THREE.WebGLR
     setWeather(seconds, mode, false);
     fog.color.setRGB(...(mode === 'day' ? [.63, .79, .99] : mode === 'rain' ? [.33, .27, .37] : [.042, .055, .085]) as
       [number, number, number]);
-    fog.near = Math.max(camera.near, fogDistance * .46);
+    fog.near = Math.max(camera.near, fogDistance * (assets ? .045 : .46));
     fog.far = Math.max(fog.near + 1, fogDistance);
     const step = radius / 8, direction = weather.lightDirection.value;
     focus.copy(target).divideScalar(step).round().multiplyScalar(step);
@@ -229,20 +252,35 @@ export function createOutdoorLighting(scene: THREE.Scene, renderer: THREE.WebGLR
         if (!(material instanceof THREE.MeshStandardMaterial) || installed.has(material)) continue;
         installed.add(material);
         const compile = material.onBeforeCompile, key = material.customProgramCacheKey();
-        material.customProgramCacheKey = () => `${key}/outdoor`;
+        const reflective = assets && !material.userData.localWear &&
+          (material instanceof THREE.MeshPhysicalMaterial || (material.metalness > .12 && material.roughness < .51));
+        material.customProgramCacheKey = () => `${key}/outdoor${reflective ? '/horizon' : ''}`;
         material.onBeforeCompile = function (shader, renderer) {
           compile.call(this, shader, renderer);
           Object.assign(shader.uniforms, weather, { portraitAtlas });
+          if (reflective) {
+            shader.uniforms.outdoorSky = weather.clouds;
+            shader.uniforms.outdoorStreet = { value: assets.horizon };
+          }
           shader.fragmentShader = shader.fragmentShader
             .replace('#include <shadowmap_pars_fragment>', sunKernel)
             .replace('#include <normal_pars_fragment>', `#include <normal_pars_fragment>
-              ${weatherFragment}\n${duskHorizon}`)
+              ${weatherFragment}\n${duskHorizon}\n${reflective ? horizonReflection : ''}`)
             .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${surfacePoint}`)
             .replace('#include <lights_fragment_maps>', /* glsl */`
               ${surfaceDirections}
               #include <lights_fragment_maps>
               float openAir = smoothstep(.02, .72, ray.y);
               vec3 outdoorBounce = mix(vec3(.14, .121, .095), vec3(.55, .68, .86), openAir);
+              ${reflective ? /* glsl */`
+                if (!outbreak && !dusk) {
+                  float gloss = material.roughness;
+                  #ifdef USE_CLEARCOAT
+                    gloss = mix(gloss, material.clearcoatRoughness, material.clearcoat);
+                  #endif
+                  outdoorBounce = outdoorReflection(ray, tourPoint, gloss);
+                }
+              ` : ''}
               outdoorBounce *= outbreak ? .17 : dusk ? .41 : 1.;
               radiance += outdoorBounce * .61;
               #ifdef USE_CLEARCOAT

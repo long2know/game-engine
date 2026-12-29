@@ -256,22 +256,34 @@ npm run test:outdoor
 The build prints a revision, archive SHA-256, module SHA-256, and exact Three.js
 version. Output is `artifacts/outdoor/<revision>/outdoor-<revision>.tar.gz`:
 `outdoor.js`, `outdoor.json`, and `CREDITS.txt`. Its one ES module embeds exactly
-one Three.js and the procedural figure data. It imports no renderer packages
-or assets at runtime and does not start any game. Serve all three files
+one Three.js, the procedural figure data and nine local WebPs (4 MiB module,
+3 MiB compressed archive limits). It imports no renderer packages or assets
+at runtime and does not start any game. Serve all three files
 together, same-origin at any mount. The exported `engineRevision` is the full
 checkout SHA. [Asset scope and credits](ASSETS.md#outdoor-browser-artifact).
 
 - `createWebGL`, `warmViewports` (optional sixth `AbortSignal`), `createStudio`,
   and `DressingBatch` use the same host and geometry as the games.
-- `createOutdoorLighting(scene, renderer, { high, shadowRadius? })` lends
+- `await loadOutdoorAssets(high, signal?)` decodes the embedded art without
+  needing a renderer. `sky` is a hemisphere, `street` is the Borgo façade
+  atlas, `grass`, `gravel`, `brick`, `concrete` and `paving` are sRGB, and
+  `plaster` is linear mineral data. `nursery(high, assets.wood, assets.leaves)`
+  returns the Rome tree batch factory. Use `assets.setQuality(high)` when
+  changing presets. Dispose batches first and then call `assets.dispose()`.
+- `createOutdoorLighting(scene, renderer, { high, shadowRadius?, assets? })` lends
   `update(camera, target, fogDistance?, seconds?, weather?)`, `bind(root)`,
   `setQuality(high)` and `dispose()`. Supply a world-space focus and call
   `bind` once on newly loaded objects. Mark `renderer.shadowMap.needsUpdate`
   when moving shadow casters need to refresh. The sky and shadow neighborhood
-  follow the host; they do not require Rome's bounds or scanned textures.
+  follow the host. Supplying `assets` gives the sky and polished finishes
+  the same sun and scanned lighting, with street reflections on clearcoat.
+  Without them the procedural sky still works.
+  `applyOutdoorGround(material, assets, kind)` uses metre UVs and the shared
+  Rome asphalt repairs, Campagna grass and W1 pool concrete. Choose `asphalt`,
+  `marking`, `grass` or `concrete`, then `bind` the mesh to lighting.
   `applyOutdoorResponse(material, response, weather?, strength?)` applies
   the shared packed RGB normals and alpha roughness to caller-supplied UVs.
-- `buildOutdoorAutomobiles(studio, pause?)` and
+- `buildOutdoorAutomobiles(studio, pause?, assets?)` and
   `createFigures(root, high, capacity)` use the real Rome procedural actors.
   Add the studio to the scene, build actors, then bind the studio's root to the
   outdoor lighting. With a current camera and studio matrix, cars use

@@ -22,7 +22,7 @@ const finishes = {
 
 type Finish = keyof typeof finishes;
 
-function meanAlbedo(texture: THREE.Texture) {
+export function meanAlbedo(texture: THREE.Texture) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 32;
   const context = canvas.getContext('2d')!;

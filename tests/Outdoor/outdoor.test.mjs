@@ -22,12 +22,33 @@ test('Outdoor publishes a self-contained module identified by its committed sour
   });
   const credits = await readFile(new URL(metadata.credits, bundle), 'utf8');
   assert.match(credits, /CC0 MakeHuman HM08/);
+  assert.match(credits, /kloofendal_48d_partly_cloudy_puresky/);
+  assert.match(credits, /pino\.webp: Jebulon/);
+  assert.match(credits, /Lock Nine.*concrete\.webp/);
   assert.match(credits, /Copyright \(c\) 2020 Microsoft/);
   assert.match(credits, /Copyright © 2010-2026 three\.js authors/);
   for (const key of ['createWebGL', 'warmViewports', 'createOutdoorLighting', 'applyOutdoorResponse', 'createStudio',
+    'loadOutdoorAssets', 'applyOutdoorGround', 'nursery', 'CanvasTexture', 'Texture', 'CylinderGeometry',
+    'TorusGeometry', 'CircleGeometry', 'LatheGeometry', 'Vector2', 'Quaternion', 'Euler', 'Matrix3',
     'DressingBatch', 'makeResponse', 'makeWeather', 'skids', 'createDebris', 'createStreetWind', 'sampleStreetWind',
     'buildOutdoorAutomobiles', 'createFigures', 'buildStreetLitter', 'buildStreetWeeds', 'streetReflection'])
     assert.equal(typeof engine[key], 'function', `${key} browser export`);
+});
+
+test('Outdoor embeds only the credited WebPs, byte-identical to the game surfaces', async () => {
+  const code = await readFile(module, 'utf8');
+  const images = [...code.matchAll(/data:image\/webp;base64,([A-Za-z0-9+/=]+)/g)]
+    .map(match => digest(Buffer.from(match[1], 'base64')));
+  const paths = [
+    'public/materials/concrete.webp',
+    ...['sky', 'borgo', 'lime', 'sampietrini'].map(name => `src/games/vatican/surfaces/${name}.webp`),
+    ...['prato', 'breccia', 'laterizio', 'pino'].map(name => `src/games/vatican/rome/forum/${name}.webp`),
+  ];
+  for (const path of paths) {
+    const expected = digest(await readFile(new URL(`../../web/${path}`, import.meta.url)));
+    assert.ok(images.includes(expected), `Missing or altered ${path}`);
+  }
+  assert.equal(images.length, paths.length, 'unexpected image in outdoor.js');
 });
 
 test('a mounted outdoor scene compiles and draws actual Rome actors, dressing and effects without asset requests', {
@@ -70,7 +91,18 @@ test('a mounted outdoor scene compiles and draws actual Rome actors, dressing an
       eye.position.set(4.3, 2.8, 5.5);
       eye.lookAt(0, .53, 0);
       eye.updateMatrixWorld();
-      const lighting = E.createOutdoorLighting(scene, renderer, { high: false, shadowRadius: 30 });
+      const stop = new AbortController();
+      const load = E.loadOutdoorAssets(true, stop.signal);
+      stop.abort();
+      let cancelledDecode = false;
+      try { await load; } catch (error) { cancelledDecode = error.name === 'AbortError'; }
+      const assets = await E.loadOutdoorAssets(false);
+      const tiles = [assets.street, assets.grass, assets.gravel, assets.brick, assets.concrete, assets.paving];
+      const mapped = tiles.every(map => map.image.width && map.wrapS === E.RepeatWrapping &&
+        map.wrapT === E.RepeatWrapping && map.colorSpace === E.SRGBColorSpace) && !assets.plaster.colorSpace;
+      assets.setQuality(true);
+      const detailed = assets.wood.bumpMap === assets.wood.map && assets.grass.anisotropy === 8;
+      const lighting = E.createOutdoorLighting(scene, renderer, { high: false, shadowRadius: 30, assets });
       lighting.update(eye, new E.Vector3(), 100, 1.2, 'rain');
       const { studio } = E.createStudio(true);
       scene.add(studio.root);
@@ -78,9 +110,22 @@ test('a mounted outdoor scene compiles and draws actual Rome actors, dressing an
       const road = new E.MeshStandardMaterial({ color: '#8d8275', roughness: .73 });
       const packed = E.makeResponse(3, 'concrete', 1), weather = E.makeWeather(7, 1);
       E.applyOutdoorResponse(road, packed, weather);
+      E.applyOutdoorGround(road, assets, 'asphalt');
       const batch = new E.DressingBatch();
-      batch.add(road, new E.PlaneGeometry(32, 32).rotateX(-Math.PI / 2), [0, 0, 0]);
+      const street = new E.PlaneGeometry(32, 32).rotateX(-Math.PI / 2);
+      for (let i = 0; i < 4; i++) street.attributes.uv.setXY(i, street.attributes.position.getX(i), street.attributes.position.getZ(i));
+      batch.add(road, street, [0, 0, 0]);
+      for (const [i, kind] of ['grass', 'concrete', 'marking'].entries()) {
+        const surface = new E.MeshStandardMaterial();
+        E.applyOutdoorGround(surface, assets, kind);
+        batch.add(surface, new E.BoxGeometry(1, .1, 1), [i, .05, -3]);
+      }
+      const paintSample = new E.MeshPhysicalMaterial({ metalness: .35, roughness: .28, clearcoat: 1 });
+      batch.add(paintSample, new E.SphereGeometry(.4), [2, .4, -.5]);
       batch.finish(studio.root, 'sample road');
+      const tree = E.nursery(true, assets.wood, assets.leaves)(1);
+      tree.plant(-4, 0, -4, 5, 2.6, .13, true);
+      studio.root.add(tree.trunks, tree.branches, tree.crowns);
       const updateSkids = E.skids(studio, ground);
       updateSkids({ x: 0, y: 0, z: 0, yaw: 0, speed: 16, slip: 5, track: 1.5, axle: 1 }, 10, false);
       updateSkids({ x: 0, y: 0, z: -.52, yaw: 0, speed: 16, slip: 5, track: 1.5, axle: 1 }, 11, false);
@@ -88,7 +133,7 @@ test('a mounted outdoor scene compiles and draws actual Rome actors, dressing an
       pedestrians.begin(1.2, eye.position);
       pedestrians.place({ id: 17, x: -2.5, y: 0, z: .8, yaw: .47, distance: 1.2, speed: 1.3 });
       pedestrians.end();
-      const fleet = await E.buildOutdoorAutomobiles(studio);
+      const fleet = await E.buildOutdoorAutomobiles(studio, undefined, assets);
       scene.updateMatrixWorld(true);
       fleet.begin(eye, 45, 1.2);
       const paint = fleet.place('hatch', 8, 0, 0, 0, 0, 0, 0, 3.4, false, { speed: 10, scale: [1.1, .9, 1.04] });
@@ -114,13 +159,16 @@ test('a mounted outdoor scene compiles and draws actual Rome actors, dressing an
       const expectedRenderTarget = renderer.getRenderTarget();
       fleet.probe.render(renderer, scene, studio.root, 11, false);
       const targetRestored = renderer.getRenderTarget() === expectedRenderTarget;
+      lighting.update(eye, new E.Vector3(), 100, 1.2);
       renderer.render(scene, eye);
       const pixelBytes = new Uint8Array(256 * 160 * 4);
       renderer.readRenderTargetPixels(target, 0, 0, 256, 160, pixelBytes);
       const tones = new Set();
       for (let i = 0; i < pixelBytes.length; i += 4) tones.add(pixelBytes[i]);
       const output = {
-        revision: E.engineRevision, resized, cancelled, targetRestored,
+        revision: E.engineRevision, resized, cancelled, cancelledDecode, mapped, detailed, targetRestored,
+        sky: scene.getObjectByName('Outdoor sky').material.uniforms.clouds.value === assets.sky,
+        pine: tree.crowns.count > 0 && tree.crowns.material.map.image.width === 784,
         drawCalls: renderer.info.render.calls, tones: tones.size,
         car: typeof paint === 'number', skids: studio.root.getObjectByName('Roma / rubber')?.visible,
         litter: studio.root.getObjectByName('Roma / leaf')?.count,
@@ -135,12 +183,21 @@ test('a mounted outdoor scene compiles and draws actual Rome actors, dressing an
       lighting.dispose();
       packed.dispose();
       weather.dispose();
+      const resources = [...tiles, assets.sky, assets.plaster, assets.horizon, assets.wood, assets.wood.map,
+        assets.leaves, assets.leaves.map, assets.leaves.alphaMap];
+      const released = resources.map(() => 0);
+      resources.forEach((resource, i) => resource.addEventListener('dispose', () => released[i]++));
+      assets.dispose();
+      assets.dispose();
+      output.released = released.every(count => count === 1);
       renderer.dispose();
       return output;
     }, modulePath);
     assert.equal(result.revision, revision);
     assert.equal(result.resized, 0, 'preset scale 1 must not clear the host canvas during preparation');
     assert.equal(result.cancelled, true, 'an aborted switch must not draw');
+    assert.equal(result.cancelledDecode, true, 'cancelled asset decode must not activate');
+    assert.ok(result.mapped && result.detailed && result.sky && result.pine && result.released, JSON.stringify(result));
     assert.equal(result.targetRestored, true, 'the single street probe must restore the caller target');
     assert.equal(result.car, true, 'a visible Rome car is accepted');
     assert.equal(result.skids, true, 'slides submit linked tyre marks');

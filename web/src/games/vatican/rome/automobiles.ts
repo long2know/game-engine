@@ -805,10 +805,11 @@ export function parkedVista(b: DressingBatch) {
 
 // Submit a fresh visible set each frame. Yaw follows motorino (+ towards +X); positive
 // pitch raises the nose. Omit distance for parking, otherwise pass signed travel in metres.
-export async function buildAutomobiles(s: Studio, art?: Pick<CommonSurfaces, 'crowd' | 'street'>, pause?: () => Promise<void>) {
+export async function buildAutomobiles(s: Studio, art?: Pick<CommonSurfaces, 'crowd' | 'street'>, pause?: () => Promise<void>,
+  street = art?.street) {
   const capacity = 64;
   const probe = streetReflection(s.high);
-  const finish = carFinish(s.high, art?.street.image, probe), glass = glazing(finish.map!, probe);
+  const finish = carFinish(s.high, street?.image, probe), glass = glazing(finish.map!, probe);
   finish.addEventListener('dispose', probe.dispose);
   const batches: THREE.InstancedMesh[] = [];
   function instances(name: string, g: THREE.BufferGeometry, m: THREE.Material | THREE.Material[], count: number) {
@@ -945,7 +946,7 @@ export async function buildAutomobiles(s: Studio, art?: Pick<CommonSurfaces, 'cr
   return { begin, place, finish: flush, probe, dispose, atlas: finish.map!, rearView: (kind: AutomobileKind) => cars[kind].near.rearView };
 }
 
-/** The same Rome fleet with procedural finishes and drivers, not the city surface or motion packs. */
-export function buildOutdoorAutomobiles(studio: Studio, pause?: () => Promise<void>) {
-  return buildAutomobiles(studio, undefined, pause);
+/** Use the optional photographed elevations without taking on the city map or crowd pack. */
+export function buildOutdoorAutomobiles(studio: Studio, pause?: () => Promise<void>, assets?: Pick<CommonSurfaces, 'street'>) {
+  return buildAutomobiles(studio, undefined, pause, assets?.street);
 }
