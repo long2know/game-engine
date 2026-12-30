@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { pivotFoot, sampleFooting, turnBank } from '../../../engine/footing';
+import type { Breath } from '../../../engine/living-body';
 import { solveTwoLink } from '../../../engine/locomotion';
 import cast from './citizens.json';
 import { caseRail, guideEdge, handPoint, phoneAngle, phoneCentre, shutterButton } from './figures-clothing-hands';
@@ -11,8 +12,7 @@ import type { FigurePose } from './figures';
 type Rig = typeof cast.rigs[number];
 const skull = cast.joints.indexOf('Bip01_Head'), spine = cast.joints.indexOf('Bip01_Spine2');
 const hips = cast.joints.indexOf('Bip01_Pelvis');
-const ribs = cast.joints.indexOf('Bip01_Spine1');
-const upperBody = cast.joints.flatMap((name, index) => /Pelvis|Thigh|Calf|Foot|Toe/.test(name) ? [] : [index]);
+const back = cast.joints.indexOf('Bip01_Spine'), ribs = cast.joints.indexOf('Bip01_Spine1');
 const wheelThumb = [.59, .14, .23], wheelFingers = [1.33, .87, .42];
 // Offsets in mm from the near (thumb) or far edge of the luggage rail.
 // The first knuckle approaches the top; the last two curl underneath.
@@ -301,7 +301,7 @@ export function crowdPose(data: Float32Array) {
 
   // Rotate the whole torso about the waist before solving held props.
   function settle(start: number, p: FigurePose, seed: number, seconds: number, moving: number, response: number, rig: Rig,
-    cycle: number, strideScale: number, size: number, swingDrop: THREE.Vector2, world: THREE.Matrix4) {
+    cycle: number, strideScale: number, size: number, swingDrop: THREE.Vector2, world: THREE.Matrix4, breath: Breath) {
     row = start;
     const seated = p.pose === 'sit';
     const weight = seated ? 1 : .53 * (1 - moving);
@@ -372,39 +372,35 @@ export function crowdPose(data: Float32Array) {
       + .076 * response * stance + onCall * (.018 + .017 * Math.sin(beat * 2.93))
       + .074 * framing;
     incline.setFromEuler(angles.set(tilt, yaw, lean, 'YXZ'));
-    const waistHeight = seated ? .616 : .995;
-    delta.set(0, -waistHeight, 0).applyQuaternion(incline);
-    delta.y += waistHeight;
-    delta.add(balance);
-    shift.set(delta.x / 2, delta.y / 2, delta.z / 2, 0).multiply(incline);
-    for (const index of upperBody) rotate(index);
+    point.set(0, seated ? .616 : .995, 0);
+    goal.copy(point).add(balance);
+    rotateChain(back, back, point, goal);
+
+    // Open the chest about the lower ribs on inhale. Compose with the
+    // waist turn so the head pivot and both arms follow in a single pass.
+    read(ribs, rig.spine, real, origin);
+    goal.add(delta.subVectors(origin, point).applyQuaternion(incline));
+    const lift = moving * (.057 * counter - .046 * support);
+    const twist = moving * (.094 * counter + .065 * support);
+    incline.premultiply(turn.setFromEuler(angles.set(.034 * checking - .016 * breath.chest, twist - .132 * reading,
+      lift + (.023 * breath.shoulders - .041) * onCall, 'YXZ')));
+    rotateChain(ribs, skull, origin, goal);
     const pivotOffset = start + cast.joints.length * 8 + 8;
-    point.fromArray(data, pivotOffset).applyQuaternion(incline).add(delta).toArray(data, pivotOffset);
-    if (moving || reading || onCall) {
-      // The ribcage follows the hips with a delay. Turn about the lower
-      // ribs, so the shoulder line can move without dragging the belt.
-      const breath = Math.sin((1.39 + .39 * seed) * seconds + 17 * seed);
-      const lift = moving * (.057 * counter - .046 * support);
-      const twist = moving * (.094 * counter + .065 * support);
-      read(ribs, rig.spine, real, origin);
-      incline.setFromEuler(angles.set(.013 * breath + .034 * checking, twist - .132 * reading,
-        lift + (.023 * breath - .041) * onCall, 'YXZ'));
-      rotateChain(ribs, cast.joints.length - 1, origin);
-      point.fromArray(data, pivotOffset).sub(origin).applyQuaternion(incline).add(origin).toArray(data, pivotOffset);
-    }
-    if (moving || onCall || checking || framing || reading) {
-      // The collar rises on the swing side and rolls forward with the
-      // opposite leg. A supported arm follows the prop rather than matching
-      // the free shoulder. Do this before solving the elbows and wrists.
-      for (let i = 0; i < 2; i++) {
-        const side = i ? -1 : 1;
+    point.fromArray(data, pivotOffset).sub(origin).applyQuaternion(incline).add(goal).toArray(data, pivotOffset);
+
+    // Both collars follow the breath a little late. Only the free arm
+    // takes the full swing; a supported arm rolls forward to meet its prop.
+    for (let i = 0; i < 2; i++) {
+      const side = i ? -1 : 1;
+      let protract = 0, shrug = .043 * breath.shoulders;
+      if (moving || onCall || checking || framing || reading) {
         const phone = i ? onCall : 0, screen = i ? checking : reading;
         const free = side * (1 - .74 * Math.max(phone, screen));
-        const protract = free * (.083 * support - .109 * counter) + .124 * framing + .207 * screen + .078 * phone;
-        const shrug = -free * (.073 * support + .068 * counter) + .103 * framing + .169 * phone
+        protract = free * (.083 * support - .109 * counter) + .124 * framing + .207 * screen + .078 * phone;
+        shrug += -free * (.073 * support + .068 * counter) + .103 * framing + .169 * phone
           + .061 * screen + .029 * moving * Math.sin(beat * 3.1 + side);
-        collar(rig, i, side * protract, side * shrug);
       }
+      collar(rig, i, side * protract, side * shrug, origin, goal);
     }
     if (moving > 0) {
       waist.add(balance);
@@ -440,25 +436,23 @@ export function crowdPose(data: Float32Array) {
     dual.set(dual.x + product.x, dual.y + product.y, dual.z + product.z, dual.w + product.w).toArray(data, at + 4);
   }
 
-  function rotateChain(first: number, last: number, from: THREE.Vector3) {
-    delta.copy(from).applyQuaternion(incline).sub(from).multiplyScalar(-.5);
+  function rotateChain(first: number, last: number, from: THREE.Vector3, to = from) {
+    delta.copy(from).applyQuaternion(incline).sub(to).multiplyScalar(-.5);
     shift.set(delta.x, delta.y, delta.z, 0).multiply(incline);
     for (let j = first; j <= last; j++) rotate(j);
   }
 
-  // Rotate about the actual inner end of the clavicle. Translate the
-  // arm by the socket displacement, keeping its captured swing in world axes.
-  function collar(rig: Rig, i: number, forward: number, up: number) {
+  // Carry the inner end with the ribs, then hang the arm from the new
+  // socket. The shrug displaces the arm without rotating its captured swing.
+  function collar(rig: Rig, i: number, forward: number, up: number, from: THREE.Vector3, to: THREE.Vector3) {
     const arm = arms[i], bind = rig.arms[i];
-    read(arm.clavicle, bind.clavicle, real, origin);
+    read(arm.clavicle, bind.clavicle, real, point);
+    point.sub(from).applyQuaternion(incline).add(to);
+    real.premultiply(incline).premultiply(turn.setFromEuler(angles.set(0, -forward, up, 'YXZ')));
+    write(arm.clavicle, bind.clavicle, real, point);
+    axis.fromArray(bind.shoulder).sub(delta.fromArray(bind.clavicle)).applyQuaternion(real).add(point);
     read(arm.shoulder, bind.shoulder, upper, elbow);
-    incline.setFromEuler(angles.set(0, -forward, up, 'YXZ'));
-    real.premultiply(incline);
-    write(arm.clavicle, bind.clavicle, real, origin);
-    delta.subVectors(elbow, origin).applyQuaternion(incline).add(origin).sub(elbow).multiplyScalar(.5);
-    shift.set(delta.x, delta.y, delta.z, 0);
-    incline.identity();
-    for (let joint = arm.shoulder; joint <= arm.fingers[4][2]; joint++) rotate(joint);
+    rotateChain(arm.shoulder, arm.fingers[4][2], elbow, axis);
   }
 
   function jacketClearance(p: THREE.Vector3, side: number) {

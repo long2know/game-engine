@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { pivotFoot, sampleFooting, sampleStride, turnBank } from '../../../engine/footing';
+import { sampleBlink, sampleBreath, type Breath } from '../../../engine/living-body';
 import { solveTwoLink } from '../../../engine/locomotion';
 import { fitSteps } from '../../../engine/walking-path';
 import { barPivot, barYaw, gripRake, handleGrip } from '../ride';
@@ -10,6 +11,12 @@ import { chest, detailOffset, expressionOffset, eyes, gazeOffset, head, type Joi
 
 export function driverPose(p: FigurePose) {
   return p.pose === 'drive' || p.pulled !== undefined || !!p.formerDriver;
+}
+
+export function figureBreath(p: FigurePose, seconds: number, seed: number, out: Breath) {
+  const onFoot = !p.saddle && !p.zombie && (!p.pose || p.pose === 'stand');
+  const effort = p.effort ?? (onFoot ? Math.abs(p.speed ?? 0) / 4 : 0);
+  return sampleBreath(seconds, seed, onFoot ? p.distance ?? 0 : 0, effort, out);
 }
 
 const { cos, sin, PI } = Math;
@@ -161,7 +168,7 @@ export function createGait(data: Float32Array, shadows: THREE.InstancedMesh) {
   }
 
   return (pose: FigurePose, instance: number, seconds: number, height: number, build: number, hips: number,
-    seed: number, style?: Outfit, reading = false, observer?: THREE.Vector3, shadeBody = false, retarget = false) => {
+    seed: number, breathing: Breath, style?: Outfit, reading = false, observer?: THREE.Vector3, shadeBody = false, retarget = false) => {
     row = instance * rowWidth * 4;
     const drive = pose.pose === 'drive', ride = pose.pose === 'ride', sit = drive || pose.pose === 'sit';
     const saddle = pose.saddle;
@@ -190,7 +197,7 @@ export function createGait(data: Float32Array, shadows: THREE.InstancedMesh) {
     const favor = sin(27 * seed), poise = sin(35 * seed);
     const time = seconds + seed * 41, slow = sin(.92 * time);
     const lungs = (1.47 + .49 * seed) * time;
-    const breath = sin(lungs + .18 * relaxed * cos(lungs));
+    const breath = zombie || vehicle ? sin(lungs) : breathing.chest;
     const natural = zombie ? 1.13 + .13 * seed : pose.player ? 1.56 + .74 * run - .22 * crouch : 1.32 + .13 * seed;
     const plan = onFoot && !retarget && !pose.player && !zombie
       ? fitSteps(pose, natural * height, seed >= .5, steps) : undefined;
@@ -360,10 +367,10 @@ export function createGait(data: Float32Array, shadows: THREE.InstancedMesh) {
     center.copy(chest.at).applyMatrix4(bones[pelvis.index]);
     const slump = lead * ((.11 + .039 * poise) * free + .093 * buckle);
     const bank = saddle ? -.114 * steer * smoothstep(speed, 1, 8) : lerp(.95 * sway, counter, relaxed) + slump;
-    q.setFromEuler(angles.set(-lean + (.016 * relaxed - .009) * breath, shoulderYaw, bank, 'YXZ'));
+    q.setFromEuler(angles.set(-lean + (.021 * relaxed - .009) * breath, shoulderYaw, bank, 'YXZ'));
     const pedestrian = pose.player || vehicle ? 0 : 1;
-    bind(chest, center, build * (1 - pedestrian * .044 + .004 * relaxed * breath), 1 + (.004 + .003 * relaxed) * breath,
-      build * (1 + .013 * relaxed * breath));
+    bind(chest, center, build * (1 - pedestrian * .044 + .007 * relaxed * breath),
+      1 + .004 * breath + .012 * relaxed * breathing.shoulders, build * (1 + .023 * relaxed * breath));
     center.copy(head.at).applyMatrix4(bones[chest.index]);
     center.y -= pedestrian * (.013 + .003 * poise);
     center.z -= pedestrian * (.009 + .004 * favor);
@@ -443,12 +450,11 @@ export function createGait(data: Float32Array, shadows: THREE.InstancedMesh) {
     const depth = .91 + .09 * build + .037 * pedestrian, length = 1 + .037 * cos(31 * seed) + .035 * pedestrian;
     bind(head, center, face, length, depth);
     axis.copy(eyes.at).applyMatrix4(bones[head.index]);
-    const lidTime = time % (3.5 + 1.8 * seed) - 2.48;
-    const blinkAt = (dt: number) => smoothstep(Math.abs(dt), .012, dt < 0 ? .078 : .146);
-    // Blink as the gaze breaks, not indiscriminately in the middle of
-    // eye contact. Stagger it from the slower turn of the head.
-    const lookAway = retarget && !vehicle ? lerp(blinkAt(t - leave - .094), 1, smoothstep(attention, .12, .65)) : 1;
-    const blink = Math.min(blinkAt(lidTime), lookAway);
+    // A larger gaze break can prompt a blink just ahead of the head turn.
+    const dt = t - leave - .094;
+    const lookAway = smoothstep(interest * Math.abs(across), .36, .81) * (1 - smoothstep(attention, .12, .65))
+      * (1 - smoothstep(Math.abs(dt), .012, dt < 0 ? .078 : .146));
+    const blink = 1 - Math.max(sampleBlink(seconds, seed), lookAway);
     const squint = vehicle ? 0 : .052 + .034 * slow + .047 * look + .061 * glance + .033 * attention;
     const aperture = zombie ? .84 + .112 * poise + .028 * breath : blink * (1 - squint);
     const opening = .026 + .974 * aperture * (1 - stun);

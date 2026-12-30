@@ -36,7 +36,7 @@ test('Outdoor publishes a self-contained module identified by its committed sour
     'TorusGeometry', 'CircleGeometry', 'LatheGeometry', 'Vector2', 'Quaternion', 'Euler', 'Matrix3',
     'DressingBatch', 'makeResponse', 'makeWeather', 'skids', 'createDebris', 'createStreetWind', 'sampleStreetWind',
     'buildOutdoorAutomobiles', 'createFigures', 'sampleStride', 'pivotFoot', 'sampleFooting', 'turnBank', 'solveTwoLink',
-    'walkProgress', 'walked', 'fitSteps', 'buildStreetLitter', 'buildStreetWeeds', 'streetReflection'])
+    'walkProgress', 'walked', 'fitSteps', 'sampleBreath', 'sampleBlink', 'buildStreetLitter', 'buildStreetWeeds', 'streetReflection'])
     assert.equal(typeof engine[key], 'function', `${key} browser export`);
 });
 

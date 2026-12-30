@@ -119,6 +119,7 @@ export function crowdMaterials(art: Pick<Crowd, 'atlas' | 'relief'>, rows: THREE
       vec4 tension = pose(${root + 7});
       vec4 pivot = pose(${root - 1});
       vCostume = vec4(region.x, face.w, face.x, smoothstep(.22, .96, fract(4.71 * face.w)));
+      if (region.x == 1.) vCostume.w = pose(${root - 3}).w;
       ${portraitVertex}
       vec3 n = turnBy(objectNormal, rotation);
       mat3 axes = mat3(world);

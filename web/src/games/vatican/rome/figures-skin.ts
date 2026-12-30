@@ -32,7 +32,7 @@ export const faceVertex = /* glsl */`
     vec3 p = position - vec3(.0, ${head.at.y}, ${head.at.z});
     vec4 mood = swatch(${expressionOffset});
     vec4 gaze = swatch(${gazeOffset});
-    vec2 motion = swatch(${detailOffset}).xy;
+    vec3 motion = swatch(${detailOffset}).xyz;
     float tile = mod(gaze.w, 8.);
     float tapered = step(4., tile);
     // The age order is the same in both rows of the portrait atlas.
@@ -132,7 +132,8 @@ export const faceVertex = /* glsl */`
         float crease = socket * (1. - smoothstep(.0002, .0026, abs(fold)));
         float under = socket * (1. - smoothstep(.001, .005, abs(p.y + .0084)));
         float margin = socket * smoothstep(.324, .347, uv.x) * (1. - smoothstep(.369, .39, uv.x));
-        float blood = (.51 + .31 * tapered + .23 * smile) * cheek + .59 * nose + .83 * ear + .36 * under;
+        float exertion = 4. * fract(motion.z);
+        float blood = (.51 + .31 * tapered + .23 * smile + .55 * exertion) * cheek + .59 * nose + .83 * ear + .36 * under;
         vColor.rgb = mix(vColor.rgb, dye.rgb * vec3(.72, .59, .55), .45 * margin);
         vColor.rgb *= vec3(1.) + vec3(.081, -.157, -.103) * blood;
         vColor.rgb *= vec3(1.) - vec3(.035, .29, .191) * lip * (.73 + .27 * tapered);
@@ -143,7 +144,7 @@ export const faceVertex = /* glsl */`
         float bridge = front * (1. - smoothstep(.002, .012, side)) * (1. - smoothstep(.01, .032, abs(p.y + .018)));
         float forehead = front * smoothstep(.014, .033, p.y) * (1. - smoothstep(.015, .055, side));
         vGarment.w += .021 + .048 * jaw - .132 * max(nose, bridge) - .089 * cheek
-          - .151 * lip - .071 * margin - .055 * forehead;
+          - .151 * lip - .071 * margin - (.055 + .077 * exertion) * forehead;
       }
     }
   }

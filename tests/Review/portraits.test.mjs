@@ -46,7 +46,7 @@ test('near portraits join each eye to the blinking skin on both quality levels',
 });
 
 async function rig(t) {
-  const [{ createGait }, { head, rowWidth, sides }] = await Promise.all(['figures-gait', 'figures-mesh'].map(name =>
+  const [{ createGait, figureBreath }, { head, rowWidth, sides }] = await Promise.all(['figures-gait', 'figures-mesh'].map(name =>
     vite.ssrLoadModule(`/web/src/games/vatican/rome/${name}.ts`)));
   const row = new Float32Array(rowWidth * 4);
   const marks = new THREE.InstancedMesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial(), 3);
@@ -56,7 +56,12 @@ async function rig(t) {
     marks.material.dispose();
     marks.dispose();
   });
-  return { row, head, sides, marks, pose(...args) { marks.count = 0; return animate(...args); } };
+  const breath = {};
+  return { row, head, sides, marks, breath, pose(p, index, seconds, height, build, hips, seed, ...args) {
+    marks.count = 0;
+    figureBreath(p, seconds, seed, breath);
+    return animate(p, index, seconds, height, build, hips, seed, breath, ...args);
+  } };
 }
 
 async function crowdAssets(t) {
@@ -169,7 +174,7 @@ test('a walker keeps their stride and shoes on the ground across detail changes 
 async function posedCrowd(t) {
   const { createCrowd } = await vite.ssrLoadModule('/web/src/games/vatican/rome/crowd.ts');
   const { default: cast } = await vite.ssrLoadModule('/web/src/games/vatican/rome/citizens.json');
-  const art = await crowdAssets(t), { row, marks, pose } = await rig(t);
+  const art = await crowdAssets(t), { row, marks, pose, breath } = await rig(t);
   let model;
   const crowd = createCrowd(art, false, 1, marks, name => () => { model = art.models.find(m => m.name === name); });
   t.after(() => { crowd.material.dispose(); crowd.depth.dispose(); });
@@ -177,7 +182,7 @@ async function posedCrowd(t) {
   return (p, seed, seconds, observer, strap = 0) => {
     const reading = p.gesture === 'read' || p.gesture === 'guide';
     const attention = pose(p, 0, seconds, crowd.height(p, seed), 1, 1, seed, undefined, reading, observer, false, true);
-    crowd.place(p, 0, seconds, seed, 1, row, reading, attention, observer, strap);
+    crowd.place(p, 0, seconds, seed, breath, 1, row, reading, attention, observer, strap);
     const world = new THREE.Matrix4().fromArray(packed, cast.joints.length * 8 + 12);
     function at(joint, point) {
       const i = 8 * cast.joints.indexOf(`Bip01_${joint}`);
@@ -194,6 +199,77 @@ async function posedCrowd(t) {
     return { bind: model.clips, mesh: model.meshes[1], at, row, height: crowd.height(p, seed) };
   };
 }
+
+test('a deeper breath lifts both shoulder sockets without dragging the planted feet', async t => {
+  const skinned = await posedCrowd(t), procedural = await rig(t);
+  const seed = .37;
+  for (const likeness of [undefined, 0, 1]) for (const pose of ['stand', 'sit']) {
+    function measure(seconds, effort) {
+      const p = { id: 1, likeness, pose, x: 0, y: 0, z: 0, yaw: 0, effort };
+      if (likeness === undefined) {
+        procedural.pose(p, 0, seconds, 1, 1, 1, seed);
+        const at = j => j.at.clone().applyMatrix4(new THREE.Matrix4().fromArray(procedural.row, 16 * j.index));
+        return procedural.sides.map(({ shoulder, ankle }) => ({ shoulder: at(shoulder), ankle: at(ankle) }));
+      }
+      const { at, bind } = skinned(p, seed, seconds);
+      return ['L', 'R'].map((side, i) => {
+        const socket = new THREE.Vector3(...bind.arms[i].shoulder);
+        const shoulder = at(`${side}_UpperArm`, socket.clone());
+        assert.ok(shoulder.distanceTo(at(`${side}_Clavicle`, socket)) < .001, 'separated shoulder');
+        return { shoulder, ankle: at(`${side}_Foot`, new THREE.Vector3(...bind.legs[i].ankle)) };
+      });
+    }
+    const rises = [[], []];
+    for (let i = 0; i < 60; i++) {
+      const rest = measure(i / 10, 0), deep = measure(i / 10, 1);
+      for (const [j, { shoulder, ankle }] of deep.entries()) {
+        assert.ok(ankle.distanceTo(rest[j].ankle) < .0001);
+        rises[j].push(shoulder.y - rest[j].shoulder.y);
+      }
+    }
+    for (const side of rises) {
+      assert.ok(Math.min(...side) < -.001 && Math.max(...side) > .001);
+      assert.ok(side.every(v => Math.abs(v) < .01), 'exaggerated shrug');
+    }
+  }
+});
+
+test('the same blink and parted lips reach the procedural and skinned faces after a seek', async t => {
+  const [{ createFigures, figureSeed }, { gazeOffset, detailOffset }, { default: cast }, { sampleBlink, sampleBreath }] = await Promise.all([
+    vite.ssrLoadModule('/web/src/games/vatican/rome/figures.ts'),
+    vite.ssrLoadModule('/web/src/games/vatican/rome/figures-mesh.ts'),
+    vite.ssrLoadModule('/web/src/games/vatican/rome/citizens.json'),
+    vite.ssrLoadModule('/web/src/engine/living-body.ts'),
+  ]);
+  const actor = { id: 7, x: 0, y: 0, z: 0, yaw: 0, effort: 1 };
+  const seed = figureSeed(actor.id), times = Array.from({ length: 480 }, (_, i) => i / 60);
+  const blink = times.find(s => sampleBlink(s, seed) === 1);
+  const exhale = times.find(s => sampleBreath(s, seed, 0, 1, {}).exhale > .95 && !sampleBlink(s, seed));
+  for (const art of [undefined, await crowdAssets(t)]) {
+    const root = new THREE.Group(), people = createFigures(root, true, 1, art);
+    t.after(() => people.dispose());
+    function face(seconds, range) {
+      people.begin(seconds, { x: 0, y: 1.6, z: range });
+      people.place(actor);
+      people.end();
+      const body = root.children[0].children.find(m => m.visible && m.layers.isEnabled(0) &&
+        (art ? m.geometry.attributes.links : m.material.name === 'Roma / abiti'));
+      const shader = { uniforms: {}, vertexShader: '', fragmentShader: '' };
+      body.material.onBeforeCompile(shader);
+      if (art) {
+        const { data } = shader.uniforms.crowdPoses.value.image;
+        const offset = cast.joints.length * 8 + 28;
+        return { closure: data[offset], jaw: data[offset + 2] };
+      }
+      const { data } = shader.uniforms.figurePoses.value.image;
+      return { closure: 1 - data[4 * gazeOffset + 2], jaw: data[4 * detailOffset] };
+    }
+    const shut = face(blink, 5), open = face(exhale, 5);
+    assert.ok(shut.closure > .93 && open.closure < .35 && open.jaw > .12);
+    if (art) assert.ok(face(blink, 25).closure > .93 && face(exhale, 25).jaw > .12);
+    assert.deepEqual(face(blink, 5), shut);
+  }
+});
 
 test('waiting visitors transfer weight without sliding the planted ankle or stretching a leg', async t => {
   const place = await posedCrowd(t);

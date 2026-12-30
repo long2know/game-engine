@@ -6,7 +6,7 @@ import type { Crowd } from './crowd';
 import { carry, clothes, outfits, ridingArms, saddleView } from './figures-clothes';
 import { foldout, phone, ticket } from './figures-clothing-hands';
 import { earrings, eyewear } from './figures-face';
-import { createGait, driverPose, photoAim, speechBeat } from './figures-gait';
+import { createGait, driverPose, figureBreath, photoAim, speechBeat } from './figures-gait';
 import { hairSurface, hairVertex } from './figures-hair-locks';
 import { detailOffset, expressionOffset, gazeOffset, paletteOffset, Pattern, pigments, rowWidth, shadeCount, shadeOffset, sides } from './figures-mesh';
 import type { cameraPhone } from './phone-view';
@@ -25,6 +25,8 @@ export interface FigurePose extends WalkingLeg {
   yaw: number;
   /** Accumulated metres on foot. */
   distance?: number;
+  /** Visual effort, from resting (0) to exerted (1). Defaults to walking speed / 4, clamped. */
+  effort?: number;
   /** Cruising pace, unchanged while accelerating or turning. */
   pace?: number;
   /** Signed path curvature in inverse metres; positive turns left. */
@@ -203,7 +205,7 @@ function fabric(rows: THREE.DataTexture) {
         ${faceVertex}
         if (binding.w == ${pigments.indexOf('coat')}.0) {
           vPortrait.rgb = swatch(${paletteOffset + pigments.indexOf('trim')}).rgb;
-          vPortrait.w = swatch(${detailOffset}).z;
+          vPortrait.w = floor(swatch(${detailOffset}).z);
         }
         if (binding.w == ${pigments.indexOf('skin')}.0) vGarment.xy = uv * 21.;
         ${hairVertex}
@@ -428,6 +430,7 @@ export function createFigures(root: THREE.Object3D, high: boolean, capacity: num
   const texture = new THREE.DataTexture(data, rowWidth, capacity, THREE.RGBAFormat, THREE.FloatType);
   const material = fabric(texture), color = new THREE.Color();
   const shadows = contactShadows(capacity), animate = createGait(data, shadows);
+  const breath = { chest: 0, shoulders: 0, exhale: 0, effort: 0 };
   const group = new THREE.Group();
   const observer = new THREE.Vector3(), hand = new THREE.Matrix4();
   group.name = 'Roma / passanti';
@@ -492,6 +495,7 @@ export function createFigures(root: THREE.Object3D, high: boolean, capacity: num
     if (count === capacity) return;
     const a = hash(p.id + 173), b = hash(a + 8131), c = hash(b + 1021);
     const seed = p.player ? .02 : (a & 65535) / 65536;
+    figureBreath(p, seconds, seed, breath);
     // Preserve the existing crowd IDs and vary a subset of the original looks.
     const plain = p.pose === 'drive' || (c >> 20 & 7) === 3 || (c >> 20 & 7) === 6;
     const suit = p.player ? 0 : plain ? commuter : b % commuter;
@@ -511,7 +515,7 @@ export function createFigures(root: THREE.Object3D, high: boolean, capacity: num
     if (civilian) {
       animated = true;
       if (d2 >= 400 && !driver && !p.suitcase && !p.gesture && !reading) {
-        crowd.place(p, count++, seconds, seed, d2);
+        crowd.place(p, count++, seconds, seed, breath, d2);
         return;
       }
       if (d2 < 81 && ((reading && (c & 1)) || (c >> 5 & 15) === 2)) {
@@ -577,10 +581,12 @@ export function createFigures(root: THREE.Object3D, high: boolean, capacity: num
     const build = p.player || civilian ? 1 : (slim ? .83 : .916) + .236 * (c >>> 24) / 255;
     const hips = p.player ? 1 : (slim ? .83 : .735) + .17 * build + .154 * (b >>> 24) / 255;
     const shadeBody = level !== levels[0] && !p.firstPerson;
-    const attention = animate(p, count, seconds, height, build, hips, seed, p.player || civilian ? undefined : outfits[suit],
+    const attention = animate(p, count, seconds, height, build, hips, seed, breath, p.player || civilian ? undefined : outfits[suit],
       reading, !p.player && d2 < 18 ? observer : undefined, shadeBody && !civilian, civilian);
     const controls = (count * rowWidth + detailOffset) * 4;
-    data[controls + 2] = p.player || outfits[suit] === 'breton' ? 0 : Math.max(0, (b >> 25 & 7) - 5);
+    // The integer selects the coat pattern, the fraction drives the complexion.
+    const pattern = p.player || outfits[suit] === 'breton' ? 0 : Math.max(0, (b >> 25 & 7) - 5);
+    data[controls + 2] = pattern + (p.zombie ? 0 : .25 * breath.effort);
     // Encode the near-body flag in the sign, keeping seed zero unambiguous.
     data[controls + 3] = (shadeBody ? 1 : -1) * (1 + seed);
     data[(count * rowWidth + gazeOffset) * 4 + 3] = (cuts[style] === 'beard' ? 8 : slim ? 4 : 0) + (a >> 19 & 3);
@@ -610,10 +616,11 @@ export function createFigures(root: THREE.Object3D, high: boolean, capacity: num
       data[expression + 2] = .273 * Math.cos(83 * seed) + .397 * lift ** 6 + attention * (.49 - .19 * warmth) + .23 * speak;
       data[expression + 3] = (c >> 8 & 255) / 127.5 - 1;
       data[controls] = Math.min(.61, .14 * interest ** 4 + .082 * attention + speak * (.33 + .26 * Math.sin(18.4 * t)));
+      if (!civilian) data[controls] = Math.max(data[controls], .19 * breath.exhale);
     }
 
     if (civilian) {
-      crowd.place(p, count, seconds, seed, d2, data, reading, attention, observer, strap);
+      crowd.place(p, count, seconds, seed, breath, d2, data, reading, attention, observer, strap);
       if (!holding) data[controls + 3] = -(1 + seed);
       if (holding && p.gesture === 'photo')
         photo?.(p.id, hand.fromArray(data, count * rowWidth * 4 + sides[1].hand.index * 16), observer);

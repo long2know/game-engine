@@ -3,6 +3,7 @@ export { loadOutdoorAssets, type OutdoorAssets } from './outdoor-assets';
 export { applyOutdoorGround } from './outdoor-ground';
 export { createOutdoorLighting, type OutdoorWeather } from './outdoor-light';
 export { sampleStride, sampleFooting, pivotFoot, turnBank, type Stride, type WalkingSurface } from './footing';
+export { sampleBreath, sampleBlink, type Breath } from './living-body';
 export { solveTwoLink } from './locomotion';
 export { walkProgress, walked, fitSteps, type WalkingLeg, type StepPlan } from './walking-path';
 export { DressingBatch } from '../dressing-geometry';

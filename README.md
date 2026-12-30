@@ -354,6 +354,8 @@ checkout SHA. [Asset scope and credits](ASSETS.md#outdoor-browser-artifact).
   Use signed `curvature` (positive left, in 1/m) for moving bends. For a
   standing half turn, set `speed: 0`, hold `distance` still, and advance
   `pivot` from 0 to +1 (right) or -1 (left) with `yaw = startYaw + Math.PI * pivot`.
+  `effort` optionally overrides the visual exertion inferred from speed
+  on foot (`0` resting to `1` working hard), for example during recovery.
   For a route with stops, `walkProgress(secondsIntoLeg, span, pace, pose)`
   returns metres from the current start and writes `speed`, `legDistance`
   and `legLength` onto the pose so the feet settle before the turn. The leg
@@ -395,6 +397,23 @@ checkout SHA. [Asset scope and credits](ASSETS.md#outdoor-browser-artifact).
   writes the surface tilt quaternion. `turnBank(speed, curvature)` returns
   the balanced lean in radians; `pivotFoot(pivot, right, out)` writes
   relative Y rotation (`yaw`) and normalized `lift` for a stepping half turn.
+- For breathing and blinks on a custom rig, use a stable per-character
+  `seed` in `[0, 1)` and the same simulation clock as the body. These
+  samples have no playback history. Accumulated distance in metres adds
+  to the breathing rate; `effort` controls depth, not phase.
+
+  ```js
+  const breath = { chest: 0, shoulders: 0, exhale: 0, effort: 0 };
+  // Per pose, before solving grips or other contacts:
+  outdoor.sampleBreath(seconds, seed, distance, effort, breath);
+  const lidClosure = outdoor.sampleBlink(seconds, seed); // 0 open, 1 shut
+  ```
+
+  Apply `chest` and the slightly delayed `shoulders` as signed offsets
+  from the base pose, not as frame-to-frame increments. Use `exhale` as a
+  jaw-opening weight and `effort` for skin warmth or sheen. Both are in
+  `[0, 1]`. In-tree games can import these helpers directly from
+  `web/src/engine/living-body.ts` without loading the Rome models.
 - `createOutdoorMirrors(high)` supplies `left`, `center` and `right` glass
   materials (UV origin at bottom left). Pass `[mirrors.view(bodyMatrix)]` as
   the fourth argument to `fleet.begin` to include cars behind the driver.

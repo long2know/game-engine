@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { sampleBlink, type Breath } from '../../../engine/living-body';
 import { fitSteps } from '../../../engine/walking-path';
 import type { TileLoader } from '../surfaces';
 import colour from '../surfaces/citizens.webp';
@@ -178,7 +179,7 @@ export function createCrowd(art: CrowdArt, high: boolean, capacity: number, shad
 
   // Sample the skeleton once per instance, not per vertex. The two takes
   // of a walk have different stride lengths. The path owns all translation.
-  function place(p: FigurePose, instance: number, seconds: number, seed: number, d2: number,
+  function place(p: FigurePose, instance: number, seconds: number, seed: number, breath: Breath, d2: number,
     gait?: Float32Array, reading = false, attention = 0, observer?: THREE.Vector3, strap = 0) {
     const id = Math.abs(p.id);
     // Permute each block of consecutive IDs, so a group waiting together
@@ -267,7 +268,9 @@ export function createCrowd(art: CrowdArt, high: boolean, capacity: number, shad
       // Settle over the foot nearest the case instead of locking the elbow.
       world.setPosition(lerp(p.x, p.suitcase.x, .14), p.y, lerp(p.z, p.suitcase.z, .14));
     }
-    if (!driver) settle(row, p, seed, seconds, weight, response, clips, cycle, stride, size, swingDrop, world);
+    if (!driver) settle(row, p, seed, seconds, weight, response, clips, cycle, stride, size, swingDrop, world, breath);
+    // The shoe correction has been consumed. Reuse its slot for the face material.
+    data[row + joints + 3] = breath.effort;
     // Unused W alongside the animated head pivot. Encode only hair
     // attached to the gathered cut, not the other loose hairstyles.
     if (actor.ponytail) data[row + frameSize - 1] = 2 + .37 * Math.sin(time * 1.52)
@@ -343,7 +346,8 @@ export function createCrowd(art: CrowdArt, high: boolean, capacity: number, shad
           + .29 * grin * Math.sin(83 * seed) + (.32 * cheek - .35 * eyebrow) * Math.cos(47 * seed);
         data[controls + 15] = speech * (.66 + .45 * beat);
       }
-    }
+    } else data[controls] = sampleBlink(seconds, seed);
+    data[controls + 2] = Math.max(data[controls + 2], .16 * breath.exhale);
     actor.levels[Number(d2 < (high ? 225 : 144))](instance);
     if (p.pose === 'drive') return;
     if (d2 < (high ? 42 : 29) ** 2) actor.cast(instance);
