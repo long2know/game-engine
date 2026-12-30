@@ -11,6 +11,14 @@
 .tray button { height: 45px; min-width: 98px; }
 .tray kbd { border: 1px solid #ffffff60; border-radius: 4px; padding: 4px; }
 #shoot { touch-action: none; background: linear-gradient(110deg, #056273, #0a454f); border-color: var(--mint); }
+#shoot.finish { background: linear-gradient(#acfff4, #4ee9ae); border-color: #c0fff1; color: var(--ink); }
+#shoot.finish kbd { border-color: #13262cab; }
+#finish-cue {
+  position: absolute; top: 0; left: 0; background: #081c2eef; color: var(--mint);
+  padding: 4px 9px; border-radius: 5px; border: 1px solid var(--mint);
+  font-size: 12px; line-height: 1; font-weight: 850; text-transform: uppercase; white-space: nowrap;
+  box-shadow: var(--lift);
+}
 #meter {
   position: absolute; top: 0; left: 0; height: 14px; width: 120px; background: #101c2e;
   border: 2px solid white; box-shadow: 0 1px 7px #06142199; border-radius: 7px;

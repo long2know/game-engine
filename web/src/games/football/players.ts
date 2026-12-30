@@ -1,7 +1,9 @@
 import * as THREE from 'three';
+import type { RunningFinish } from '../basketball/finish';
+import { solveTwoLink } from '../../engine/locomotion';
 import { athleteBatch } from './athlete-batch';
 import { courtAnimation } from './athlete-court';
-import { footwork, plant, sightline, type BallPosition } from './athlete-motion';
+import { footwork, plant, runningContact, sightline, type BallPosition } from './athlete-motion';
 import { accessory, crown, head, joints, limbs, pelvis, torso } from './athlete-model';
 import type { Position } from './match';
 
@@ -21,12 +23,13 @@ export interface PlayerPose {
   stride: number;
   pose: 'ready' | 'move' | 'block' | 'throw' | 'catch' | 'tackle' | 'down' | 'juke' | 'dive' | 'jump' | 'kick'
     | 'slide' | 'save' | 'throwIn' | 'challenge' | 'celebrate'
-    | 'dribble' | 'gather' | 'shoot' | 'layup' | 'dunk' | 'chestPass' | 'guard' | 'steal' | 'contest' | 'rebound';
+    | 'dribble' | 'gather' | 'shoot' | 'runner' | 'layup' | 'dunk' | 'chestPass' | 'guard' | 'steal' | 'contest' | 'rebound';
   /** Normalized action time, from anticipation (0) to follow-through (1). */
   progress: number;
   /** Lead side in the athlete's frame (-1 or +1); celebration: wings (0), fist pump (1), salute (2). */
   variant?: number;
   carrier: boolean;
+  finish?: RunningFinish;
   /** World-space center of the basketball while the hands control it. */
   ballTarget?: THREE.Vector3;
   /** Optional world-space wrist contacts for held equipment. */
@@ -81,6 +84,7 @@ export function createPlayers(scene: THREE.Scene, low: boolean, mode: AthleteMod
   const down = new THREE.Vector3(0, -1, 0), point = new THREE.Vector3();
   const angles = new THREE.Euler(), q = new THREE.Quaternion();
   const waist = new THREE.Quaternion(), chest = new THREE.Quaternion();
+  const left = runningContact(0, 1, 0), right = runningContact(0, 1, 0);
   const tracks = new Map<number, { stride: number; yaw: number; bank: number }>();
 
   // Curvature rather than a per-frame yaw delta: a paused pose does not
@@ -112,20 +116,9 @@ export function createPlayers(scene: THREE.Scene, low: boolean, mode: AthleteMod
     bind(bone, from, q, radius, span / length);
   }
 
-  // Solve against contacts, not vice versa. The pole selects which way the
-  // knee or elbow bends and the two links retain their own rest lengths.
+  // Ground contacts have priority. A free hand may pull back from an unreachable target.
   function bend(a: THREE.Vector3, end: THREE.Vector3, upper: number, lower: number, planted = true) {
-    direction.subVectors(end, a);
-    let distance = Math.max(.06, direction.length());
-    direction.normalize();
-    if (!planted && distance > upper + lower) {
-      distance = upper + lower;
-      end.copy(a).addScaledVector(direction, distance);
-    }
-    pole.projectOnPlane(direction).normalize();
-    const reach = .5 * (distance + (upper * upper - lower * lower) / distance);
-    hinge.copy(a).addScaledVector(direction, reach)
-      .addScaledVector(pole, Math.sqrt(Math.max(0, upper * upper - reach * reach)));
+    solveTwoLink(a, end, pole, upper, lower, hinge, planted ? direction : end);
   }
 
   function pose(id: number, p: PlayerPose, focus?: BallPosition) {
@@ -161,7 +154,8 @@ export function createPlayers(scene: THREE.Scene, low: boolean, mode: AthleteMod
     const cradle = qb && !fallen && !tackle && !dive ? 1 - smoothstep(p.speed, 4.1, 6.7) : 0;
     const drive = ready || pass || throwIn ? 0 : smoothstep(p.speed, .1, 2.8);
     const effort = drive * (.65 + .35 * smoothstep(p.speed, 2, 8));
-    const phase = p.stride / ((3.68 - .32 * strong) * height * kit.cadence) + id * .38197 + .23;
+    const strideLength = (3.68 - .32 * strong) * kit.cadence;
+    const phase = p.stride / (strideLength * height) + id * .38197 + .23;
     const beat = phase * tau, swing = sin(beat), bounce = sin(beat * 2);
     const guard = p.pose === 'guard', braced = block || guard || keeper;
     const steps = !ready && (block || guard || p.pose === 'move')
@@ -264,11 +258,21 @@ export function createPlayers(scene: THREE.Scene, low: boolean, mode: AthleteMod
       p.pose === 'contest' || p.pose === 'rebound' || (unpadded && ready)) ? sightline(p, focus, height) : undefined;
     if (tracking) twist += .23 * tracking.yaw;
     const rise = 1 + .013 * breath;
-    hips.set(x + .041 * shift * lead, y + jump, drive * .024 * cos(beat) + .066 * cut + .058 * shift + .086 * feint);
+    const bodyDrive = motion?.drive ?? drive;
+    const running = (p.pose === 'move' || motion?.dribble || p.finish) && !keeper
+      ? bodyDrive * (1 - shuffle) : 0;
+    const rightPitch = step(phase, 2) * effort, leftPitch = step(phase + .5, 2) * effort;
+    if (running) {
+      runningContact(phase, strideLength, rightPitch, right);
+      runningContact(phase + .5, strideLength, leftPitch, left);
+    }
+    const support = running * (right.load - left.load);
+    hips.set(x + .041 * shift * lead, y + jump - .029 * Math.abs(support),
+      bodyDrive * .024 * cos(beat) + .066 * cut + .058 * shift + .086 * feint + .031 * support);
     const roll = Math.max(stretch, fall);
-    waist.setFromEuler(angles.set(cut * .29, drive * .126 * cos(beat + .69) * (1 - roll) + .028 * shift,
+    waist.setFromEuler(angles.set(cut * .29 + .057 * support, bodyDrive * .126 * cos(beat + .69) * (1 - roll) + .028 * shift,
       -lean * .46 * (1 + roll), 'XZY'));
-    chest.setFromEuler(angles.set(cut - .046 * swing * drive + .027 * shift, twist, -lean, 'XZY'));
+    chest.setFromEuler(angles.set(cut - .046 * swing * bodyDrive + .027 * shift - .041 * support, twist, -lean, 'XZY'));
     bind(pelvis, hips, waist, depth, 1, width);
     bind(torso, hips, chest, depth * rise, rise, width);
     const nod = motion?.nod ?? .044 + .046 * drive + .505 * fall - .26 * reach - .023 * breath + .07 * Math.abs(glance)
@@ -310,8 +314,13 @@ export function createPlayers(scene: THREE.Scene, low: boolean, mode: AthleteMod
     for (const { s, thigh, shin, foot, arm, forearm, hand } of limbs) {
       const cycle = phase + (s < 0 ? .5 : 0), leading = lead === s;
       let stride = lerp(-.095 * lead * s, step(cycle, 0), effort);
-      let wide = lerp(.19, .124, drive) + .057 * Math.abs(cut), pitch = step(cycle, 2) * effort;
+      let wide = lerp(.19, .124, drive) + .057 * Math.abs(cut), pitch = s < 0 ? leftPitch : rightPitch;
       let lift = Math.max(0, step(cycle, 1)) * effort;
+      if (running) {
+        const contact = s < 0 ? left : right;
+        stride = lerp(stride, contact.stride - x, running);
+        if (!contact.swing) lift *= 1 - running;
+      }
       if (court && motion) {
         ({ stride, wide, lift, pitch } = court.leg(motion, s, stride, wide, lift, pitch));
       } else if (ready) {

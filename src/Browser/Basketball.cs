@@ -27,6 +27,8 @@ public static partial class BrowserBridge
             game.HomePossession ? 1 : 0, game.HomeScore, game.AwayScore, game.Controlled, game.Owner, game.Target,
             (int)game.Ball, ball.X, ball.Y, ball.Z, game.Charge, BasketballGame.ReleaseTick, game.Points,
             (int)game.Event, game.EventTicks, game.ScreenTicks,
+            (int)game.Finish, game.Finisher, game.FinishTick, game.Takeoff, game.FinishRelease,
+            game.FinishDuration, game.FinishHand, (int)game.Preview,
         };
         const int stride = 11;
         var frame = new double[header.Length + stride * game.Players.Count];

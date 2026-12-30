@@ -9,15 +9,17 @@ export const buttons = { pass: 1, shoot: 2, cross: 4, hold: 8, sprint: 16, scree
 const phases = ['ready', 'live', 'basket', 'whistle', 'final'] as const;
 const ballModes = ['handle', 'pass', 'shot', 'loose', 'net'] as const;
 const roles = ['PG', 'SG', 'SF', 'PF', 'C'] as const;
+const finishes = ['none', 'runner', 'layup', 'dunk'] as const;
 const events = ['', 'Early', 'Late', 'Clean release', 'Contested', 'Layup', 'Dunk', 'Block',
-  'Rebound', 'Steal', 'Out of bounds', 'Shot clock', 'Backcourt'] as const;
+  'Rebound', 'Steal', 'Out of bounds', 'Shot clock', 'Backcourt', 'Runner'] as const;
 const poses = ['ready', 'move', 'dribble', 'gather', 'shoot', 'layup', 'dunk', 'chestPass',
-  'guard', 'steal', 'contest', 'rebound', 'celebrate'] as const;
+  'guard', 'steal', 'contest', 'rebound', 'celebrate', 'runner'] as const;
 
 function readFrame(data: number[]) {
   const [tick, hz, phase, phaseTick, clock, shotClock, homePossession, homeScore, awayScore, controlled,
-    owner, target, ball, ballX, ballY, ballZ, charge, release, points, event, eventTicks, screen] = data;
-  const header = 22, stride = 11;
+    owner, target, ball, ballX, ballY, ballZ, charge, release, points, event, eventTicks, screen,
+    finish, finisher, finishTick, takeoff, finishRelease, finishDuration, finishHand, preview] = data;
+  const header = 30, stride = 11;
   if (data.length !== header + 10 * stride) throw new Error('Invalid basketball snapshot.');
   const players = Array.from({ length: 10 }, (_, id) => {
     const i = header + stride * id;
@@ -31,19 +33,24 @@ function readFrame(data: number[]) {
     tick, hz, phase: phases[phase], phaseTick, clock, shotClock, homePossession: !!homePossession,
     homeScore, awayScore, controlled, owner, target, ball: ballModes[ball], ballX, ballY, ballZ, charge,
     release, points, event: events[event], eventTicks, screen, players,
+    finish: finishes[finish], finisher, finishTick, takeoff, finishRelease, finishDuration, finishHand,
+    preview: finishes[preview],
   };
 }
 
 export type Frame = ReturnType<typeof readFrame>;
+type DriveInput = { x: number; z: number; sprint: boolean };
 
 export function basketballMatch(bridge: BasketballBridge) {
   // The score registers at the rim; keep the recorded drop through the net too.
   const time = timeline(readFrame(bridge.StartBasketball()), 7,
     frame => frame.phase === 'basket' && frame.phaseTick <= .7 * frame.hz);
   let edges = 0, held = false;
+  let drive: DriveInput | undefined;
   function clear() {
     edges = time.state.homePossession && time.state.charge ? buttons.cancel : 0;
     held = false;
+    drive = undefined;
     time.clear();
   }
   return {
@@ -55,12 +62,16 @@ export function basketballMatch(bridge: BasketballBridge) {
       clear();
       time.reset(readFrame(bridge.StartBasketball()));
     },
-    press(button: number) {
+    press(button: number, movement?: DriveInput) {
       if (time.replaying) {
         if (button === buttons.pass) time.toggleReplay();
         return;
       }
-      if (button === buttons.shoot) held = true;
+      if (button === buttons.shoot) {
+        held = true;
+        // A finger can leave the stick after tapping Shoot but before the next 60 Hz step.
+        if (time.state.owner === time.state.controlled) drive = movement;
+      }
       edges |= button;
     },
     release() { held = false; },
@@ -72,9 +83,11 @@ export function basketballMatch(bridge: BasketballBridge) {
     advance(dt: number, x: number, z: number, sprint: boolean) {
       return time.advance(dt, frame => {
         if (frame.phase === 'final' && !edges) return frame;
-        const input = edges | (sprint ? buttons.sprint : 0) | (held ? buttons.hold : 0);
+        const input = edges | ((drive?.sprint ?? sprint) ? buttons.sprint : 0) | (held ? buttons.hold : 0);
+        const next = bridge.BasketballTick(drive?.x ?? x, drive?.z ?? z, input);
+        drive = undefined;
         edges = 0;
-        return readFrame(bridge.BasketballTick(x, z, input));
+        return readFrame(next);
       });
     },
   };

@@ -8,9 +8,13 @@ internal static class BasketballChecks
     {
         Possession();
         Shooting();
+        Drives();
+        BankLayup();
+        DriveDefense();
+        DriveClock();
         Defense();
         Finish();
-        Console.WriteLine("PASS: basketball spacing, passing, defense, shot timing, rebounds, clocks and rematch.");
+        Console.WriteLine("PASS: basketball spacing, passing, defense, shot timing, runners, layups, dunks, rebounds, clocks and rematch.");
     }
 
     private static BasketballGame Open()
@@ -95,12 +99,123 @@ internal static class BasketballChecks
         Release(game, BasketballGame.ReleaseTick);
         Check(game is { HomeScore: 3, ShotTicks: 0, Phase: BasketballPhase.Basket },
             "A three released before the shot-clock buzzer was erased");
+    }
 
-        game = Open();
+    private static void Drives()
+    {
+        var game = Open();
         for (int i = 1; i <= 74; i++) game.Step(1, 0, i == 3 ? Cross | Sprint : Sprint);
         game.Step(1, 0, Shoot | Sprint);
-        Wait(game, 20);
-        Check(game is { HomeScore: 2, Event: BasketballEvent.Dunk }, "An open sprint to the rim did not finish");
+        Wait(game, 60);
+        Check(game is { HomeScore: 2, Event: BasketballEvent.Dunk }, "The original crossover drive no longer dunks");
+
+        foreach (var kind in new[] { BasketballFinish.Runner, BasketballFinish.Layup, BasketballFinish.Dunk })
+        {
+            game = Open();
+            var p = game.Players[0];
+            var speed = kind == BasketballFinish.Dunk ? Sprint : 0;
+            for (int i = 0; i < 90 && game.Preview != kind; i++) game.Step(1, 0, speed);
+            Check(game.Preview == kind && game.Owner == p.Id, $"Opening drive never offered a {kind}");
+            float start = p.X;
+            game.Step(1, 0, Shoot | speed | Hold);
+            Check(game.Finish == kind && game.Finisher == p.Id && game.Charge == 0, $"Drive became a set shot instead of {kind}");
+            int release = game.FinishRelease;
+            Wait(game, game.Takeoff, Hold);
+            Check(p.X > start + .2f && game.Owner == p.Id && game.BallPosition.Y < 1.7f,
+                $"Stopped before takeoff or lost the ball during {kind}");
+            float plant = p.X;
+            game.Step(0, 0, Pass | Cross);
+            Wait(game, release - game.FinishTick - 1);
+            Check(game.Owner == p.Id && game.BallPosition.Y > 2.3f && game.HomeScore == 0,
+                $"Early release, interruption or score on {kind}");
+            game.Step(0, 0, 0);
+            Check(game.Owner < 0 && game.Ball == BasketballBall.Shot && p.X > plant + .35f,
+                $"No forward motion or release on {kind}");
+            if (kind == BasketballFinish.Dunk)
+            {
+                Check(game.BallPosition.Y > 3.17f && Math.Abs(game.BallPosition.X - 26.425f) < .15f,
+                    "Dunk did not reach the rim with the ball above it");
+                Wait(game, 7);
+                Check(game.HomeScore == 2 && game.BallPosition.Y < 3.05f && p.Pose == BasketballPose.Dunk,
+                    "Dunker celebrated before landing or did not put the ball through");
+                Check(Vector2.Distance(p.Position, new(26.425f, 0)) > .4f, "Dunker swung through the net");
+            }
+            Wait(game, 65);
+            Check(game.Finisher == -1 && game.HomeScore is 0 or 2, $"Unfinished or incorrectly scored {kind}");
+            if (kind == BasketballFinish.Layup)
+                Check(game is { Event: BasketballEvent.Layup, HomeScore: 2 }, "A lane drive did not score a layup");
+        }
+    }
+
+    private static void BankLayup()
+    {
+        foreach (var side in new[] { -1, 1 })
+        {
+            var game = Open();
+            var p = game.Players[game.Owner];
+            p.Position = new(24.4f, side * 2.8f);
+            p.Velocity = new(3, -side * 3);
+            foreach (var defender in game.Players.Where(other => !other.Home))
+                defender.Position = new(15, defender.Id - 7);
+            game.Step(1, -side, Shoot);
+            Check(game.Finish == BasketballFinish.Layup && game.FinishHand == side, "Layup didn't use the outside hand");
+            Wait(game, game.FinishRelease);
+            float peak = game.BallPosition.X;
+            for (int i = 0; i < 40 && game.Ball == BasketballBall.Shot; i++)
+            {
+                game.Step(0, 0, 0);
+                peak = Math.Max(peak, game.BallPosition.X);
+            }
+            Check(peak is > 26.6f and <= 26.681f && game.BallPosition.X < peak && game.HomeScore == 2,
+                $"Angled layup did not bank off the glass: side {side}, peak {peak}, result {game.Event}/{game.HomeScore}");
+        }
+    }
+
+    private static void DriveDefense()
+    {
+        foreach (bool timely in new[] { false, true })
+        {
+            var game = Open();
+            for (int i = 0; i < 48; i++) game.Step(1, 0, Sprint);
+            game.Step(1, 0, Sprint | Shoot);
+            Wait(game, game.FinishRelease);
+            // The center is on the ball's line. Only a jump already near its peak can reach it.
+            var center = game.Players[9];
+            center.Position = new(game.BallPosition.X + .24f, game.BallPosition.Z);
+            center.Animate(BasketballPose.Contest, 30);
+            center.PoseTick = timely ? 13 : 0;
+            game.Step(0, 0, 0);
+            if (timely)
+            {
+                Check(game is { Ball: BasketballBall.Loose, Event: BasketballEvent.Block, HomeScore: 0 },
+                    "A timed rim contest couldn't block the dunk");
+                for (int i = 0; i < 150 && game.Owner < 0; i++) game.Step(0, 0, 0);
+                Check(game.Owner >= 0 && game.Event == BasketballEvent.Rebound && game.Finisher < 0,
+                    "Blocked dunk did not stay live for a rebound");
+            }
+            else
+            {
+                Wait(game, 10);
+                Check(game.HomeScore == 2, "A late jump blocked a ball above the defender's reach");
+                game.Step(0, 0, Pass);
+                Check(game.Finish == BasketballFinish.None && !game.HomePossession && game.Ball == BasketballBall.Pass,
+                    "Quick inbound kept the old dunk animation");
+            }
+        }
+    }
+
+    private static void DriveClock()
+    {
+        var game = Open();
+        Wait(game, game.ShotTicks - 8);
+        var p = game.Players[game.Owner];
+        p.Position = new(23.5f, 0);
+        p.Velocity = new(6, 0);
+        game.Step(1, 0, Shoot | Sprint);
+        Check(game.Finish == BasketballFinish.Dunk, "Did not begin a late drive");
+        Wait(game, 10);
+        Check(game is { Phase: BasketballPhase.Whistle, Event: BasketballEvent.ShotClock, Finisher: -1, HomeScore: 0 },
+            "An unreleased gather survived the buzzer");
     }
 
     private static void Defense()

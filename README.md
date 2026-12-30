@@ -14,7 +14,7 @@ Choose a tile by touch or mouse, use the arrow keys and **Enter**, or use the D-
 | Sideline Football | `football/` | Play 11-on-11 American football as the Harbor Tide against the Mesa Comets. Switch between the broadcast sideline and a view behind the offense. |
 | Sideline Boxing | `boxing/` | Step into the blue corner as Eli Brooks against Nico Reyes. Win a three-round bout by knockout or on points. |
 | Sideline Soccer | `soccer/` | Play a three-minute match as Harbor Athletic against Mesa United. Build an attack, win the ball back and replay goals from a different angle. |
-| Sideline Basketball | `basketball/` | Play five-on-five as the Harbor Breakers against the Mesa Meteors. Call a screen, attack the rim or pull up for three. |
+| Sideline Basketball | `basketball/` | Play five-on-five as the Harbor Breakers. Float a runner over the defense, bank a layup or sprint for a dunk. |
 | Sideline Hockey | `hockey/` | Skate with five skaters and a goalie per side. Win the draw, deke and shoot a one-timer. |
 | Sideline Rugby Sevens | `rugby/` | Find a support runner, fight for the ball in a ruck and convert a try. |
 | Sideline Beach Volleyball | `volleyball/` | Time your pass, set and spike in a two-on-two rally on the sand. |
@@ -47,7 +47,7 @@ Pair a controller with your device, open the game over **HTTPS or localhost**, t
 | Boxing | **A/X/Y/B** jab, cross, hook, uppercut. Or flick the right stick up/right/left/down. **RT** guard, **LT** body, **RB** power, **LB** slip. |
 | Football | **X/Y/B/RB** choose plays 1–4 and pass to the matching receiver. **A** snaps, jukes or switches. On defense **X** dives and **Y** jumps. **LB** punt, **LT** field goal or extra point. Aim with the stick and press **A** twice for power and kick. |
 | Soccer | **A** pass or switch, **X** shoot or tackle, **Y** through ball or slide, **B** cross. |
-| Basketball | **A** pass or switch, **Y** crossover or steal, **B** screen. Hold **X** and release on green to shoot, or tap **X** to block or rebound. |
+| Basketball | **A** pass or switch, **Y** crossover or steal, **B** screen. Tap **X** on a drive, add **RT** to dunk, or hold **X** and release on green for a jumper. Tap **X** on defense to block or rebound. |
 
 ### Sideline exhibitions
 
@@ -117,7 +117,9 @@ Aim toward a teammate or release the stick for an assisted pass. Shoot as a cros
 
 Open **http://127.0.0.1:5173/basketball/**. Press **Space** or tap **Start**. You're the Harbor Breakers in teal, attacking right in Sideline and Wide or up in Baseline. The gold ring marks your player. Move and aim with **WASD** or the **arrow keys**. Hold **Shift** to sprint. On touch, drag the stick farther for a sprint.
 
-**With the ball:** aim and press **Space** to pass. **C** calls a screen and **Q** crosses over. Hold **E** or the **Shoot** button, then release with the marker in the green zone. Range and defensive pressure matter. Tap near the rim for a layup or sprint into the lane and finish at the rim for a dunk.
+**Drive to the basket:** keep moving toward the hoop and tap **E** (**X** on a controller) or the highlighted shot button. Watch the cue above your player. **Runner** floats a shot over the defense. **Layup** takes the last steps to the hoop, using the outside hand and banking angled shots. Sprint into the lane with **Shift**, **RT** or a full touch-stick push for **Dunk**. The player gathers, jumps and releases automatically. Defenders can still block the shot.
+
+**Set shot:** stop moving, hold **E / X / Shoot**, then release on green. Aim and press **Space** to pass, **C** to call a screen or **Q** to cross over.
 
 **On defense:** **Space** switches players, **Q** reaches for a steal and **E** challenges a shot. Get under the basket and press **E** as a miss comes down to rebound. After a basket or whistle use **R** for the alternate-angle replay and **Space** to exit replay or inbound. **B** cycles cameras. **Esc** opens sound, restart and links to the other games.
 

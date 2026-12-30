@@ -3,7 +3,49 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { basketNet } from '../../web/src/games/basketball/net.ts';
 import { reflection } from '../../web/src/games/basketball/reflections.ts';
-import { basketballMatch } from '../../web/src/games/basketball/match.ts';
+import { basketballMatch, buttons } from '../../web/src/games/basketball/match.ts';
+import { finishAt } from '../../web/src/games/basketball/finish.ts';
+
+test('a quick tap retains direction and sprint for just the shot edge, never through pause', () => {
+  const input = [];
+  const frame = [1, 60, 1, 0, 300, 240, 1, 0, 0, 0, 0, -1, 0, 24, 1, 0, 0, 36, 0, 0, 0, 0,
+    0, -1, 0, 0, 0, 0, 0, 3, ...new Array(110).fill(0)];
+  const game = basketballMatch({
+    StartBasketball: () => frame,
+    BasketballTick(...args) { input.push(args); return frame; },
+  });
+  const tap = () => {
+    game.press(buttons.shoot, { x: .8, z: -.6, sprint: true });
+    game.release();
+  };
+  tap();
+  game.advance(1 / 120, 0, 0, false);
+  game.advance(1 / 120, 0, 0, false);
+  game.advance(1 / 60, 0, 1, false);
+  tap();
+  game.clear();
+  game.advance(1 / 60, 0, 0, false);
+  assert.deepEqual(input, [[.8, -.6, buttons.shoot | buttons.sprint], [0, 1, 0], [0, 0, 0]]);
+});
+
+test('dunk animation carries through the rim and lands without popping into a celebration', () => {
+  const sample = (tick, phase = 'live') => ({
+    phase, finish: 'dunk', finisher: 0, finishHand: -1, finishTick: tick, hz: 60,
+    takeoff: 11, finishRelease: 29, finishDuration: 56,
+  });
+  const plant = finishAt(sample(10), sample(11), 1);
+  const reach = finishAt(sample(28), sample(29), 1);
+  const scored = finishAt(sample(33), sample(34, 'basket'), .5);
+  const land = finishAt(sample(50, 'basket'), sample(51, 'basket'), .5);
+  const settled = finishAt(sample(55, 'basket'), sample(56, 'basket'), 1);
+  assert.ok(plant.air === 0 && plant.push === 1 && plant.held);
+  assert.ok(reach.air > .97 && reach.held && reach.hand === -1);
+  assert.ok(!scored.held && scored.air > .8 && scored.follow > 0);
+  assert.ok(land.air === 0 && land.land > .85);
+  assert.equal(settled.land, 0);
+  assert.deepEqual(finishAt(sample(29), sample(29), .25), reach, 'Pause changed the release pose');
+  assert.equal(finishAt(sample(50), { finish: 'none' }, 0), undefined);
+});
 
 test('replay continues below the rim without simulating another basket or recording the wait for inbound', () => {
   let tick = 0;
@@ -11,7 +53,7 @@ test('replay continues below the rim without simulating another basket or record
     const basket = tick >= 12, age = Math.max(0, tick - 12);
     return [tick, 60, basket ? 2 : 1, age, 180, 24, 1, basket ? 2 : 0, 0, 0, -1, -1,
       basket ? 4 : 2, 26.425, Math.max(.12, 3.05 - age * .06), 0, 0, 36, 2, 0, 0, 0,
-      ...new Array(10 * 11).fill(0)];
+      0, -1, 0, 0, 0, 0, 1, 0, ...new Array(10 * 11).fill(0)];
   }
   const game = basketballMatch({ StartBasketball: frame, BasketballTick() { tick++; return frame(); } });
   const step = () => game.advance(1 / 60, 0, 0, false).after;

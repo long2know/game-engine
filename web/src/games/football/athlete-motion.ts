@@ -1,4 +1,5 @@
 import { MathUtils } from 'three';
+import { sampleStride } from '../../engine/footing.ts';
 import type { PlayerPose } from './players';
 
 const { clamp, smoothstep } = MathUtils;
@@ -6,6 +7,17 @@ const { cos, sin, hypot } = Math;
 type Travel = Pick<PlayerPose, 'vx' | 'vz' | 'yaw' | 'stride'>;
 type Facing = Pick<PlayerPose, 'x' | 'z' | 'yaw'>;
 export type BallPosition = { ballX: number; ballY: number; ballZ: number };
+
+// Each foot takes the load for one quarter of the stride; alternate with flight.
+export function runningContact(phase: number, cycle: number, pitch: number,
+  foot = { phase: 0, travel: 0, swing: 0, stride: 0, load: 0 }) {
+  sampleStride(phase, .25, foot);
+  foot.load = foot.swing ? 0 : sin(foot.phase * 4 * Math.PI) ** 2;
+  // An ankle rolls around the back of the heel on landing and the toe on push-off.
+  const roll = (pitch < 0 ? .195 : -.09) * (1 - cos(pitch)) - .103 * sin(pitch);
+  foot.stride = -.1 - foot.travel * cycle + roll * (1 - smoothstep(foot.swing, 0, .25));
+  return foot;
+}
 
 // A planted foot travels backwards in the athlete's frame even when the
 // athlete is looking downfield and moving backwards or across the court.

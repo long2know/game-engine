@@ -56,7 +56,7 @@ public sealed partial class BasketballGame
             var gap = defender.Position - p.Position;
             if (gap.LengthSquared() < 5 && gap.X * Direction > 0)
                 lane.Y -= MathF.CopySign(5, gap.Y);
-            return Unit(lane) * (Depth(p.X) < 14 ? 5.4f : 3.8f);
+            return Unit(lane) * (driveLane ? 6.25f : Depth(p.X) < 14 ? 5.4f : 3.8f);
         }
         bool screener = screen > 0 && p.Role == (handler.Role == 4 ? 3 : 4);
         if (screener)
@@ -89,6 +89,7 @@ public sealed partial class BasketballGame
         var chase = Ball == BasketballBall.Shot ? Goal : Inside(Ground + new Vector2(velocity.X, velocity.Z) * .16f);
         foreach (var p in players)
         {
+            if (p.Id == Finisher) continue;
             bool manual = p.Id == Controlled && stick != default && p.Id != Target && (p.Id != Owner || Charge == 0);
             if (p.ActionTicks > 0 && p.Pose is BasketballPose.Shoot or BasketballPose.Dunk or BasketballPose.Layup)
                 p.Wish = default;
@@ -118,6 +119,11 @@ public sealed partial class BasketballGame
         }
         foreach (var p in players)
         {
+            if (p.Id == Finisher)
+            {
+                MoveFinish(p);
+                continue;
+            }
             p.Velocity = Vector2.Lerp(p.Velocity, p.Wish, .22f);
             var intended = p.Position + p.Velocity / Hz;
             var next = Inside(intended);
@@ -135,8 +141,9 @@ public sealed partial class BasketballGame
             var gap = b.Position - a.Position;
             if (gap.LengthSquared() >= .49f) continue;
             var push = gap == default ? new Vector2(0, .35f) : Unit(gap) * ((.7f - gap.Length()) * .5f);
-            a.Position = Inside(a.Position - push);
-            b.Position = Inside(b.Position + push);
+            // Don't move a planted or airborne shooter off the committed release line.
+            if (a.Id != Finisher) a.Position = Inside(a.Position - push * (b.Id == Finisher ? 2 : 1));
+            if (b.Id != Finisher) b.Position = Inside(b.Position + push * (a.Id == Finisher ? 2 : 1));
         }
         foreach (var p in players)
         {

@@ -5,9 +5,11 @@ namespace LockNine;
 public sealed partial class BasketballGame
 {
     private int shooter;
+    private bool driveLane, powerDrive;
 
     private void Possess(BasketballPlayer player)
     {
+        EndFinish();
         if (HomePossession != player.Home)
         {
             HomePossession = player.Home;
@@ -19,6 +21,8 @@ public sealed partial class BasketballGame
         rimHit = false;
         cut = Charge = held = screen = 0;
         hand = player.Home ? 1 : -1;
+        driveLane = !player.Home && passes >= 2 && random.Next(3) != 0;
+        powerDrive = driveLane && player.Role >= 2 && random.Next(2) == 0;
         Ball = BasketballBall.Handle;
         Owner = player.Id;
         Target = -1;
@@ -44,6 +48,7 @@ public sealed partial class BasketballGame
         }
         if (input.HasFlag(BasketballInput.Shoot) || Charge > 0)
         {
+            if (Charge == 0 && TryFinish(p, stick, sprinting)) return;
             Charge++;
             if (!input.HasFlag(BasketballInput.Hold) || Charge >= Hz) Shoot(p);
             return;
@@ -107,11 +112,15 @@ public sealed partial class BasketballGame
             SetBall(p.Position + .36f * forward + .4f * offset * side, Radius + 1.02f * bounce);
         }
         if (held <= 12 || cut > 0) return;
+        // A defender facing a downhill drive protects the rim instead of automatically
+        // stripping the exposed dribble just as the handler reaches the paint.
+        var lane = Goal - p.Position;
+        bool driving = lane.LengthSquared() < 17 && Vector2.Dot(p.Velocity, Unit(lane)) > 1.8f;
         foreach (var defender in players)
         {
             if (defender.Home == p.Home) continue;
             float distance = Vector2.Distance(defender.Position, Ground);
-            if (defender.Id != Controlled && defender.Recovery == 0 && distance < 1 &&
+            if (!driving && defender.Id != Controlled && defender.Recovery == 0 && distance < 1 &&
                 held > 40 && Charge == 0 && (Tick + defender.Id * 13) % 70 == 0)
             {
                 defender.Animate(BasketballPose.Steal, 17);
@@ -168,6 +177,18 @@ public sealed partial class BasketballGame
         }
         float range = Vector2.Distance(Goal, p.Position);
         float space = Vector2.Distance(players[Nearest(Defense, p.Position)].Position, p.Position);
+        if ((range < 3.25f || range < 5 && held > 85 && (!driveLane || space < 1)) &&
+            TryFinish(p, Unit(p.Velocity), powerDrive)) return;
+        if (driveLane && range < 9.5f && held < 140 && ShotTicks > 2 * Hz && ClockTicks > Hz)
+        {
+            if (space < 1.5f && p.Recovery == 0)
+            {
+                hand = p.Z < 0 ? 1 : -1;
+                cut = 12;
+                p.Recovery = 46;
+            }
+            return;
+        }
         if (range < 2.25f || ShotTicks < 2 * Hz || ClockTicks < Hz || range < 7.6f && (held > 96 || passes >= 2 && held > 30))
         {
             Charge = 1;

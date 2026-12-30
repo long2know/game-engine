@@ -32,31 +32,55 @@ export function paintFace(ctx: CanvasRenderingContext2D, look: Outfit, bareheade
     }
     ctx.globalAlpha = 1;
   }
+  const mouthWidth = .88 + rand() * .29, mouthHeight = .85 + rand() * .42;
+  // A tighter gaze lowers the inner brow and covers more of the iris.
+  const focus = rand(), arch = 3 * rand(), weight = 3.4 + 2 * rand(), lift = 1.8 * rand() - .9;
+  const upper = -6.6 + 2.1 * focus, lower = 5.8 - focus, inner = -3.3 + 3 * focus;
+  const lid = `M-10 1 Q-2 ${upper} 10 -.6`;
+  const eye = new Path2D(`${lid} Q1 ${lower} -10 1`);
+  const lash = new Path2D(`${lid} L11 -.6 Q-2 ${upper - 4} -10 1`);
+  const eyebrow = new Path2D(`M-12 ${inner} l1 ${-weight} Q5 ${-6 - arch - weight} 15 -1 Q7 ${-5 - arch} -12 ${inner}`);
+  const socket = ctx.createRadialGradient(0, -3, 4, 0, -3, 17);
+  socket.addColorStop(0, '#37151282');
+  socket.addColorStop(1, '#37151200');
+  const sclera = ctx.createLinearGradient(0, -3, 0, 2);
+  sclera.addColorStop(0, '#bcae9f');
+  sclera.addColorStop(1, '#fff5e8');
   for (const s of [-1, 1]) {
     ctx.save();
     ctx.translate(64 + s * spread, 52);
     ctx.scale(s, 1);
-    oval('#421e1960', 0, -2, 13, 6);
-    ctx.fillStyle = '#e6d6bf';
-    ctx.fill(new Path2D('M-9 1 Q-2 -5 9 0 Q0 5 -9 1'));
-    oval(iris, -.6, .1, 3.8, 3.4);
-    oval('#15171b', -.6, .1, 2.4, 2.6);
-    oval('#fff8ef', .3, -.7, .8, .8);
+    ctx.save();
+    ctx.scale(1, .66);
+    ctx.fillStyle = socket;
+    ctx.fillRect(-17, -20, 34, 34);
+    ctx.restore();
+    ctx.fillStyle = sclera;
+    ctx.fill(eye);
+    ctx.save();
+    ctx.clip(eye);
+    oval(iris, -.5, -.15, 4.3, 3.85);
+    oval('#15171b', -.5, -.15, 2.4, 2.2);
+    oval('#fffaf0', -.5 + s * 1.3, -1.1, 1, .9);
+    ctx.restore();
     ctx.fillStyle = '#241416';
-    ctx.fill(new Path2D('M-10 2 Q-2 -7 11 0 Q-2 -3 -10 2'));
+    ctx.fill(lash);
     ctx.translate(0, -brow);
-    ctx.fillStyle = '#211613';
-    ctx.fill(new Path2D('M-12 -1 L-11 -5 Q5 -11 13 -5 L15 -2 Q7 -6 -12 -1'));
     if (black) {
       ctx.fillStyle = '#18151ade';
       ctx.fill(new Path2D('M-7 11 L15 9 L16 14 L-6 17Z'));
     }
+    ctx.translate(0, s * lift);
+    ctx.fillStyle = ink;
+    ctx.fill(eyebrow);
+    ctx.fillStyle = '#21161394';
+    ctx.fill(eyebrow);
     ctx.restore();
     oval('#341710b8', 64 + s * 5.7, 77, 2.4, 1.3);
   }
   oval('#f1b08d18', 64, 72, 3.4, 1.4);
   ctx.translate(64, 94);
-  ctx.scale(.88 + rand() * .29, .85 + rand() * .42);
+  ctx.scale(mouthWidth, mouthHeight);
   ctx.fillStyle = '#8333279f';
   ctx.fill(new Path2D('M-18 2 L-5 -3 L0 -2 L5 -3 L18 2 Q0 12 -18 2'));
   ctx.fillStyle = '#391919';
@@ -69,8 +93,8 @@ export function portrait(b: Pattern, head: number, crown: number, accessory: num
   const { low, grid, oval } = b;
   const face: Ring[] = [
     [-.129, .022, .035, .06, 0, .58], [-.117, .057, .058, .044, 0, .86],
-    [-.092, .079, .076, .023], [-.074, .091, .081, .014], [-.052, .092, .086, .009],
-    [-.043, .095, .088, .006], [-.034, .098, .092, .005],
+    [-.092, .079, .076, .023], [-.074, .091, .081, .014], [-.052, .092, .086, .011],
+    [-.043, .095, .088, .007], [-.034, .098, .092, .004],
     [-.018, .102, .094, .001], [.005, .104, .094, -.003],
     [.023, .11, .093, -.003], [.049, .105, .092, -.006], [.079, .091, .079, -.009],
     [.107, .055, .057, -.012], [.116, 0, 0, -.014],
@@ -78,16 +102,18 @@ export function portrait(b: Pattern, head: number, crown: number, accessory: num
   // Concentrate the angular samples at the bridge. Continue the outer
   // edges of the portrait around the ears, not a second face at the nape.
   const profile = low ? [0, 1, 3, 5, 7, 8, 9, 11, 13] : face.map((_, i) => i);
+  const nose = [0, 0, 0, 0, .004, .02, .026, .017, .009, .002, 0, 0, 0, 0];
   grid(head, 'skin', low ? 16 : 28, profile.length - 1, (u, _v, row) => {
     const j = profile[row];
     const [y, d, w, dx = 0, , shade = 1] = face[j];
     const angle = turn * (u - .5), a = angle - .54 * sin(angle), c = cos(a), z = w * sin(a);
-    const nose = [0, 0, 0, 0, .003, .024, .034, .023, .012, .003, 0, 0, 0, 0][j];
-    const ridge = 1 - smoothstep(abs(z), .003, y < -.025 ? .022 : .017);
-    const socket = 1 - smoothstep(abs(abs(z) - .035), .005, .024);
-    const relief = c > 0 ? nose * ridge + socket * (j === 8 ? -.005 : j === 7 ? .004 : 0) : 0;
+    const ridge = 1 - smoothstep(abs(z), .004, y < -.025 ? .024 : .018);
+    const socket = 1 - smoothstep(abs(abs(z) - .035), .006, .028);
+    const cheek = (1 - smoothstep(abs(abs(z) - .046), .008, .037))
+      * smoothstep(y, -.077, -.025) * (1 - smoothstep(y, -.025, .005));
+    const relief = c > 0 ? nose[j] * ridge + .005 * cheek + socket * (j === 8 ? -.004 : j === 9 ? .002 : 0) : 0;
     const x = dx + d * (c > 0 ? c ** .69 : c) + relief;
-    const light = shade * (bareheaded ? 1 : .87) * (j === 8 ? 1 - .2 * socket * Math.max(0, c) : 1);
+    const light = shade * (bareheaded ? 1 : .87) * (j === 8 ? 1 - .15 * socket * Math.max(0, c) : 1);
     return [x, y, z, light, c > 0 ? .5 - z / .218 : a < 0 ? 1 : 0, (y + .14) / .244];
   }, false, 3);
   if (bareheaded) {

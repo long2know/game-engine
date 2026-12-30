@@ -6,7 +6,7 @@ import { followPlay } from '../../web/src/games/soccer/camera.ts';
 import { courtside } from '../../web/src/games/basketball/camera.ts';
 import { broadcast as sevens } from '../../web/src/games/rugby/camera.ts';
 import { broadcast as beach } from '../../web/src/games/volleyball/camera.ts';
-import { footwork, plant, sightline } from '../../web/src/games/football/athlete-motion.ts';
+import { footwork, plant, runningContact, sightline } from '../../web/src/games/football/athlete-motion.ts';
 import { crowdResponse } from '../../web/src/games/sideline/crowd.ts';
 
 test('only the scoring section rises, settles through replay, and resets for a rematch', () => {
@@ -47,6 +47,21 @@ test('off-ball players follow high passes on either side without snapping at the
   assert.ok(left.yaw > 0 && left.yaw === -right.yaw && left.pitch > 0);
   assert.ok(Math.abs(gaze(-2, .001).yaw - gaze(-2, -.001).yaw) < .001);
   assert.equal(gaze(0, 0).pitch, 0);
+});
+
+test('a rolling running shoe transfers weight without sliding its heel or toe along the floor', () => {
+  for (const length of [3.28, 3.84]) for (const sign of [-1, 1]) {
+    const world = (phase, pitch) => {
+      const foot = runningContact(phase, length, pitch);
+      const tip = sign < 0 ? .195 : -.09;
+      assert.equal(foot.swing, 0);
+      return phase * length + foot.stride + tip * Math.cos(pitch) + .103 * Math.sin(pitch);
+    };
+    assert.ok(Math.abs(world(.02, sign * .025) - world(.22, sign * .44)) < 1e-6);
+    assert.equal(runningContact(.125, length, 0).load, 1);
+    const swing = runningContact(.61, length, -.62);
+    assert.ok(swing.swing > 0 && swing.load === 0);
+  }
 });
 
 test('slow motion preserves the scoring state and cannot splice two plays across a restart', () => {
@@ -95,6 +110,31 @@ test('sideline basketball keeps the corner shooter, high arc and rim visible in 
           assert.ok(Math.max(Math.abs(ndc.x), Math.abs(ndc.y)) < .95 && ndc.z < 1, `${view} cropped ${point}`);
         }
       }
+    }
+  }
+});
+
+test('basketball tracks a driving finish at either rim without cropping the jump or changing Wide', () => {
+  for (const aspect of [16 / 9, 390 / 844, 844 / 390]) for (const view of ['Sideline', 'Baseline', 'Wide']) {
+    for (const homePossession of [true, false]) for (const side of [-1, 1]) {
+      const eye = new THREE.PerspectiveCamera(32, aspect, .15, 430), direct = courtside(eye);
+      const dir = homePossession ? 1 : -1, hoop = 14 + dir * 12.425;
+      const range = () => new THREE.Vector3(hoop, 3.05, 0).project(eye)
+        .distanceTo(new THREE.Vector3(hoop, 0, 0).project(eye));
+      direct({ ball: 'handle', homePossession, ballX: hoop - dir * 3, ballZ: side * 2 }, view, 0, true);
+      const before = range();
+      for (let tick = 0; tick <= 42; tick++) {
+        const t = tick / 42, x = hoop - dir * (3 - 2.55 * t), z = side * 2 * (1 - t);
+        const ballX = x + .45 * dir, ballY = 1.15 + 2.1 * Math.sin(Math.PI / 2 * t);
+        direct({ ball: 'handle', homePossession, ballX, ballZ: z, finish: 'dunk', finisher: 0,
+          players: [{ x, z }] }, view, 1 / 60, false, true);
+        for (const point of [[x, .2, z], [x, 2.75, z], [hoop, 3.05, 0], [ballX, ballY, z]]) {
+          const ndc = new THREE.Vector3(...point).project(eye);
+          assert.ok(Math.max(Math.abs(ndc.x), Math.abs(ndc.y)) < .87 && ndc.z < 1, `${view} cropped ${point}`);
+        }
+      }
+      if (view === 'Wide') assert.equal(range(), before);
+      else assert.ok(range() > before * 1.45, `${view} did not close in on the finish`);
     }
   }
 });

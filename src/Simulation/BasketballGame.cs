@@ -4,8 +4,9 @@ namespace LockNine;
 
 public enum BasketballPhase { Ready, Live, Basket, Whistle, Final }
 public enum BasketballBall { Handle, Pass, Shot, Loose, Net }
-public enum BasketballPose { Ready, Move, Dribble, Gather, Shoot, Layup, Dunk, Pass, Guard, Steal, Contest, Rebound, Celebrate }
-public enum BasketballEvent { None, Early, Late, Clean, Contested, Layup, Dunk, Block, Rebound, Steal, Out, ShotClock, Backcourt }
+public enum BasketballPose { Ready, Move, Dribble, Gather, Shoot, Layup, Dunk, Pass, Guard, Steal, Contest, Rebound, Celebrate, Runner }
+public enum BasketballEvent { None, Early, Late, Clean, Contested, Layup, Dunk, Block, Rebound, Steal, Out, ShotClock, Backcourt, Runner }
+public enum BasketballFinish { None, Runner, Layup, Dunk }
 
 [Flags]
 public enum BasketballInput { Pass = 1, Shoot = 2, Cross = 4, Hold = 8, Sprint = 16, Screen = 32, Cancel = 64 }
@@ -98,6 +99,7 @@ public sealed partial class BasketballGame
 
     private void Lineup(bool home, BasketballPhase phase)
     {
+        EndFinish();
         Enter(phase);
         HomePossession = home;
         frontcourt = phase == BasketballPhase.Ready;
@@ -144,6 +146,7 @@ public sealed partial class BasketballGame
 
     private void Whistle(BasketballEvent reason)
     {
+        EndFinish();
         Report(reason);
         Charge = 0;
         inbound = reason == BasketballEvent.Out && (Ground.X < 1 || Ground.X > Length - 1)
@@ -169,6 +172,7 @@ public sealed partial class BasketballGame
             {
                 DropThrough();
                 foreach (var player in players) player.PoseTick++;
+                if (Finisher >= 0) MoveFinish(players[Finisher]);
             }
             if (!pass) return;
             if (Phase == BasketballPhase.Ready)
@@ -197,16 +201,27 @@ public sealed partial class BasketballGame
         if (ClockTicks > 0) ClockTicks--;
         if (ShotTicks > 0) ShotTicks--;
         if (!HomePossession || Ball is BasketballBall.Shot or BasketballBall.Loose) Defend(stick, input);
-        if (Owner >= 0) Handle(players[Owner], stick, input);
+        Preview = BasketballFinish.None;
+        if (Owner >= 0 && Owner != Finisher) Handle(players[Owner], stick, input);
         MovePlayers(stick);
         if (Phase == BasketballPhase.Live)
         {
-            if (Owner >= 0) Dribble(players[Owner]);
+            if (Owner >= 0 && Owner == Finisher) CarryFinish(players[Owner]);
+            else if (Owner >= 0)
+            {
+                Dribble(players[Owner]);
+                if (Owner >= 0 && HomePossession && Charge == 0 && Phase == BasketballPhase.Live)
+                    Preview = ChooseFinish(players[Owner], stick, sprinting);
+            }
             else Fly();
         }
 
         // A released shot can still score after either buzzer.
-        if (ClockTicks == 0 && Ball != BasketballBall.Shot) Enter(BasketballPhase.Final);
+        if (ClockTicks == 0 && Ball != BasketballBall.Shot)
+        {
+            EndFinish();
+            Enter(BasketballPhase.Final);
+        }
         else if (Phase == BasketballPhase.Live && ShotTicks == 0 && Ball != BasketballBall.Shot)
             Whistle(BasketballEvent.ShotClock);
     }
