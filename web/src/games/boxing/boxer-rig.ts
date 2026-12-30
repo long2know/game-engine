@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { plant } from '../football/athlete-motion';
-import { femur, fore, hipWidth, tibia, upper, type Fighter } from './boxer';
+import { solveTwoLink } from '../../engine/locomotion.ts';
+import { plant } from '../football/athlete-motion.ts';
+import { femur, fore, hipWidth, tibia, upper, type Fighter } from './boxer.ts';
 import type { Pose } from './boxer-pose';
-import { knuckles } from './gloves';
-import { sole } from './trunks';
+import { knuckles } from './gloves.ts';
+import { sole } from './trunks.ts';
 
 const { sin, cos, sqrt, max, min, abs } = Math;
 const { lerp, clamp } = THREE.MathUtils;
@@ -21,17 +22,15 @@ export function rig(fighter: Fighter) {
   // The shared bend plane gives both links the same roll. A third joint on
   // the angle bisector preserves elbow and knee volume in a tight guard.
   function bend(start: THREE.Bone, hinge: THREE.Bone, lower: THREE.Bone, a: number, b: number, leg: boolean) {
-    axis.subVectors(end, start.position);
-    const length = clamp(axis.length(), abs(a - b) + .002, a + b - .0006);
-    axis.normalize();
-    if (!leg) end.copy(start.position).addScaledVector(axis, length);
-    pole.projectOnPlane(axis).normalize();
-    const reach = (length * length + a * a - b * b) / (2 * length);
-    hinge.position.copy(start.position).addScaledVector(axis, reach).addScaledVector(pole, sqrt(max(0, a * a - reach * reach)));
+    // Leave a little bend at both limits without moving a planted boot.
+    const goal = leg ? x : end;
+    axis.subVectors(end, start.position).clampLength(abs(a - b) + .002, a + b - .0006);
+    goal.addVectors(start.position, axis);
+    solveTwoLink(start.position, goal, pole, a, b, hinge.position, goal);
     lower.position.copy(hinge.position);
-    z.crossVectors(pole, axis);
-    if (leg) z.negate();
     y.subVectors(start.position, hinge.position).normalize();
+    z.crossVectors(axis, y).normalize();
+    if (leg) z.negate();
     start.quaternion.setFromRotationMatrix(basis.makeBasis(x.crossVectors(y, z), y, z));
     y.subVectors(hinge.position, end).normalize();
     lower.quaternion.setFromRotationMatrix(basis.makeBasis(x.crossVectors(y, z), y, z));
@@ -47,7 +46,7 @@ export function rig(fighter: Fighter) {
     const shift = .021 * p.sway + .057 * side * slip - side * (.046 * hurt + .029 * turn);
     const drive = turn * (p.hook || p.uppercut ? .043 : -.018 + .191 * reach) - load * (p.jab ? .016 : .059);
     const lean = .159 - .053 * close + turn * (.105 * reach + (body ? .106 : 0)) + .069 * slip
-      - .235 * recoil + .263 * gutShot + .065 * p.lowGuard + .085 * tired + .028 * p.breath;
+      - .235 * recoil + .263 * gutShot + .065 * p.lowGuard + .085 * tired;
     const twist = lerp((home ? -.492 : -.341) + .067 * p.sway, side * (p.uppercut ? .54 : p.jab ? 1.01 : .84), turn)
       - side * (.19 * load + .32 * hurt - .23 * slip);
     const bank = .022 * p.sway + side * (.253 * slip - .132 * hurt - .103 * turn);
@@ -61,7 +60,7 @@ export function rig(fighter: Fighter) {
     const bx = bound(cos(p.yaw), sin(p.yaw)), bz = bound(sin(p.yaw), cos(p.yaw));
     mesh.position.set(lerp(p.x, clamp(p.x, -bx, bx), drop), 0, lerp(p.z, clamp(p.z, -bz, bz), drop));
     hip.position.set(lerp(-.039 + .028 * p.sway + drive - .089 * recoil, -.018, drop),
-      lerp(.88 + .011 * p.bounce + .008 * p.breath - dip + (win ? .052 : 0), .174, drop),
+      lerp(.88 + .011 * p.bounce - dip + (win ? .052 : 0), .174, drop),
       shift * (1 - drop));
     hip.rotation.set(0, lerp(-.268 + .37 * (torsoTurn + .48), 0, drop), 1.29 * drop - .92 * sit, 'ZXY');
 
@@ -87,6 +86,8 @@ export function rig(fighter: Fighter) {
 
     chest.position.copy(hip.position);
     chest.rotation.set(sway, torsoTurn, angle, 'ZXY');
+    chest.scale.set(1 + .042 * p.chest, 1 + .006 * p.chest, 1 + .011 * p.chest);
+    fighter.exertion.value = p.effort;
     head.position.set(.044, skull, 0).applyQuaternion(chest.quaternion).add(chest.position);
     head.position.y -= (.09 - .011 * p.settling) * flat;
     const chin = win ? .19 : -.079 - .114 * p.lowGuard - .129 * slip + .354 * headShot - .25 * gutShot - .38 * relax;
@@ -95,17 +96,17 @@ export function rig(fighter: Fighter) {
       lerp(win ? torsoTurn : look + side * (.094 * slip + .465 * headShot), .17, flat), lerp(chin, 1.47, flat), 'ZXY');
     eyes.position.copy(head.position);
     eyes.quaternion.copy(head.quaternion);
-    const blink = max(0, 1 - 81 * (1 - cos(.73 * p.clock + 1.27)));
-    eyes.scale.y = max(.04, 1 - .92 * hurt - .92 * flat - blink);
-    jaw.position.set(0, -.008 * hurt - .004 * tired - .005 * turn - (win ? .008 : 0), 0)
+    eyes.scale.y = max(.04, 1 - max(.92 * (hurt + flat), p.blink));
+    jaw.position.set(0, -.008 * hurt - .004 * tired - .005 * turn - (win ? .008 : 0) - .004 * p.exhale, 0)
       .applyQuaternion(head.quaternion).add(head.position);
     jaw.quaternion.copy(head.quaternion);
     world(hips.copy(hip.position));
     world(face.copy(head.position));
-    world(ribs.set(.041, .353, 0).applyQuaternion(chest.quaternion).add(chest.position));
+    world(ribs.set(.041, .353, 0).multiply(chest.scale).applyQuaternion(chest.quaternion).add(chest.position));
 
     for (const [i, { s, arm }] of limbs.entries()) {
-      arm.position.set(0, shoulder, s * width).applyQuaternion(chest.quaternion).add(chest.position);
+      arm.position.set(0, shoulder + .008 * p.shoulders, s * width)
+        .multiply(chest.scale).applyQuaternion(chest.quaternion).add(chest.position);
       const lead = s < 0, tight = p.guard - p.lowGuard;
       const active = p.shot !== 'none' && s === side;
       const deflect = .042 * p.block, open = (active ? 0 : turn) * .69;
@@ -113,7 +114,7 @@ export function rig(fighter: Fighter) {
       const reach = lead ? .263 - .13 * close : home ? .048 : .084;
       const level = lead ? (home ? -.144 : -.113) : (home ? -.147 : -.094);
       hand.x += lerp(reach + (p.intro && lead ? .036 : 0), .116, open) + .018 * p.sway;
-      hand.y += lerp(level - (p.intro ? .043 : 0), -.059, open) + .016 * p.breath - .073 * tired;
+      hand.y += lerp(level - (p.intro ? .043 : 0), -.059, open) + .011 * p.shoulders - .073 * tired;
       hand.z += s * (lead ? .139 : .166);
       hand.lerp(x.set(.187 + (lead ? .01 : -.01) - deflect, -.021 + .022 * p.block, .089 * s).add(head.position), tight);
       hand.lerp(x.set(.311 - deflect, lead ? .463 : .436, .105 * s).add(chest.position), p.lowGuard);
@@ -121,7 +122,7 @@ export function rig(fighter: Fighter) {
       hand.y -= .182 * hurt;
       hand.z += s * .109 * hurt;
       hand.lerp(x.set(.172, -.553, .145 * s).add(arm.position), relax);
-      if (win) hand.set(.069, .615 + .034 * s * p.breath, .217 * s).add(arm.position);
+      if (win) hand.set(.069, .615 + .034 * s * p.shoulders, .217 * s).add(arm.position);
       hand.lerp(x.set(lead ? -.621 : -.187, .106 + .024 * p.settling, s * .598), drop);
       hand.lerp(x.set(lead ? .402 : -.076, lead ? .438 : .109, s * .348), sit);
       world(cover[i].copy(hand));

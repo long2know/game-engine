@@ -25,7 +25,7 @@ sideline<Bridge>(({ scene, eye, canvas, low, reduced }, bridge) => {
       replaying = match.replaying;
       camera.frame(before, shown, alpha, view, dt, seconds, cut);
       venue(seconds, shown);
-      boxers(before, shown, alpha, seconds, cut);
+      boxers(before, shown, alpha);
       mist(shown, boxers.heads);
       controls.update(shown);
     },

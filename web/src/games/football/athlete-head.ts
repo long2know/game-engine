@@ -87,7 +87,49 @@ export function paintFace(ctx: CanvasRenderingContext2D, look: Outfit, bareheade
   ctx.fill(new Path2D('M-18 2 Q-6 -1 0 0 Q6 -1 18 2 Q0 4 -18 2'));
   oval('#efb89a77', 0, 4, 7, 1.1);
   ctx.restore();
+  return [spread, focus, mouthWidth, mouthHeight] as const;
 }
+
+// Work in the painter's coordinates. Cover the stationary iris and glint
+// between two travelling lids; at the seal the aperture is exactly zero.
+export const faceSurface = /* glsl */`
+  vec4 eyelids(vec2 p) {
+    float x = abs(p.x) - vFit.x, y = p.y - 52.0;
+    float u = clamp(0.5 + 0.05 * x, 0.0, 1.0);
+    // Invert the x components of the two quadratic paths in paintFace.
+    vec2 t = vec2(sqrt(4.0 + 5.0 * u) - 2.0, 0.5 * (11.0 - sqrt(121.0 - 40.0 * u)));
+    vec2 control = vec2(-6.6, 5.8) + vec2(2.1, -1.0) * vFit.y;
+    vec2 rim = 1.0 - 1.6 * t + 2.0 * t * (1.0 - t) * (control - 0.2);
+    vec2 lids = mix(rim, vec2(mix(rim.x, rim.y, 0.81)), vFace.x);
+    vec2 edge = smoothstep(lids - 0.55, lids + 0.55, vec2(y));
+    float opening = edge.x - edge.y;
+    float span = 4.0 * u * (1.0 - u);
+    float lash = smoothstep(0.0, 0.48, span) * (1.0 - smoothstep(0.38, 1.24, abs(y - lids.x + 0.48 * span)));
+    float cover = (1.0 - smoothstep(10.5, 13.0, abs(x))) * smoothstep(rim.x - 3.2, rim.x - 1.65, y)
+      * (1.0 - smoothstep(rim.y + 1.2, rim.y + 2.6, y)) * smoothstep(0.0, 0.19, vFace.x);
+    vec3 skin = mix(vFabric.rgb, vec3(0.038, 0.008, 0.006) * vPrint.z, 0.26 + 0.14 * span);
+    vec3 color = mix(skin, vec3(0.018, 0.007, 0.008) * vPrint.z, lash);
+    return vec4(color, cover * (1.0 - opening * (1.0 - lash)));
+  }
+
+  // Hold the corners and upper lip. Stretch only the dark parting,
+  // carrying the highlight on the lower lip down with the jaw.
+  float partLips(vec2 p) {
+    vec2 lip = (p - vec2(0.0, 94.0)) / vFit.zw;
+    float span = max(0.0, 1.0 - lip.x * lip.x / 324.0);
+    float gap = 2.1 * span * span * vFace.y;
+    float lower = clamp(lip.y / (2.5 + gap), 0.0, 1.0);
+    return vFit.w * gap * lower * (1.0 - smoothstep(8.0 + gap, 16.0, lip.y));
+  }
+
+  float exertion(vec2 p, inout vec3 skin) {
+    vec2 cheek = (vec2(abs(p.x), p.y) - vec2(27.0, 68.0)) / vec2(21.0, 16.0);
+    vec2 forehead = (p - vec2(0.0, 31.0)) / vec2(35.0, 13.0);
+    float warmth = vFace.z * (1.0 - smoothstep(0.04, 1.0, dot(cheek, cheek)));
+    skin *= 1.0 + vec3(0.115, -0.09, -0.065) * warmth;
+    return 0.16 * vFace.z * (1.0 - smoothstep(0.04, 1.0, dot(forehead, forehead)));
+  }
+`;
 
 export function portrait(b: Pattern, head: number, crown: number, accessory: number, bareheaded: boolean) {
   const { low, grid, oval } = b;

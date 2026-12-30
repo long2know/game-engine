@@ -52,7 +52,7 @@ function ballShadow() {
 }
 
 function animate(p: PlayerPose, action: Frame['players'][number]['pose'], tick: number,
-  ball: THREE.Vector3, highSet: boolean) {
+  ball: THREE.Vector3, highSet: boolean, reduced: boolean) {
   const dx = cos(p.yaw), dz = sin(p.yaw);
   const grip = (reach: number, height: number, wide: number) =>
     new THREE.Vector3(p.x + dx * reach - dz * wide, height, p.z + dz * reach + dx * wide);
@@ -64,7 +64,7 @@ function animate(p: PlayerPose, action: Frame['players'][number]['pose'], tick: 
     p.progress = Math.min(1, tick / 60);
     if (action === 'guard') {
       const net = 1 - smoothstep(abs(p.x), .62, 1.96);
-      const h = 1.06 + .47 * net + .026 * sin((p.seconds ?? 0) * 2.7 + p.number);
+      const h = 1.06 + .47 * net + (reduced ? 0 : .026 * sin(p.seconds * 2.7 + p.number));
       p.leftHandTarget = grip(.411, h, -.2 - .095 * net);
       p.rightHandTarget = grip(.456, h + .035, .21 + .095 * net);
     }
@@ -110,7 +110,7 @@ function animate(p: PlayerPose, action: Frame['players'][number]['pose'], tick: 
 }
 
 export function rally(scene: THREE.Scene, eye: THREE.PerspectiveCamera, low: boolean, clean: boolean, reduced: boolean) {
-  const players = createPlayers(scene, low, 'basketball', 'volleyball');
+  const players = createPlayers(scene, low, 'basketball', 'volleyball', reduced);
   const ball = volleyball(low), shadow = ballShadow(), axis = new THREE.Vector3();
   const prints = footprints(scene, low, reduced);
   const edge = ring(.59, .143, 0x24203c), selected = ring(.557, .078, 0xffce4b);
@@ -125,7 +125,7 @@ export function rally(scene: THREE.Scene, eye: THREE.PerspectiveCamera, low: boo
   scene.add(ball, shadow);
   if (!clean) scene.add(edge, selected, timing, rim, highlight);
 
-  return (a: Frame, b: Frame, alpha: number, dt: number, seconds: number) => {
+  return (a: Frame, b: Frame, alpha: number, dt: number) => {
     const blend = a.phase === b.phase ? alpha : 1;
     const x = lerp(a.ballX, b.ballX, blend), y = lerp(a.ballY, b.ballY, blend), z = lerp(a.ballZ, b.ballZ, blend);
     const dx = x - ball.position.x, dz = z - ball.position.z, roll = Math.hypot(dx, dz);
@@ -148,14 +148,14 @@ export function rally(scene: THREE.Scene, eye: THREE.PerspectiveCamera, low: boo
     timing.material.color.setHex(b.committed || b.contactTicks < b.window * .67 ? 0x2fffb9 : 0xffffff);
     prints.update(b.tick, dt);
     for (const [id, player] of b.players.entries()) {
-      const previous = a.players[id], pos = between(previous, player, blend);
+      const previous = a.players[id], pos = between(a, b, id, blend);
       const pose: PlayerPose = {
-        ...pos, home: player.home, role: player.number === 1 ? 'SF' : 'SG', number: player.number, speed: Math.hypot(pos.vx, pos.vz),
-        seconds, carrier: false, pose: 'ready', progress: 0, variant: player.number,
+        ...pos, home: player.home, role: player.number === 1 ? 'SF' : 'SG', number: player.number,
+        carrier: false, pose: 'ready', progress: 0, variant: player.number,
       };
       const tick = previous.pose === player.pose ? lerp(previous.poseTick, player.poseTick, blend) : player.poseTick;
       const highSet = player.pose === 'set' && (b.ball === 'set' && b.target === id || b.ball === 'roll' && abs(pos.x) < 2.5);
-      animate(pose, player.pose, tick, ball.position, highSet);
+      animate(pose, player.pose, tick, ball.position, highSet, reduced);
       players.pose(id, pose, b);
       prints.plant(id * 2, players.leftFoot, pos.yaw - .14, pose.speed);
       prints.plant(id * 2 + 1, players.rightFoot, pos.yaw + .14, pose.speed);

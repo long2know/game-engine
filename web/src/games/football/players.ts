@@ -1,26 +1,22 @@
 import * as THREE from 'three';
 import type { RunningFinish } from '../basketball/finish';
+import type { between } from '../sideline/field';
+import { pivotFoot } from '../../engine/footing';
+import { sampleBlink, sampleBreath } from '../../engine/living-body';
 import { solveTwoLink } from '../../engine/locomotion';
 import { athleteBatch } from './athlete-batch';
 import { courtAnimation } from './athlete-court';
-import { footwork, plant, runningContact, sightline, type BallPosition } from './athlete-motion';
+import { athleteTravel, footwork, plant, runningContact, sightline, type BallPosition } from './athlete-motion';
 import { accessory, crown, head, joints, limbs, pelvis, torso } from './athlete-model';
 import type { Position } from './match';
 
 export type AthleteMode = 'football' | 'soccer' | 'basketball';
 export type UniformStyle = AthleteMode | 'hockey' | 'rugby' | 'volleyball' | 'lacrosse' | 'handball' | 'baseball';
 
-export interface PlayerPose {
+export interface PlayerPose extends ReturnType<typeof between> {
   home: boolean;
   role: Position | 'GK' | 'DF' | 'MF' | 'FW' | 'PG' | 'SG' | 'SF' | 'PF' | 'C';
   number: number;
-  x: number;
-  z: number;
-  vx: number;
-  vz: number;
-  yaw: number;
-  speed: number;
-  stride: number;
   pose: 'ready' | 'move' | 'block' | 'throw' | 'catch' | 'tackle' | 'down' | 'juke' | 'dive' | 'jump' | 'kick'
     | 'slide' | 'save' | 'throwIn' | 'challenge' | 'celebrate'
     | 'dribble' | 'gather' | 'shoot' | 'runner' | 'layup' | 'dunk' | 'chestPass' | 'guard' | 'steal' | 'contest' | 'rebound';
@@ -30,13 +26,13 @@ export interface PlayerPose {
   variant?: number;
   carrier: boolean;
   finish?: RunningFinish;
+  turn?: { angle: number; progress: number };
   /** World-space center of the basketball while the hands control it. */
   ballTarget?: THREE.Vector3;
   /** Optional world-space wrist contacts for held equipment. */
   leftHandTarget?: THREE.Vector3;
   rightHandTarget?: THREE.Vector3;
   lift?: number;
-  seconds?: number;
 }
 
 const { sin, cos, PI } = Math;
@@ -70,44 +66,32 @@ const cuts = [
   [0, 0, 1.04, 1.08, 1.02], [0, 0, 1.12, 1.24, 1.14],
 ];
 
-export function createPlayers(scene: THREE.Scene, low: boolean, mode: AthleteMode = 'football', sport: UniformStyle = mode) {
-  const batch = athleteBatch(scene, low, mode, sport);
+export function createPlayers(scene: THREE.Scene, low: boolean, mode: AthleteMode = 'football',
+  sport: UniformStyle = mode, reduced = false) {
+  return playerRig(athleteBatch(scene, low, mode, sport), reduced);
+}
+
+export function playerRig(batch: ReturnType<typeof athleteBatch>, reduced: boolean) {
+  const { low, mode, sport, root, bind } = batch;
   const soccer = mode === 'soccer', basketball = mode === 'basketball', unpadded = mode !== 'football';
-  const { root, bind } = batch;
+  const metres = sport === 'football' ? .9144 : 1;
   const ball = new THREE.Vector3(), carry = new THREE.Vector3();
   const leftHand = new THREE.Vector3(), rightHand = new THREE.Vector3(), skull = new THREE.Vector3();
   const leftFoot = new THREE.Vector3(), rightFoot = new THREE.Vector3(), inverse = new THREE.Matrix4();
   const hips = new THREE.Vector3(), shoulder = new THREE.Vector3(), socket = new THREE.Vector3();
-  const hinge = new THREE.Vector3(), ankle = new THREE.Vector3(), wrist = new THREE.Vector3();
+  const hinge = new THREE.Vector3(), wrist = new THREE.Vector3();
+  const upperBody = new THREE.Vector3();
+  const sides = limbs.map(limb => ({ ...limb, ankle: new THREE.Vector3(), target: new THREE.Vector3(),
+    wide: 0, pitch: 0, yaw: 0, lift: 0 }));
   const direction = new THREE.Vector3(), pole = new THREE.Vector3(), fingers = new THREE.Vector3();
   const court = basketball ? courtAnimation(carry, shoulder, wrist, pole, fingers) : null;
   const down = new THREE.Vector3(0, -1, 0), point = new THREE.Vector3();
   const angles = new THREE.Euler(), q = new THREE.Quaternion();
   const waist = new THREE.Quaternion(), chest = new THREE.Quaternion();
+  const up = new THREE.Vector3(0, 1, 0);
   const left = runningContact(0, 1, 0), right = runningContact(0, 1, 0);
-  const tracks = new Map<number, { stride: number; yaw: number; bank: number }>();
-
-  // Curvature rather than a per-frame yaw delta: a paused pose does not
-  // settle, and restarting a play or rewinding the replay clears the lean.
-  function bank(id: number, p: PlayerPose) {
-    let last = tracks.get(id);
-    if (!last) {
-      last = { stride: p.stride, yaw: p.yaw, bank: 0 };
-      tracks.set(id, last);
-    }
-    const distance = p.stride - last.stride;
-    const moving = p.pose === 'move' || (basketball && p.pose === 'dribble');
-    if (distance < 0 || distance > 1.5 || p.speed < .7 || !moving) last.bank = 0;
-    else if (distance > .0001) {
-      const a = p.yaw - last.yaw;
-      const turn = Math.atan2(sin(a), cos(a)) / distance;
-      const target = clamp(turn * p.speed * p.speed / 13, -.43, .43);
-      last.bank = lerp(last.bank, target, 1 - Math.exp(-distance * 2.9));
-    }
-    last.stride = p.stride;
-    last.yaw = p.yaw;
-    return last.bank;
-  }
+  const travel = { speed: 0, forward: 0, across: 0 };
+  const breath = { chest: 0, shoulders: 0, exhale: 0, effort: 0 };
 
   function segment(bone: number, from: THREE.Vector3, to: THREE.Vector3, radius: number, length: number) {
     direction.subVectors(to, from);
@@ -116,14 +100,15 @@ export function createPlayers(scene: THREE.Scene, low: boolean, mode: AthleteMod
     bind(bone, from, q, radius, span / length);
   }
 
-  // Ground contacts have priority. A free hand may pull back from an unreachable target.
-  function bend(a: THREE.Vector3, end: THREE.Vector3, upper: number, lower: number, planted = true) {
-    solveTwoLink(a, end, pole, upper, lower, hinge, planted ? direction : end);
-  }
-
   function pose(id: number, p: PlayerPose, focus?: BallPosition) {
     const kit = batch.begin(id, p);
-    const { seed, line, strong, height, width, depth, muscle, keeper, headScale, faceWidth } = kit;
+    const { line, strong, height, width, depth, muscle, keeper, headScale, faceWidth } = kit;
+    const seed = (kit.seed + 1) * .5;
+    const { seconds } = p;
+    sampleBreath(seconds, seed, p.distance * metres, p.exertion, breath);
+    const closure = sampleBlink(seconds, seed);
+    batch.face(reduced ? 0 : closure, reduced ? 0 : breath.exhale, breath.effort);
+    athleteTravel(p, travel);
     const slot = id % 11, qb = p.role === 'QB';
     const lead = p.variant && p.pose !== 'celebrate' ? Math.sign(p.variant) : kit.lead;
     root.makeRotationY(-p.yaw).scale(point.setScalar(height)).setPosition(p.x, p.lift ?? 0, p.z);
@@ -152,42 +137,47 @@ export function createPlayers(scene: THREE.Scene, low: boolean, mode: AthleteMod
     const hop = cheer && style === 1 ? arc((t - .15) / .5) : 0;
     const contact = block ? smoothstep(t, 0, .47) : 0;
     const cradle = qb && !fallen && !tackle && !dive ? 1 - smoothstep(p.speed, 4.1, 6.7) : 0;
-    const drive = ready || pass || throwIn ? 0 : smoothstep(p.speed, .1, 2.8);
+    const drive = (ready && !basketball) || pass || throwIn || p.pose === 'celebrate' ? 0 : smoothstep(p.speed, .1, 2.8);
     const effort = drive * (.65 + .35 * smoothstep(p.speed, 2, 8));
     const strideLength = (3.68 - .32 * strong) * kit.cadence;
     const phase = p.stride / (strideLength * height) + id * .38197 + .23;
     const beat = phase * tau, swing = sin(beat), bounce = sin(beat * 2);
     const guard = p.pose === 'guard', braced = block || guard || keeper;
-    const steps = !ready && (block || guard || p.pose === 'move')
-      ? footwork(p, height, kit.cadence, id * .38197, braced) : undefined;
+    const steps = !ready && (block || guard || p.pose === 'move' || p.pose === 'dribble')
+      ? footwork(p, height, kit.cadence, id * .38197, braced, travel) : undefined;
     const shuffle = steps?.amount ?? 0;
-    const cut = bank(id, p) * (1 - shuffle) + .53 * feint + lead * (.26 * slide - .23 * kick - .19 * challenge);
-    const motion = court?.begin(p, kit, root, t, lead, drive, beat, cut);
+    const bank = (p.pose === 'move' || p.pose === 'dribble') && !p.lift ? p.bank : 0;
+    const cut = bank * (1 - shuffle) + .53 * feint + lead * (.26 * slide - .23 * kick - .19 * challenge);
+    const motion = court?.begin(p, kit, root, t, lead, drive, beat, cut, reduced);
     const jump = motion?.jump ?? .127 * reach * reach + .56 * leap + .32 * hop;
     let lean = .082 + (unpadded ? .206 : .293) * effort + .045 * bounce * drive + .04 * strong;
     let twist = -.206 * drive * cos(beat + .69) * kit.swing;
     let y = 1.044 - drive * (.054 + .049 * bounce) - .128 * Math.abs(cut);
-    let x = 0, breath = 0, shift = 0, glance = 0;
-    if (motion) {
-      ({ x, y, lean, twist, shift, breath } = motion);
+    let x = 0, shift = 0, glance = 0;
+    if (motion?.settling) {
+      x = motion.x * (1 - drive);
+      y = lerp(motion.y, y, drive);
+      lean = lerp(motion.lean, lean, drive);
+      twist = lerp(motion.twist, twist, drive);
+      shift = motion.shift * (1 - drive);
+    } else if (motion) {
+      ({ x, y, lean, twist, shift } = motion);
     } else if (ready) {
       // Three-point stances stay braced. Backs transfer weight over their
       // planted feet, pausing to scan either side on a separate cadence.
-      const seconds = p.seconds ?? 0, offset = id * 2.463 + p.number * .81;
-      breath = sin(seconds * (2.23 + .32 * seed) + offset);
-      const sway = sin(seconds * (1.02 + .17 * seed) + 1.83 * offset);
+      const offset = id * 2.463 + p.number * .81;
+      const sway = reduced ? 0 : sin(seconds * (1.02 + .17 * kit.seed) + 1.83 * offset);
       shift = (2 * smoothstep(sway, -.83, .83) - 1) * (handDown ? .21 : line ? .46 : 1);
-      const look = sin(seconds * (.91 + .15 * seed) + 1.31 * offset);
+      const look = reduced ? 0 : sin(seconds * (.91 + .15 * kit.seed) + 1.31 * offset);
       glance = (smoothstep(look, .67, .96) - smoothstep(-look, .72, .99)) * (qb ? .59 : line ? .12 : .31);
-      y = (handDown ? .704 : line ? .786 : qb ? .977 : .883) + .023 * seed
-        + (line ? .006 : .014) * breath + .016 * shift * shift;
+      y = (handDown ? .704 : line ? .786 : qb ? .977 : .883) + .023 * kit.seed + .016 * shift * shift;
       x = handDown ? -.425 : line ? -.277 : -.112;
-      lean = (handDown ? 1.354 : line ? .88 : qb ? .2 : .55) + .047 * seed + .037 * shift * lead - .014 * breath;
+      lean = (handDown ? 1.354 : line ? .88 : qb ? .2 : .55) + .047 * kit.seed + .037 * shift * lead;
       twist = lead * (line ? .057 : .23) + .044 * shift + .18 * glance;
       if (soccer) {
-        y = (keeper ? .895 : 1.025) + .01 * breath + .018 * seed;
+        y = (keeper ? .895 : 1.025) + .018 * kit.seed;
         x = keeper ? -.108 : -.03;
-        lean = (keeper ? .43 : .14) + .049 * shift * lead - .016 * breath;
+        lean = (keeper ? .43 : .14) + .049 * shift * lead;
         twist *= keeper ? .28 : .55;
       }
     } else if (block) {
@@ -228,7 +218,12 @@ export function createPlayers(scene: THREE.Scene, low: boolean, mode: AthleteMod
       y -= .133 * dip;
       lean = lerp(lean, soccer ? -.2 + .53 * smoothstep(t, .41, .6) : .138, leap) + .18 * dip;
       twist *= 1 - .78 * leap;
-    } else if (cheer) {
+    } else if (p.pose === 'celebrate') {
+      if (basketball) {
+        y = lerp(.952, y, cheer);
+        x = -.064 * (1 - cheer);
+        lean = .24;
+      }
       lean = lerp(lean, style === 0 ? .28 : -.16, cheer);
       twist = lerp(twist, .22 * sin(t * tau) * lead, cheer);
     } else if (catchBall) {
@@ -257,61 +252,28 @@ export function createPlayers(scene: THREE.Scene, low: boolean, mode: AthleteMod
     const tracking = focus && !p.carrier && (p.pose === 'move' || guard || catchBall || p.pose === 'jump' ||
       p.pose === 'contest' || p.pose === 'rebound' || (unpadded && ready)) ? sightline(p, focus, height) : undefined;
     if (tracking) twist += .23 * tracking.yaw;
-    const rise = 1 + .013 * breath;
+    const breathe = reduced ? 0 : 1 - .84 * Math.max(fall, stretch, slide);
+    const ribs = breathe * breath.chest, rise = 1 + .024 * breathe * breath.shoulders;
+    const breadth = width * (1 + .018 * ribs);
     const bodyDrive = motion?.drive ?? drive;
+    const pivot = !jump && !p.lift && sport !== 'hockey' && (guard || ready || p.pose === 'dribble' || p.pose === 'move')
+      ? p.pivot : 0;
     const running = (p.pose === 'move' || motion?.dribble || p.finish) && !keeper
       ? bodyDrive * (1 - shuffle) : 0;
     const rightPitch = step(phase, 2) * effort, leftPitch = step(phase + .5, 2) * effort;
     if (running) {
-      runningContact(phase, strideLength, rightPitch, right);
-      runningContact(phase + .5, strideLength, leftPitch, left);
+      runningContact(phase, strideLength, rightPitch, right, travel);
+      runningContact(phase + .5, strideLength, leftPitch, left, travel);
     }
     const support = running * (right.load - left.load);
     hips.set(x + .041 * shift * lead, y + jump - .029 * Math.abs(support),
       bodyDrive * .024 * cos(beat) + .066 * cut + .058 * shift + .086 * feint + .031 * support);
     const roll = Math.max(stretch, fall);
-    waist.setFromEuler(angles.set(cut * .29 + .057 * support, bodyDrive * .126 * cos(beat + .69) * (1 - roll) + .028 * shift,
+    waist.setFromEuler(angles.set(cut * .29 + .057 * support, bodyDrive * .126 * cos(beat + .69) * (1 - roll) + .028 * shift + .56 * pivot,
       -lean * .46 * (1 + roll), 'XZY'));
     chest.setFromEuler(angles.set(cut - .046 * swing * bodyDrive + .027 * shift - .041 * support, twist, -lean, 'XZY'));
-    bind(pelvis, hips, waist, depth, 1, width);
-    bind(torso, hips, chest, depth * rise, rise, width);
-    const nod = motion?.nod ?? .044 + .046 * drive + .505 * fall - .26 * reach - .023 * breath + .07 * Math.abs(glance)
-      + (soccer ? .065 + .21 * kick + .42 * leap * smoothstep(t, .42, .62) : 0)
-      - .31 * leap - .27 * cheer - .21 * (load - fire) + .023 * drive * cos(2 * beat + .23);
-    const look = twist * .23 - cut * .65 + glance + fall * (fallen ? .43 : -.32 * lead) + .8 * (tracking?.yaw ?? 0);
-    q.setFromEuler(angles.set(cut * .46, look, -nod + .72 * (tracking?.pitch ?? 0), 'XZY'));
-    point.set(.023, .676 * rise, 0).applyQuaternion(chest).add(hips);
-    direction.set(.027 + .093 * lean, .16 - .018 * lean, 0).applyQuaternion(q);
-    bind(head, point.add(direction), q, headScale, headScale, faceWidth);
-    skull.copy(point).applyMatrix4(root);
-    if (unpadded) {
-      const [dx, dz, d, h, w] = cuts[kit.cut];
-      direction.set(dx, .058 * headScale, dz).applyQuaternion(q).add(point);
-      bind(crown, direction, q, d * headScale, h * headScale, w * faceWidth);
-      const curls = kit.cut === 4 ? 1.15 : kit.cut === 3 ? 1 : .1;
-      bind(accessory, point, q, curls * headScale, curls * headScale, curls * faceWidth);
-    } else {
-      const hair = kit.cut === 4 ? 1 : .1, visor = kit.tinted ? 1 : .1;
-      direction.set(0, .058 * headScale, 0).applyQuaternion(q).add(point);
-      bind(crown, direction, q, hair * headScale, hair * headScale, hair * faceWidth);
-      bind(accessory, point, q, visor * headScale, visor * headScale, visor * faceWidth);
-    }
-
-    if (!motion) {
-      // The two-hand pocket grip opens into a high, outside-arm tuck.
-      carry.set(lerp(.152 * depth, .304 * depth, cradle), lerp(.355, .449, cradle), lerp(.264 * width, .022, cradle))
-        .applyQuaternion(chest).add(hips);
-      if (catchBall) {
-        carry.copy(hips).add(point.set(.351 + .443 * reach, .54 + .326 * reach, 0));
-        // At rest the keeper cups the separately simulated ball in metres,
-        // irrespective of the athlete's height.
-        if (keeper) carry.lerp(point.set(.33 / height, 1.1 / height, 0), 1 - reach);
-      }
-      if (dive) carry.lerp(point.set(1.356, .17 - .188 * fall, .072).add(hips), stretch);
-      carry.y = Math.max(.148, carry.y);
-    }
-
-    for (const { s, thigh, shin, foot, arm, forearm, hand } of limbs) {
+    for (const leg of sides) {
+      const { s, thigh, ankle } = leg;
       const cycle = phase + (s < 0 ? .5 : 0), leading = lead === s;
       let stride = lerp(-.095 * lead * s, step(cycle, 0), effort);
       let wide = lerp(.19, .124, drive) + .057 * Math.abs(cut), pitch = s < 0 ? leftPitch : rightPitch;
@@ -319,9 +281,13 @@ export function createPlayers(scene: THREE.Scene, low: boolean, mode: AthleteMod
       if (running) {
         const contact = s < 0 ? left : right;
         stride = lerp(stride, contact.stride - x, running);
+        wide += running * s * contact.lateral / width;
         if (!contact.swing) lift *= 1 - running;
       }
-      if (court && motion) {
+      if (basketball && p.pose === 'celebrate' && !jump) {
+        stride = -.141 * s * kit.lead - x;
+        wide = .263;
+      } else if (court && motion) {
         ({ stride, wide, lift, pitch } = court.leg(motion, s, stride, wide, lift, pitch));
       } else if (ready) {
         stride = -lead * s * (soccer ? .122 : line ? .165 : qb ? .113 : .245);
@@ -371,30 +337,119 @@ export function createPlayers(scene: THREE.Scene, low: boolean, mode: AthleteMod
       }
       if (steps) {
         const step = plant(steps, s);
-        const stance = block ? .29 : guard || keeper ? .4 : .245;
+        const base = block ? .29 : guard || keeper ? .4 : .245;
+        const stance = sport === 'hockey' ? base :
+          Math.max(base, .096 + steps.cycle * .25 * steps.weight * Math.abs(steps.across) / width);
         stride = lerp(stride, step.advance - lead * s * (block ? .194 : .092), shuffle);
-        wide = lerp(wide, Math.max(.105, stance + s * step.lateral / width), shuffle);
+        wide = lerp(wide, Math.max(.09, stance + s * step.lateral / width), shuffle);
         lift = lerp(lift, step.lift * (braced ? .091 : .155), shuffle);
         pitch = lerp(pitch, -.34 * step.lift, shuffle);
+      }
+      // At the end of a sprint, keep the loaded shoe at its last footprint
+      // while the trailing foot recovers into the wider court stance.
+      if (p.brake !== undefined && motion?.settling && !jump && !p.lift) {
+        const distance = (p.stride - p.brake) / height;
+        const start = cycle - distance / strideLength;
+        const f = start - Math.floor(start);
+        if (f < .25 && distance < .44) {
+          const lock = 1 - smoothstep(distance, .22, .44);
+          const planted = -.1 + (.125 - f) * strideLength - distance;
+          stride = lerp(stride, Math.max(-.49, planted) - x, lock);
+          wide = lerp(wide, .124, lock);
+          lift *= 1 - lock;
+        }
       }
       // Roll about the cleat tips until the toe of the shoe takes the load.
       const sole = .001 + Math.max((low || basketball ? .103 : .11) * cos(pitch) + (pitch < 0 ? -.195 : .065) * sin(pitch),
         .09 * cos(pitch) + (pitch < 0 ? -.226 : .092) * sin(pitch));
       ankle.set(x + stride, sole + lift + jump, s * wide * width - .162 * cut);
+      if (p.turn && !jump) {
+        pivotFoot(Math.sign(p.turn.angle) * p.turn.progress, s > 0, leg);
+        leg.yaw *= Math.abs(p.turn.angle) / PI;
+        ankle.y += .105 * leg.lift;
+      } else leg.yaw = pivot;
+      if (leg.yaw) ankle.applyAxisAngle(up, leg.yaw);
+      leg.wide = wide;
+      leg.pitch = pitch;
+      // Fit the pelvis to both support legs before attaching anything above it.
+      if (sport !== 'hockey' && !jump && !roll && !slide && (running || steps || ready || motion) && lift < .035) {
+        socket.copy(joints[thigh]).multiplyScalar(width).applyQuaternion(waist);
+        const dx = ankle.x - hips.x - socket.x, dz = ankle.z - hips.z - socket.z;
+        const ceiling = ankle.y - socket.y + Math.sqrt(Math.max(0, .991 ** 2 - dx * dx - dz * dz));
+        hips.y = Math.min(hips.y, ceiling);
+      }
+    }
+    // Load a two-handed grip with the trunk, leaving a little reach in each
+    // shoulder for the breath. Do not chase an out-of-range ball with the body.
+    upperBody.copy(hips);
+    if (p.leftHandTarget || p.rightHandTarget) {
+      for (const { s, arm, target } of sides) {
+        const grip = s < 0 ? p.leftHandTarget : p.rightHandTarget;
+        if (!grip) continue;
+        target.copy(grip).applyMatrix4(inverse);
+        shoulder.copy(joints[arm]);
+        shoulder.z *= width;
+        shoulder.applyQuaternion(chest).add(upperBody);
+        direction.subVectors(target, shoulder);
+        const span = direction.length();
+        if (span > .706) upperBody.addScaledVector(direction, (1 - .706 / span) * (1 - smoothstep(span, .93, 1.22)));
+      }
+      upperBody.sub(hips).clampLength(0, .15).add(hips);
+    }
+    bind(pelvis, hips, waist, depth, 1, width);
+    bind(torso, upperBody, chest, depth * (1 + .046 * ribs), rise, breadth);
+    const nod = motion?.nod ?? .044 + .046 * drive + .505 * fall - .26 * reach + .07 * Math.abs(glance)
+      + (soccer ? .065 + .21 * kick + .42 * leap * smoothstep(t, .42, .62) : 0)
+      - .31 * leap - .27 * cheer - .21 * (load - fire) + .023 * drive * cos(2 * beat + .23);
+    const look = twist * .23 - cut * .65 + glance + fall * (fallen ? .43 : -.32 * lead) + .8 * (tracking?.yaw ?? 0);
+    q.setFromEuler(angles.set(cut * .46, look, -nod + .72 * (tracking?.pitch ?? 0), 'XZY'));
+    point.set(.023, .676, 0).applyQuaternion(chest).add(upperBody);
+    direction.set(.027 + .093 * lean, .16 - .018 * lean, 0).applyQuaternion(q);
+    bind(head, point.add(direction), q, headScale, headScale, faceWidth);
+    skull.copy(point).applyMatrix4(root);
+    if (unpadded) {
+      const [dx, dz, d, h, w] = cuts[kit.cut];
+      direction.set(dx, .058 * headScale, dz).applyQuaternion(q).add(point);
+      bind(crown, direction, q, d * headScale, h * headScale, w * faceWidth);
+      const curls = kit.cut === 4 ? 1.15 : kit.cut === 3 ? 1 : .1;
+      bind(accessory, point, q, curls * headScale, curls * headScale, curls * faceWidth);
+    } else {
+      const hair = kit.cut === 4 ? 1 : .1, visor = kit.tinted ? 1 : .1;
+      direction.set(0, .058 * headScale, 0).applyQuaternion(q).add(point);
+      bind(crown, direction, q, hair * headScale, hair * headScale, hair * faceWidth);
+      bind(accessory, point, q, visor * headScale, visor * headScale, visor * faceWidth);
+    }
+
+    if (!motion) {
+      // The two-hand pocket grip opens into a high, outside-arm tuck.
+      carry.set(lerp(.152 * depth, .304 * depth, cradle), lerp(.355, .449, cradle), lerp(.264 * width, .022, cradle))
+        .applyQuaternion(chest).add(hips);
+      if (catchBall) {
+        carry.copy(hips).add(point.set(.351 + .443 * reach, .54 + .326 * reach, 0));
+        // At rest the keeper cups the separately simulated ball in metres,
+        // irrespective of the athlete's height.
+        if (keeper) carry.lerp(point.set(.33 / height, 1.1 / height, 0), 1 - reach);
+      }
+      if (dive) carry.lerp(point.set(1.356, .17 - .188 * fall, .072).add(hips), stretch);
+      carry.y = Math.max(.148, carry.y);
+    }
+
+    for (const { s, thigh, shin, foot, arm, forearm, hand, ankle, wide, pitch, yaw, target } of sides) {
+      const leading = lead === s;
       socket.copy(joints[thigh]).multiplyScalar(width).applyQuaternion(waist).add(hips);
       pole.set(1 - roll, -.63 * roll + .83 * (slide + challenge), s * (wide - .062 + .344 * roll));
-      bend(socket, ankle, .507, .488);
+      solveTwoLink(socket, ankle, pole, .507, .488, hinge, ankle);
       hinge.y = Math.max(hinge.y, .137 * muscle);
       segment(thigh, socket, hinge, muscle, .507);
       segment(shin, hinge, ankle, muscle, .488);
-      q.setFromEuler(angles.set(0, -s * (ready || block || motion?.guard ? .185 : .054), pitch, 'YZX'));
+      q.setFromEuler(angles.set(0, yaw - s * (ready || block || motion?.guard ? .185 : .054), pitch, 'YZX'));
       bind(foot, ankle, q, 1, 1, (unpadded ? .871 : .97) + .109 * strong);
       (s < 0 ? leftFoot : rightFoot).copy(ankle).applyMatrix4(root);
 
       shoulder.copy(joints[arm]);
-      shoulder.z *= width;
+      shoulder.z *= breadth;
       shoulder.y *= rise;
-      shoulder.applyQuaternion(chest).add(hips);
+      shoulder.applyQuaternion(chest).add(upperBody);
       const pump = s * sin(beat + .06), upper = -.266 + effort * (1.067 * pump * kit.swing - .103);
       const lower = upper + (unpadded ? .626 : .764) + drive * (.86 + .276 * pump);
       wrist.copy(shoulder).add(point.set(.353 * sin(upper) + .298 * sin(lower),
@@ -452,7 +507,7 @@ export function createPlayers(scene: THREE.Scene, low: boolean, mode: AthleteMod
       } else if (ready || (keeper && steps)) {
         if (soccer) {
           wrist.copy(shoulder).add(point.set(keeper ? .318 : .061 - .073 * s * lead,
-            (keeper ? -.33 : -.574) + .025 * breath, (keeper ? .211 : .059) * s));
+            keeper ? -.33 : -.574, (keeper ? .211 : .059) * s));
           fingers.set(keeper ? .694 : .231, -.84, s * .22);
         } else if (planted) {
           const snap = slot === 8 && p.number < 80;
@@ -465,14 +520,14 @@ export function createPlayers(scene: THREE.Scene, low: boolean, mode: AthleteMod
           }
           open = 1.05;
         } else if (handDown) {
-          wrist.set(.19, .37 + .021 * breath, s * .446);
+          wrist.set(.19, .37, s * .446);
           fingers.set(.66, -.75, -.29 * s);
         } else if (qb) {
-          wrist.copy(shoulder).add(point.set(.36, -.251 + .068 * s + .019 * breath, -s * .14));
+          wrist.copy(shoulder).add(point.set(.36, -.251 + .068 * s, -s * .14));
           fingers.set(.87, .429, -s * .321);
         } else {
           wrist.copy(shoulder).add(point.set(-.081 - .171 * s * lead + .03 * shift,
-            -.473 - .041 * s * lead + .02 * breath, .067 * s));
+            -.473 - .041 * s * lead, .067 * s));
           fingers.set(.511, -.885, -.13 * s);
         }
         pole.set(-.79, -.53, s * .62);
@@ -510,18 +565,28 @@ export function createPlayers(scene: THREE.Scene, low: boolean, mode: AthleteMod
       }
       const grip = s < 0 ? p.leftHandTarget : p.rightHandTarget;
       if (grip) {
-        wrist.copy(grip).applyMatrix4(inverse);
+        wrist.copy(target);
         pole.set(-.53, -.74, s * .66);
         fingers.set(0, 0, 0);
         open = .76;
       }
       wrist.y = Math.max(.114, wrist.y);
-      bend(shoulder, wrist, .356, .302, planted);
+      // Reach the last few centimetres of a fixed grip with the shoulder.
+      // A free hand (or an attempted steal out of range) can stop short.
+      if (grip || planted || p.ballTarget || p.carrier || catchBall) {
+        const span = shoulder.distanceTo(wrist);
+        if (span > .654) shoulder.lerp(wrist, Math.min(.068, span - .654) / span);
+        else if (span < .058) {
+          if (span) shoulder.lerp(wrist, 1 - .058 / span);
+          else shoulder.x -= .058;
+        }
+      }
+      solveTwoLink(shoulder, wrist, pole, .356, .302, hinge, wrist);
       hinge.y = Math.max(.101 * muscle, hinge.y);
       segment(arm, shoulder, hinge, muscle, .356);
       segment(forearm, hinge, wrist, muscle, .302);
       if (fingers.lengthSq() === 0) fingers.subVectors(wrist, hinge);
-      if (court && motion && !grip) court.hand(q, s);
+      if (court && motion && !motion.settling && !grip) court.hand(q, s);
       else q.setFromUnitVectors(down, fingers.normalize());
       bind(hand, wrist, q, keeper ? 1.24 : basketball ? .907 : soccer ? .838 : .98 + .067 * strong, open);
       (s < 0 ? leftHand : rightHand).copy(wrist).applyMatrix4(root);

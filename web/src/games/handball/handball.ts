@@ -44,7 +44,7 @@ function broadcast(eye: THREE.PerspectiveCamera, reduced: boolean) {
 
 exhibition<Bridge, Frame>('handball', ({ scene, eye, low, clean, reduced }, bridge) => {
   const hall = arena(scene, low, reduced);
-  const athletes = teams(scene, eye.position, low, clean);
+  const athletes = teams(scene, eye.position, low, clean, reduced);
   const camera = broadcast(eye, reduced);
   return {
     views: ['Sideline', 'End', 'Wide'],
@@ -53,11 +53,11 @@ exhibition<Bridge, Frame>('handball', ({ scene, eye, low, clean, reduced }, brid
       return readFrame(view === 1 ? bridge.HandballTick(forward, right, buttons)
         : bridge.HandballTick(right, -forward, buttons));
     },
-    draw(a, b, alpha, view, dt, seconds, cut) {
+    draw(a, b, alpha, view, dt, _seconds, cut) {
       const restart = b.phase === 'live' && a.phase !== 'live';
-      const blend = restart || cut ? 1 : alpha;
+      const blend = restart || a.phase !== b.phase ? 1 : alpha;
       camera(b, view, dt, cut || restart);
-      athletes(a, b, blend, seconds);
+      athletes(a, b, blend);
       hall.update(b);
     },
     react: hall.react,

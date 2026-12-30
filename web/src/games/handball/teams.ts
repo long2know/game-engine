@@ -120,13 +120,13 @@ function guides(scene: THREE.Scene, clean: boolean) {
   };
 }
 
-export function teams(scene: THREE.Scene, eye: THREE.Vector3, low: boolean, clean: boolean) {
-  const players = createPlayers(scene, low, 'soccer', 'handball');
+export function teams(scene: THREE.Scene, eye: THREE.Vector3, low: boolean, clean: boolean, reduced: boolean) {
+  const players = createPlayers(scene, low, 'soccer', 'handball', reduced);
   const ball = matchBall(low), gloss = polish(scene, eye), guide = guides(scene, clean);
   const left = new THREE.Vector3(), right = new THREE.Vector3(), contact = new THREE.Vector3();
   scene.add(ball);
   const { lerp, smoothstep } = THREE.MathUtils;
-  return (a: Frame, b: Frame, blend: number, seconds: number) => {
+  return (a: Frame, b: Frame, blend: number) => {
     const pos = ball.position;
     pos.set(lerp(a.ballX, b.ballX, blend), lerp(a.ballY, b.ballY, blend), lerp(a.ballZ, b.ballZ, blend));
     let tick = lerp(a.tick, b.tick, blend);
@@ -134,7 +134,7 @@ export function teams(scene: THREE.Scene, eye: THREE.Vector3, low: boolean, clea
     if (b.ball !== 'held') ball.rotation.set(tick * .12, tick * .21, tick * .064);
     else if (b.phase === 'ready') ball.rotation.set(0, 0, 0);
     for (const [id, p] of b.players.entries()) {
-      const prev = a.players[id], at = between(prev, p, blend);
+      const prev = a.players[id], at = between(a, b, id, blend);
       const poseTick = prev.pose === p.pose ? lerp(prev.poseTick, p.poseTick, blend) : p.poseTick;
       const t = p.duration ? Math.min(1, poseTick / p.duration) : 0;
       const lift = lerp(prev.lift, p.lift, blend);
@@ -144,7 +144,7 @@ export function teams(scene: THREE.Scene, eye: THREE.Vector3, low: boolean, clea
         hand.set(at.x + u * x - v * z, y + lift, at.z + v * x + u * z);
       const pose: PlayerPose = {
         ...at, home: p.home, number: p.number, role: roles[p.role], pose: motion[p.pose],
-        speed: Math.hypot(at.vx, at.vz), carrier: holder, progress: t, seconds,
+        carrier: holder, progress: t,
       };
       if (p.pose === 'jump' || p.pose === 'block') {
         // The shared knee tuck already raises the feet by half a metre.
@@ -166,7 +166,7 @@ export function teams(scene: THREE.Scene, eye: THREE.Vector3, low: boolean, clea
         const spread = keeper ? .73 : .56;
         const idle = keeper && p.home === b.homePossession;
         const height = p.pose === 'reach' ? THREE.MathUtils.clamp(pos.y, .92, 1.99)
-          : idle ? 1.02 : (keeper ? 1.76 : 1.46) + .063 * Math.sin(seconds * 3.2 + id);
+          : idle ? 1.02 : (keeper ? 1.76 : 1.46) + (reduced ? 0 : .063 * Math.sin(at.seconds * 3.2 + id));
         pose.leftHandTarget = reach(left, .2, height, -spread);
         pose.rightHandTarget = reach(right, .2, height + .06, spread);
       } else if (id === b.target) {

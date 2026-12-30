@@ -21,7 +21,7 @@ exhibition<Bridge, Frame>('volleyball', ({ scene, eye, low, clean, reduced }, br
     draw(a, b, alpha, view, dt, seconds, cut) {
       water(seconds);
       camera(b, view, dt, cut || a.phase === 'point' && b.phase === 'live');
-      players(a, b, alpha, dt, seconds);
+      players(a, b, alpha, dt);
     },
     hud,
   };

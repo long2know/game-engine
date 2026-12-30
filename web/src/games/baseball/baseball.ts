@@ -14,9 +14,9 @@ exhibition<Bridge, Frame>('baseball', ({ scene, eye, low, clean, reduced }, brid
       if (current.phase !== 'live' && !(buttons & 15) && (current.batting || (!right && !forward))) return current;
       return readFrame(bridge.BaseballTick(view ? right : -right, forward, buttons));
     },
-    draw(a, b, alpha, view, dt, seconds, cut) {
+    draw(a, b, alpha, view, dt, _seconds, cut) {
       direct(b, view, dt, cut);
-      draw(a, b, alpha, seconds, cut);
+      draw(a, b, alpha, cut);
     },
     hud,
     react,

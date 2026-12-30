@@ -1,4 +1,5 @@
-import { timeline } from '../sideline/timeline';
+import { recordMotion } from '../sideline/field.ts';
+import { timeline } from '../sideline/timeline.ts';
 
 export interface SoccerBridge {
   StartSoccer(): number[];
@@ -59,7 +60,7 @@ export function soccerMatch(bridge: SoccerBridge) {
         if (frame.phase === 'final' && !edges) return frame;
         const action = edges | (sprint ? buttons.sprint : 0);
         edges = 0;
-        return readFrame(bridge.SoccerTick(x, z, action));
+        return recordMotion(frame, readFrame(bridge.SoccerTick(x, z, action)), 'soccer');
       });
     },
   };

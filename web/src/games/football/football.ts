@@ -15,7 +15,7 @@ declare global {
 sideline<FootballBridge>(({ scene, eye, canvas, params, clean, low, reduced }, bridge) => {
   const direct = broadcast(eye, reduced), stadium = createStadium(scene, low);
   const match = createMatch(bridge, params.get('rules') === 'college');
-  const athletes = fieldView(scene, bridge, eye, low, clean);
+  const athletes = fieldView(scene, bridge, eye, low, clean, reduced);
   const controls = footballControls(match, canvas);
   let shown = match.state, view = controls.view, wasReplay = false;
   return {
@@ -33,7 +33,7 @@ sideline<FootballBridge>(({ scene, eye, canvas, params, clean, low, reduced }, b
       const live = match.state;
       const threat = live.phase === 'live' && (live.returning || live.play < kicks.punt && live.carrier < 0);
       stadium.react(seconds, live, threat ? (live.homeBall ? .39 : -.39) : 0);
-      athletes(before, after, alpha, dt, seconds);
+      athletes(before, after, alpha);
       controls.update(after, eye);
     },
     review() {

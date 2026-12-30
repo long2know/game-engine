@@ -1,9 +1,11 @@
 import { MathUtils } from 'three';
-import { footwork } from '../football/athlete-motion';
+import { sampleBlink, sampleBreath, type Breath } from '../../engine/living-body.ts';
+import { footwork } from '../football/athlete-motion.ts';
 import type { Frame, Punch } from './match';
 
 const { clamp, lerp, smoothstep } = MathUtils;
 const { sin, cos, atan2, hypot } = Math;
+const breath: Breath = { chest: 0, shoulders: 0, exhale: 0, effort: 0 };
 
 function pulse(t: number, peak: number, hold: number, end: number) {
   return smoothstep(t, 0, peak) * (1 - smoothstep(t, hold, end));
@@ -11,7 +13,7 @@ function pulse(t: number, peak: number, hold: number, end: number) {
 
 // Sample the simulation's clock, including the strike's actual contact tick.
 // No animation mixer has to catch up after a pause, cut or replay seek.
-export function sample(a: Frame, b: Frame, id: number, t: number, seconds: number, reduced: boolean) {
+export function sample(a: Frame, b: Frame, id: number, t: number, reduced: boolean) {
   const old = a.players[id], p = b.players[id], other = b.players[1 - id];
   const x = lerp(old.x, p.x, t), z = lerp(old.z, p.z, t);
   const vx = lerp(old.vx, p.vx, t), vz = lerp(old.vz, p.vz, t), stride = lerp(old.stride, p.stride, t);
@@ -45,19 +47,27 @@ export function sample(a: Frame, b: Frame, id: number, t: number, seconds: numbe
   const win = pose === 'win', lose = pose === 'lose';
   const rest = b.phase === 'break' || (b.phase === 'count' && id !== b.down) || b.result === 'draw';
   const relax = lose ? 1 : rest ? .63 * (1 - turn) : 0;
-  const tired = 1 - smoothstep(p.stamina, 4, 51), step = footwork({ vx, vz, stride, yaw }, 1, .67, .04, true);
-  const time = b.phase === 'live' || b.phase === 'count' ? tick / b.hz : seconds;
-  const clock = time * (id ? 2.81 : 2.53) + id * 2.38;
-  const idle = (reduced ? .19 : 1) * (1 - .7 * extend);
-  const breath = idle * sin(clock), sway = idle * sin(clock * 1.46 + .64);
-  const bounce = idle * sin(clock * (id ? 3.5 : 4.1)) + (step ? step.weight * sin(step.phase * 4 * Math.PI) : 0);
+  const stamina = lerp(old.stamina, p.stamina, t), tired = 1 - smoothstep(stamina, 4, 51);
+  const step = footwork({ vx, vz, stride, yaw }, 1, .67, .04, true);
   const down = pose === 'down', rise = pose === 'rise';
   const drop = down ? smoothstep(progress, .08, .77) : rise ? 1 - smoothstep(progress, .36, .98) : 0;
   const flat = down ? smoothstep(progress, .27, .92) : rise ? 1 - smoothstep(progress, .04, .57) : 0;
   const legs = down ? smoothstep(progress, .15, .96) : rise ? 1 - smoothstep(progress, .08, .72) : 0;
   const sit = rise ? pulse(progress, .46, .55, .95) : 0;
   const settling = down && !reduced ? pulse(progress - .8, .11, .12, .2) : 0;
+
+  // Keep the simulation clock even at a stoppage. Copy the channels before
+  // sampling the opponent into the same scratch object.
+  const seconds = tick / b.hz, seed = id ? .79 : .29;
+  const activity = Math.max(.2 * guard, .65 * (step?.weight ?? 0), load, turn, slip, sit);
+  const effort = lerp(1, activity, stamina / 100);
+  const { chest, shoulders, exhale } = sampleBreath(seconds, seed, stride, effort, breath);
+  const blink = sampleBlink(seconds, seed);
+  const idle = reduced ? 0 : 1 - Math.max(extend, block, slip, hurt, drop, sit);
+  const sway = step ? idle * .64 * step.weight * sin(step.phase * 2 * Math.PI) : 0;
+  const bounce = step ? idle * step.weight * sin(step.phase * 4 * Math.PI) : 0;
   return { x, z, yaw, shot, jab, hook, uppercut, side, body, load, extend, turn, impact, reach, close, intro, guard,
-    lowGuard, block, slip, hurt, win, lose, relax, tired, step, breath, sway, bounce, clock, drop, flat, legs, sit, settling };
+    lowGuard, block, slip, hurt, win, lose, relax, tired, step, sway, bounce, drop, flat, legs, sit, settling,
+    chest: idle * chest, shoulders: idle * shoulders, exhale: idle * exhale, effort: breath.effort, blink: idle * blink };
 }
 export type Pose = ReturnType<typeof sample>;

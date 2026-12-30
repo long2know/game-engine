@@ -1,5 +1,7 @@
 import { bindPress } from '../../engine/press';
+import type { UniformStyle } from '../football/players';
 import { byId, sidelineControls, text } from './controls';
+import { recordMotion, type Track } from './field';
 import { sideline, type Venue } from './presentation';
 import { timeline } from './timeline';
 import './exhibition.css';
@@ -13,7 +15,7 @@ export interface ExhibitionFrame {
   homeScore: number;
   awayScore: number;
   controlled: number;
-  players: readonly unknown[];
+  players: readonly Track[];
 }
 
 export interface MatchHud {
@@ -58,7 +60,7 @@ function timingMeter() {
   };
 }
 
-export function exhibition<Bridge, F extends ExhibitionFrame>(id: string,
+export function exhibition<Bridge, F extends ExhibitionFrame>(id: UniformStyle,
   setup: (venue: Venue, bridge: Bridge) => Exhibition<F>) {
   sideline<Bridge>((venue, bridge) => {
     const game = setup(venue, bridge);
@@ -109,7 +111,7 @@ export function exhibition<Bridge, F extends ExhibitionFrame>(id: string,
           const input = edges | (sprint ? 16 : 0);
           edges = 0;
           if ((current.phase === 'ready' || current.phase === 'final') && !(input & actions.Space)) return current;
-          return game.step(right, forward, input, camera, current);
+          return recordMotion(current, game.step(right, forward, input, camera, current), id);
         });
         const film = time.replaying, view = angle();
         const cut = film !== wasReplay || view !== lastView || after.tick < shown.tick ||

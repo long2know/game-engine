@@ -10,7 +10,7 @@ export type Ring = [y: number, depth: number, width: number, x?: number, z?: num
 export type Ink = [color: number, roughness: number, metal?: number];
 export type Joint = THREE.Bone & { slot: number };
 type Blend = (y: number) => [joint: Joint, amount: number];
-type Vertex = [...Point, shade?: number, pigment?: Ink];
+type Vertex = [...Point, shade?: number, pigment?: Ink, warmth?: number, sheen?: number];
 
 export function palette(home: boolean) {
   const ink = (blue: number, red: number, roughness: number, metal = 0): Ink =>
@@ -55,6 +55,7 @@ export function tailor(low: boolean) {
   const bones: Joint[] = [], vertices: number[] = [], colors: number[] = [], finish: number[] = [];
   const joints: number[] = [], weights: number[] = [], faces: number[] = [];
   const color = new THREE.Color();
+  const exertion = { value: 0 };
   const n = low ? 14 : 24;
   function joint(name: string, x = 0, y = 0, z = 0) {
     const bone = Object.assign(new THREE.Bone(), { name, slot: bones.length });
@@ -67,14 +68,14 @@ export function tailor(low: boolean) {
     sample: (u: number, v: number, j: number) => Vertex, wrap = true, blend?: Blend) {
     const base = vertices.length / 3, count = wrap ? cols : cols + 1, p = bone.position;
     for (let j = 0; j <= rows; j++) for (let i = 0; i < count; i++) {
-      const [x, y, z, shade = 1, pigment = ink] = sample(i / cols, j / rows, j);
+      const [x, y, z, shade = 1, pigment = ink, warmth = 0, sheen = 0] = sample(i / cols, j / rows, j);
       const [other, amount] = blend ? blend(y) : [bone, 0];
       vertices.push(p.x + x, p.y + y, p.z + z);
       joints.push(bone.slot, other.slot, 0, 0);
       weights.push(1 - amount, amount, 0, 0);
       color.setHex(pigment[0]).multiplyScalar(shade);
       colors.push(color.r, color.g, color.b);
-      finish.push(pigment[1], pigment[2] ?? 0);
+      finish.push(pigment[1], pigment[2] ?? 0, warmth, sheen);
       if (i === cols || j === rows) continue;
       const a = base + j * count + i, b = i + 1 === count ? a - i : a + 1;
       faces.push(a, a + count, b, b, a + count, b + count);
@@ -114,7 +115,7 @@ export function tailor(low: boolean) {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
     geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    geometry.setAttribute('finish', new THREE.Float32BufferAttribute(finish, 2));
+    geometry.setAttribute('finish', new THREE.Float32BufferAttribute(finish, 4));
     geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(joints, 4));
     geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weights, 4));
     geometry.setIndex(faces);
@@ -123,8 +124,14 @@ export function tailor(low: boolean) {
     // leather and perspiration respond differently to the same ring lights.
     const material = new THREE.MeshStandardMaterial({ vertexColors: true });
     material.onBeforeCompile = shader => {
-      shader.vertexShader = 'attribute vec2 finish; varying vec2 vFinish;\n' + shader.vertexShader
-        .replace('#include <color_vertex>', '#include <color_vertex>\nvFinish = finish;');
+      shader.uniforms.exertion = exertion;
+      shader.vertexShader = 'uniform float exertion; attribute vec4 finish; varying vec2 vFinish;\n' + shader.vertexShader
+        .replace('#include <color_vertex>', /* glsl */`
+          #include <color_vertex>
+          vFinish = finish.xy;
+          vFinish.x -= 0.115 * finish.w * exertion;
+          vColor.rgb *= 1.0 + vec3(0.14, -0.1, -0.075) * finish.z * exertion;
+        `);
       shader.fragmentShader = 'varying vec2 vFinish;\n' + shader.fragmentShader
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vFinish.x;')
         .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFinish.y;');
@@ -138,6 +145,6 @@ export function tailor(low: boolean) {
     geometry.addEventListener('dispose', () => mesh.skeleton.dispose());
     return mesh;
   }
-  return { joint, grid, loft, oval, cord, sew, low, n };
+  return { joint, grid, loft, oval, cord, sew, low, n, exertion };
 }
 export type Tailor = ReturnType<typeof tailor>;

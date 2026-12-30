@@ -1,4 +1,6 @@
+import { recordMotion } from '../sideline/field.ts';
 import { timeline } from '../sideline/timeline.ts';
+import { recordLanding } from './finish.ts';
 
 export interface BasketballBridge {
   StartBasketball(): number[];
@@ -87,7 +89,9 @@ export function basketballMatch(bridge: BasketballBridge) {
         const next = bridge.BasketballTick(drive?.x ?? x, drive?.z ?? z, input);
         drive = undefined;
         edges = 0;
-        return readFrame(next);
+        const after = recordMotion(frame, readFrame(next), 'basketball');
+        recordLanding(frame, after);
+        return after;
       });
     },
   };

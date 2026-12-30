@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createPlayers } from '../football/players';
 import { between, ring } from '../sideline/field';
-import { finishAt } from './finish';
+import { finishAt, landingTurn } from './finish';
 import type { Frame } from './match';
 import { courtReflections } from './reflections';
 
@@ -10,14 +10,15 @@ const durations = {
   guard: 1, steal: 17, contest: 30, rebound: 30, celebrate: 60,
 };
 
-export function courtView(scene: THREE.Scene, low: boolean, ball: THREE.Object3D, clean: boolean, eye: THREE.Vector3) {
-  const players = createPlayers(scene, low, 'basketball');
+export function courtView(scene: THREE.Scene, low: boolean, ball: THREE.Object3D, clean: boolean, eye: THREE.Vector3,
+  reduced: boolean) {
+  const players = createPlayers(scene, low, 'basketball', 'basketball', reduced);
   const selected = ring(.62, .076, 0xffcf54), edge = ring(.66, .16, 0x162b3e), target = ring(.54, .06, 0xf3fcff);
   const reflections = courtReflections(scene, eye, low);
   const axis = new THREE.Vector3();
   selected.renderOrder = 1;
   if (!clean) scene.add(selected, edge, target);
-  return (a: Frame, b: Frame, alpha: number, seconds: number) => {
+  return (a: Frame, b: Frame, alpha: number) => {
     const blend = a.phase === b.phase || (a.phase === 'live' && b.phase === 'basket') ? alpha : 1;
     const action = finishAt(a, b, blend);
     const { lerp } = THREE.MathUtils;
@@ -33,13 +34,14 @@ export function courtView(scene: THREE.Scene, low: boolean, ball: THREE.Object3D
     selected.visible = edge.visible = b.phase === 'live' || b.phase === 'ready';
     target.visible = b.homePossession && b.target >= 0 && b.phase === 'live';
     for (const [id, p] of b.players.entries()) {
-      const pos = between(a.players[id], p, blend);
+      const pos = between(a, b, id, blend);
+      const turn = landingTurn(b, id, pos);
       reflections.player(pos, p.home);
       const handler = b.owner === id, finish = b.finisher === id ? action : undefined;
       const progress = finish?.progress ?? (p.pose === 'gather' ? b.charge / b.release : p.poseTick / durations[p.pose]);
       players.pose(id, {
-        ...pos, home: p.home, role: p.role, number: p.number, pose: finish?.kind ?? p.pose, speed: Math.hypot(pos.vx, pos.vz),
-        progress: Math.min(1, progress), seconds, finish, variant: finish?.hand, carrier: handler,
+        ...pos, home: p.home, role: p.role, number: p.number, pose: finish?.kind ?? p.pose,
+        progress: Math.min(1, progress), finish, turn, variant: finish?.hand, carrier: handler,
         ballTarget: handler || finish?.held ? ball.position : undefined,
       }, b);
       if (id === b.controlled) {

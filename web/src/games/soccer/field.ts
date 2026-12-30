@@ -12,8 +12,9 @@ const motion = {
 const duration = { idle: 1, move: 1, dribble: 1, kick: 18, challenge: 16, slide: 43, dive: 30,
   save: 24, fall: 36, throwIn: 18, header: 18, celebrate: 45 };
 
-export function soccerField(scene: THREE.Scene, ball: ReturnType<typeof matchBall>, low: boolean, clean: boolean) {
-  const players = createPlayers(scene, low, 'soccer');
+export function soccerField(scene: THREE.Scene, ball: ReturnType<typeof matchBall>, low: boolean, clean: boolean,
+  reduced: boolean) {
+  const players = createPlayers(scene, low, 'soccer', 'soccer', reduced);
   const selected = ring(.82, .13, 0xdbff6a), edge = ring(.88, .26, 0x103637), receiver = ring(.65, .08, 0xffffff);
   const pointer = new THREE.Mesh(new THREE.ConeGeometry(.18, .34, 4), ink(0xe2ff74, 1));
   pointer.rotation.z = Math.PI;
@@ -24,10 +25,10 @@ export function soccerField(scene: THREE.Scene, ball: ReturnType<typeof matchBal
     receiver.visible = b.homePossession && b.target >= 0 && b.phase === 'live';
     selected.visible = pointer.visible = edge.visible = b.phase === 'ready' || b.phase === 'live';
     for (const [id, p] of b.players.entries()) {
-      const pos = between(a.players[id], p, blend);
+      const pos = between(a, b, id, blend);
       const pose: PlayerPose = {
-        ...pos, home: p.home, role: roles[p.role], number: p.number, speed: Math.hypot(p.vx, p.vz),
-        carrier: false, pose: motion[p.pose], progress: Math.min(1, p.poseTick / duration[p.pose]), seconds,
+        ...pos, home: p.home, role: roles[p.role], number: p.number,
+        carrier: false, pose: motion[p.pose], progress: Math.min(1, p.poseTick / duration[p.pose]),
       };
       if (p.pose === 'dive') {
         pose.yaw = Math.atan2(p.vz, p.vx);

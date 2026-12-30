@@ -8,7 +8,7 @@ import { hud, read, type Bridge, type Frame } from './match';
 exhibition<Bridge, Frame>('lacrosse', ({ scene, eye, low, clean, reduced }, bridge) => {
   const ground = covePark(scene, low);
   const follow = camera(eye, reduced);
-  const players = field(scene, eye, low, clean);
+  const players = field(scene, eye, low, clean, reduced);
   return {
     views: ['Sideline', 'End', 'Wide'],
     start: () => read(bridge.StartLacrosse()),

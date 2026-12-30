@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { bell, palette, profile, round, tailor, turn, type Joint, type Kit, type Ring, type Tailor } from './boxer-mesh';
-import { portrait } from './boxer-head';
-import { glove } from './gloves';
-import { panel, shoe, trunks } from './trunks';
+import { bell, palette, profile, round, tailor, turn, type Joint, type Kit, type Ring, type Tailor } from './boxer-mesh.ts';
+import { portrait } from './boxer-head.ts';
+import { glove } from './gloves.ts';
+import { panel, shoe, trunks } from './trunks.ts';
 
 const { sin, cos, abs, max } = Math;
 const { lerp, smoothstep } = THREE.MathUtils;
@@ -121,6 +121,6 @@ export function boxer(scene: THREE.Scene, home: boolean, low: boolean) {
   });
   const mesh = b.sew(home ? 'Harbor / Eli Brooks' : 'Mesa / Nico Reyes');
   scene.add(mesh);
-  return { home, mesh, hip, chest, head, eyes, jaw, limbs, width, shoulder, skull };
+  return { home, mesh, hip, chest, head, eyes, jaw, limbs, width, shoulder, skull, exertion: b.exertion };
 }
 export type Fighter = ReturnType<typeof boxer>;

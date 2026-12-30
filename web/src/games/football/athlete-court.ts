@@ -13,8 +13,9 @@ export function courtAnimation(ball: THREE.Vector3, shoulder: THREE.Vector3,
   const palm = new THREE.Vector3(), across = new THREE.Vector3(), target = new THREE.Vector3();
 
   function begin(p: PlayerPose, kit: Outfit, root: THREE.Matrix4, t: number, lead: number,
-    drive: number, beat: number, cut: number) {
-    if (p.pose === 'celebrate' || p.pose === 'juke' || (p.pose === 'move' && !p.carrier && p.speed >= .18)) return;
+    drive: number, beat: number, cut: number, reduced: boolean) {
+    const settling = !p.carrier && (p.pose === 'move' || p.pose === 'ready');
+    if (p.pose === 'celebrate' || p.pose === 'juke' || (settling && drive === 1)) return;
     const { height, seed } = kit;
     const dribble = p.pose === 'dribble', pass = p.pose === 'chestPass';
     const run = p.finish, runner = p.pose === 'runner';
@@ -24,8 +25,8 @@ export function courtAnimation(ball: THREE.Vector3, shoulder: THREE.Vector3,
     const steal = p.pose === 'steal' ? smoothstep(t, 0, .32) * (1 - smoothstep(t, .49, 1)) : 0;
     const contest = p.pose === 'contest', rebound = p.pose === 'rebound' || p.pose === 'jump';
     const gather = p.pose === 'gather' || (p.carrier && (p.pose === 'ready' || p.pose === 'move' || p.pose === 'catch'));
-    const clock = (p.seconds ?? 0) * (2.2 + .23 * seed) + p.number * 2.46;
-    const breath = run ? 0 : sin(clock), sway = sin(clock * .69), swing = sin(beat);
+    const sway = reduced ? 0 : sin((p.seconds * (2.2 + .23 * seed) + p.number * 2.46) * .69);
+    const swing = sin(beat);
     const push = pass ? smoothstep(t, 0, .27) * (1 - smoothstep(t, .5, 1)) : 0;
     const release = dunk ? 3.22 : runner ? 2.55 : run ? 2.62 : 2.6;
     if (p.ballTarget) ball.copy(p.ballTarget).applyMatrix4(inverse.copy(root).invert());
@@ -35,7 +36,7 @@ export function courtAnimation(ball: THREE.Vector3, shoulder: THREE.Vector3,
     else if (dribble) ball.set(.36, .12 + 1.02 * abs(cos(t * Math.PI)), .4 * lead).divideScalar(height);
     else ball.set(shot || pass ? .41 : .36, shot ? release : pass ? 1.43 : 1.45 + .59 * t, 0).divideScalar(height);
 
-    let x = -.064, y = .952 + .016 * breath, lean = .24, twist = .12 * lead + .053 * sway;
+    let x = -.064, y = .952, lean = .24, twist = .12 * lead + .053 * sway;
     let shift = .59 * sway, nod = .025, jump = 0, air = 0, advance = 0, across = 0;
     if (run) {
       const { plant, push, rise, follow, land, approach } = run;
@@ -67,7 +68,7 @@ export function courtAnimation(ball: THREE.Vector3, shoulder: THREE.Vector3,
       nod = .056 * low;
     } else if (guard) {
       x = -.124 + .258 * steal;
-      y = .812 + .016 * breath + .033 * drive * sin(beat * 2) - .069 * steal;
+      y = .812 + .033 * drive * sin(beat * 2) - .069 * steal;
       lean = .322 + .153 * steal;
       twist = lead * (.216 + .412 * steal) + .067 * sway;
       shift = .88 * sway + .72 * drive * swing + lead * steal;
@@ -105,7 +106,8 @@ export function courtAnimation(ball: THREE.Vector3, shoulder: THREE.Vector3,
       nod = -.14 - .336 * air;
       shift = -lead * (finish ? .74 : .24) * air;
     }
-    return { x, y, lean, twist, shift, nod, jump, air, breath, sway, swing, drive, t, lead, height,
+    return { x, y, lean, twist, shift, nod, jump, air, sway, swing, drive, t, lead, height, settling,
+      stance: kit.lead,
       dribble, guard, steal, gather, pass, push, shot, finish, dunk, contest, rebound, tracking: !!p.ballTarget,
       run, advance, across };
   }
@@ -116,21 +118,27 @@ export function courtAnimation(ball: THREE.Vector3, shoulder: THREE.Vector3,
     const { drive, air, lead, steal } = a;
     const front = s === lead;
     if (a.run) {
-      const { kind, plant, push, rise, follow } = a.run;
+      const { kind, gather, plant, push, rise, follow } = a.run;
       const runner = kind === 'runner', dunk = kind === 'dunk';
       const knee = smoothstep(rise, 0, dunk ? .74 : .56), open = smoothstep(follow, .12, .94);
       // Gather on the opposite shoe, rolling off the toe. Carry the same-side
       // knee up on a scoop; the hammer tucks both heels behind the hips.
-      const load = front ? -.29 + .26 * push : clamp(a.advance - .187, -.31, .39);
+      const roll = -.88 * push;
+      const toeX = .195 * cos(roll) + .103 * sin(roll);
+      const load = front ? -.29 + .26 * push : clamp(a.advance - toeX, -.31, .485);
+      const clear = front ? .169 * smoothstep(gather, .3, 1) : .125 * smoothstep(a.advance, .61, .99);
       const swing = dunk ? .29 * sin(follow * Math.PI) : 0;
       const apex = (front ? (runner ? .213 : dunk ? .068 : .257) : (runner ? -.314 : dunk ? -.523 : -.46)) + swing;
-      const reach = lerp(lerp(load, apex, knee), front ? .185 : -.135, open);
+      const reach = lerp(lerp(load, apex, knee), -s * a.stance * .141, open);
       const tuck = front ? (runner ? .218 : dunk ? .335 : .486) : (dunk ? .244 : .128);
       const toe = front ? (runner ? -.46 : dunk ? -.687 : -.29) : (runner ? -.83 : -1.17);
       stride = lerp(stride, reach - a.x, plant);
-      wide = lerp(wide, lerp(clamp(.169 + s * a.across, .12, .34), dunk ? .314 : .238, open), plant);
-      lift = lerp(lift, lerp(front ? .169 * push : 0, tuck, knee) * (1 - open), plant);
-      pitch = lerp(pitch, lerp(-.88 * push, toe, knee) * (1 - open), plant);
+      wide = lerp(wide, lerp(clamp(.169 + s * a.across, .12, .34), .263, open), plant);
+      lift = lerp(lift, lerp(clear, tuck, knee) * (1 - open), plant);
+      pitch = lerp(pitch, lerp(roll, toe, knee) * (1 - open), plant);
+    } else if (a.settling) {
+      stride = lerp(-s * lead * .141 - a.x, stride, drive);
+      wide = lerp(.263, wide, drive);
     } else if (a.guard) {
       stride = s * lead * (.112 + .224 * steal) + .09 * drive * s * a.swing;
       wide = .418 + .096 * drive * a.swing;
@@ -164,6 +172,11 @@ export function courtAnimation(ball: THREE.Vector3, shoulder: THREE.Vector3,
   function arm(a: Motion, s: number) {
     const { lead, t, height, air, sway } = a, active = s === lead;
     const wave = .066 * sin(a.t * Math.PI + s * sway);
+    if (a.settling) {
+      wrist.lerp(target.set(.221 + s * lead * .079, -.451 + .035 * sway, .088 * s).add(shoulder), 1 - a.drive);
+      pole.lerp(target.set(-.69, -.81, s * .51), 1 - a.drive);
+      return;
+    }
     pole.set(-.69, -.81, s * .51);
     palm.set(.12, -.25, -s);
     fingers.set(.73, -.63, -.1 * s);

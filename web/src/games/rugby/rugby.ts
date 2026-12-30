@@ -6,7 +6,7 @@ import { hud, readFrame, type Frame, type RugbyBridge } from './match';
 
 exhibition<RugbyBridge, Frame>('rugby', ({ scene, eye, low, clean, reduced }, bridge) => {
   const ground = rugbyGround(scene, low), follow = broadcast(eye, reduced);
-  const field = rugbyField(scene, eye, low, clean);
+  const field = rugbyField(scene, eye, low, clean, reduced);
   return {
     views: ['Sideline', 'End', 'Wide'],
     start: () => readFrame(bridge.StartRugby()),

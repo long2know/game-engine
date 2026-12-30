@@ -12,10 +12,10 @@ declare global {
   }
 }
 
-sideline<SoccerBridge>(({ scene, eye, canvas, low, clean }, bridge) => {
+sideline<SoccerBridge>(({ scene, eye, canvas, low, clean, reduced }, bridge) => {
   const stadium = createSoccerStadium(scene, low), direct = followPlay(eye);
   const match = soccerMatch(bridge), controls = soccerControls(match, canvas);
-  const pitch = soccerField(scene, stadium.ball, low, clean);
+  const pitch = soccerField(scene, stadium.ball, low, clean, reduced);
   let shown = match.state, view = controls.view, wasReplay = false;
   return {
     controls,

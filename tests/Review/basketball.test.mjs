@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { basketNet } from '../../web/src/games/basketball/net.ts';
 import { reflection } from '../../web/src/games/basketball/reflections.ts';
 import { basketballMatch, buttons } from '../../web/src/games/basketball/match.ts';
-import { finishAt } from '../../web/src/games/basketball/finish.ts';
+import { finishAt, landingTurn, recordLanding } from '../../web/src/games/basketball/finish.ts';
 
 test('a quick tap retains direction and sprint for just the shot edge, never through pause', () => {
   const input = [];
@@ -26,6 +26,34 @@ test('a quick tap retains direction and sprint for just the shot edge, never thr
   game.clear();
   game.advance(1 / 60, 0, 0, false);
   assert.deepEqual(input, [[.8, -.6, buttons.shoot | buttons.sprint], [0, 1, 0], [0, 0, 0]]);
+});
+
+test('a landed shooter steps into the turn after scoring, but a blocked finish releases immediately', () => {
+  const frame = (tick, pose, yaw, x, poseTick = 0) => ({
+    tick, hz: 60, phase: pose === 'celebrate' ? 'basket' : 'live', finisher: pose === 'layup' ? 0 : -1,
+    finishTick: poseTick, finishDuration: 57, players: [{ pose, poseTick, x, z: .5, yaw }],
+  });
+  const landed = frame(126, 'layup', 0, 26, 56), idle = frame(127, 'ready', .08, 26.06);
+  const score = frame(128, 'celebrate', -2.72, 26.1), mid = frame(145, 'celebrate', -2.72, 26.1, 17);
+  const end = frame(162, 'celebrate', -2.72, 26.1, 34);
+  recordLanding(landed, idle);
+  recordLanding(idle, score);
+  recordLanding(score, mid);
+  recordLanding(mid, end);
+  const show = s => {
+    const pos = { ...s.players[0], seconds: s.tick / s.hz };
+    const turn = landingTurn(s, 0, pos);
+    return { x: pos.x, yaw: pos.yaw, turn };
+  };
+  const first = show(score);
+  assert.equal(first.x, 26);
+  assert.equal(first.yaw, 0);
+  assert.ok(show(mid).yaw < -1 && show(mid).yaw > -1.7);
+  assert.equal(show(end).yaw, -2.72);
+  assert.deepEqual(show(score), first);
+  const blocked = frame(97, 'move', .42, 26.12);
+  recordLanding(frame(96, 'layup', 0, 26, 26), blocked);
+  assert.deepEqual(show(blocked), { x: 26.12, yaw: .42, turn: undefined });
 });
 
 test('dunk animation carries through the rim and lands without popping into a celebration', () => {

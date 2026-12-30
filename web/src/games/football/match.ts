@@ -1,3 +1,4 @@
+import { recordMotion } from '../sideline/field.ts';
 import { timeline } from '../sideline/timeline.ts';
 
 export interface FootballBridge {
@@ -96,7 +97,7 @@ export function createMatch(bridge: FootballBridge, college: boolean) {
         const frame = readFrame(bridge.FootballTick(x, z, selection, action, sprint, technique, power, aim));
         action = false;
         technique = selection = 0;
-        return frame;
+        return recordMotion(current, frame, 'football');
       });
     },
   };

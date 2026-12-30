@@ -1,4 +1,4 @@
-import { round, turn, type Joint, type Kit, type Point, type Ring, type Tailor } from './boxer-mesh';
+import { round, turn, type Joint, type Kit, type Point, type Ring, type Tailor } from './boxer-mesh.ts';
 
 const { sin, cos, abs, PI } = Math;
 

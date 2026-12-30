@@ -1,5 +1,5 @@
 import { MathUtils } from 'three';
-import { bell, profile, round, turn, type Ink, type Joint, type Kit, type Point, type Ring, type Tailor } from './boxer-mesh';
+import { bell, profile, round, turn, type Ink, type Joint, type Kit, type Point, type Ring, type Tailor } from './boxer-mesh.ts';
 
 const { sin, cos, abs, max, PI } = Math;
 const { smoothstep, lerp } = MathUtils;
@@ -40,7 +40,9 @@ export function portrait(build: Tailor, kit: Kit, head: Joint, eyes: Joint, jaw:
     const beard = smoothstep(-y, .078 - .1 * cheek, .094 - .2 * cheek);
     const shade = (1 - shadow) * (1 - beard * (home ? .19 : .5)) * (1 - .4 * smoothstep(-y, .101, .12));
     const tone = y > .012 || (cheek < .016 && c > 0) ? kit.damp : y > -.044 && y < -.016 ? kit.blush : skin;
-    return [x + d * (c > 0 ? c ** .62 : c) + (c > 0 ? relief(y, z) : 0), y, z, shade, tone];
+    const warmth = c > 0 ? bell((cheek - .043) / .026) * bell((y + .029) / .019) : 0;
+    const sheen = c > 0 ? bell(z / .054) * bell((y - .041) / .025) : 0;
+    return [x + d * (c > 0 ? c ** .62 : c) + (c > 0 ? relief(y, z) : 0), y, z, shade, tone, warmth, sheen];
   });
 
   const iris: Ink = [home ? 0x503022 : 0x5e4b29, .31];

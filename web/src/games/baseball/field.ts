@@ -63,21 +63,21 @@ function defend(id: number, p: PlayerPose, s: Frame, ball: THREE.Vector3) {
 }
 
 export function onField(scene: THREE.Scene, eye: THREE.PerspectiveCamera, low: boolean, clean: boolean, reduced: boolean) {
-  const rig = createPlayers(scene, low, 'soccer', 'baseball');
+  const rig = createPlayers(scene, low, 'soccer', 'baseball', reduced);
   const gear = equipment(scene, low), markers = tracking(scene, eye, clean, reduced, low);
   const ball = markers.ball.position;
-  return (a: Frame, b: Frame, alpha: number, seconds: number, cut: boolean) => {
-    const t = a.phase === b.phase && !cut ? alpha : 1;
+  return (a: Frame, b: Frame, alpha: number, cut: boolean) => {
+    const t = a.phase === b.phase ? alpha : 1;
     const tick = lerp(a.phaseTick, b.phaseTick, t);
     ball.set(lerp(a.ballX, b.ballX, t), lerp(a.ballY, b.ballY, t), lerp(a.ballZ, b.ballZ, t));
     gear.begin();
     for (const [id, player] of b.players.entries()) {
       if (!player.active) continue;
       if (id > 9 && player.stride > 10 && player.x === 0 && player.z === 0) continue;
-      const pos = between(a.players[id], player, t);
+      const pos = between(a, b, id, t);
       const p: PlayerPose = {
-        ...pos, home: player.home, number: player.number, role: 'DF', speed: Math.hypot(pos.vx, pos.vz),
-        pose: 'move', carrier: false, progress: 0, lift: moundHeight(pos.x, pos.z), seconds,
+        ...pos, home: player.home, number: player.number, role: 'DF',
+        pose: 'move', carrier: false, progress: 0, lift: moundHeight(pos.x, pos.z),
       };
       const hitting = id === 9 && b.playTick <= 13;
       if (b.phase === 'final' && p.home === (b.homeScore > b.awayScore) && b.homeScore !== b.awayScore) {

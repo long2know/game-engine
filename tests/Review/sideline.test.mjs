@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
+import { createServer } from 'vite';
+import { between, recordMotion } from '../../web/src/games/sideline/field.ts';
 import { timeline } from '../../web/src/games/sideline/timeline.ts';
 import { followPlay } from '../../web/src/games/soccer/camera.ts';
 import { courtside } from '../../web/src/games/basketball/camera.ts';
@@ -8,6 +10,98 @@ import { broadcast as sevens } from '../../web/src/games/rugby/camera.ts';
 import { broadcast as beach } from '../../web/src/games/volleyball/camera.ts';
 import { footwork, plant, runningContact, sightline } from '../../web/src/games/football/athlete-motion.ts';
 import { crowdResponse } from '../../web/src/games/sideline/crowd.ts';
+
+function sample(tick, player, phase = 'live') {
+  return { tick, hz: 60, phase, players: [{ home: true, number: 3, role: 'PG', pose: 'guard',
+    x: 0, z: 0, vx: 0, vz: 0, stride: 0, yaw: 0, ...player }] };
+}
+
+test('motion follows the recorded play, including a stop, odometer reset, replay and substitution', () => {
+  const run = unit => {
+    const sport = unit === 1 ? 'basketball' : 'football';
+    let a = sample(0);
+    for (let tick = 1; tick <= 60; tick++) {
+      a = recordMotion(a, sample(tick, { vx: 7 / unit, stride: 7 * tick / (60 * unit) }), sport);
+    }
+    const b = recordMotion(a, sample(61, { stride: 7 / unit }), sport);
+    const stop = between(a, b, 0, .25);
+    assert.equal(stop.seconds, 60.25 / 60);
+    assert.ok(stop.exertion > .9 && stop.speed < 7 / unit);
+    const kickoff = recordMotion(b, sample(62, {}, 'ready'), sport);
+    const rest = recordMotion(kickoff, sample(122, {}, 'ready'), sport);
+    const tired = between(kickoff, rest, 0, 1);
+    assert.ok(Math.abs(tired.distance * unit - 7) < 1e-10);
+    assert.ok(tired.exertion > .5 && tired.exertion < stop.exertion);
+    const sub = recordMotion(rest, sample(123, { number: 5 }), sport);
+    assert.equal(between(sub, sub, 0, 1).exertion, 0);
+    assert.deepEqual(between(a, b, 0, .25), stop);
+    return tired.exertion;
+  };
+  assert.ok(Math.abs(run(1) - run(.9144)) < 1e-10);
+});
+
+test('the shared rig breathes behind fixed grips, keeps a planted pivot and seeks without history', async t => {
+  const vite = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] },
+    server: { middlewareMode: true, hmr: false, watch: null } });
+  t.after(() => vite.close());
+  const [{ playerRig }, { outfit }, { torso, limbs }] = await Promise.all(['players', 'athlete-kit', 'athlete-model']
+    .map(name => vite.ssrLoadModule(`/web/src/games/football/${name}.ts`)));
+  const root = new THREE.Matrix4(), pose = [], face = [];
+  const batch = {
+    mode: 'basketball', sport: 'basketball', root, low: false,
+    begin: (id, p) => outfit(id, p, 'basketball'), end() {},
+    bind(bone, at, q, x, y, z) { pose[bone] = [...at, ...q, x, y, z]; },
+    face(...channels) { face.push(channels); },
+  };
+  const start = sample(180), pivot = recordMotion(start, sample(181, { yaw: .68 }), 'basketball');
+  const player = { ...start.players[0], ...between(start, start, 0, 1), progress: 0, carrier: false,
+    leftHandTarget: new THREE.Vector3(.48, 1.2, -.25), rightHandTarget: new THREE.Vector3(.42, 1.21, .18) };
+  const rig = playerRig(batch, false);
+  rig.pose(0, player);
+  const still = [rig.head.clone(), rig.leftFoot.clone(), rig.rightFoot.clone()];
+  const resting = pose[torso], shoulder = pose[limbs[0].arm];
+  const active = { ...player, exertion: 1, distance: 11.9 };
+  rig.pose(0, active);
+  assert.notDeepEqual(pose[torso], resting);
+  assert.notDeepEqual(pose[limbs[0].arm], shoulder);
+  assert.ok(rig.head.distanceTo(still[0]) < 1e-9);
+  assert.ok(rig.leftHand.distanceTo(active.leftHandTarget) < 1e-9 && rig.rightHand.distanceTo(active.rightHandTarget) < 1e-9);
+  const saved = pose.slice(), features = face.at(-1);
+  rig.pose(0, { ...player, ...between(start, pivot, 0, 1) });
+  assert.ok(rig.leftFoot.distanceTo(still[1]) < 1e-9 && rig.rightFoot.distanceTo(still[2]) < 1e-9);
+  rig.pose(0, active);
+  assert.deepEqual(pose, saved);
+  assert.deepEqual(face.at(-1), features);
+  let solo = false;
+  for (let tick = 0; tick < 360; tick += 2) {
+    const p = { ...active, seconds: tick / 60 };
+    rig.pose(0, p);
+    rig.pose(1, { ...p, number: 11, role: 'SG' });
+    if (face.at(-2)[0] > .95 && !face.at(-1)[0]) solo = true;
+  }
+  assert.ok(solo, 'Two players with different kits should not share a blink clock');
+  const { height, cadence } = batch.begin(0, player);
+  const stride = 3.68 * cadence * height * .33;
+  let frame = sample(181, { pose: 'move', vx: 3.1, stride });
+  const run = s => {
+    rig.pose(0, { ...s.players[0], ...between(s, s, 0, 1), carrier: false, progress: 1 });
+    return rig.leftFoot.clone().setY(0);
+  };
+  const planted = run(frame);
+  for (let i = 1, x = 0; i <= 8; i++) {
+    const vx = 3.1 * (1 - i / 8);
+    x += vx / 60;
+    frame = recordMotion(frame, sample(181 + i, { pose: vx < .45 ? 'ready' : 'move', x, vx, stride: stride + x }),
+      'basketball');
+    assert.ok(run(frame).distanceTo(planted) < .01, 'Braking dragged the loaded ankle');
+  }
+  const quiet = playerRig(batch, true);
+  quiet.pose(0, active);
+  const first = pose.slice();
+  quiet.pose(0, { ...active, seconds: active.seconds + 1 });
+  assert.deepEqual(pose, first);
+  assert.deepEqual(face.at(-1), [0, 0, 1]);
+});
 
 test('only the scoring section rises, settles through replay, and resets for a rematch', () => {
   const fans = crowdResponse(), start = { tick: 0, homeScore: 0, awayScore: 0 };

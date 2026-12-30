@@ -1,5 +1,5 @@
 import { MathUtils } from 'three';
-import { bell, profile, round, turn, type Joint, type Kit, type Point, type Ring, type Tailor } from './boxer-mesh';
+import { bell, profile, round, turn, type Joint, type Kit, type Point, type Ring, type Tailor } from './boxer-mesh.ts';
 
 const { abs, cos, sin, PI } = Math;
 const { smoothstep, lerp } = MathUtils;

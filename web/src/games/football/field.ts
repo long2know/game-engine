@@ -132,7 +132,7 @@ function overlays(scene: THREE.Scene, bridge: FootballBridge) {
     paths.instanceMatrix.needsUpdate = true;
   }
   let formation: Frame | undefined;
-  return (frame: Frame, actor: PlayerPose, ball: THREE.Vector3, eye: THREE.Camera) => {
+  return (frame: Frame, actor: Pick<PlayerPose, 'x' | 'z'>, ball: THREE.Vector3, eye: THREE.Camera) => {
     line.position.x = frame.lineX;
     first.position.x = frame.firstDownX;
     line.visible = !frame.returning && frame.play !== kicks.kickoff;
@@ -155,24 +155,24 @@ function overlays(scene: THREE.Scene, bridge: FootballBridge) {
   };
 }
 
-export function fieldView(scene: THREE.Scene, bridge: FootballBridge, eye: THREE.Camera, low: boolean, clean: boolean) {
-  const players = createPlayers(scene, low), { ball, map } = football(low);
+export function fieldView(scene: THREE.Scene, bridge: FootballBridge, eye: THREE.Camera, low: boolean, clean: boolean,
+  reduced: boolean) {
+  const players = createPlayers(scene, low, 'football', 'football', reduced), { ball, map } = football(low);
   const cast = low ? ballShadow(scene) : undefined;
   scene.add(ball);
   const marks = clean ? undefined : overlays(scene, bridge);
-  let landed = 0;
-  return (a: Frame, b: Frame, alpha: number, dt: number, seconds: number) => {
+  return (a: Frame, b: Frame, alpha: number) => {
     const blend = a.phase === 'live' && b.phase === 'live' ? alpha : 1;
     const tick = lerp(a.playTick, b.playTick, blend);
-    landed = b.phase === 'whistle' || b.phase === 'final' ? Math.min(1, landed + dt * 4) : 0;
-    let selected: PlayerPose = b.players[b.controlled], carrier: PlayerPose | undefined, grip = 0;
+    const landed = b.phase === 'whistle' || b.phase === 'final';
+    let selected: Pick<PlayerPose, 'x' | 'z'> = b.players[b.controlled], carrier: PlayerPose | undefined, grip = 0;
     for (const [i, p] of b.players.entries()) {
-      const pose: PlayerPose = { ...p, ...between(a.players[i], p, blend), seconds };
+      const pose: PlayerPose = { ...p, ...between(a, b, i, blend) };
       if (p.pose === 'down') {
         pose.pose = p.carrier ? 'down' : 'tackle';
-        pose.progress = Math.max(landed, p.progress);
-      } else if (p.pose === 'dive') {
-        pose.progress = lerp(p.progress, 1, landed);
+        if (landed) pose.progress = 1;
+      } else if (p.pose === 'dive' && landed) {
+        pose.progress = 1;
       } else if (p.pose === 'juke') {
         pose.variant = Math.sign(p.vz) * (p.home ? 1 : -1);
       } else if (p.pose === 'throw' && b.carrier < 0) {

@@ -91,7 +91,7 @@ function trackPuck(scene: THREE.Scene, clean: boolean, reduced: boolean) {
 }
 
 export function skaters(scene: THREE.Scene, eye: THREE.PerspectiveCamera, low: boolean, clean: boolean, reduced: boolean) {
-  const players = createPlayers(scene, low, 'football', 'hockey');
+  const players = createPlayers(scene, low, 'football', 'hockey', reduced);
   const surface = sheen(scene, eye.position), track = trackPuck(scene, clean, reduced);
   const boxes = batch(scene, low, new THREE.BoxGeometry(), 164);
   const rods = batch(scene, low, new THREE.CylinderGeometry(1, 1, 1, low ? 5 : 8), 84);
@@ -128,8 +128,8 @@ export function skaters(scene: THREE.Scene, eye: THREE.PerspectiveCamera, low: b
     selected.visible = pointer.visible = edge.visible = b.phase === 'ready' || b.phase === 'live';
     receiver.visible = b.target >= 0 && b.homePossession;
     for (const [id, p] of b.players.entries()) {
-      const pos = between(a.players[id], p, blend);
-      const { x, z, vx, vz, stride } = pos, speed = hypot(vx, vz);
+      const pos = between(a, b, id, blend);
+      const { x, z, vx, vz, stride, speed } = pos;
       const goalie = p.role === 'G', hand = goalie || p.number % 2 ? 1 : -1;
       const braking = p.pose === 'stop' ? sin(PI * clamp((p.poseTick + blend) / 16, 0, 1)) : 0;
       const yaw = pos.yaw + hand * .58 * braking;
@@ -170,7 +170,7 @@ export function skaters(scene: THREE.Scene, eye: THREE.PerspectiveCamera, low: b
         ...pos, yaw, home: p.home, number: p.number, role: goalie ? 'LB' : p.role.endsWith('D') ? 'TE' : 'RB',
         stride: stride * .155, vx: vx - dz * push, vz: vz + dx * push, speed, lift: .081,
         pose: cheer ? 'celebrate' : 'block', progress: cheer ? action : (goalie || draw ? 1 : .43),
-        seconds, carrier: false, variant: cheer ? 1 : hand,
+        carrier: false, variant: cheer ? 1 : hand,
         leftHandTarget: cheer ? undefined : hand > 0 ? upper : lower,
         rightHandTarget: cheer ? undefined : hand > 0 ? lower : upper,
       });

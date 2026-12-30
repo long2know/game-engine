@@ -117,8 +117,8 @@ function grip(r: Runner, pose: PlayerPose, time: number, tick: number, lo: THREE
   return twist;
 }
 
-export function field(scene: THREE.Scene, eye: THREE.PerspectiveCamera, low: boolean, clean: boolean) {
-  const athletes = createPlayers(scene, low, 'soccer', 'lacrosse'), kit = gear(scene, low);
+export function field(scene: THREE.Scene, eye: THREE.PerspectiveCamera, low: boolean, clean: boolean, reduced: boolean) {
+  const athletes = createPlayers(scene, low, 'soccer', 'lacrosse', reduced), kit = gear(scene, low);
   const ball = yellowBall(scene, eye, clean);
   const selected = ring(.77, .11, 0xcefa86), border = ring(.82, .21, 0x0d303d), to = ring(.67, .082, 0xfcfbed);
   const marker = new THREE.Mesh(new THREE.ConeGeometry(.17, .31, 4), ink(0xcefa86, 1));
@@ -136,18 +136,18 @@ export function field(scene: THREE.Scene, eye: THREE.PerspectiveCamera, low: boo
     to.visible = b.target >= 0 && b.homePossession;
     kit.begin();
     for (const [id, r] of b.players.entries()) {
-      const pos = between(a.players[id], r, blend);
+      const pos = between(a, b, id, blend);
       const elapsed = Math.max(0, r.poseTick - 1 + blend);
       const pose: PlayerPose = {
         ...pos, home: r.home, role: roles[r.role], number: r.number, pose: motion[r.pose], carrier: id === b.owner,
-        progress: Math.min(1, elapsed / duration[r.pose]), variant: r.hand, speed: Math.hypot(pos.vx, pos.vz), seconds,
+        progress: Math.min(1, elapsed / duration[r.pose]), variant: r.hand,
       };
       const spec = r.role === 'Defense' ? pole : r.role === 'Keeper' ? goalie : short;
-      const twist = grip(r, pose, elapsed, b.tick - 1 + blend, lo, axis);
+      const twist = grip(r, pose, elapsed, pos.seconds * b.hz, lo, axis);
       hi.copy(lo).addScaledVector(axis, spec.grip);
       pose.leftHandTarget = r.hand > 0 ? lo : hi;
       pose.rightHandTarget = r.hand > 0 ? hi : lo;
-      athletes.pose(id, pose);
+      athletes.pose(id, pose, b);
       const team = r.home ? 0 : 1;
       transform.makeRotationY(-pos.yaw).setPosition(athletes.head);
       kit.heads[team](transform);

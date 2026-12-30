@@ -15,7 +15,7 @@ declare global {
 sideline<BasketballBridge>(({ scene, eye, canvas, low, clean, reduced }, bridge) => {
   const arena = createArena(scene, low, reduced), direct = courtside(eye, reduced);
   const match = basketballMatch(bridge), controls = basketballControls(match, canvas);
-  const court = courtView(scene, low, arena.ball, clean, eye.position);
+  const court = courtView(scene, low, arena.ball, clean, eye.position, reduced);
   let shown = match.state, view = controls.view, wasReplay = false;
   return {
     controls,
@@ -31,7 +31,7 @@ sideline<BasketballBridge>(({ scene, eye, canvas, low, clean, reduced }, bridge)
       const live = match.state;
       const threat = live.phase === 'live' && (live.ball === 'shot' || live.finish !== 'none');
       arena.react(seconds, live, threat ? (live.homePossession ? .44 : -.44) : 0);
-      court(before, after, alpha, seconds);
+      court(before, after, alpha);
       arena.update(before, after, alpha);
       controls.update(after, eye);
     },

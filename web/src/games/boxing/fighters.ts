@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { boxer, type Fighter } from './boxer';
-import { sample } from './boxer-pose';
-import { rig } from './boxer-rig';
+import { boxer, type Fighter } from './boxer.ts';
+import { sample } from './boxer-pose.ts';
+import { rig } from './boxer-rig.ts';
 import type { Frame } from './match';
 
 function contacts(scene: THREE.Scene) {
@@ -61,9 +61,9 @@ function contacts(scene: THREE.Scene) {
 export function fighters(scene: THREE.Scene, low: boolean, reduced: boolean) {
   const pair = [boxer(scene, true, low), boxer(scene, false, low)], shadows = contacts(scene);
   const [blue, red] = pair.map(rig);
-  function update(a: Frame, b: Frame, alpha: number, seconds: number, cut: boolean) {
-    const t = cut || a.phase !== b.phase ? 1 : alpha;
-    const harbor = sample(a, b, 0, t, seconds, reduced), mesa = sample(a, b, 1, t, seconds, reduced);
+  function update(a: Frame, b: Frame, alpha: number) {
+    const t = a.phase !== b.phase ? 1 : alpha;
+    const harbor = sample(a, b, 0, t, reduced), mesa = sample(a, b, 1, t, reduced);
     // Pose both guards first, then solve either glove against the other
     // fighter's animated face, ribs or block, independent of update order.
     blue.stance(harbor);

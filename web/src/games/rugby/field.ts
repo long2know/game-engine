@@ -53,8 +53,8 @@ function markers(scene: THREE.Scene) {
   };
 }
 
-export function rugbyField(scene: THREE.Scene, eye: THREE.Camera, low: boolean, clean: boolean) {
-  const players = createPlayers(scene, low, 'soccer', 'rugby');
+export function rugbyField(scene: THREE.Scene, eye: THREE.Camera, low: boolean, clean: boolean, reduced: boolean) {
+  const players = createPlayers(scene, low, 'soccer', 'rugby', reduced);
   const caps = scrumCaps(scene, low), ball = rugbyBall(scene, low), ui = clean ? undefined : markers(scene);
   const left = new THREE.Vector3(), right = new THREE.Vector3(), center = new THREE.Vector3();
   const forward = new THREE.Vector3(), side = new THREE.Vector3();
@@ -81,13 +81,13 @@ export function rugbyField(scene: THREE.Scene, eye: THREE.Camera, low: boolean, 
       rotation.set(.55 * tick, -heading, pitch, 'YZX');
     } else rotation.set(.3, -heading, b.ball === 'ruck' ? .04 : -.26 * tick, 'YZX');
     for (const [id, p] of b.players.entries()) {
-      const pos = between(a.players[id], p, blend);
+      const pos = between(a, b, id, blend);
       const time = a.players[id].pose === p.pose ? lerp(a.players[id].poseTick, p.poseTick, blend) : p.poseTick;
       const grip = id === b.owner;
       const pose: PlayerPose = {
         ...pos, role: p.number < 4 ? 'DF' : p.number > 5 ? 'FW' : 'MF', number: p.number, home: p.home,
-        speed: Math.hypot(pos.vx, pos.vz), variant: p.variant, pose: motion[p.pose],
-        progress: clamp(time / length[p.pose], 0, 1), carrier: grip, seconds,
+        variant: p.variant, pose: motion[p.pose],
+        progress: clamp(time / length[p.pose], 0, 1), carrier: grip,
       };
       if (p.pose === 'down' || p.pose === 'tackle') {
         if (b.ball === 'ruck') pose.progress *= 1 - smoothstep(tick, 80, 96);
